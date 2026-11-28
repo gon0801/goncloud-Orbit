@@ -12,7 +12,7 @@
   {% for tarjeta in presentacion.tarjetas %}
   <article class="tarjeta-plataforma" data-tarjeta="{{ tarjeta.clave }}">
     <div class="tarjeta-cabeza">
-      <h2>{{ tarjeta.etiqueta }} <span class="tarjeta-meta">· {{ tarjeta.moneda }} · {{ tarjeta.n | numero }} campañas</span></h2>
+      <h2>{{ tarjeta.etiqueta }} <span class="tarjeta-meta">· {{ tarjeta.moneda }} · {{ tarjeta.n | numero }} {{ 'campaña' if tarjeta.n == 1 else 'campañas' }}</span></h2>
       <span class="tarjeta-objetivo">Meta de ACoS <b>{{ tarjeta.meta }}</b></span>
     </div>
     <dl class="metricas-plataforma">
