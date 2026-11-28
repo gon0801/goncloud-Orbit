@@ -1412,20 +1412,30 @@ def cmd_drive_campanas(args: argparse.Namespace) -> None:
     checks = {
         "http_200": st == 200,
         "data-pantalla=campanas": 'data-pantalla="campanas"' in texto,
-        "h2_campanas": "Campañas contra su target" in texto and "Lista de campañas" in texto,
+        "h2_lista": "Campañas" in texto and "campañas</p>" in texto,
         "nav_aria_current": _nav_activa(texto, "/campanas"),
         "fila_campana_a": "Campana A" in texto,
-        "chip_activa": "activa" in texto,
+        "subtitulo_activa": "activa" in texto,
         "plataforma_usd": "Amazon US · USD" in texto,
-        "cost_semilla": ">12.34<" in texto and "12.3400" not in texto,
-        "revenue_semilla": ">45.67<" in texto and "45.6700" not in texto,
-        "target_25": "25.00 %" in texto,
-        "peldano_goal_plataforma": "Meta de la plataforma" in texto,
-        "th_procedencia": "Procedencia" in texto,
+        "cost_semilla": "$12.34" in texto and "12.3400" not in texto,
+        "revenue_semilla": "$45.67" in texto and "45.6700" not in texto,
+        "meta_25": "meta 25.00 %" in texto,
+        "peldano_goal_plataforma": "meta de la plataforma" in texto,
+        "de_donde_sale_la_meta": "De dónde sale la meta" in texto,
         "enlace_crear": 'href="/campanas/nuevas"' in texto,
-        "filtros_avanzados": "Filtros por métricas" in texto,
-        "vista_rapida": 'role="tablist"' in texto and "Vista rápida" in texto,
-        "aviso_inmaduros": "días inmaduros" in texto,
+        "tarjeta_us": 'data-tarjeta="amazon_us"' in texto and "Meta de ACoS" in texto,
+        "tarjeta_mx_vacia_no_se_pinta": 'data-tarjeta="amazon_mx"' not in texto,
+        "grupo_sobre_abierto": 'data-grupo="sobre" open' in texto,
+        "grupo_sin_meta_abierto": 'data-grupo="sint" open' in texto,
+        "grupos_vacios_no_se_pintan": 'data-grupo="gasto"' not in texto
+        and 'data-grupo="en"' not in texto
+        and 'data-grupo="inactiva"' not in texto,
+        "buscador": 'class="buscador-campanas"' in texto and 'name="nombre"' in texto,
+        "panel_filtros": 'class="filtros-campanas"' in texto and "Filtros" in texto,
+        "sin_vista_rapida": 'role="tablist"' not in texto,
+        "sin_target_viejo": "Target efectivo" not in texto,
+        "pujas_una_vez": texto.count("Pujas automáticas") == 1,
+        "aviso_inmaduros": "Los últimos 8 días todavía pueden cambiar" in texto,
     }
 
     stj, _, rawj = _http(f"{base}/api/dashboard/campanas")
@@ -1449,12 +1459,12 @@ def cmd_drive_campanas(args: argparse.Namespace) -> None:
         i.get("nombre") == "Campana B" and i.get("target_efectivo") is None for i in items
     )
     checks["fila_campana_b"] = "Campana B" in texto
-    # A7r3 B3 + BIDS 02 T.1: la FILA de Campana B (target null) pinta
-    # "sin target", no % suelto ni chip vacio.
-    _seg_b = texto.split("Campana B", 1)[1].split("</tr>", 1)[0] if "Campana B" in texto else ""
-    checks["celda_campana_b_hueco"] = '<span class="mutado">sin target</span>' in _seg_b
-    checks["celda_campana_b_sin_pct_suelto"] = '<td class="num">%</td>' not in _seg_b
-    checks["celda_campana_b_sin_chip_vacio"] = '<span class="chip"></span>' not in _seg_b
+    # A7r3 B3 + BIDS 02 T.1: la fila de Campana B (meta null) dice "sin meta",
+    # no % suelto ni chip vacio.
+    _seg_b = texto.split("Campana B", 1)[1].split("</li>", 1)[0] if "Campana B" in texto else ""
+    checks["fila_campana_b_sin_meta"] = "sin meta" in _seg_b
+    checks["fila_campana_b_sin_pct_suelto"] = ">%<" not in _seg_b
+    checks["fila_campana_b_sin_chip_vacio"] = '<span class="chip"></span>' not in _seg_b
 
     st_mx, _, html_mx = _http(f"{base}/campanas?plataforma=amazon_mx")
     (evidence / "05-campanas-filtro-mx.html").write_bytes(html_mx)
@@ -1469,10 +1479,25 @@ def cmd_drive_campanas(args: argparse.Namespace) -> None:
     checks["filtro_us_200"] = st_us == 200
     checks["filtro_us_campana_a"] = "Campana A" in texto_us
 
+    st_meli, _, html_meli = _http(f"{base}/campanas?plataforma=meli")
+    (evidence / "07-campanas-filtro-meli.html").write_bytes(html_meli)
+    texto_meli = html_meli.decode("utf-8", errors="replace")
+    checks["filtro_meli_200"] = st_meli == 200
+    checks["filtro_meli_vacio"] = "Ninguna campaña coincide con el filtro." in texto_meli
+
+    st_vista, _, html_vista = _http(f"{base}/campanas?vista=sobre")
+    (evidence / "08-campanas-vista-sobre.html").write_bytes(html_vista)
+    texto_vista = html_vista.decode("utf-8", errors="replace")
+    checks["vista_sobre_200"] = st_vista == 200
+    checks["vista_sobre_solo_grupo"] = (
+        'data-grupo="sobre"' in texto_vista and 'data-grupo="sint"' not in texto_vista
+    )
+    checks["vista_sobre_abierto"] = 'data-grupo="sobre" open' in texto_vista
+
     st_ord, _, html_ord = _http(f"{base}/campanas?ordenar=cost&dir=desc")
     texto_ord = html_ord.decode("utf-8", errors="replace")
     checks["orden_cost_200"] = st_ord == 200
-    checks["orden_cost_aria"] = 'aria-sort="descending"' in texto_ord
+    checks["orden_cost_select"] = 'value="cost" selected' in texto_ord
     checks["orden_cost_campana_a"] = "Campana A" in texto_ord
 
     png = evidence / "04-campanas.png"

@@ -80,7 +80,7 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 | `html[data-tema]`, `button#btn-tema` | tema; el encabezado lleva la accion de la pantalla (o el paginador en Decisiones) y el boton de tema |
 | `.accion-primaria[href="/campanas/nuevas"]` | accion Crear campanas, no una seccion del nav |
 | `canvas#tendencia-amazon_us`, `button[data-tab-canal]`, `button[data-cifra]`, `table.tabla-canales`, `table#serie-amazon_us`, `script#datos-resumen` | Resumen |
-| `form.filtros[action="/campanas"]`, `th[aria-sort]`, `a[href^="/campanas?ordenar="]` | Campanas |
+| `form.buscador-campanas`, `details.filtros-campanas`, `details.grupo-campanas[data-grupo]`, `article.tarjeta-plataforma` | Campanas |
 | `form.decisiones-filtros`, `section.decisiones-dia`, `details.decisiones-grupo`, `nav.paginador` | Decisiones |
 | `section.salud-plataformas`, `article.salud-tarjeta`, `.salud-ciclos-barras`, `script#datos-skips-amazon_us` | Salud |
 | `section.contribucion-plataformas`, `article.contribucion-tarjeta`, `.contribucion-rango` | Contribucion |
