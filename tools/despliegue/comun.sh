@@ -258,13 +258,16 @@ espera_salud() {
 }
 
 # estado_guardas: `alias|ciclos_running|harvest_cola|harvest_jobs|app_cli`; libre = true|0|0|0|0.
+# El tercer campo es harvest en ejecucion (released o applying); pending_veto espera su
+# ventana de veto y no bloquea. Si se agrega a apply_queue.estado un estado de ejecucion
+# nuevo, hay que sumarlo aqui (la lista es cerrada a proposito).
 estado_guardas() {
   local db top cli
   db=$(q <<'SQL'
 SELECT (to_regclass('public.meli_sku_alias') IS NOT NULL)::text
   || '|' || (SELECT count(*) FROM optimizer_cycle WHERE status = 'running')
   || '|' || (SELECT count(*) FROM apply_queue WHERE kind = 'harvest'
-             AND estado NOT IN ('applied', 'failed', 'vetoed', 'discarded'))
+             AND estado IN ('released', 'applying'))
   || '|' || (SELECT count(*) FROM harvest_job WHERE fase NOT IN ('done', 'failed'));
 SQL
 ) || return 1

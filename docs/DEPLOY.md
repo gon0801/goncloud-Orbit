@@ -2510,14 +2510,17 @@ PSQL_READ='sh -c '"'"'DSN=$(docker exec orbit-app-1 printenv ORBIT_DSN_READ); do
    deben dar `0`:
 
    ```bash
-   ssh goncloud "$PSQL -c \"SELECT count(*) AS harvest_no_terminales FROM apply_queue
-     WHERE kind = 'harvest' AND estado NOT IN ('applied','failed','vetoed','discarded');\" \
+   ssh goncloud "$PSQL -c \"SELECT count(*) AS harvest_en_ejecucion FROM apply_queue
+     WHERE kind = 'harvest' AND estado IN ('released','applying');\" \
      -c \"SELECT count(*) AS jobs_en_vuelo FROM harvest_job
      WHERE fase IN ('pending','negative_created','exact_created','hermanas_negadas');\""
    ```
 
-   Si hay filas, se esperan (vencen solas) o se resuelven por `/cortes`
-   antes; **no se despliega encima de un harvest a medias**.
+   En la cola solo cuentan `released` y `applying`: una propuesta en
+   `pending_veto` no es un harvest a medias (espera su ventana de veto y la
+   libera el ciclo, que ya cubren las otras guardas). Si hay filas en
+   ejecución o jobs a medias, se esperan (vencen solas) o se resuelven por
+   `/cortes` antes; **no se despliega encima de un harvest a medias**.
 3. **Goals del grupo 1 en sombra.** Ningún goal del grupo puede estar
    `live`; el resultado esperado es `shadow` u `off` en todas las filas:
 
