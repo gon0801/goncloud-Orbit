@@ -6,160 +6,144 @@
 <a class="btn-crear accion-primaria" href="/campanas/nuevas">Crear campañas</a>
 {% endblock %}
 {% block contenido %}
-<p class="aviso-inmaduro">La ventana 30d incluye siempre días inmaduros (D-8..D-1): los totales y el ACoS aún maduran.</p>
+<p class="aviso-inmaduro">Los últimos 8 días todavía pueden cambiar: Amazon sigue sumando ventas a esos días.{% if presentacion.hay_meli %} Mercado Libre cierra sus cifras uno o dos días después.{% endif %}</p>
 
-<section class="bloque-targets campanas-resumen" aria-labelledby="h-plat">
-  <div class="seccion-cabeza">
-    <h2 id="h-plat">Campañas contra su target</h2>
-    <span class="mutado">Suma de las campañas de esta tabla · ventana 30d</span>
-  </div>
-  <div class="rejilla-plataformas">
-    {% for tarjeta in presentacion.tarjetas %}
-    <article class="tarjeta-plataforma">
-      <div class="tarjeta-cabeza">
-        <h3>{{ tarjeta.etiqueta }} <span class="cifra tarjeta-meta">{{ tarjeta.moneda }} · {{ tarjeta.n | numero }} campañas</span></h3>
-        <span class="cifra target-plataforma">Target efectivo {{ tarjeta.target }}</span>
+<section class="rejilla-plataformas" aria-label="Resumen por plataforma">
+  {% for tarjeta in presentacion.tarjetas %}
+  <article class="tarjeta-plataforma" data-tarjeta="{{ tarjeta.clave }}">
+    <div class="tarjeta-cabeza">
+      <h2>{{ tarjeta.etiqueta }} <span class="tarjeta-meta">· {{ tarjeta.moneda }} · {{ tarjeta.n | numero }} {{ 'campaña' if tarjeta.n == 1 else 'campañas' }}</span></h2>
+      <span class="tarjeta-objetivo">Meta de ACoS <b>{{ tarjeta.meta }}</b></span>
+    </div>
+    <dl class="metricas-plataforma">
+      <div><dt>ACoS</dt><dd class="num acos-tarjeta acos-tarjeta-{{ tarjeta.acos_tono }}">{{ tarjeta.acos }}</dd></div>
+      <div><dt>Gasto</dt><dd class="num">{{ tarjeta.cost }}</dd></div>
+      <div><dt>Ventas</dt><dd class="num">{{ tarjeta.revenue }}</dd></div>
+      <div><dt>Clics</dt><dd class="num">{{ tarjeta.clicks }}</dd></div>
+    </dl>
+    <div class="barra-bloque">
+      <div class="barra" aria-hidden="true">
+        {% for unidad in tarjeta.unidades %}<span class="barra-u barra-{{ unidad }}"></span>{% endfor %}
       </div>
-      <dl class="metricas-plataforma">
-        <div><dt>ACoS</dt><dd class="cifra acos-tarjeta acos-tarjeta-{{ tarjeta.acos_tono }}">{{ tarjeta.acos }}</dd></div>
-        <div><dt>Cost (30d)</dt><dd class="cifra">{{ tarjeta.cost }}</dd></div>
-        <div><dt>Revenue Ads (30d)</dt><dd class="cifra">{{ tarjeta.revenue }}</dd></div>
-        <div><dt>Clicks</dt><dd class="cifra">{{ tarjeta.clicks }}</dd></div>
-      </dl>
-      <div class="barra-bloque">
-        <div class="barra" aria-hidden="true">
-          {% for unidad in tarjeta.unidades %}<span class="barra-u barra-{{ unidad }}"></span>{% endfor %}
-        </div>
-        <ul class="leyenda-estados">
-          {% for segmento in tarjeta.segmentos %}
-          <li><span class="punto punto-{{ segmento.clave }}" aria-hidden="true"></span>{{ segmento.etiqueta }} <span class="cifra">{{ segmento.n | numero }}</span></li>
-          {% endfor %}
-        </ul>
-      </div>
-      <p class="frase-plataforma">{{ tarjeta.frase }}</p>
-    </article>
-    {% endfor %}
-  </div>
+      <ul class="leyenda-estados">
+        {% for segmento in tarjeta.segmentos %}
+        <li><span class="punto punto-{{ segmento.clave }}" aria-hidden="true"></span>{{ segmento.etiqueta }} <span class="num">{{ segmento.n | numero }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <p class="linea-pujas">{{ tarjeta.pujas }}</p>
+  </article>
+  {% endfor %}
 </section>
 
-<section class="lista-campanas campanas-lista superficie" aria-labelledby="h-lista">
+<section class="campanas-lista superficie" aria-labelledby="h-lista">
   <div class="lista-cabeza">
-    <h2 id="h-lista">Lista de campañas</h2>
-    <div role="tablist" aria-label="Vista rápida">
-      {% for pestana in presentacion.pestanas %}
-      <a role="tab" href="{{ pestana.href }}" aria-selected="{{ 'true' if pestana.activa else 'false' }}">{{ pestana.etiqueta }} <span class="cifra">{{ pestana.n | numero }}</span></a>
-      {% endfor %}
+    <h2 id="h-lista">Campañas <span class="conteo-total">· {{ presentacion.total | numero }}</span></h2>
+    <div class="lista-herramientas">
+      <form class="buscador-campanas" method="get" action="/campanas">
+        {% for nombre_param, valor in vista.ocultos_busqueda %}<input type="hidden" name="{{ nombre_param }}" value="{{ valor }}">{% endfor %}
+        <label class="solo-lectores" for="buscar-campana">Buscar campaña</label>
+        <input id="buscar-campana" type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="Buscar campaña">
+      </form>
+      <details class="filtros-campanas"{% if vista.hay_filtros %} open{% endif %}>
+        <summary class="boton-secundario">Filtros</summary>
+        <form class="filtros" method="get" action="/campanas">
+          {% if vista.vista_rapida != "todas" %}<input type="hidden" name="vista" value="{{ vista.vista_rapida }}">{% endif %}
+          <label>Plataforma
+            <select name="plataforma">
+              <option value="">todas</option>
+              {% for p in vista.plataformas %}
+              <option value="{{ p }}"{% if vista.filtros.plataforma == p %} selected{% endif %}>{{ p | etiqueta("plataforma") }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Estado
+            <select name="estado">
+              <option value="">todos</option>
+              <option value="ENABLED"{% if vista.filtros.estado == "ENABLED" %} selected{% endif %}>activa</option>
+              <option value="PAUSED"{% if vista.filtros.estado == "PAUSED" %} selected{% endif %}>pausada</option>
+              <option value="ARCHIVED"{% if vista.filtros.estado == "ARCHIVED" %} selected{% endif %}>archivada</option>
+            </select>
+          </label>
+          <label>Campaña
+            <input type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="nombre">
+          </label>
+          <label>De dónde sale la meta
+            <select name="procedencia">
+              <option value="">todas</option>
+              {% for p in vista.peldanos %}
+              <option value="{{ p }}"{% if vista.filtros.procedencia == p %} selected{% endif %}>{{ p | etiqueta("procedencia") }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Gasto
+            <input type="search" name="cost" value="{{ vista.filtros.cost or "" }}" placeholder="30d">
+          </label>
+          <label>Ventas
+            <input type="search" name="revenue" value="{{ vista.filtros.revenue or "" }}" placeholder="30d">
+          </label>
+          <label>Clics
+            <input type="search" name="clicks" value="{{ vista.filtros.clicks or "" }}">
+          </label>
+          <label>ACoS
+            <input type="search" name="acos" value="{{ vista.filtros.acos or "" }}" placeholder="% o sin ventas">
+          </label>
+          <label>Meta de ACoS
+            <input type="search" name="target" value="{{ vista.filtros.target or "" }}">
+          </label>
+          <label>Ordenar por
+            <select name="ordenar">
+              <option value="">Orden original</option>
+              {% for clave, texto in vista.columnas %}
+              <option value="{{ clave }}"{% if vista.ordenar == clave %} selected{% endif %}>{{ texto }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Dirección
+            <select name="dir">
+              <option value="asc"{% if vista.dir != "desc" %} selected{% endif %}>Ascendente</option>
+              <option value="desc"{% if vista.dir == "desc" %} selected{% endif %}>Descendente</option>
+            </select>
+          </label>
+          <button type="submit">Filtrar</button>
+          {% if vista.activo %}<a class="limpiar-filtros" href="{{ vista.href_limpiar }}">Limpiar</a>{% endif %}
+        </form>
+      </details>
     </div>
   </div>
 
-  <form class="filtros" method="get" action="/campanas">
-    {% if vista.ordenar %}<input type="hidden" name="ordenar" value="{{ vista.ordenar }}">{% endif %}
-    {% if vista.dir %}<input type="hidden" name="dir" value="{{ vista.dir }}">{% endif %}
-    {% if vista.vista_rapida != "todas" %}<input type="hidden" name="vista" value="{{ vista.vista_rapida }}">{% endif %}
-    <label>Plataforma
-      <select name="plataforma">
-        <option value="">todas</option>
-        {% for p in vista.plataformas %}
-        <option value="{{ p }}"{% if vista.filtros.plataforma == p %} selected{% endif %}>{{ p | etiqueta("plataforma") }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Estado
-      <select name="estado">
-        <option value="">todos</option>
-        <option value="ENABLED"{% if vista.filtros.estado == "ENABLED" %} selected{% endif %}>activa</option>
-        <option value="PAUSED"{% if vista.filtros.estado == "PAUSED" %} selected{% endif %}>pausada</option>
-        <option value="ARCHIVED"{% if vista.filtros.estado == "ARCHIVED" %} selected{% endif %}>archivada</option>
-      </select>
-    </label>
-    <label>Campaña
-      <input type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="nombre">
-    </label>
-    <label>Procedencia
-      <select name="procedencia">
-        <option value="">todas</option>
-        {% for p in vista.peldanos %}
-        <option value="{{ p }}"{% if vista.filtros.procedencia == p %} selected{% endif %}>{{ p | etiqueta("procedencia") }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit">Filtrar</button>
-    {% if vista.activo %}<a href="{{ vista.href_limpiar }}">Limpiar</a>{% endif %}
-    <details class="filtros-avanzados" {% if vista.filtros.cost or vista.filtros.revenue or vista.filtros.clicks or vista.filtros.acos or vista.filtros.target %}open{% endif %}>
-      <summary>Filtros por métricas</summary><div>
-    <label>Cost
-      <input type="search" name="cost" value="{{ vista.filtros.cost or "" }}" placeholder="30d">
-    </label>
-    <label>Revenue Ads
-      <input type="search" name="revenue" value="{{ vista.filtros.revenue or "" }}" placeholder="30d">
-    </label>
-    <label>Clicks
-      <input type="search" name="clicks" value="{{ vista.filtros.clicks or "" }}">
-    </label>
-    <label>ACoS
-      <input type="search" name="acos" value="{{ vista.filtros.acos or "" }}" placeholder="% o sin ventas">
-    </label>
-    <label>Target
-      <input type="search" name="target" value="{{ vista.filtros.target or "" }}">
-    </label>
-      </div>
-    </details>
-  </form>
+  <p class="contador-campanas"><span class="num">{{ presentacion.mostradas | numero }}</span> de <span class="num">{{ presentacion.total | numero }}</span> campañas</p>
 
-  <p class="leyenda"><span class="cifra">{{ presentacion.mostradas | numero }} de {{ presentacion.total | numero }} campañas · ventana 30d incluye inmaduros</span><span>Clic en una columna para ordenar</span></p>
-
-  <div class="tabla-scroll" role="region" aria-label="Tabla de campañas" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th aria-sort="{% if vista.ordenar == 'nombre' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.nombre }}">Campaña{% if vista.ordenar == 'nombre' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th aria-sort="{% if vista.ordenar == 'estado' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.estado }}">Estado{% if vista.ordenar == 'estado' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th aria-sort="{% if vista.ordenar == 'plataforma' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.plataforma }}">Plataforma{% if vista.ordenar == 'plataforma' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th class="num" aria-sort="{% if vista.ordenar == 'cost' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.cost }}">Cost (30d){% if vista.ordenar == 'cost' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th class="num" aria-sort="{% if vista.ordenar == 'revenue' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.revenue }}">Revenue Ads (30d){% if vista.ordenar == 'revenue' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th class="num" aria-sort="{% if vista.ordenar == 'clicks' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.clicks }}">Clicks{% if vista.ordenar == 'clicks' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th class="num" aria-sort="{% if vista.ordenar == 'acos' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.acos }}">ACoS{% if vista.ordenar == 'acos' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th class="num" aria-sort="{% if vista.ordenar == 'target' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.target }}">Target efectivo{% if vista.ordenar == 'target' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-        <th aria-sort="{% if vista.ordenar == 'procedencia' %}{% if vista.dir == 'desc' %}descending{% else %}ascending{% endif %}{% else %}none{% endif %}"><a href="{{ vista.hrefs_orden.procedencia }}">Procedencia{% if vista.ordenar == 'procedencia' %}{% if vista.dir == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for fila in filas %}
+  {% for grupo in presentacion.grupos %}
+  <details class="grupo-campanas grupo-{{ grupo.clave }}" data-grupo="{{ grupo.clave }}"{% if grupo.abierto %} open{% endif %}>
+    <summary>
+      <span class="punto punto-{{ grupo.clave }}" aria-hidden="true"></span>
+      <b>{{ grupo.etiqueta }}</b>
+      <span class="pildora-conteo num">{{ grupo.n | numero }}</span>
+      <span class="flecha" aria-hidden="true"></span>
+    </summary>
+    <ul class="filas-campana">
+      {% for fila in grupo.filas %}
       {% set item = fila.item %}
-      <tr{% if fila.clase %} class="{{ fila.clase }}"{% endif %}>
-        <td><span data-dato-libre>{{ item.nombre or "—" }}</span>
-          {% if item.goal %}
-          <div class="mutado">Meta por {{ item.goal.scope | etiqueta("alcance_goal") | lower }} · {{ item.goal.mode | etiqueta("modo") }}
-            · puja mínima {{ item.goal.floor | dinero }} · máxima {{ item.goal.ceiling | dinero }}{% if not item.goal.enabled %} · <span class="alerta">apagada</span>{% endif %}</div>
-          {% else %}<div class="mutado">sin goal</div>{% endif %}
-        </td>
-        <td>
-          {% if item.status == "ENABLED" %}<span class="chip ok">activa</span>
-          {% elif item.status == "PAUSED" %}<span class="chip">pausada</span>
-          {% elif item.status == "ARCHIVED" %}<span class="chip mutado">archivada</span>
-          {% elif item.status %}<span class="chip">{{ item.status | etiqueta("estado_campana") }}</span>
-          {% else %}<span class="mutado">—</span>{% endif %}
-        </td>
-        <td>{{ item.plataforma | etiqueta("plataforma") }} · {{ item.moneda }}</td>
-        <td class="num">{% if item.metricas_30d.cost is none %}<span class="mutado">—</span>{% else %}{{ item.metricas_30d.cost | dinero }}{% endif %}</td>
-        <td class="num">{% if item.metricas_30d.ad_revenue is none %}<span class="mutado">—</span>{% else %}{{ item.metricas_30d.ad_revenue | dinero }}{% endif %}</td>
-        <td class="num">{% if item.metricas_30d.clicks is none %}<span class="mutado">—</span>{% else %}{{ item.metricas_30d.clicks | numero }}{% endif %}</td>
-        <td class="num celda-acos">
-          {% if item.metricas_30d.sin_ventas %}<span class="chip chip-sinventas">sin ventas</span>
-          {% elif item.metricas_30d.acos %}<span class="acos{% if fila.estado %} acos-{{ fila.estado.clave }}{% endif %}">{{ item.metricas_30d.acos | pct }}</span>
-          {% else %}<span class="mutado">—</span>{% endif %}
-          {% if fila.estado %}<span class="estado-etiqueta estado-{{ fila.estado.clave }}">{{ fila.estado.etiqueta }}</span>{% endif %}
-        </td>
-        <td class="num">{% if item.target_efectivo is none or item.target_efectivo.valor is none %}<span class="mutado">sin target</span>{% else %}{{ item.target_efectivo.valor | pct }}{% endif %}</td>
-        <td>{% if item.target_efectivo is none or item.target_efectivo.peldano is none %}<span class="mutado">sin target</span>{% else %}<span class="chip">{{ item.target_efectivo.peldano | etiqueta("procedencia") }}</span>{% endif %}</td>
-      </tr>
+      <li class="fila-campana {{ fila.clase }}">
+        <div class="fila-texto"><b>{{ item.nombre or "—" }}</b><span>{{ fila.subtitulo }}</span></div>
+        <div class="fila-cifra"><b>{{ fila.cost_txt }}</b><span>Gasto</span></div>
+        <div class="fila-cifra"><b>{{ fila.revenue_txt }}</b><span>Ventas</span></div>
+        <div class="fila-cifra"><b class="num">{{ fila.clicks_txt }}</b><span>Clics</span></div>
+        <div class="fila-cifra fila-acos"><b class="num acos-{{ grupo.clave }}">{{ fila.acos_txt }}</b><span>ACoS</span></div>
+        <div class="fila-pildora">{% if grupo.clave == "sobre" %}<span class="pildora pildora-sobre">{{ fila.estado.etiqueta }}</span>{% endif %}</div>
+        <div class="fila-movil">
+          <div class="fila-movil-texto"><b>{{ item.nombre or "—" }}</b><span>{{ fila.movil_linea }}</span></div>
+          <div class="fila-movil-valor"><b class="num acos-{{ grupo.clave }}">{{ fila.movil_valor }}</b>{% if fila.movil_etiqueta %}<span class="tenue-{{ grupo.clave }}">{{ fila.movil_etiqueta }}</span>{% endif %}</div>
+        </div>
+      </li>
       {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% if vista.activo and not filas %}
-  <p class="mutado">Ninguna campaña coincide con el filtro.</p>
+    </ul>
+  </details>
+  {% endfor %}
+
+  {% if vista.activo and not presentacion.filas %}
+  <p class="mutado sin-resultados">Ninguna campaña coincide con el filtro.</p>
   {% endif %}
-  <p class="nota-estados">Estado frente al target: “En target” = ACoS ≤ target efectivo · “Sobre target” = ACoS &gt; target efectivo (se muestra la diferencia en puntos) · “Gasto sin venta” = cost mayor a 0 sin revenue · “Sin actividad” = cost 0.</p>
 </section>
 {% endblock %}

@@ -818,11 +818,9 @@ def test_ui_campanas_target_null_pinta_hueco_visible(monkeypatch):
         monkeypatch.setenv("ORBIT_DSN_READ", dsn)
         html = TestClient(app).get("/campanas").text
         assert "Campana B" in html
-        assert '<td class="num">%</td>' not in html, "target null pinta % suelto"
+        assert "sin meta" in html, "target null se lee «sin meta», nunca un % suelto"
+        assert "Amazon US · USD · activa · sin meta" in html
         assert '<span class="chip"></span>' not in html, "target null pinta chip vacio"
-        assert html.count('<span class="mutado">sin target</span>') == 2, (
-            "metricas completas: los unicos huecos son valor y chip del target"
-        )
 
 
 @pytest.mark.skipif(
@@ -1168,10 +1166,11 @@ def _html_campanas(monkeypatch, items: list[dict], **params) -> str:
         app.dependency_overrides.pop(_conexion_lectura, None)
 
 
-def test_ui_campanas_formulario_y_headers_ordenables(monkeypatch):
-    """La pantalla tiene el form GET (CSP: cero JS) y headers con href de
-    sort para las columnas utiles. Goal no se ordena: es texto compuesto."""
+def test_ui_campanas_formulario_y_orden_disponible(monkeypatch):
+    """El buscador y el panel «Filtros» son form GET (CSP: cero JS) con los
+    mismos nombres de parametro; el orden vive en un selector, no en headers."""
     html = _html_campanas(monkeypatch, _lote_campanas()).text
+    assert 'class="buscador-campanas"' in html
     assert 'class="filtros"' in html
     assert 'method="get"' in html
     assert 'name="plataforma"' in html
@@ -1180,10 +1179,12 @@ def test_ui_campanas_formulario_y_headers_ordenables(monkeypatch):
     assert 'name="acos"' in html
     assert 'name="cost"' in html
     assert 'name="revenue"' in html
-    assert 'href="/campanas?ordenar=plataforma&amp;dir=asc"' in html
-    assert 'href="/campanas?ordenar=estado&amp;dir=asc"' in html
-    assert 'href="/campanas?ordenar=clicks&amp;dir=desc"' in html
-    assert 'href="/campanas?ordenar=acos&amp;dir=desc"' in html
+    assert 'name="nombre"' in html
+    assert 'name="ordenar"' in html
+    assert 'name="dir"' in html
+    assert "Ordenar por" in html
+    assert "Meta de ACoS" in html
+    assert ">Gasto</option>" in html
     assert "ordenar=goal" not in html
     assert "impressions" not in html
     assert ">orders<" not in html.lower()
@@ -1200,8 +1201,9 @@ def test_ui_campanas_query_filtra_y_ordena_en_el_html(monkeypatch):
     assert "Gama MX" not in filtrado
     assert "Ninguna campaña coincide" not in filtrado
     ordenado = _html_campanas(monkeypatch, lote, ordenar="clicks", dir="desc").text
-    assert ordenado.index("Alfa US") < ordenado.index("Gama MX") < ordenado.index("Beta US")
-    assert 'aria-sort="descending"' in ordenado
+    assert ordenado.index("Alfa US") < ordenado.index("Gama MX")
+    assert 'value="clicks" selected' in ordenado
+    assert 'value="desc" selected' in ordenado
     mx = _html_campanas(monkeypatch, lote, plataforma="amazon_mx").text
     assert "Gama MX" in mx and "Alfa US" not in mx
     vacio = _html_campanas(monkeypatch, lote, estado="ARCHIVED").text
@@ -1209,9 +1211,11 @@ def test_ui_campanas_query_filtra_y_ordena_en_el_html(monkeypatch):
 
 
 def test_ui_campanas_vocabulario_query_cerrado(monkeypatch):
-    """plataforma/estado/ordenar/dir ajenos -> 422 (Literal del feed)."""
+    """plataforma/estado/ordenar/dir ajenos -> 422. Mercado Libre ya es una
+    plataforma valida de esta pantalla."""
     lote = _lote_campanas()
-    assert _html_campanas(monkeypatch, lote, plataforma="meli").status_code == 422
+    assert _html_campanas(monkeypatch, lote, plataforma="meli").status_code == 200
+    assert _html_campanas(monkeypatch, lote, plataforma="walmart").status_code == 422
     assert _html_campanas(monkeypatch, lote, estado="ON").status_code == 422
     assert _html_campanas(monkeypatch, lote, ordenar="impressions").status_code == 422
     assert _html_campanas(monkeypatch, lote, dir="up").status_code == 422
@@ -1236,9 +1240,11 @@ def test_estado_fila_sigue_el_orden_del_diseno():
     )
     sobre = estado_de(_item_campana("Z", cost="30.0000", revenue="100.0000", acos="30.00"))
     assert sobre.clave == "sobre"
-    assert sobre.etiqueta == "+5.00 pp sobre target"
+    assert sobre.etiqueta == "+5.00 pp sobre la meta"
     assert estado_de(_item_campana("Z", acos="25.00")).clave == "en"
-    assert estado_de(_item_campana("Z", cost=None, revenue=None, acos=None)) is None
+    assert estado_de(_item_campana("Z", acos="25.00")).etiqueta == "En meta"
+    sin_dato = estado_de(_item_campana("Z", cost=None, revenue=None, acos=None))
+    assert sin_dato.clave == "sint" and sin_dato.etiqueta == "Sin meta"
 
 
 def test_tarjeta_varios_targets_no_inventa_uno_y_none_no_suma_parcial():
@@ -1257,31 +1263,101 @@ def test_tarjeta_varios_targets_no_inventa_uno_y_none_no_suma_parcial():
         ),
         _item_campana("D", plataforma="amazon_us", cost="4.0000", revenue="10.0000", clicks=2),
     ]
-    pres = presenta_campanas(items, "todas", lambda clave: f"/campanas?vista={clave}")
+    pres = presenta_campanas(items, "todas")
     mx, us = pres.tarjetas
     assert mx.etiqueta == "Amazon MX"
-    assert mx.target == "varios targets"
+    assert mx.meta == "varias metas"
     assert mx.acos_tono == "neutro"
     assert us.cost == "—"
     assert us.clicks == "—"
-    assert pres.pestanas[0].n == 4
+    assert [grupo.clave for grupo in pres.grupos] == ["sobre", "en"]
+    assert pres.total == 4
 
 
 def test_ui_campanas_vista_rapida_filtra_tabla_y_conserva_tarjetas(monkeypatch):
-    """La pestaña recorta la tabla. Las tarjetas siguen la lista del formulario."""
+    """La vista recorta la lista a su grupo, abierto. Las tarjetas siguen la
+    lista completa del formulario."""
     lote = _lote_campanas()
     html = _html_campanas(monkeypatch, lote, vista="sobre").text
     assert "Beta US" in html
     assert "Alfa US" not in html
     assert "Gama MX" not in html
-    assert "<h3>Amazon MX " in html
-    assert "<h3>Amazon US " in html
-    assert "1 de 4 campañas" in html
-    assert "vista=sobre" in html
-    assert 'aria-selected="true"' in html
+    assert "<h2>Amazon MX " in html
+    assert "<h2>Amazon US " in html
+    assert 'data-grupo="sobre"' in html
+    assert 'class="grupo-campanas grupo-sobre" data-grupo="sobre" open' in html
+    assert '1</span> de <span class="num">4</span> campañas' in html
+    assert 'value="sobre"' in html
     mx = _html_campanas(monkeypatch, lote, plataforma="amazon_mx").text
-    assert "<h3>Amazon MX " in mx
-    assert "<h3>Amazon US " not in mx
+    assert "<h2>Amazon MX " in mx
+    assert "<h2>Amazon US " not in mx
+
+
+def _lote_por_estado() -> list[dict]:
+    """Una fila en cada grupo, en orden de insercion distinto al de grupos."""
+    return [
+        _item_campana("En meta US", cost="10.0000", revenue="50.0000", acos="20.00"),
+        _item_campana("Gasto US", cost="10.0000", revenue="0.0000", acos=None, sin_ventas=True),
+        _item_campana("Sin meta MX", plataforma="amazon_mx", target=None),
+        _item_campana("Sobre US", cost="30.0000", revenue="100.0000", acos="30.00"),
+        _item_campana("Inactiva US", cost="0.0000", revenue="0.0000", acos=None),
+    ]
+
+
+def test_ui_campanas_grupos_en_orden_y_abiertos(monkeypatch):
+    """Los cinco grupos salen en el orden aprobado; los tres que piden
+    atencion abren y los dos que van bien quedan cerrados."""
+    html = _html_campanas(monkeypatch, _lote_por_estado()).text
+    posiciones = [
+        html.index(f'data-grupo="{clave}"')
+        for clave in ("gasto", "sobre", "sint", "en", "inactiva")
+    ]
+    assert posiciones == sorted(posiciones)
+    for clave in ("gasto", "sobre", "sint"):
+        assert f'data-grupo="{clave}" open' in html
+    for clave in ("en", "inactiva"):
+        assert f'data-grupo="{clave}">' in html
+        assert f'data-grupo="{clave}" open' not in html
+    for texto_grupo in (
+        "Gasto sin venta",
+        "Sobre la meta",
+        "Sin meta",
+        "En meta",
+        "Sin actividad",
+    ):
+        assert texto_grupo in html
+
+
+def test_ui_campanas_vista_sobre_deja_solo_ese_grupo(monkeypatch):
+    html = _html_campanas(monkeypatch, _lote_por_estado(), vista="sobre").text
+    assert 'data-grupo="sobre"' in html
+    for clave in ("gasto", "sint", "en", "inactiva"):
+        assert f'data-grupo="{clave}"' not in html
+    assert "Sobre US" in html
+    assert "Gasto US" not in html
+
+
+def test_ui_campanas_meli_tarjeta_y_grupo_sin_meta(monkeypatch):
+    """Mercado Libre entra como tarjeta propia, sin meta ni pujas de Orbit,
+    y sus campanas caen en «Sin meta» (abierto)."""
+    item = _item_campana("SCALE_ML_ARRAS", plataforma="meli", target=None, status=None)
+    item["target_efectivo"] = None
+    item["goal"] = None
+    html = _html_campanas(monkeypatch, [item]).text
+    assert "<h2>Mercado Libre " in html
+    assert "Orbit no ajusta las pujas de Mercado Libre" in html
+    assert 'data-grupo="sint" open' in html
+    assert "Mercado Libre · MXN · sin meta" in html
+    meli = _html_campanas(monkeypatch, [item], plataforma="meli").text
+    assert "SCALE_ML_ARRAS" in meli
+
+
+def test_ui_campanas_sin_target_en_la_copia_visible(monkeypatch):
+    """La pantalla ya no habla de «target»: se lee «meta» en todo el texto."""
+    html = _html_campanas(monkeypatch, _lote_por_estado()).text
+    principal = html.split('<main id="contenido"', 1)[1].split("</main>", 1)[0]
+    texto = re.sub(r"<[^>]+>", " ", principal)
+    assert "target" not in texto.lower(), texto
 
 
 # ---------------------------------------------------------------------------
@@ -2103,12 +2179,12 @@ def test_ui_settings_global_shadow_no_trae_ausente():
     assert '<option value="shadow" selected>Práctica</option>' in bloque
 
 
-def test_ui_campanas_sin_target_dice_sin_target(monkeypatch):
-    """Una campana sin target congelado dice "sin target" en /campanas."""
+def test_ui_campanas_sin_target_dice_sin_meta(monkeypatch):
+    """Una campana sin meta congelada dice "sin meta" en /campanas."""
     item = _item_campana("Zeta US")
     item["target_efectivo"] = None
     html = _html_campanas(monkeypatch, [item]).text
-    assert "sin target" in html
+    assert "sin meta" in html
 
 
 def test_ui_cortes_propuesta_sin_target_dice_sin_target():

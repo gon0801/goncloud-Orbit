@@ -1,8 +1,9 @@
 """Presentacion de /campanas. No calcula metricas: clasifica y suma filas.
 
 Las filas ya vienen de `dash.campanas` y de `filtra_y_ordena_campanas`.
-Aqui solo se decide el estado visual, las tarjetas por plataforma y la
-vista rapida. Una suma con un None queda en None (no se publica un parcial).
+Aqui solo se decide el estado visual, las tarjetas por plataforma y los
+grupos de la lista. Una suma con un None queda en None (no se publica un
+parcial) y cada plataforma conserva su moneda.
 """
 
 from __future__ import annotations
@@ -10,16 +11,24 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from urllib.parse import urlencode
 
-from app.dashboard_resumen import acos_texto
+from app.dashboard_resumen import CANALES, acos_texto
 from app.etiquetas import etiqueta as etiqueta_de
-from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.goals import PELDANOS_CASCADA
 
-VISTAS_RAPIDAS = frozenset({"todas", "sobre", "gasto", "en", "inactiva"})
+# Grupos de la lista, en el orden aprobado. Los tres primeros abren por
+# defecto: son los que piden atencion. Un grupo vacio no se pinta.
+GRUPOS_ESTADO = (
+    ("gasto", "Gasto sin venta", True),
+    ("sobre", "Sobre la meta", True),
+    ("sint", "Sin meta", True),
+    ("en", "En meta", False),
+    ("inactiva", "Sin actividad", False),
+)
 
-# Columnas que YA estan en campanas.html. No se inventan orders/impressions.
+VISTAS_RAPIDAS = frozenset({clave for clave, _etiqueta, _abierto in GRUPOS_ESTADO} | {"todas"})
+
+# Columnas que YA estan en la pantalla. No se inventan orders/impressions.
 COLUMNAS_ORDEN = (
     "nombre",
     "estado",
@@ -32,23 +41,27 @@ COLUMNAS_ORDEN = (
     "procedencia",
 )
 COLUMNAS_NUMERICAS = frozenset({"cost", "revenue", "clicks", "acos", "target"})
+COLUMNAS_TEXTO = {
+    "nombre": "Campaña",
+    "estado": "Estado",
+    "plataforma": "Plataforma",
+    "cost": "Gasto",
+    "revenue": "Ventas",
+    "clicks": "Clics",
+    "acos": "ACoS",
+    "target": "Meta de ACoS",
+    "procedencia": "De dónde sale la meta",
+}
 ESTADOS_CAMPANA = ("ENABLED", "PAUSED", "ARCHIVED")
 
-_PESTANAS = (
-    ("todas", "Todas"),
-    ("sobre", "Sobre target"),
-    ("gasto", "Gasto sin venta"),
-    ("en", "En target"),
-    ("inactiva", "Sin actividad"),
-)
 _BARRA = (
-    ("en", "En target"),
-    ("sobre", "Sobre target"),
+    ("en", "En meta"),
+    ("sobre", "Sobre la meta"),
     ("gasto", "Gasto sin venta"),
-    ("sint", "Sin target"),
+    ("sint", "Sin meta"),
     ("inactiva", "Sin actividad"),
 )
-_ORDEN_PLATAFORMA = ("amazon_mx", "amazon_us")
+_ORDEN_PLATAFORMA = ("amazon_mx", "amazon_us", "meli")
 
 
 def _num(valor) -> Decimal | None:
@@ -69,7 +82,7 @@ def _suma(valores: list[Decimal | None]) -> Decimal | None:
 def _texto_dinero(total: Decimal | None) -> str:
     if total is None:
         return "—"
-    return f"{total:,.2f}"
+    return f"${total:,.2f}"
 
 
 def _texto_clicks(total: Decimal | None) -> str:
@@ -78,6 +91,20 @@ def _texto_clicks(total: Decimal | None) -> str:
     if total == total.to_integral_value():
         return f"{int(total):,}"
     return f"{total:,.2f}"
+
+
+def _texto_pct(valor) -> str | None:
+    numero = _num(valor)
+    if numero is None:
+        return None
+    return f"{numero:,.2f} %"
+
+
+def _dos_decimales(valor) -> str:
+    numero = _num(valor)
+    if numero is None:
+        return str(valor)
+    return f"{numero:,.2f}"
 
 
 @dataclass(frozen=True)
@@ -97,10 +124,10 @@ def _target_valor(item: dict) -> str | None:
 
 
 def estado_de(item: dict) -> EstadoFila | None:
-    """Orden del diseño: inactiva, gasto sin venta, sin target, sobre, en.
+    """Orden del diseno: inactiva, gasto sin venta, sin meta, sobre, en.
 
-    Un rango o «mixto» no es un target unico: no se compara y no se llama
-    «sin target». Cost o revenue desconocidos no se tratan como cero.
+    Un rango o «mixto» no es una meta unica: no se compara y no se llama
+    «sin meta». Cost o revenue desconocidos no se tratan como cero.
     """
     metricas = item.get("metricas_30d") or {}
     cost = _num(metricas.get("cost"))
@@ -112,14 +139,17 @@ def estado_de(item: dict) -> EstadoFila | None:
     valor = _target_valor(item)
     target = _num(valor) if valor is not None else None
     if cost is not None and cost > 0 and valor is None:
-        return EstadoFila("sint", "Sin target")
+        return EstadoFila("sint", "Sin meta")
     acos = _num(metricas.get("acos"))
     if target is None or acos is None:
-        return None
+        # Sin una meta unica contra la que comparar (rango, mixto o dato
+        # incompleto) la fila sigue visible en «Sin meta»: no se inventa 0
+        # ni se pierde una campana con dinero en juego.
+        return EstadoFila("sint", "Sin meta")
     if acos > target:
         diff = (acos - target).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        return EstadoFila("sobre", f"+{diff} pp sobre target")
-    return EstadoFila("en", "En target")
+        return EstadoFila("sobre", f"+{diff} pp sobre la meta")
+    return EstadoFila("en", "En meta")
 
 
 @dataclass(frozen=True)
@@ -133,6 +163,87 @@ class FilaVista:
             return ""
         return f"fila-{self.estado.clave}"
 
+    @property
+    def plataforma(self) -> str:
+        return str(self.item.get("plataforma") or "")
+
+    @property
+    def plataforma_etiqueta(self) -> str:
+        return etiqueta_de(self.plataforma, "plataforma")
+
+    @property
+    def moneda(self) -> str:
+        return str(self.item.get("moneda") or "—")
+
+    @property
+    def estado_texto(self) -> str | None:
+        status = self.item.get("status")
+        if not status:
+            return None
+        return etiqueta_de(str(status), "estado_campana").lower()
+
+    @property
+    def meta_texto(self) -> str:
+        target = self.item.get("target_efectivo")
+        if not isinstance(target, dict) or target.get("valor") is None:
+            return "sin meta"
+        valor = str(target.get("valor"))
+        pct = _texto_pct(valor)
+        texto = f"meta {pct if pct is not None else f'{valor} %'}"
+        peldano = target.get("peldano")
+        if peldano:
+            texto += f" ({etiqueta_de(str(peldano), 'procedencia').lower()})"
+        return texto
+
+    @property
+    def cost_txt(self) -> str:
+        return _texto_dinero(_num((self.item.get("metricas_30d") or {}).get("cost")))
+
+    @property
+    def revenue_txt(self) -> str:
+        return _texto_dinero(_num((self.item.get("metricas_30d") or {}).get("ad_revenue")))
+
+    @property
+    def clicks_txt(self) -> str:
+        return _texto_clicks(_num((self.item.get("metricas_30d") or {}).get("clicks")))
+
+    @property
+    def acos_txt(self) -> str:
+        metricas = self.item.get("metricas_30d") or {}
+        if metricas.get("sin_ventas"):
+            return "sin ventas"
+        return _texto_pct(metricas.get("acos")) or "—"
+
+    @property
+    def subtitulo(self) -> str:
+        partes = [self.plataforma_etiqueta, self.moneda]
+        if self.estado_texto:
+            partes.append(self.estado_texto)
+        partes.append(self.meta_texto)
+        return " · ".join(partes)
+
+    @property
+    def movil_valor(self) -> str:
+        if self.estado is not None and self.estado.clave == "gasto":
+            return self.cost_txt
+        return self.acos_txt
+
+    @property
+    def movil_etiqueta(self) -> str:
+        if self.estado is not None and self.estado.clave == "gasto":
+            return "gastado"
+        if self.estado is not None and self.estado.clave == "sobre":
+            return self.estado.etiqueta
+        return ""
+
+    @property
+    def movil_linea(self) -> str:
+        if self.estado is not None and self.estado.clave == "gasto":
+            clics = self.clicks_txt
+            plural = "clic" if clics == "1" else "clics"
+            return f"{self.plataforma_etiqueta} · Ventas {self.revenue_txt} · {clics} {plural}"
+        return f"{self.plataforma_etiqueta} · Gasto {self.cost_txt} · Ventas {self.revenue_txt}"
+
 
 @dataclass(frozen=True)
 class Segmento:
@@ -143,10 +254,11 @@ class Segmento:
 
 @dataclass(frozen=True)
 class TarjetaPlataforma:
+    clave: str
     etiqueta: str
     moneda: str
     n: int
-    target: str
+    meta: str
     acos: str
     acos_tono: str
     cost: str
@@ -154,29 +266,30 @@ class TarjetaPlataforma:
     clicks: str
     segmentos: tuple[Segmento, ...]
     unidades: tuple[str, ...]
-    frase: str
+    pujas: str
 
 
 @dataclass(frozen=True)
-class Pestana:
+class GrupoCampanas:
     clave: str
     etiqueta: str
     n: int
-    href: str
-    activa: bool
+    abierto: bool
+    filas: tuple[FilaVista, ...]
 
 
 @dataclass(frozen=True)
 class PresentacionCampanas:
     tarjetas: tuple[TarjetaPlataforma, ...]
-    pestanas: tuple[Pestana, ...]
+    grupos: tuple[GrupoCampanas, ...]
     filas: tuple[FilaVista, ...]
     total: int
     mostradas: int
     vista: str
+    hay_meli: bool
 
 
-def _target_tarjeta(filas: list[FilaVista]) -> tuple[str, Decimal | None]:
+def _meta_tarjeta(filas: list[FilaVista]) -> tuple[str, Decimal | None]:
     vistos: list[str] = []
     for fila in filas:
         valor = _target_valor(fila.item)
@@ -184,14 +297,14 @@ def _target_tarjeta(filas: list[FilaVista]) -> tuple[str, Decimal | None]:
             continue
         vistos.append(valor)
     if not vistos:
-        return "sin target", None
+        return "sin meta", None
     if len(vistos) > 1:
-        return "varios targets", None
+        return "varias metas", None
     unico = vistos[0]
     numero = _num(unico)
     if numero is None:
-        return unico, None
-    return f"{unico}%", numero
+        return f"{unico} %" if not unico.rstrip().endswith("%") else unico, None
+    return f"{numero:,.2f} %", numero
 
 
 def _moneda(filas: list[FilaVista]) -> str:
@@ -207,58 +320,39 @@ def _moneda(filas: list[FilaVista]) -> str:
     return str(monedas[0])
 
 
-def _frase(
-    *,
-    n: int,
-    en: int,
-    sobre: int,
-    sinv: int,
-    inact: int,
-    sint: int,
-    moneda: str,
-    gasto: str,
-    target_txt: str,
-    target_num: Decimal | None,
-    acos_txt: str,
-) -> str:
-    if sobre > 0 and en == 0 and target_num is not None and acos_txt.endswith("%"):
-        if sobre == 1:
-            cabeza = (
-                f"La campaña con ventas está sobre el target de {target_txt}; "
-                f"ACoS combinado {acos_txt}."
-            )
-        else:
-            cabeza = (
-                f"Las {sobre} campañas con ventas están sobre el target de {target_txt}; "
-                f"ACoS combinado {acos_txt}."
-            )
-        extras = []
-        if sinv == 1:
-            extras.append(f"1 campaña gastó {gasto} {moneda} sin ventas.")
-        elif sinv > 1:
-            extras.append(f"{sinv} campañas gastaron {gasto} {moneda} sin ventas.")
-        if inact == 1:
-            extras.append("1 no tuvo gasto.")
-        elif inact > 1:
-            extras.append(f"{inact} no tuvieron gasto.")
-        if sint == 1:
-            extras.append("1 sin target.")
-        elif sint > 1:
-            extras.append(f"{sint} sin target.")
-        if extras:
-            return cabeza + " " + " ".join(extras)
-        return cabeza
-    gasto_verbo = "1 gastó" if sinv == 1 else f"{sinv} gastaron"
-    inact_verbo = "1 no tuvo gasto" if inact == 1 else f"{inact} no tuvieron gasto"
-    frase = (
-        f"{en} de {n} campañas en target; {sobre} sobre target. "
-        f"{gasto_verbo} {gasto} {moneda} sin ventas y {inact_verbo}."
+def _regla_de_puja(item: dict) -> tuple[bool, str, str, str] | None:
+    goal = item.get("goal")
+    if not isinstance(goal, dict):
+        return None
+    return (
+        bool(goal.get("enabled")),
+        str(goal.get("mode") or ""),
+        str(goal.get("floor")),
+        str(goal.get("ceiling")),
     )
-    if sint == 1:
-        frase += " 1 sin target."
-    elif sint > 1:
-        frase += f" {sint} sin target."
-    return frase
+
+
+def _pujas(filas: list[FilaVista], plataforma: str, moneda: str) -> str:
+    """Una sola linea por tarjeta con la regla del goal de plataforma."""
+    if plataforma == "meli":
+        return "Orbit no ajusta las pujas de Mercado Libre"
+    reglas: list[tuple[bool, str, str, str]] = []
+    for fila in filas:
+        regla = _regla_de_puja(fila.item)
+        if regla is not None and regla not in reglas:
+            reglas.append(regla)
+    if not reglas:
+        return "Sin regla de puja configurada"
+    if len(reglas) > 1:
+        return "Varias reglas de puja"
+    enabled, mode, floor, ceiling = reglas[0]
+    if not enabled:
+        cabeza = "Pujas automáticas apagadas"
+    elif mode == "live":
+        cabeza = "Pujas automáticas en vivo"
+    else:
+        cabeza = "Pujas automáticas en práctica"
+    return f"{cabeza} · mínima {_dos_decimales(floor)} · máxima {_dos_decimales(ceiling)} {moneda}"
 
 
 def _tarjeta(plataforma: str, filas: list[FilaVista]) -> TarjetaPlataforma:
@@ -268,7 +362,7 @@ def _tarjeta(plataforma: str, filas: list[FilaVista]) -> TarjetaPlataforma:
     clicks = [_num((fila.item.get("metricas_30d") or {}).get("clicks")) for fila in filas]
     cost_sum = _suma(costs)
     rev_sum = _suma(revenues)
-    target_txt, target_num = _target_tarjeta(filas)
+    meta_txt, meta_num = _meta_tarjeta(filas)
     if cost_sum is None or rev_sum is None:
         acos_txt, tono = "—", "neutro"
     elif rev_sum == 0:
@@ -278,10 +372,10 @@ def _tarjeta(plataforma: str, filas: list[FilaVista]) -> TarjetaPlataforma:
         if bruto is None:
             acos_txt, tono = "—", "neutro"
         else:
-            acos_txt = f"{bruto}%"
-            if target_num is None:
+            acos_txt = f"{bruto} %"
+            if meta_num is None:
                 tono = "neutro"
-            elif Decimal(bruto) > target_num:
+            elif Decimal(bruto) > meta_num:
                 tono = "sobre"
             else:
                 tono = "en"
@@ -289,17 +383,13 @@ def _tarjeta(plataforma: str, filas: list[FilaVista]) -> TarjetaPlataforma:
         Segmento(clave, etiqueta, conteo[clave]) for clave, etiqueta in _BARRA if conteo[clave] > 0
     )
     unidades = tuple(segmento.clave for segmento in segmentos for _ in range(segmento.n))
-    sinv_costos = [
-        _num((fila.item.get("metricas_30d") or {}).get("cost"))
-        for fila in filas
-        if fila.estado and fila.estado.clave == "gasto"
-    ]
-    gasto = _texto_dinero(_suma(sinv_costos) if sinv_costos else Decimal(0))
+    moneda = _moneda(filas)
     return TarjetaPlataforma(
+        clave=plataforma,
         etiqueta=etiqueta_de(plataforma, "plataforma"),
-        moneda=_moneda(filas),
+        moneda=moneda,
         n=len(filas),
-        target=target_txt,
+        meta=meta_txt,
         acos=acos_txt,
         acos_tono=tono,
         cost=_texto_dinero(cost_sum),
@@ -307,26 +397,14 @@ def _tarjeta(plataforma: str, filas: list[FilaVista]) -> TarjetaPlataforma:
         clicks=_texto_clicks(_suma(clicks)),
         segmentos=segmentos,
         unidades=unidades,
-        frase=_frase(
-            n=len(filas),
-            en=conteo["en"],
-            sobre=conteo["sobre"],
-            sinv=conteo["gasto"],
-            inact=conteo["inactiva"],
-            sint=conteo["sint"],
-            moneda=_moneda(filas),
-            gasto=gasto,
-            target_txt=target_txt,
-            target_num=target_num,
-            acos_txt=acos_txt,
-        ),
+        pujas=_pujas(filas, plataforma, moneda),
     )
 
 
 def _orden_plataformas(filas: tuple[FilaVista, ...]) -> list[tuple[str, list[FilaVista]]]:
     grupos: dict[str, list[FilaVista]] = {}
     for fila in filas:
-        grupos.setdefault(str(fila.item.get("plataforma") or ""), []).append(fila)
+        grupos.setdefault(fila.plataforma, []).append(fila)
     orden: list[tuple[str, list[FilaVista]]] = []
     for clave in _ORDEN_PLATAFORMA:
         if clave in grupos:
@@ -336,8 +414,12 @@ def _orden_plataformas(filas: tuple[FilaVista, ...]) -> list[tuple[str, list[Fil
     return orden
 
 
-def presenta_campanas(items: list[dict], vista: str, href_vista) -> PresentacionCampanas:
-    """Tarjetas y pestañas sobre `items` (form ya aplicado). La tabla obedece `vista`."""
+def presenta_campanas(items: list[dict], vista: str) -> PresentacionCampanas:
+    """Tarjetas y grupos sobre `items` (form ya aplicado).
+
+    Con una vista distinta de «todas» solo se pinta ese grupo, abierto. Las
+    tarjetas siempre se calculan sobre la lista completa del formulario.
+    """
     base = tuple(FilaVista(item, estado_de(item)) for item in items)
     if vista == "todas":
         visibles = base
@@ -345,25 +427,31 @@ def presenta_campanas(items: list[dict], vista: str, href_vista) -> Presentacion
         visibles = tuple(
             fila for fila in base if fila.estado is not None and fila.estado.clave == vista
         )
-    conteo = Counter(fila.estado.clave for fila in base if fila.estado)
-    pestanas = tuple(
-        Pestana(
-            clave=clave,
-            etiqueta=etiqueta,
-            n=len(base) if clave == "todas" else conteo[clave],
-            href=href_vista(clave),
-            activa=clave == vista,
+    grupos: list[GrupoCampanas] = []
+    for clave, etiqueta, abierto in GRUPOS_ESTADO:
+        if vista != "todas" and clave != vista:
+            continue
+        filas = tuple(fila for fila in visibles if fila.estado and fila.estado.clave == clave)
+        if not filas:
+            continue
+        grupos.append(
+            GrupoCampanas(
+                clave=clave,
+                etiqueta=etiqueta,
+                n=len(filas),
+                abierto=abierto or vista == clave,
+                filas=filas,
+            )
         )
-        for clave, etiqueta in _PESTANAS
-    )
     tarjetas = tuple(_tarjeta(clave, grupo) for clave, grupo in _orden_plataformas(base))
     return PresentacionCampanas(
         tarjetas=tarjetas,
-        pestanas=pestanas,
+        grupos=tuple(grupos),
         filas=visibles,
         total=len(base),
         mostradas=len(visibles),
         vista=vista,
+        hay_meli=any(fila.plataforma == "meli" for fila in base),
     )
 
 
@@ -458,7 +546,7 @@ def filtra_y_ordena_campanas(
     ordenar: str | None,
     direccion: str | None,
 ) -> list[dict]:
-    """Vista de la tabla: filtra en memoria y ordena. No reimplementa SQL."""
+    """Vista de la lista: filtra en memoria y ordena. No reimplementa SQL."""
     visibles = [item for item in items if _pasa_filtro(item, filtros)]
     if ordenar is None:
         return visibles
@@ -467,13 +555,6 @@ def filtra_y_ordena_campanas(
     reverso = direccion == "desc"
     presentes.sort(key=lambda item: _valor_orden(item, ordenar), reverse=reverso)
     return presentes + ausentes
-
-
-def _href_campanas(params: dict) -> str:
-    pares = [(k, v) for k, v in params.items() if v not in (None, "")]
-    if not pares:
-        return "/campanas"
-    return "/campanas?" + urlencode(pares)
 
 
 def _params_vista(
@@ -506,24 +587,21 @@ def vista_tabla_campanas(
     direccion: str | None,
     vista: str | None = None,
 ) -> dict:
-    """Hrefs de headers y el form GET (CSP: cero JS)."""
-    base = _params_vista(filtros, ordenar, direccion, vista)
-    hrefs_orden = {}
-    for col in COLUMNAS_ORDEN:
-        if ordenar == col:
-            nueva_dir = "asc" if direccion == "desc" else "desc"
-        else:
-            nueva_dir = "desc" if col in COLUMNAS_NUMERICAS else "asc"
-        hrefs_orden[col] = _href_campanas({**base, "ordenar": col, "dir": nueva_dir})
+    """Opciones del buscador y del panel «Filtros» (CSP: cero JS)."""
+    ocultos = _params_vista(filtros, ordenar, direccion, vista)
     return {
         "filtros": filtros,
         "ordenar": ordenar,
         "dir": direccion,
-        "hrefs_orden": hrefs_orden,
-        "href_limpiar": "/campanas",
-        "plataformas": tuple(PLATAFORMAS_MONEDA),
+        "columnas": tuple((clave, COLUMNAS_TEXTO[clave]) for clave in COLUMNAS_ORDEN),
+        "plataformas": tuple(CANALES),
         "estados": ESTADOS_CAMPANA,
         "peldanos": PELDANOS_CASCADA,
         "vista_rapida": vista or "todas",
         "activo": any(filtros.values()) or ordenar is not None or vista not in (None, "todas"),
+        "hay_filtros": any(filtros.values()) or ordenar is not None,
+        "href_limpiar": "/campanas",
+        "ocultos_busqueda": tuple(
+            (nombre, valor) for nombre, valor in ocultos.items() if nombre != "nombre" and valor
+        ),
     }

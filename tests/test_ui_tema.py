@@ -231,11 +231,11 @@ def test_campanas_a2_tiene_una_accion_principal_y_conserva_filtros(monkeypatch):
         monkeypatch, "/campanas", campanas=lambda conn, platform=None: {"items": []}
     )
     assert html.count('href="/campanas/nuevas"') == 1
-    assert "campanas-resumen" in html
+    assert "campanas-lista" in html
+    assert 'class="buscador-campanas"' in html
     assert 'class="filtros"' in html
-    assert 'class="filtros-avanzados"' in html
-    assert 'class="tabla-scroll"' in html
-    assert 'aria-label="Vista rápida"' in html
+    assert 'class="filtros-campanas"' in html
+    assert "Meta de ACoS" in html
 
 
 def test_campanas_html_dinero_a_2_decimales_clicks_enteros(monkeypatch):
@@ -263,7 +263,7 @@ def test_campanas_html_dinero_a_2_decimales_clicks_enteros(monkeypatch):
     assert "9.0000" not in html and "40.0000" not in html
     assert 'class="num">0<' in html.replace("</td>", "<")
     assert ">Goal</th>" not in html
-    assert "sin goal" in html
+    assert "Sin regla de puja configurada" in html
 
 
 def test_paginas_siguen_200_con_data_pantalla(monkeypatch):
@@ -303,29 +303,25 @@ def test_paginas_siguen_200_con_data_pantalla(monkeypatch):
     assert 'id="btn-tema"' in html_decisiones
 
 
-def test_css_campanas_hace_scroll_horizontal_en_40rem():
-    """En movil la tabla scrollea dentro de su caja. No se apilan las celdas."""
+def test_css_campanas_carrusel_de_tarjetas_y_filas_moviles():
+    """En movil las tarjetas se deslizan con scroll-snap y la fila baja a
+    nombre + cifra; no hay tabla ni cifras monoespaciadas."""
     dashboard = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     campanas = (_RAIZ / "static" / "css" / "campanas.css").read_text(encoding="utf-8")
     assert 'body[data-pantalla="campanas"] table,' not in dashboard
     assert 'body[data-pantalla="campanas"] thead' not in dashboard
-    assert "overflow-x: auto" in campanas
-    assert "min-width: 1100px" in campanas
+    assert "font-family: ui-monospace" not in campanas
+    assert "font-variant-numeric: tabular-nums" in campanas
     bloques = re.findall(
         r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
         campanas,
     )
     assert bloques, "falta el bloque 40rem de campanas"
     bloque = bloques[0]
+    assert "scroll-snap-type: x mandatory" in bloque
+    assert "flex: 0 0 86%" in bloque
     assert "overflow-x: auto" in bloque
-    assert "min-width: 1100px" in bloque
-    assert "display: block" not in bloque
-    assert re.search(
-        r"\.filtros input,\s*"
-        r"body\[data-pantalla=\"campanas\"\]\s+\.filtros select\s*\{"
-        r"[^}]*min-width:\s*0[^}]*max-width:\s*100%",
-        bloque,
-    )
+    assert ".fila-movil" in bloque
 
 
 def test_numero_miles_y_none():
