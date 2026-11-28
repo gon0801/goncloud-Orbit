@@ -1674,3 +1674,105 @@ def test_cron_orbit_deduplica_jev_vigia_fuera_del_bloque_y_restaura(s):
     assert r_inst.returncode == 0, r_inst.stdout + r_inst.stderr
     assert crontab.read_text(encoding="utf-8").count("app.cli jev-vigia") == 1
     assert _corre_cron_orbit(entorno, "revisa").returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# DESPLIEGUE 01: la guarda no espera a un harvest en pending_veto
+# ---------------------------------------------------------------------------
+
+_ESTADOS_HARVEST = (
+    ("pending_veto", 0),
+    ("released", 1),
+    ("applying", 1),
+    ("applied", 0),
+    ("failed", 0),
+    ("vetoed", 0),
+    ("discarded", 0),
+)
+
+_TRANSICIONES_HARVEST = {
+    "pending_veto": (),
+    "released": ("released",),
+    "applying": ("released", "applying"),
+    "applied": ("released", "applying", "applied"),
+    "failed": ("released", "applying", "failed"),
+    "vetoed": ("vetoed",),
+    "discarded": ("discarded",),
+}
+
+_SELLO_ESTADO = {
+    "released": "released_at",
+    "applying": "applying_at",
+    "applied": "applied_at",
+    "failed": "failed_at",
+    "vetoed": "vetoed_at",
+    "discarded": "discarded_at",
+}
+
+
+def _consulta_de_estado_guardas() -> str:
+    """El SQL real de estado_guardas, extraido del heredoc de comun.sh."""
+    texto = (ROOT / "tools/despliegue/comun.sh").read_text(encoding="utf-8")
+    inicio = texto.index("estado_guardas() {")
+    inicio = texto.index("<<'SQL'\n", inicio) + len("<<'SQL'\n")
+    fin = texto.index("\nSQL\n", inicio)
+    return texto[inicio:fin] + "\n"
+
+
+def _campo_harvest_en_cola(conn) -> int:
+    # El heredoc devuelve 4 campos; app_cli lo agrega el shell con docker top.
+    fila = conn.execute(_consulta_de_estado_guardas()).fetchone()[0]
+    campos = fila.split("|")
+    assert len(campos) == 4, fila
+    return int(campos[2])
+
+
+def _siembra_harvest(conn, estado: str, termino: str) -> int:
+    """Crea una fila harvest de apply_queue en `estado` con sus claves foraneas."""
+    config_id = conn.execute(
+        "INSERT INTO config_version (label, settings) VALUES ('despliegue01', '{}'::jsonb)"
+        " RETURNING id"
+    ).fetchone()[0]
+    ciclo = conn.execute(
+        "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
+    ).fetchone()[0]
+    campana = conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id)"
+        " VALUES ('amazon_us', 'campaign', %s) RETURNING id",
+        (f"d01-{estado}-camp",),
+    ).fetchone()[0]
+    grupo = conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id, parent_id)"
+        " VALUES ('amazon_us', 'ad_group', %s, %s) RETURNING id",
+        (f"d01-{estado}-grupo", campana),
+    ).fetchone()[0]
+    decision_id = conn.execute(
+        "INSERT INTO decision (cycle_id, ad_entity_id, kind, config_version_id,"
+        " data_observed_at, window_start, window_end, search_term, new_value, value_currency,"
+        " inputs) VALUES (%s, %s, 'harvest', %s, now() - interval '40 days',"
+        " CURRENT_DATE - 60, CURRENT_DATE - 30, %s, 0.75, 'USD', '{}'::jsonb) RETURNING id",
+        (ciclo, grupo, config_id, termino),
+    ).fetchone()[0]
+    cola = conn.execute(
+        "INSERT INTO apply_queue (platform, ad_entity_id, kind, search_term, decision_id,"
+        " modo, estado, vence_el, request_payload)"
+        " VALUES ('amazon_us', %s, 'harvest', %s, %s, 'live', 'pending_veto',"
+        " now() + interval '48 hours', '{}'::jsonb) RETURNING id",
+        (grupo, termino, decision_id),
+    ).fetchone()[0]
+    for paso in _TRANSICIONES_HARVEST[estado]:
+        conn.execute(
+            f"UPDATE apply_queue SET estado = %s, {_SELLO_ESTADO[paso]} = now() WHERE id = %s",
+            (paso, cola),
+        )
+    return cola
+
+
+@pytest.mark.parametrize(("estado", "esperado"), _ESTADOS_HARVEST)
+def test_guarda_de_despliegue_no_espera_un_harvest_en_pending_veto(db_template, estado, esperado):
+    """DESPLIEGUE 01: el tercer campo de estado_guardas cuenta solo released y
+    applying. pending_veto espera su ventana de veto y no bloquea el despliegue;
+    los terminales tampoco. Las demas guardas no cambian."""
+    conn, _dsn = db_template
+    _siembra_harvest(conn, estado, f"termino {estado}")
+    assert _campo_harvest_en_cola(conn) == esperado
