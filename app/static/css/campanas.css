@@ -140,6 +140,23 @@ body[data-pantalla="campanas"] h2 {
   }
 }
 
+/* Tarjeta angosta (celulares de 360 px o menos): las cifras de 9+ caracteres no caben a 18 px. */
+@container tarjeta (max-width: 300px) {
+  .metricas-plataforma dd {
+    font-size: 15px;
+  }
+  .metricas-plataforma .acos-tarjeta {
+    font-size: 16px;
+  }
+}
+
+@container tarjeta (max-width: 260px) {
+  .metricas-plataforma dd,
+  .metricas-plataforma .acos-tarjeta {
+    font-size: 13.5px;
+  }
+}
+
 .acos-tarjeta-en { color: var(--o-ok); }
 .acos-tarjeta-sobre { color: var(--o-warn-tx); }
 .acos-tarjeta-sinventas { color: var(--o-mal-tx); }
