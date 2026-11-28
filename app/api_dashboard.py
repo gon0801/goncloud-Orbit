@@ -74,6 +74,7 @@ from app.dashboard_pagina import (  # noqa: F401 - reexport para UI y pruebas
     decisiones_conteos,
     decisiones_pagina,
 )
+from app.dashboard_resumen import CANALES as CANALES_RESUMEN
 from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_POR_DEFECTO
 from app.dashboard_resumen import (
     DIAS_PERIODO_DEFAULT,
@@ -209,8 +210,15 @@ def _hoy_pantalla(*plataformas: str) -> dt.date:
 
 
 def _ventana_campanas(plataformas: Sequence[str], instante: dt.datetime) -> tuple[dt.date, dt.date]:
-    """[D-30, D-1] con el hoy del Resumen."""
-    hoy = hoy_resumen(plataformas, instante)
+    """[D-30, D-1] con el hoy del Resumen.
+
+    La ventana se mide SOLO con las plataformas de Amazon: agregar Mercado
+    Libre no puede mover las cifras de Amazon. Si la lista solo trae meli, se
+    usa su propio dia (unico canal pedido).
+    """
+    con_amazon = [plataforma for plataforma in plataformas if plataforma in PLATAFORMAS_MONEDA]
+    referencia = con_amazon or list(plataformas)
+    hoy = hoy_resumen(referencia, instante)
     return hoy - dt.timedelta(days=DIAS_VENTANA_CAMPANAS), hoy - dt.timedelta(days=1)
 
 
@@ -340,7 +348,7 @@ def _fila_campana(
         "nombre": nombre,
         "status": estado,
         "plataforma": plataforma,
-        "moneda": PLATAFORMAS_MONEDA[plataforma],
+        "moneda": CANALES_RESUMEN[plataforma].moneda,
         "metricas_30d": {
             "cost": _dec_str(cost),
             "ad_revenue": _dec_str(revenue),
@@ -357,23 +365,28 @@ def _fila_campana(
 @router.get("/campanas")
 def campanas(
     conn: ConexionLectura,
-    platform: Literal["amazon_us", "amazon_mx"] | None = None,
+    platform: Literal["amazon_us", "amazon_mx", "meli"] | None = None,
 ) -> dict:
-    """Resumen de campanas 30d + target efectivo congelado + estado del goal."""
-    plataformas = (platform,) if platform is not None else tuple(PLATAFORMAS_MONEDA)
+    """Resumen de campanas 30d + target efectivo congelado + estado del goal.
+
+    Mercado Libre entra con su propia moneda y SIN meta ni goal: Orbit no pone
+    metas ni mueve pujas ahi, y no se leen congelados ni goals de Amazon.
+    """
+    plataformas = (platform,) if platform is not None else tuple(CANALES_RESUMEN)
     desde, hasta = _ventana_campanas(plataformas, _ahora_utc())
     goals_campana, goals_plataforma = _carga_goals(conn)
     items: list[dict] = []
     for plataforma in plataformas:
-        congelados = _congelados_por_campana(conn, plataforma)
+        es_meli = plataforma == "meli"
+        congelados = {} if es_meli else _congelados_por_campana(conn, plataforma)
         for fila in conn.execute(_SQL_CAMPANAS_30D, (plataforma, desde, hasta)).fetchall():
             items.append(
                 _fila_campana(
                     fila,
                     goals_campana,
-                    goals_plataforma.get(plataforma),
+                    None if es_meli else goals_plataforma.get(plataforma),
                     plataforma,
-                    congelados.get(fila[0]),
+                    None if es_meli else congelados.get(fila[0]),
                 )
             )
     return {"items": items}

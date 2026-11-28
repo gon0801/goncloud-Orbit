@@ -62,8 +62,6 @@ from app.ui_campanas import (  # noqa: F401 - reexport para pruebas y tabla
     ESTADOS_CAMPANA,
     VISTAS_RAPIDAS,
     _decimal_o_none,
-    _href_campanas,
-    _params_vista,
     _pasa_filtro,
     _texto_filtro,
     _valor_orden,
@@ -298,10 +296,11 @@ def pagina_campanas(
     procedencia: Annotated[str | None, Query()] = None,
     vista: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
-    """Campanas: tabla 30d con target efectivo CON procedencia (5 peldanos,
-    goals.py 1.2) y estado del goal. Cada fila lleva su moneda (regla 4).
-    Filtro, sort y vista rapida son query params del GET: la CSP prohibe JS inline."""
-    plataforma = _vocab_o_422(plataforma, frozenset(PLATAFORMAS_MONEDA), "plataforma")
+    """Campanas: lista 30d agrupada por estado frente a la meta, con la meta
+    efectiva y su procedencia, y tarjetas por canal (Amazon MX, Amazon US y
+    Mercado Libre). Cada fila lleva su moneda (regla 4). Filtros, orden y
+    vista son query params del GET: la CSP prohibe JS inline."""
+    plataforma = _vocab_o_422(plataforma, frozenset(CANALES_RESUMEN), "plataforma")
     estado = _vocab_o_422(estado, frozenset(ESTADOS_CAMPANA), "estado")
     ordenar = _vocab_o_422(ordenar, frozenset(COLUMNAS_ORDEN), "ordenar")
     direccion = _vocab_o_422(direccion, frozenset({"asc", "desc"}), "dir")
@@ -321,19 +320,13 @@ def pagina_campanas(
     datos = dash.campanas(conn=conn, platform=plataforma)
     items = filtra_y_ordena_campanas(datos["items"], filtros, ordenar, direccion)
 
-    def _href_vista(clave: str) -> str:
-        return _href_campanas(
-            _params_vista(filtros, ordenar, direccion, None if clave == "todas" else clave)
-        )
-
-    # Tarjetas y conteos: lista del form. La tabla obedece la vista rapida.
-    presentacion = presenta_campanas(items, vista_id, _href_vista)
+    # Tarjetas y conteos: lista del formulario. Los grupos obedecen la vista.
+    presentacion = presenta_campanas(items, vista_id)
     return templates.TemplateResponse(
         request,
         "campanas.html",
         {
             "pantalla": "campanas",
-            "filas": presentacion.filas,
             "presentacion": presentacion,
             "vista": vista_tabla_campanas(
                 filtros, ordenar, direccion, None if vista_id == "todas" else vista_id

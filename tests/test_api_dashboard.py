@@ -1000,6 +1000,76 @@ def test_campanas_anti_mezcla_de_monedas(monkeypatch):
         assert por_id[camp_mx]["metricas_30d"]["cost"] == "100.0000"
 
 
+def test_ventana_campanas_no_cambia_al_agregar_meli():
+    """La ventana de Amazon se mide solo con sus plataformas: meli no la mueve."""
+    instante = dt.datetime(2026, 8, 24, 6, 30, tzinfo=dt.UTC)
+    sin_meli = dash._ventana_campanas(("amazon_mx", "amazon_us"), instante)
+    con_meli = dash._ventana_campanas(("amazon_mx", "amazon_us", "meli"), instante)
+    assert con_meli == sin_meli
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_campanas_incluye_meli_sin_meta_ni_goal(monkeypatch):
+    """Mercado Libre entra con su moneda (MXN) y SIN meta ni goal: aunque
+    exista un goal de plataforma y un congelado de un ciclo meli, no se leen."""
+    with _db_temporal("orbit_dash_meli") as (conn, dsn):
+        run = _run(conn)
+        _config_version(conn, {"ads_optimizer_mode": "shadow"})
+        camp, hojas = _campana_con_hojas(conn, run, "meli", "ML-9001", 1)
+        _goal_db(conn, scope="platform", platform="meli", target="15")
+        ciclo = _ciclo_live(conn, "meli")
+        _congelado(conn, ciclo, hojas[0], "15.0", "margen_familia")
+        _hoy(monkeypatch, dt.date(2026, 8, 24))
+        resp = _cliente(dsn, monkeypatch).get("/api/dashboard/campanas")
+        assert resp.status_code == 200, resp.text
+        item = next(i for i in resp.json()["items"] if i["ad_entity_id"] == camp)
+        assert item["moneda"] == "MXN"
+        assert item["target_efectivo"] is None
+        assert item["goal"] is None
+        assert item["metricas_30d"]["cost"] == "1.0000"
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_campanas_cifras_de_amazon_identicas_con_y_sin_meli(monkeypatch):
+    """Agregar meli no toca ni una cifra de Amazon: el item de cada campana
+    Amazon es identico en la lista completa y en su lista por plataforma."""
+    with _db_temporal("orbit_dash_sin_meli") as (conn, dsn):
+        run = _run(conn)
+        _config_version(conn, {})
+        camp_us = _campana(conn, "amazon_us", "9001", name="US")
+        camp_mx = _campana(conn, "amazon_mx", "9002", name="MX")
+        camp_ml = _campana(conn, "meli", "9003", name="ML")
+        for camp, moneda, cost in (
+            (camp_us, "USD", "10.0000"),
+            (camp_mx, "MXN", "100.0000"),
+            (camp_ml, "MXN", "5.0000"),
+        ):
+            _metrica(
+                conn,
+                run,
+                camp,
+                dt.date(2026, 8, 20),
+                cost=cost,
+                ad_revenue="30.0000",
+                clicks=3,
+                moneda=moneda,
+            )
+        _hoy(monkeypatch, dt.date(2026, 8, 24))
+        cliente = _cliente(dsn, monkeypatch)
+        completa = cliente.get("/api/dashboard/campanas").json()["items"]
+        for plataforma, camp in (("amazon_us", camp_us), ("amazon_mx", camp_mx)):
+            solo = cliente.get(f"/api/dashboard/campanas?platform={plataforma}").json()["items"]
+            assert next(i for i in completa if i["ad_entity_id"] == camp) == next(
+                i for i in solo if i["ad_entity_id"] == camp
+            )
+
+
 # ---------------------------------------------------------------------------
 # 1.4 - INTEGRACION /decisiones: cursor estable, trampas reales, fallback
 # ---------------------------------------------------------------------------
