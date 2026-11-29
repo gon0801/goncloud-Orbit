@@ -25,12 +25,12 @@
   {% elif primer_aviso and primer_aviso.label in ("Avisos de propuesta", "Último ciclo") %}{% set objetivo = "#cuotas-" ~ p.id %}
   {% endif %}
   <article class="salud-tarjeta">
-    <section class="salud-estado{% if avisos_dx %} salud-estado-aviso{% elif sin_ciclo %} salud-estado-vacio{% endif %}" aria-labelledby="h-salud-estado-{{ p.id }}">
+    <section class="salud-estado{% if avisos_dx %} salud-estado-aviso{% elif sin_ciclo %} salud-estado-vacio{% endif %}" aria-label="Estado de {{ p.nombre }}">
       <div class="salud-estado-texto">
         {% if sin_ciclo and not avisos_dx %}
-        <h2 id="h-salud-estado-{{ p.id }}">{{ p.nombre }} sin ciclos registrados</h2>
+        <h2>{{ p.nombre }} sin ciclos registrados</h2>
         {% else %}
-        <h2 id="h-salud-estado-{{ p.id }}">{{ p.nombre }} opera con {{ avisos_dx | length }} aviso{% if avisos_dx | length != 1 %}s{% endif %}</h2>
+        <h2>{{ p.nombre }} opera con {{ avisos_dx | length }} aviso{% if avisos_dx | length != 1 %}s{% endif %}</h2>
         {% endif %}
         <p>Última actualización {{ p.ciclos.ultima_fecha or "—" }} · Modo {{ p.modo_label or "—" }}</p>
         <p class="salud-datos num">{{ p.datos }}</p>

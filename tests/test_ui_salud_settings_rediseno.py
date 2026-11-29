@@ -259,6 +259,7 @@ def test_salud_jerarquia_v2_y_contratos_de_diagnostico():
     assert html.index("salud-estado") < html.index("salud-checks")
     assert html.index("salud-checks") < html.index("salud-ciclos-barras")
     assert "decisiones: 2" in html and "aplicadas: 0" in html
+    assert "<h2>Amazon US" in html, "el encabezado de plataforma sigue siendo un h2 plano"
     assert "Ingesta Ads" in html and "SP-API" in html
     assert "chip-dx" in html
     assert "Últimos 14 ciclos" in html
