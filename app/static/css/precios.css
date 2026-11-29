@@ -219,9 +219,12 @@ body[data-pantalla="precios"] .precios-tabla th {
   min-height: 44px;
 }
 
+/* El formulario responde al ancho de su panel, no al de la ventana: entre 640
+   y 1024 px el rail deja ~260 px y la rejilla fija sacaba el token del panel
+   (que recorta). auto-fit baja a una columna cuando hace falta. */
 .precios-form {
   display: grid;
-  grid-template-columns: repeat(3, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 10px;
   margin-top: 10px;
 }

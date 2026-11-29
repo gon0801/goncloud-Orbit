@@ -139,7 +139,13 @@ def _con_goal() -> list[dict]:
             "canal": "fba",
             "modo": "shadow",
             "decision_hoy": "subir",
-            "ultimo_cambio": None,
+            "ultimo_cambio": {
+                "fecha": "2026-11-20",
+                "antes": "110.00",
+                "despues": "116.00",
+                "moneda": "MXN",
+                "estado_es": "confirmado",
+            },
         }
     ]
 
@@ -348,3 +354,42 @@ def test_familias_css_propio_csp_y_sin_inline(monkeypatch):
     css = hoja.text
     assert "@media (max-width: 40rem)" in css
     assert "min-width: 0" in css
+
+
+# --- regresiones de la revision (ronda 1) ----------------------------------
+
+
+def test_precios_formulario_responde_al_ancho_del_panel():
+    """A 768 px el rail deja ~260 px de panel: una rejilla fija de tres
+    columnas sacaba el campo Token del panel (que recorta)."""
+    css = (_RAIZ / "static" / "css" / "precios.css").read_text(encoding="utf-8")
+    regla = re.search(r"\.precios-form\s*\{([^}]+)\}", css)
+    assert regla is not None
+    assert "auto-fit" in regla.group(1)
+    assert "min(100%, 160px)" in regla.group(1)
+
+
+def test_precios_fila_compacta_conserva_ultimo_cambio(monkeypatch):
+    html = _get(monkeypatch, "/precios", precios=_precios())
+    seccion = html.split('id="bloque-con-goal-amazon_mx"')[1].split("</section>")[0]
+    compacta = seccion.split('class="precios-celda-compacta"')[1].split("</td>")[0]
+    assert "2026-11-20" in compacta
+    assert "110.00" in compacta and "116.00" in compacta
+
+
+def test_familias_filtro_siempre_vuelve_a_productos(monkeypatch):
+    html = _familias_get(monkeypatch, "/familias?vista=arbol")
+    formulario = re.search(r'<form[^>]*id="familias-filtros".*?</form>', html, re.S).group(0)
+    assert 'name="vista" value="productos"' in formulario
+    assert 'value="arbol"' not in formulario
+
+
+def test_escritura_declara_post_para_no_filtrar_el_token_por_url(monkeypatch):
+    familias = _familias_get(monkeypatch, "/familias")
+    for form_id in ("familias-crear", "familias-asignar"):
+        etiqueta = re.search(r'<form[^>]*id="' + form_id + r'"[^>]*>', familias).group(0)
+        assert 'method="post"' in etiqueta, form_id
+        assert 'action="/familias"' in etiqueta, form_id
+    precios = _get(monkeypatch, "/precios", precios=_precios())
+    etiqueta = re.search(r"<form[^>]*data-precios-bar[^>]*>", precios).group(0)
+    assert 'method="post"' in etiqueta

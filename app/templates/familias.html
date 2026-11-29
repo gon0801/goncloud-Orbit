@@ -78,7 +78,7 @@
         </div>
         <form method="get" action="/familias" id="familias-filtros" class="familias-filtros">
           <input type="hidden" name="plataforma" value="{{ actual }}">
-          {% if vista != "productos" %}<input type="hidden" name="vista" value="{{ vista }}">{% endif %}
+          <input type="hidden" name="vista" value="productos">
           <label class="familias-buscar">Buscar
             <input type="search" name="q" value="{{ filtros.q or '' }}" placeholder="Producto o SKU" autocomplete="off">
           </label>
@@ -92,7 +92,7 @@
 
         <details class="detalle-progresivo familias-editor">
           <summary>Asignar productos seleccionados</summary>
-          <form id="familias-asignar" autocomplete="off">
+          <form id="familias-asignar" method="post" action="/familias" autocomplete="off">
             <div class="familias-editor-form">
               <label class="form-campo familias-crece">Asignar a
                 <select name="familia_id" required>
@@ -154,7 +154,7 @@
         </div>
         <details class="detalle-progresivo familias-editor">
           <summary>Crear familia o subfamilia</summary>
-          <form id="familias-crear" autocomplete="off">
+          <form id="familias-crear" method="post" action="/familias" autocomplete="off">
             <div class="familias-editor-form">
               <label class="form-campo familias-crece">Nombre
                 <input type="text" name="nombre" required maxlength="100" placeholder="Nombre de la familia" autocomplete="off">

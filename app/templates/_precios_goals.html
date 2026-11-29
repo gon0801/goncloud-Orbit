@@ -45,7 +45,7 @@
       </div>
       <details class="detalle-progresivo precios-editor">
         <summary>Cambiar metas y planear</summary>
-        <form data-precios-bar data-platform="{{ plataforma }}">
+        <form data-precios-bar data-platform="{{ plataforma }}" method="post" action="/precios">
           <div class="precios-form">
             <label class="form-campo">Pedido
               <select name="pedido">
@@ -122,6 +122,11 @@
                 </div>
                 <div class="precios-compacta-contexto">Margen {{ f.m_actual | porcentaje_ui or "—" }} · Goal {{ f.goal | porcentaje_ui or "—" }} · Actual {{ f.p_actual | dinero }} {{ f.moneda or "" }}</div>
                 <div class="precios-compacta-contexto">{{ f.canal or "—" }} · {{ modo }} · {{ estado }}</div>
+                {% if f.ultimo_cambio %}
+                <div class="precios-compacta-contexto">Último cambio: {{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }} {{ f.moneda or "" }}</div>
+                {% else %}
+                <div class="precios-compacta-contexto">Sin cambio registrado</div>
+                {% endif %}
               </div>
             </td>
           </tr>
