@@ -201,6 +201,31 @@ def test_campanas_diagnostico_en_etiquetas_y_no_en_los_importes(monkeypatch):
     assert "acos-en" not in html
 
 
+def test_campanas_detalle_tablet_conserva_clics_meta_y_estado(monkeypatch):
+    """En tableta la fila compacta no tiene otra via: un detalle propio
+    conserva clics, meta y estado. En «Gasto sin venta» no repite los clics."""
+    html = _render(monkeypatch, [_item("Alfa US", clicks=18, acos="22.00")])
+    detalle = re.search(r'<p class="fila-compacta-detalle">([^<]*)</p>', html)
+    assert detalle is not None
+    texto = detalle.group(1)
+    assert "activa" in texto
+    assert "18 clics" in texto
+    assert "meta 25.00 %" in texto
+
+    gasto = _item(
+        "Gasto US",
+        cost="5.0000",
+        revenue="0.0000",
+        acos=None,
+        clicks=7,
+        sin_ventas=True,
+    )
+    html_gasto = _render(monkeypatch, [gasto])
+    detalle_gasto = re.search(r'<p class="fila-compacta-detalle">([^<]*)</p>', html_gasto)
+    assert detalle_gasto is not None
+    assert "clics" not in detalle_gasto.group(1), "los clics ya van en la linea del gasto"
+
+
 def test_campanas_meta_ausente_es_guion_y_el_rango_conserva_su_dato(monkeypatch):
     """La columna Meta nunca inventa un numero: un hueco es «—» y un rango
     se conserva tal cual, igual que en el subtitulo."""

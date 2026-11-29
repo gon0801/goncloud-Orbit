@@ -522,6 +522,16 @@ body[data-pantalla="campanas"] h2 {
   display: none;
 }
 
+/* Detalle que la fila movil no muestra: en tableta no hay otra via para los
+   clics, la meta y el estado. En celular se oculta (fila de dos lineas). */
+.fila-compacta-detalle {
+  display: none;
+  margin: 2px 0 0;
+  color: var(--o-ink3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .sin-resultados {
   padding: 12px 0 16px;
 }
@@ -540,6 +550,9 @@ body[data-pantalla="campanas"] h2 {
     padding: 12px 0;
   }
   .fila-compacta-movil {
+    display: block;
+  }
+  .fila-compacta-detalle {
     display: block;
   }
   .fila-compacta-linea {
@@ -614,5 +627,8 @@ body[data-pantalla="campanas"] h2 {
   }
   .contador-campanas {
     margin-top: 8px;
+  }
+  .fila-compacta-detalle {
+    display: none;
   }
 }

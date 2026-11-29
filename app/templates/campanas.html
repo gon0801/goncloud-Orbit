@@ -216,6 +216,7 @@
                 {{ fila.movil_linea }}
                 {% if fila.diagnostico %}<span class="chip-dx{% if fila.diagnostico_tono != 'neutro' %} chip-dx-{{ fila.diagnostico_tono }}{% endif %}">{{ fila.diagnostico }}</span>{% endif %}
               </p>
+              <p class="fila-compacta-detalle">{{ fila.detalle_compacto }}</p>
             </div>
           </li>
           {% endfor %}

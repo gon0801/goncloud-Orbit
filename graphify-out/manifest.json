@@ -4005,9 +4005,9 @@
     "semantic_hash": ""
   },
   "app/ui_campanas.py": {
-    "mtime": 1795923516.2571611,
-    "seen": 1795924000.18391,
-    "ast_hash": "efe359eda2cb802bb020d89650714054",
+    "mtime": 1795924146.091438,
+    "seen": 1795924223.915318,
+    "ast_hash": "554a4fd2ddcbc0c857cb515702e446d1",
     "semantic_hash": ""
   },
   "docs/evidencia/auto-03/ejecucion/E/drive-productos/04-productos-mx.json": {
@@ -5829,9 +5829,9 @@
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/campanas.md": {
-    "mtime": 1795923882.2395008,
-    "seen": 1795924000.204035,
-    "ast_hash": "1bbc01a0576f4cba0c7a39b764c4dc93",
+    "mtime": 1795924161.2361653,
+    "seen": 1795924223.934659,
+    "ast_hash": "42525dccc40618c3a70f9c112d628a0a",
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/contribucion.md": {
@@ -5967,9 +5967,9 @@
     "semantic_hash": ""
   },
   "app/templates/campanas.html": {
-    "mtime": 1795923872.9160135,
-    "seen": 1795924000.204677,
-    "ast_hash": "2948276380dd45ca8ae213fdab52f15c",
+    "mtime": 1795924147.8998508,
+    "seen": 1795924223.9352179,
+    "ast_hash": "9bfc763b2faf1f4595980624f4f1c279",
     "semantic_hash": ""
   },
   "app/templates/contribucion.html": {
@@ -20775,9 +20775,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_campanas_rediseno.py": {
-    "mtime": 1795923892.1583042,
-    "seen": 1795924000.202164,
-    "ast_hash": "620ae2bc5f32cd80137ba7de10dac4eb",
+    "mtime": 1795924157.506664,
+    "seen": 1795924223.933673,
+    "ast_hash": "bd7e9eb5c35ffaf07401ef521b2e88a7",
     "semantic_hash": ""
   }
 }

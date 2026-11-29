@@ -281,6 +281,22 @@ class FilaVista:
             return f"{self.plataforma_etiqueta} · Ventas {self.revenue_txt} · {clics} {plural}"
         return f"{self.plataforma_etiqueta} · Gasto {self.cost_txt} · Ventas {self.revenue_txt}"
 
+    @property
+    def detalle_compacto(self) -> str:
+        """Datos que la fila compacta no muestra y en tableta no tienen otro acceso.
+
+        En movil se oculta: ahi manda la fila de dos lineas aprobada. Los clics
+        ya viajan en la linea de «Gasto sin venta», asi que no se repiten.
+        """
+        partes: list[str] = []
+        if self.estado_texto:
+            partes.append(self.estado_texto)
+        if self.estado is None or self.estado.clave != "gasto":
+            clics = self.clicks_txt
+            partes.append(f"{clics} {'clic' if clics == '1' else 'clics'}")
+        partes.append(self.meta_texto)
+        return " · ".join(partes)
+
 
 @dataclass(frozen=True)
 class Segmento:

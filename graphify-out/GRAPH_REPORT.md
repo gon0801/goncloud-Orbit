@@ -1,17 +1,17 @@
 # Graph Report - goncloud-orbit-11  (2026-11-28)
 
 ## Corpus Check
-- 2461 files · ~5,440,027 words
+- 2461 files · ~5,440,240 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 147 file(s) not represented in the graph (top: .err 45, .log 26, .diff 19)
 
 ## Summary
-- 35266 nodes · 100297 edges · 1132 communities (898 shown, 234 thin omitted)
+- 35270 nodes · 100306 edges · 1227 communities (959 shown, 268 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 11364 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4f18fd52`
+- Built from commit: `39020c25`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,21 +21,21 @@
 - test_impulso_io.py
 - cycle.py
 - goals.py
-- socket
+- test_v_tacos_deja_de_duplicar_gasto_campaign_keyword
 - json
 - test_notifica.py
 - productos.py
 - test_precio_pantalla.py
 - reports.py
 - _producto
-- test_ads_producto_ingesta.py
+- jev_senales.py
 - test_ads_descarga.py
 - decide
 - test_architecture.py
 - _entidad
 - test_aplica_ajuste.py
-- test_arreglos05_a_ciclo.py
-- subprocess
+- Mapa completo `hallazgo -> casilla` (seis pasadas de Astra y siete de Devin)
+- main.py
 - test_cycle.py
 - AdsApiError
 - listing
@@ -54,10 +54,10 @@
 - test_jev_juicios.py
 - chart.umd.min.js
 - test_harvest_destino.py
-- CasoHoja
+- optimizer/politica.py
 - fabrica_plan.py
 - _test_dsn
-- Importe
+- spapi/precio_mercado.py
 - test_jev_pantallas.py
 - test_apply_producto.py
 - test_precio_migracion.py
@@ -67,22 +67,22 @@
 - apply_ubicacion.py
 - SpapiClient
 - lecturas_caso.py
-- hashlib
+- harvest_excepcion.py
 - test_precio_cobertura.py
 - test_arreglos05_b_reversas.py
 - EstadoCambio
 - test_spapi_salud.py
 - test_precio_goals.py
-- DISENO: grupo ads-escritura (I-H1, E-H1 = F-H2, E-H3, F-H1, I-H2, I-H4)
+- apply_cola.py
 - jev_senales.py
 - test_cycle_ubicacion.py
 - main
 - _canal
-- estimacion_venta.py
+- DetalleFee
 - test_metricas_listas.py
 - test_propuestas_campana.py
 - tn
-- EconomiaPlataforma
+- decimal
 - componer
 - test_cycle_target_ciclo.py
 - retiro_anuncios.py
@@ -94,61 +94,61 @@
 - proxima_config
 - test_reversa_harvest.py
 - test_api_write.py
-- orbit-verify
+- cmd_drive_maintain_verification_skill
 - api_dashboard.py
 - test_schema.py
 - precio_avisos.py
 - impulso_io.py
-- Forma
+- P-A.1: la prueba falla antes del arreglo
 - test_apply_ubicacion.py
-- test_jev_cli.py
+- E/B3-r1 — filas 1.3 y 1.4 del plan JEV ADS 01 (transporte y asesor)
 - test_apply.py
-- gamma_q
-- apply_cola.py
+- test_arreglos05_a_ciclo.py
+- _revalida_pause
 - spapi/listings.py
 - test_estimacion_fees.py
 - test_estimacion_insumos.py
-- test_temporada01_c.py
+- revision/writes.py
 - error
 - _ctx_pausa
 - test_orbit07_m5m6.py
 - test_precio02_mercado_meli.py
-- test_goals_write.py
+- _canal_falso
 - test_estimacion_venta.py
-- test_spapi_orders.py
+- _db_temp
 - umbral_corte
 - siembra.py
-- Cómo construir REPRICING 02
+- precio/fuentes.py
 - test_pantalla_ruido.py
-- ConfigCampana
+- test_campana_config.py
 - test_meli_ads_ingest.py
 - Jev en Ads de Orbit
 - AdsWriteClient
 - ClienteMeli
 - _postgres_obligatorio_ausente
-- pathlib
-- E/B2-r4 — correccion de la revision automatica post-push (F1/F2/F3)
+- re
+- FichaVersion
 - _db59
 - test_spapi_vigilante.py
 - etiqueta
 - _MercadoErrorSiempre
 - test_familias.py
 - repricing-02/diseno/bosquejo.py
-- db_f2
+- test_harvest_excepcion.py
 - status
 - Importe
 - test_pantalla_dinero.py
 - test_bloqueo_dueno_efecto.py
-- app/ui.py
+- Request
 - bloqueo_dueno_efecto.py
-- decision
-- test_optimizer_hygiene.py
+- harvest
+- _decide
 - reposicion.py
-- test_verify_orbit.py
+- settings
 - test_conciliar_meli_ads.py
-- liberar
+- _medir_compuerta
 - test_apply_schema.py
-- SinDato
+- _semilla_grupo
 - S.2: mutantes (uno por prueba nueva + los 2 obligatorios del plan)
 - fabrica_datos.py
 - test_pantalla_danadas.py
@@ -162,42 +162,42 @@
 - Diseño de arreglos: grupo precios-insumos (candidato opus)
 - test_ui_fabrica.py
 - test_reputacion.py
-- ui_metricas.py
+- etiqueta
 - test_jev_senales.py
 - test_avisos_campana.py
 - Acuse
-- hygiene.py
-- CLARIDAD 01: Orbit dice la verdad en pantalla
+- decide_hygiene
+- ui_campanas.py
 - test_precio02_meli_catalogo.py
 - test_jev_catalogo.py
 - ROADMAP.md
 - test_eras.py
 - api_common.py
 - test_ui_tema.py
-- test_reports_pipeline.py
+- Fallas (con reproducción)
 - productos_verifica.py
-- test_listings_sync.py
-- test_precio_write.py
+- socket
+- OrbitDbError
 - quick-wins-2026-11-04/README.md
 - leer_snapshot
 - estimacion_ingest.py
 - test_productos_pausa.py
 - estimacion_fees.py
 - _cliente_lista
-- test_archiva_inertes.py
+- skipif
 - db_desde_template
-- pausa_economica_io.py
+- test_pausa_economica_io.py
 - a
 - main
 - api_precios.py
 - origen
 - test_bloqueo_dueno.py
 - productos
-- pg.py
-- test_precio02_sonda_meli.py
+- test_envios_ventana.py
+- test_precio_sonda.py
 - pglast
 - dashboard_pagina.py
-- Expresion
+- armar_recuadro
 - exporta_casos.py
 - lectura.py
 - test_spapi_pricing.py
@@ -210,26 +210,26 @@
 - test_envios_estado.py
 - test_envios_meli_ingesta.py
 - notifica.py
-- test_optimizer_proteccion.py
-- terminos_cortes
-- PrecioVivoAusente
+- Mercado
+- ConnFalsa
+- precio_write.py
 - test_arreglos05_c_reposicion.py
 - test_precio_d0.py
 - test_ledger_sync.py
-- Resultado del bloque Z: cierre de ARREGLOS 05
+- avisar_campanas
 - test_settings_escritura.py
-- Diseño de los arreglos y cierre global
+- precio_reversa.py
 - APPLY — contrato fino del módulo de escritura (ORBIT 04 / PR2)
 - app/jev_ads.py
 - o
 - orbit-07-motor-decisiones.md
-- ORDEN-IMPLEMENTACION.md
+- ROADMAP.md
 - AUTO-03: decisiones publicitarias por producto
-- Ronda r5 (revisión de kimi, 2026-09-17)
+- cotizar_a_precio
 - runs.py
 - zt
 - proyeccion_s5
-- test_fx_sync.py
+- _conexion_lectura
 - MeliAdsError
 - test_optimizer_bid.py
 - test_pantalla_busquedas.py
@@ -241,10 +241,10 @@
 - revertir
 - candidato-b/sketch.py
 - test_precio02_escenario_fbm.py
-- test_placements.py
+- diario.py
 - structure.py
-- revision/ingest.py
-- test_arreglos05_d_reposicion_lwa_rechazado_detiene_la_fase
+- historico/ingest.py
+- Fase A — Código y migración
 - test_api.py
 - test_optimizer_windows.py
 - test_target_margen.py
@@ -253,18 +253,18 @@
 - Atribucion
 - t
 - costs.py
-- reversas.py
-- Bloque W-N — Un presupuesto diario alto ya no se rechaza: Orbit avisa y pide tu confirmación
+- corrida.py
+- catalogo.py
 - sync_costos
 - pantalla_dinero.py
 - ho
 - archivar_inertes.py
 - PEZ 01: cierre operativo de nueve correspondencias
 - pantalla_decisiones_producto.py
-- descarga.py
+- _usos_reloj
 - test_costs_sync.py
 - test_arreglos05_f_meta.py
-- _fugas_patch_crudos
+- hacer_ilegible
 - Importe
 - Cómo construir BIDS 02
 - handler
@@ -272,7 +272,7 @@
 - test_fabrica_0038.py
 - CambiarAjusteUbicacion
 - test_temporada01_i.py
-- reputacion_plan.py
+- ClienteFalso
 - test_orbit_bench.py
 - A/estados.md
 - test_ui_contribucion.py
@@ -281,23 +281,23 @@
 - productos.js
 - pg
 - _RelojFijo
-- EventoLedger
+- _atribuir_ventas
 - 30-revision-10266d91/scripts/revision/orbit_review_d1bdbe5.py
 - candidato-a/sketch.py
 - Conexion
-- lecturas_caso.py
+- SP-API 01 / A.R — revisión independiente de Fase A
 - lee_busquedas
 - DEPLOY — Orbit en goncloud (Postgres 16 + app)
 - test_contribucion_entidad.py
-- Servidor
-- test_grupos_legado_0101.py
+- test_despliegue_motor.py
+- test_fabrica_f2.py
 - fabrica_vistas.js
-- test_precio02_contratos.py
+- _literales_de_motivo
 - test_migracion_0062.py
 - Sección 2: el motor
 - test_ui_resumen_a2.py
 - test_apply.py
-- REPRICING 02: el motor de precios en todas las plataformas
+- REPRICING 02 — el motor de precios en todas las plataformas (diseño)
 - sync_ledger
 - _salud_html_fakeado
 - W-P — La confirmación siempre corresponde a la previa visible (TN04)
@@ -309,25 +309,25 @@
 - test_arq_precio_m.py
 - Decimal
 - test_precio02_meli_ledger.py
-- _base_previa
+- test_arreglos05_e_migracion.py
 - CotizadorMeli
 - test_arreglos02_cargos.py
 - formato.js
 - modelo-despliegue/modelo.py
 - test_arreglos05_i_cuotas.py
 - test_api_precios_write.py
-- test_pausa_economica_v2.py
+- ARREGLOS 01: los 4 altos y 23 medios de la revisión del 2026-11-09
 - comun.sh
 - test_temporada01_a.py
 - environment
-- AUTO-03 candidato A: politica por producto dentro del ciclo
-- consume_quota_y_sello
-- test_despliegue_motor.py
+- revision/ingest.py
+- archivar.py
+- subprocess
 - test_estimacion_venta_schema.py
 - test_entidad_inerte.py
 - goals
 - test_jev_bloqueo_api.py
-- Orbit — contexto para Claude Chat
+- firmas.py
 - test_migracion_0067.py
 - smoke_playwright.mjs
 - test_temporada01_f.py
@@ -342,7 +342,7 @@
 - MARGEN ESTIMADO 01 — Estimacion por venta antes de Ads
 - 30-revision-10266d91/scripts/conciliar.py
 - 30-revision-78888f3e/scripts/conciliar.py
-- test_ledger_atribucion.py
+- test_precio02_base.py
 - test_precio02_cobertura_meli.py
 - pantalla_busquedas.py
 - pantalla_productos.py
@@ -356,7 +356,7 @@
 - estado_disponibilidad
 - revisa
 - test_contribucion_multilisting.py
-- _inicial
+- precio/config.py
 - test_envio_muestras.py
 - Hallazgo por hallazgo, con salida literal
 - repara.py
@@ -364,7 +364,7 @@
 - test_envios_schema.py
 - Síntesis — frente precios e insumos (G-H1, G-H3, J-H3, H-H1, G-H2, H-H4)
 - laboratorio.py
-- Resultado del bloque J: retirar modos sin uso conservando historia y apagadores
+- test_cobertura.py
 - artefactos_sha256
 - metricas_listas.py
 - CasoHoja
@@ -387,8 +387,8 @@
 - comprobar_sitios_pb2.py
 - W-E / TN15: madurez de 10 dias en busquedas sin venta, corte D-9 y cobertura en ruido
 - Plataforma
-- sonda_meli.py
-- test_cycle_pause_cooldown.py
+- MeliCredentials
+- app/__init__.py
 - test_arreglos05_d_fabrica_reactiva_por_el_cliente_protegido
 - dashboard_contribucion.py
 - productos_pausa.js
@@ -399,38 +399,38 @@
 - Sección 3: ver la campaña
 - ORBIT 06 — consolidación post-cutover: el margen deja de ser una promesa
 - _fugas_imports_goals_write
-- test_product_ads_vinculo.py
+- test_estimacion_amazon.py
 - construir_escritor
 - dashboard.js
-- Forma
+- AdsApiError
 - comprueba.py
 - test_arq_bids_p.py
 - Decimal
 - Runbook ADS PROTECCION 01 — ejecucion del plan corregido (PR #336)
-- sync_costos
+- Aplicar migraciones
 - test_cleanup_guard.py
-- preparar_escritor
+- Rojo y verde
 - test_reputacion_revision.py
 - reversa_bid
 - H-H2 = I-H3 = J-H2. El ciclo y el vigía tienen un solo horario y el salto sale 0
 - AtribuidorMeli
-- test_arreglos03_pd_migracion_sin_precio_cap_y_su_reversa
+- No bloqueantes (por gravedad)
 - Resultado del bloque I: Ajustes rechaza una cuota que no puede guardar
 - test_disponibilidad.py
-- cross-review/README.md
+- Revisión cruzada del plan ORBIT 07
 - Plan de implementación — correcciones del esquema (ronda cross-review grok)
 - test_ads_salud.py
 - _ConnFake
 - estado.py
 - envios_meli
-- LockOcupado
+- r0 (sobre `32ccf41`)
 - .apply
-- .cumple
+- desde
 - test_migracion_0074.py
 - REPUTACION 01 — Plan formal del módulo Reputación
 - _propuesta
-- _contypes
-- Forma
+- _fugas_imports_fuentes
+- ARREGLOS 03, frente DATOS Y TAREAS: diseño
 - Crons de Orbit (crontab de `gon`, ADITIVO)
 - aplica_ajuste_campana
 - cierre-p02-2026-11-27.md
@@ -444,15 +444,15 @@
 - _ClienteListPaginado
 - test_arreglos05_h_migracion.py
 - test_migracion_0104.py
-- _mezcla_evidencias_persistidas
+- Decisiones del dueno y cierre de los puntos del analisis Kimi (2026-09-27)
 - H5 — Plan de deploy B.4 + inicio shadow (PUNTO P3-H5, 2026-09-25 UTC)
-- reputacion_alertas.py
-- Elementos
+- REP-A. Reputación: las alertas salen solas y se avisa si la lectura no corrió (estimación F5 y F7). Bloque D-K
+- AST
 - F1_reconcilia_bids_ignora_goal.py
 - Diseño: grupo precios-insumos (candidato sonnet)
 - BIDS 02: el motor de pujas para una cuenta con poca data
-- resultado
-- S.2: construye el apagador — evidencia
+- Cómo construir BIDS 02
+- CuerpoSettings
 - check_push_creds.py
 - test_snapshot_listas.py
 - bloque_target_margen
@@ -462,14 +462,14 @@
 - _sembrar_productos
 - Síntesis del plan AUTO-03 (`plans/decisiones-producto-01.md`)
 - .caso
-- CAMPAÑA ACTIVA 01 — el motor solo toca campañas y ad groups ENABLED
+- test_ui_productos.py
 - ORBIT 19 — Plan formal de catalogo abierto y evaluacion
 - Shape
 - precios.js
 - reviews
 - Lo verificado OK
 - Resultado del bloque C de ARREGLOS 05
-- ._conectar
+- test_temporada01_f_conteo_confirmado_pendiente_y_divergencia
 - _encender_pausa
 - logistica_del_universo
 - inputs
@@ -483,9 +483,9 @@
 - oo
 - Contexto del proyecto Orbit
 - clasifica.py
-- _goal_db
+- test_config_write.py
 - Candidato B: cerrar por propietario
-- _correr_flujo_fabrica
+- con_formato
 - test_duplicados_id_cuenta_conflicto_real_del_indice
 - INGESTA 01 — la descarga diaria de Amazon Ads no falla
 - ORBIT 19 / 0.1 — Inventario de catalogo (SKU / margen / lotes)
@@ -493,28 +493,28 @@
 - REPRICING 01 — Motor de precios por goal de margen (M1 / AUTO-07)
 - SP-API 01 — Plan formal de lecturas SP-API (solo lectura)
 - Orbit
-- dashboard_cortes.py
-- test_encender_con_limites_live_descarta_practicas_y_volver_a_practica
+- apply_veto.py
+- kimi-A.6-c3.md
 - hs
 - arreglos-05/comprobar.sh
 - A/estados.md
 - F/acepta.sh
 - Hallazgos de la revisión del 2026-11-12 y a qué plan va cada uno
 - Hallazgos, de más grave a menos grave
-- skipif
-- app/__init__.py
+- Comparación de Salud (bloque B)
+- apply.py
 - Cierre operativo P09: ORBIT 19 — conciliación, cobertura y Oferta destacada (2026-11-27 / 2026-11-28 UTC)
 - kimi-A.3-c3.md
 - Result
 - pausa_economica_verifica.py
 - ORBIT 06 Fase 2 — target de ACoS derivado del margen neto medido por plataforma
 - Módulos Avanzados — especificación master
-- _aplicar_esquema
+- test_set_local_nestloop_no_queda_en_sesion
 - pendiente_bid
 - package.json
 - test_spapi_diario.py
 - Contrato
-- _perfiles
+- test_precio02_sonda_meli.py
 - _lee_reviews_1
 - _semilla_cierre
 - D/acepta.sh
@@ -536,14 +536,14 @@
 - JEV ADS 03 — el dueño bloquea lo que Jev marca como ajeno
 - Modelo de amenazas — GONCLOUD Orbit y Accounting
 - test_arq_bids_v.py
-- .poner_precio
-- modo
+- notifica_spapi_fallo
+- test_optimizer_hygiene.py
 - Verificar Orbit
 - R1-cod: el POST incierto no sella fallido
-- W-M/prueba.py
+- exporta_casos.py
 - C/acepta.sh
 - J/acepta.sh
-- Modelo del bloque J: que desaparece y que queda como camino unico
+- Brief para Muse: SP-API 01 A.5 — ronda de correcciones (review del lead)
 - run-acceptance.sh
 - U3. H-H1: un costo corregido el mismo día congela el SKU y apaga los precios de las 3 plataformas
 - U5. G-H2: MeLi con variaciones nunca recibe escritura de precio
@@ -560,16 +560,16 @@
 - REPUTACION 01 / 0.5 — Acta APROBADA
 - cron_orbit.sh
 - Brief para Muse: SP-API 01 Fase A — cliente único, ingesta diaria y salud
-- Tareas 7-10 — mutacion, registro, reversa, candados (GLM escribe AQUI antes del codigo)
+- Resumen
 - as
 - Features por tarea
-- ORBIT 18 — Rediseño del dashboard
+- Diseño de arreglos: grupo operación (opus)
 - H6 — Deploy C.4/C.5: migraciones 0041+0042+0043 + codigo ad79eeb
 - Brief para Muse: plan formal `plans/sp-api-01.md` (SP-API lecturas) + higiene de raíz
 - Inventario de planes y dependencias de Orbit
-- J-H4: el despliegue recrea el contenedor sin volver a mirar las guardas
+- test_f1b_cambio_que_si_entro_queda_como_error_y_la_reversa_lo_salta
 - Hallazgos confirmados
-- test_cap_ilegible_se_descarta_en_silencio_y_dice_guardado
+- test_rev_settings.py
 - 0.b: comandos, salidas y SHA
 - bids-02/ejecucion/D.2/desplegar.sh
 - bids-02/ejecucion/D.4/checklist.sh
@@ -592,10 +592,10 @@
 - steps
 - DESPLIEGUE 01 — La guarda de despliegue no espera a un harvest en `pending_veto`
 - test_retiro_ejecuta_pendientes_no_traga_apply_abortado
-- ssh
+- D.0 — base de producción lista para la sonda (REPRICING 01)
 - C.5 — absorcion opcion b (el nuestro absorbe al otro)
 - H3 — pre-verificacion de merges (2026-09-25T00:57Z, solo lectura)
-- Banda de cero ventas + guarda de entidad sin trafico — APROBADA por el dueno el 2026-09-03 (A' + C; B no)
+- _body_de
 - Brief común: cacería de bugs peligrosos en ORBIT 07
 - Brief común: cacería de bugs peligrosos en toda la app Orbit
 - Revisión: fábrica de campañas y catálogo de productos
@@ -605,7 +605,7 @@
 - D.6/desplegar.sh
 - D.7/checklist.sh
 - R09-J: candado de esquema impulso -> grupo tipo impulso (migracion 0072)
-- _RutaFabrica
+- CLARIDAD 01: causas encontradas (2026-11-08)
 - Prototipos que cambiaron el diseño (2026-10-04)
 - S.4 — comandos, salidas y SHA (2026-10-06)
 - R1-PR: la PR queda lista para merge
@@ -617,8 +617,8 @@
 - repricing-02/ejecucion/D.4/checklist.sh
 - REPUTACION 01 / 0.2 — Sonda Apify (CERRADA)
 - Corrección integral sobre `1a97cec5` (RESUMEN-ADS-01)
-- test_concurrencia_observed_at_se_toma_bajo_el_candado
-- test_aplica_bids_cupo_tres_descarta_heredado_aunque_mas_gasto
+- ingest_meli_ads
+- A.6 — bloque R2 (L1, L2, L14, L15, R2, R3, R4 + A1, L8, B1, B2, B3, B4, R1)
 - Brief para Muse: FABRICA 02 (F2) — tarea A.2, migración `0038`
 - Brief para GLM: FABRICA 02 (F2) — tarea A.3a
 - Brief para Grok: SP-API 01 A.R — revisión independiente de la Fase A
@@ -627,12 +627,12 @@
 - test_reconcilia_bids_reutiliza_cliente_entre_ambiguos_y_sin_sello
 - reancle_goals_s4.py
 - test_impulso_vigia_usa_pausador_fabrica
-- AUTO-03, candidato B (sombra completa primero): rationale
+- H-H3. La primera falla de SP-API (5xx/red/contrato) queda sin aviso
 - _fila_a_observacion
 - features/README.md
 - Orbit — Rediseño de la página Contribución (`/contribucion`)
-- cierre-p03-2026-11-27.md
-- _VivoFijo
+- test_arreglos04_w_e_ruido_api_y_html_coexisten_madurez_y_cobertura
+- freno_por_error
 - ARREGLOS 04 — cierre
 - Bloque Z: plan de cierre de ARREGLOS 05
 - Diseño de arreglos — altos y medios de la revisión del 2026-11-09
@@ -642,7 +642,7 @@
 - bids-02/ejecucion/D.3/desplegar.sh
 - D.6/ensayo.sh
 - D.7/desplegar.sh
-- M.3: comandos, salidas y SHA
+- _comparacion
 - Fase 2: despliegue y recibo
 - _ConexionSinBase
 - S.0 — Nota de ejecucion de la sonda de latencia
@@ -652,7 +652,7 @@
 - Arena de diseño y juicio cruzado (2026-10-04)
 - 0.3 — Tarifa de TypeSafe y costo del piloto y del prototipo (2026-10-12)
 - S.5/checklist.sh
-- R01-B1: migracion 0074
+- _fugas_patch_crudos
 - R01-B3: aprobar, rechazar, quitar y reconciliar
 - MARGEN ESTIMADO 01 · 0.2 — Fees, costos directos y fiscalidad
 - MARGEN ESTIMADO 01 · B.5 — despliegue y cierre
@@ -664,18 +664,18 @@
 - repricing-02/ejecucion/D.2/checklist.sh
 - repricing-02/ejecucion/D.2/ensayo.sh
 - G.1/comparar.sh
-- test_flujo_js_comparador_etiquetas_orden_filtro_y_cero_escrituras
+- Forma
 - RESUMEN-ADS-01 — Puerta de fuente (inspección de solo lectura)
 - SP-API 01 / 0.5 — Sellers (identidad)
 - Orbit Bench v1
-- Diseño sintetizado: una sola política de bid por niveles, y el impulso por producto
+- cmd_launch
 - _PausaAntesLock
 - ai-review-publish.yml
 - steps
 - ORBIT 19 — Validacion formal de harness-plan
 - REPUTACION 01 — Validación formal de harness-plan
 - Re-review A.3-R2 — draft 340 @ 336afd3 (opus, independiente)
-- .desplegar
+- Resultado del bloque G: un termino reobservado no revierte todo el lote
 - _v_tacos_viva
 - sync_disponibilidad
 - dinero.js
@@ -684,7 +684,7 @@
 - FABRICA 02 (F2) — harvest por grupo: D.1 despliegue, D.2 terna del grupo 1, D.3 primer harvest y reversa
 - test_presupuesto_de_tamano_por_modulo
 - I-H4. Ninguna cifra de dinero tecleada por una persona tiene tope superior
-- I_vigia_desarmado.py
+- _negativo
 - Settings (`/settings`)
 - Orbit — Rediseño de la página Decisiones (`/decisiones`)
 - Correccion del aborto de precios Mercado Libre
@@ -693,7 +693,7 @@
 - Brief: diseño de arreglos de Orbit (un candidato por diseñador)
 - Hallazgos a arreglar (revisión de Orbit completo, 2026-11-09)
 - Encargo común de los lectores frescos del plan AUTO-03
-- E/B6b — cierre de ledger (cc:DONE + seguimientos R1-R20 + triage)
+- test_soltar_que_falla_no_enmascara
 - bids-02/ejecucion/D.2/ensayo.sh
 - bids-02/ejecucion/D.3/ensayo.sh
 - bids-02/ejecucion/D.4/ensayo.sh
@@ -724,16 +724,16 @@
 - ORBIT 19 A.5 - cierre de integracion y despliegue
 - ORBIT 19 A.R - revision independiente de Fase A
 - ORBIT 19 / B.1 — Reporte de pruebas
-- _compose_log
+- estimacion.py
 - Revision de avisos de la noche del 25 de octubre de 2026
-- ORBIT 19 / B.5 — Reporte de pruebas del comparador UI
+- _harvesteable
 - ORBIT 19 - Deploy final y auditoria de integracion
 - D.2: evidencia del paquete (REPRICING 02, seccion 3)
 - repricing-02/ejecucion/D.3/ensayo.sh
 - repricing-02/ejecucion/D.4/ensayo.sh
 - Panel D.4/X.4: paquete de despliegue + scripts de encendido MeLi
 - Mutantes de F.3
-- W-I/prueba.py
+- REPRICING 02: el motor de precios en todas las plataformas
 - Mutantes de S.7
 - X.1: evidencia de los scripts (REPRICING 02, seccion 3)
 - X.2: evidencia de los scripts (REPRICING 02, seccion 4)
@@ -746,27 +746,27 @@
 - reconcile
 - pr_number
 - ORBIT 17 — Brief para GLM: tareas 4 y 5 de FABRICA 01
-- ORBIT 17 — Brief para GLM: tarea 6 de FABRICA 01
-- Resultado del bloque K: adjudicar la sospecha sobre impuesto de comisiones
+- test_g1_aplicar_live_valor_sin_derivar_omite_y_confirma
+- test_arreglos05_g_sello.py
 - Brief para Muse: ronda de correcciones del PR #258 (F2 · A.0 + A.1)
-- U4. E-H2: `piso_aprendido` solo de regresos que deshacen recortes
-- F-H1. `reconcilia_bids` reenvía el bid viejo sin mirar modo ni decisiones más nuevas
-- Hallazgos confirmados
+- calcular.py
+- JEV ADS 02 — la señal por búsqueda-en-grupo
+- test_chat_context_guard.py
 - repos
 - Review A.3-R3 — diff obs4 784ae5f...6aed71b (opus, independiente)
 - test_sub_b_smoke_207_rechazo_sella_ok.py
-- PausadorDeCampanas
+- _R
 - _respuesta_fees
 - CambioBid
-- test_ui_catalogo_sistema_a2.py
+- test_ui_navegacion.py
 - LEEME — verify/ de Orbit
 - ORBIT 07 M3/M4: comparación con AUTO-03 y decisión
 - M6: evaluación económica de la repetición
 - test_r07h_dos_campanas_cada_una_contra_su_vigente
-- _motivo_rechazo
-- M.4: adaptador MeLi + cliente escritura (MercadoMeli + MeliWriteClient)
-- main
-- U6. A-H3: M4 descarta en silencio un día reciente con métrica NULL (solo shadow)
+- FilaCosto
+- Rationale del candidato A (rebanadas por capacidad), plan `decisiones-producto-01`
+- Brief para GLM: FABRICA 02 (F2) — tarea A.3
+- test_ingesta_cron.py
 - C.2b — brief de decision para David (PENDIENTE, 2026-09-24)
 - D.1 — verificacion del redeploy 2026-09-25 23:53-23:54 UTC (master ee50332)
 - H2 — medicion B.2a (2026-09-25 UTC, solo lectura)
@@ -796,7 +796,7 @@
 - Crear campanas - Rediseño del handoff UI (1)
 - _Handler
 - _Handler
-- G. Motor de precios (repricing): resultado
+- unidades_atrasadas
 - ingesta-01/ejecucion/D.1/desplegar.sh
 - E/0.1 — prueba focalizada del snippet de repricing en HEAD
 - 2.3/ensayo.sh
@@ -813,10 +813,10 @@
 - ORBIT 19 A.5 - correcciones de revision
 - ORBIT 19 / B.3 — Reporte de pruebas
 - ORBIT 19 / B.5 — Verificacion en navegador (lead)
-- Verificado y correcto
+- _motivo_universo
 - repricing-02/ejecucion/D.1/rollback.sh
 - repricing-02/ejecucion/D.2/rollback.sh
-- B5-r2: ronda correctiva de la revision 2.R (bloqueantes de B5-r1)
+- verRetiro
 - repricing-02/ejecucion/D.3/rollback.sh
 - repricing-02/ejecucion/D.4/rollback.sh
 - F.2/comprobar.sh
@@ -840,19 +840,19 @@
 - True
 - finding_identity
 - kind
-- Cómo construir el bloque S de JEV ADS 02
+- envia_aviso
 - Plans — ORBIT 01: Levantar Postgres en Docker y aplicar migración en vivo
 - ORBIT 18 — Rediseno UI
 - temporada_io.py
 - _CursorFalso
-- _CursorFalso
+- _ConnFalsa
 - test_0003_goal_sin_piso_techo_revierte_y_con_bounds_pasa
-- ORBIT 19 A.4 - selector por publicacion y objetivo explicito
+- Contexto del proyecto Orbit
 - B.3 — replay de PAUSE tras BID, keyword 4925
-- B.2a — flag `ads_pause_sin_cooldown_bid` (contencion (a))
+- ADS PROTECCION 01 C.2 — replay economico sin lookahead
 - SP-API 01 / 0.4 — Sonda Inventario FBA + comparacion bridge
 - D-H — las pruebas nuevas fallan sin el arreglo
-- SP-API 01 / A.3 — Pase Pricing con Buy Box (evidencia)
+- test_ingesta01_d1_desplegar.py
 - Recorrido de Settings con orbit-verify (ARREGLOS 05 I)
 - Recorrido de Settings de la fase 2 (SHA desplegado 0244dc38)
 - test_donde_poner_el_dinero_api_trae_ubicaciones_y_campanas_de_su_mercado
@@ -880,7 +880,7 @@
 - R.1/checklist.sh
 - ORBIT 19 A.3 - Registro, idempotencia y recuperacion v1/v2
 - ORBIT 19 / B.1 — Conciliacion viva de la tabla persistida
-- ORBIT 19 / B.R — Revision independiente del bloque B
+- Ground 3: identidad, métricas Ads por producto, margen, pantalla y stock (explorador, 2026-11-04)
 - prueba-candados.sh
 - REPRICING 01 E.2 — acta del envio medido
 - kimi-A5-squash.sh
@@ -922,18 +922,18 @@
 - coordinator_run_id
 - request_id
 - D.1 — decision_sin_aplicar: merge y deploy
-- Cómo comprobar cada cierre
+- ORDEN-IMPLEMENTACION.md
 - .__call__
 - test_pausador_fabrica_close_cierra_http_y_propia
-- _red_cuenta_pendientes
-- Síntesis — frente ads-decisión (E-S1, E-H2, A-H1, A-H2, A-H3, B-H1, C-H1..C-H4, D-H1)
-- Medición real de AUTO-03 por mercado (E.4)
+- reponer
+- Caminos nuevos y como los decide la tabla `apply_queue`
+- SP-API 01 / A.5 — Salud y alertas (evidencia)
 - despliegue/checklist.sh
 - despliegue/desplegar.sh
 - refresh_costos.sh
 - ocr.swift
 - U/prueba.sh
-- MARGEN ESTIMADO 01 · B.3 — Reporte AC10–AC14
+- _inputs_negative
 - E/lee_previa.sh
 - lee_prueba.sh
 - F/lee_previa.sh
@@ -977,14 +977,15 @@
 - X.4/leer.sh
 - 30-revision-10266d91/scripts/launch_pg_5433.sh
 - 30-revision-78888f3e/scripts/launch_pg_5433.sh
-- P01: conciliación productiva MeLi Ads contra accounting
+- _snap_minimo
 - plans/manifest.json
 - spapi-diario.sh
 - test_salud_motivos_f2_traducidos_con_texto_exacto
+- Orbit — contexto para Claude Chat
 - PEZ: fuente primaria y ruta para completar costos
-- A.7: readback del recuadro de cobertura en producción (2026-09-18)
-- test_probe_rechaza_listener_muerto
-- REPRICING 01 D.2 — encendido MX FBA: decisión A (sombra) del 2026-10-01
+- test_arreglos05_a_reversa_manual_con_rechazo_de_identidad_no_es_un_500
+- Nota de síntesis de la arena (2026-10-09)
+- sin_dato
 - refresh_estimacion.sh
 - start.sh
 - cortes/README.md
@@ -1085,15 +1086,15 @@
 - test_feed_sql_compuesto_parsea_con_todos_los_filtros
 - test_router_dashboard_solo_registra_get
 - test_sin_dsn_de_lectura_fail_closed_503
-- F.1: atribuidor de Amazon
+- E/0.2 — confirmación contra el HEAD para Jev Ads 01
 - REPUTACION 01 / A.2 — Ingesta snapshots (implementado por el lead)
-- test_arreglos04_ba_archivar_y_reponer_por_terminal_no_escriben
-- ROADMAP maestro — Orbit
+- shell.js
+- K.1 Conciliacion: cotizacion integra, cargo externo y escenario
 - test_fallo_de_redacta_secretos_en_cuerpo_ads_api_error
-- _AmazonImpulsoReal
+- ORBIT 07: arranque, dependencia y matriz M1-M6
 - nulltests
-- .estado
-- _huella_conjunto
+- Brief para GLM: FABRICA 02 (F2) — tarea A.5
+- ORBIT 04 — PR2 optimizador: APPLY con topes, veto y harvest real
 - auto03/sonda.sh
 - despliegue/rollback.sh
 - arquitectura/REVIEWER.md
@@ -1111,31 +1112,126 @@
 - Drive.md
 - Launch.md
 - orbit
-- H3 — clasificacion `fix/ads-report-timeout`: ABANDONAR (2026-09-25 UTC)
-- Diferencias entre el codigo integrado y el diseno (BASE)
-- H1. La reversa documentada de ORBIT 07 pausa de golpe las keywords que vendieron en los últimos 9 días
-- Lector fresco, pasada 2 (solo el diff de 3db714ec)
-- Conciliación de planes y pendientes — 4 de noviembre de 2026
+- en_cooldown
+- test_ingesta01_d1_rollback.py
+- test_temporada01_e_429_corta_el_lote_sin_reiniciar_la_espera
+- productos_io.py
+- gen_favicons.py
 - E/D.4 — deploy y remediación del job 2 (2026-10-02 UTC)
-- ORBIT 05 — cierre de 2.3 y 2.5 (2026-10-01 UTC)
-- S.5: muestra la señal en `/cortes` y crea `/gasto-sin-venta`
+- test_reopen_contribucion_concurrente_un_solo_calculo
+- modo_efectivo
 - test_ola_a1_invariantes_en_pg16
+- E-H1 = F-H2 — la guarda de 48 h mide al aplicador, no al sync
 - _html_danadas
 - G.2 — rutas de goals y compuerta (REPRICING 02, Sección 3)
 - M.0: sonda de Mercado Libre (solo lectura, dentro de `orbit-app-1`)
 - _obs
 - _Respuesta
 - test_salud_avisos_campana_roto_da_none
-- test_file_size_anormal_da_error_antes_de_descargar
+- I-H1. Un cap diario >= 2,147,483,648 tumba la fase de apply
 - test_salud_sin_target_traducido_con_texto_exacto
-- test_motivos_salud_traducen_los_gates_de_ancestros
+- _corre_cron_orbit
 - test_ola_f1_sin_inversion_ni_commits_en_lectura
 - test_sql_feed_decisiones_por_cursor_sin_offset_y_con_join_nombre
-- test_arreglos01_f_el_aviso_tiene_tope_y_resume_los_que_sobran
-- test_fin_ventana_cortes_exige_tz_aware
-- test_guarda_plataforma_rechaza_ahora_naive
+- E/D.1 — Despliegue de 0038 y del código de F2 (2026-09-15)
+- Estructura de las pantallas
+- health
 - test_r1_a8_docstring_ventana_commit_patch
-- test_temporada01_b_migracion_reversa
+- Ronda de correcciones (lectores novato y escéptico, 8-nov)
+- sobre
+- I-H4 — no hay tope superior para el dinero que teclea una persona
+- Cómo funciona
+- test_escritura_de_goals_vive_solo_en_goals_write
+- 2. Lo medido
+- Cortes adaptativos per-producto (NEGATIVE_EXACT + PAUSE) — v4
+- _corre_decisora_niveles
+- _inputs_pause_legacy
+- _ClienteFalso
+- _salud_spapi
+- Bloque X - diferencia entre las cifras del plan y los datos medidos
+- _Cursor
+- test_arreglos05_a_rechazo_de_identidad_no_se_aisla_por_fila
+- ConexionFalsa
+- R09-E: GRANT SELECT explicito sobre v_impulso_estado (migracion 0071)
+- 3.1 — Preparación del piloto (lo que falta es de David)
+- E/B3-r2 — correccion VEREDICTO-B3-r1 (B1/B2 + dos ajustes de una linea)
+- ORBIT 07: cierre de la revisión del PR 547 (2026-11-08)
+- M1: política de protección por venta reciente
+- PEZ: si hay BOM activos; el problema es la referencia que integra Orbit
+- Ronda r5a (2026-09-17): cast externo sin validar + 3 hallazgos bajos + 1 observación
+- Fuentes de 30-decidir-b.html
+- Brief para GLM: FABRICA 02 (F2) — tareas A.0 y A.1
+- _mapas_de_moneda
+- test_arreglos05_a_degraded_por_apply_abre_un_ejecutor_en_el_siguiente_horario
+- test_impulso_vigia_sin_impulsos_sale_0
+- test_partes.py
+- veredicto_de_motivo
+- leer_origen
+- Inertes
+- Precios (`/precios`)
+- Lectura de la elegibilidad AUTO-03 (A.3)
+- ORBIT 07: activacion y reversa de las mejoras
+- ORBIT 07 continúa sobre la entrega de AUTO-03
+- kimi.md
+- Revision de arranque por Opus
+- X.4: evidencia de los scripts (REPRICING 02, seccion 5)
+- Recaptura 9-nov (CLARIDAD 01 J.1)
+- test_target_revalidacion_sin_goal_habilitado_da_none
+- test_target_revalidacion_peldano_margen_con_goal_sin_target
+- _fakea_main
+- vigente
+- Gasto sin venta (`/gasto-sin-venta`)
+- Detalle de ciclos (`/ruido`)
+- Review A.3-R4: cierre del draft PR 340 @ 7accc9e (opus, independiente)
+- Por fila
+- Rojo y verde
+- AUTO-03: decisiones de anuncios por producto, primero en sombra y luego con efectos
+- M0: contrato temporal de hojas (M1)
+- ORBIT 19 A.5 - preflight de despliegue
+- C6 — preparacion, 4-nov-2026
+- REPUTACION 01 / 0.1 — Inventario de alcance
+- _Resultado
+- test_mezcla_evidencias_persistidas_acepta_destino_tupla_sin_base
+- test_registra_evidencia_conserva_nota_previa_no_json
+- test_target_revalidacion_usa_goal_vigente_y_margen_del_ciclo
+- _ClienteInutilizado
+- main
+- Lector ejecutor: ARREGLOS 03, cabecera, BASE y bloques P (precios)
+- M0: fuentes de la proteccion de venta reciente
+- M1 — margen sin pasar a tanto por uno
+- Corrección de los cinco bloqueantes sobre `4d1fa179`
+- _bid_cupo
+- test_retiro_ejecuta_pendientes_no_traga_apply_abortado
+- _Respuesta
+- test_main_sin_secrets_fail_closed_sin_red
+- Reactivacion
+- Bloque P-E — En Mercado Libre, las variantes sin existencias ya no fijan el precio de la publicación
+- test_negative_confirmado_por_reconciliacion_se_puede_revertir
+- 1.2 Ocultar sugerencias cuando `ads_ubicacion_<platform>` está en `off`
+- test_toda_ruta_post_declara_exige_token_antes_de_la_conexion
+- _sin_temporada
+- execute
+- execute
+- execute
+- execute
+- execute
+- execute
+- execute
+- execute
+- test_precio_cierre_corrida_real_avisar_que_levanta
+- test_fallo_a_mitad_no_deja_temporal_huerfano
+- test_aislamiento_sin_imports_ads
+- _clase_inmediata
+- el
+- test_registra_sin_aplicar_rechaza_motivo_fuera_del_vocabulario
+- test_bid_leido_por_list_cruza_id_en_respuesta_multifila
+- test_prioridad_bajo_cupo_niveles_por_motivo
+- test_prioridad_bajo_cupo_motivos_existen_en_politica
+- test_harvest_lleva_default_bid_y_moneda_negative_sin_dinero
+- _r1b2_fila_senal
+- test_agrupa_por_campana_sin_campaign_id_va_a_la_clave_declarada
+- test_runbook_del_docstring_propaga_el_rc_del_cp
+- test_vigilar_umbral_racha_lleva_ultimo_status
 
 ## God Nodes (most connected - your core abstractions)
 1. `scrub()` - 319 edges
@@ -1150,16 +1246,16 @@
 10. `AdsCredentials` - 156 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `2. Hay escrituras a Amazon que esquivan el candado del cliente de escritura` --references--> `preparar_escritor()`  [INFERRED]
-  docs/evidencia/arreglos-2026-11-12/apply.md → app/ads/archivar.py
+- `Casos que recorre cada camino antes de empujar` --references--> `preparar_escritor()`  [INFERRED]
+  docs/evidencia/arreglos-05/D/caminos.md → app/ads/archivar.py
+- `Para el dueno` --references--> `preparar_escritor()`  [INFERRED]
+  docs/evidencia/arreglos-05/D/resultado.md → app/ads/archivar.py
+- `Seguimiento (P2)` --references--> `preparar_escritor()`  [INFERRED]
+  docs/evidencia/arreglos-05/D/resultado.md → app/ads/archivar.py
 - `Chequeo de banderas rojas` --references--> `preparar_escritor()`  [INFERRED]
   docs/evidencia/auto-03/plan/arena/candidatos/b/rationale.md → app/ads/archivar.py
 - `Bloque D — Toda mutación Ads pasa por el cliente protegido` --references--> `preparar_escritor()`  [INFERRED]
   plans/arreglos-05.md → app/ads/archivar.py
-- `PUT de campana (verificados 2026-10-11, todos MUEREN)` --references--> `cuerpo_put_campana()`  [INFERRED]
-  docs/evidencia/bids-02/ejecucion/V.3/mutantes.md → app/ads/campana_config.py
-- `9.1 Recuperación del ciclo y aislamiento de fallos (ARREGLOS 05 A)` --references--> `AdsApiError`  [INFERRED]
-  docs/APPLY.md → app/ads/client.py
 
 ## Import Cycles
 - 1-file cycle: `app/cli.py -> app/cli.py`
@@ -1177,467 +1273,463 @@
 - 5-file cycle: `app/apply.py -> app/apply_reversa.py -> app/apply_cola.py -> app/apply_cola_ejecuta.py -> app/apply_negative.py -> app/apply.py`
 - 5-file cycle: `app/apply.py -> app/apply_reversa.py -> app/apply_cola.py -> app/apply_cola_ejecuta.py -> app/apply_producto.py -> app/apply.py`
 
-## Communities (1132 total, 234 thin omitted)
+## Communities (1227 total, 268 thin omitted)
 
 ### Community 0 - "psycopg"
 Cohesion: 0.01
-Nodes (126): main(), main_efecto_hoja(), _conexion_decide(), _cycle(), corre(), _FaltaDsn, _ingest(), _abrir_plataforma() (+118 more)
+Nodes (138): main(), main_efecto_hoja(), _cycle(), corre(), _parse_decided_at(), _corre_plataforma(), registra(), corre() (+130 more)
 
 ### Community 1 - "_dsn"
-Cohesion: 0.02
-Nodes (211): cerrar_huerfanas(), _aplicar_pendientes(), freno_por_error(), Prueba (dinero), test_f1_patch_que_si_entro_no_frena_7_dias_y_se_vuelve_a_mover(), A.5 — Catálogo de mutantes (REPRICING 01, carril A), Notas, r0 (sobre `32ccf41`) (+203 more)
+Cohesion: 0.03
+Nodes (148): r1 (BRIEF-r1, sobre el HEAD nuevo de r1), R.1 bis-r2 — 11 tests que matan los 17 mutantes del lead (r1-cierre-r2), Salida completa del script de mutantes, _andamio_hoy(), _cadena(), _cambio_con_estado(), _cambio_error_con_readback_viejo(), _cambio_historia() (+140 more)
 
 ### Community 2 - "test_impulso_io.py"
 Cohesion: 0.02
-Nodes (172): _ejecutor_lanzar(), grupo_v2_de_plan(), lee_productos(), test_cat_candidatos_cuentan_clics_de_otro_sku_del_mismo_asin(), test_cat_retiro_sin_pedidos_no_verifica_que_no_haya_pedidos(), Pruebas primero, Pruebas primero, _dsn_propia() (+164 more)
+Nodes (171): _ejecutor_lanzar(), grupo_v2_de_plan(), lee_productos(), test_cat_candidatos_cuentan_clics_de_otro_sku_del_mismo_asin(), test_cat_retiro_sin_pedidos_no_verifica_que_no_haya_pedidos(), Pruebas primero, Pruebas primero, _amazon_estado() (+163 more)
 
 ### Community 3 - "cycle.py"
-Cohesion: 0.02
-Nodes (132): _abre_envelope(), _abre_heartbeat(), _atiende(), _avisa_propuestas_pendientes(), _aviso_temporada_del_dia(), CicloOcupado, _cierra_envelope(), _cierra_rastro() (+124 more)
+Cohesion: 0.01
+Nodes (209): DuenoDelClaimCambio, _abre_envelope(), _abre_heartbeat(), _aplicador_real(), ApplyAbortado, cierra_aplicador(), _cierra_instancia(), _fase_apply() (+201 more)
 
 ### Community 4 - "goals.py"
-Cohesion: 0.01
-Nodes (145): _anclas_grupo(), _lee_familias_ciclo(), _PrevioHoja, _medicion(), cascada_target_acos(), cascada_target_acos_con_procedencia(), _chequea_modo(), converge_al_destino() (+137 more)
-
-### Community 5 - "socket"
-Cohesion: 0.03
-Nodes (45): _cuenta(), main(), _migraciones(), cargar(), consultar(), exacto(), paginar(), cargar() (+37 more)
+Cohesion: 0.02
+Nodes (140): _fila_campana(), _goal_estado(), _floor_ceiling_hoja(), _resuelve_target_y_procedencia(), _resuelve_target_ciclo(), _medicion(), cascada_target_acos(), cascada_target_acos_con_procedencia() (+132 more)
 
 ### Community 6 - "json"
-Cohesion: 0.02
-Nodes (80): _precio_decimal(), ModoEfectivo, Defecto operativo que impide cerrar A.4, H4 / A.4 — dias 3 y 4 de observacion (28-29 sep UTC), main(), Los cinco rojos de producto, convergence_scenario(), database() (+72 more)
+Cohesion: 0.01
+Nodes (99): _canonico(), _json(), A.3 — deploy del arreglo del fallo global falso (#369), Defecto operativo que impide cerrar A.4, H4 / A.4 — dias 3 y 4 de observacion (28-29 sep UTC), H4 / A.4 — readback parcial de la ingesta vigilada (días 1-2 de 7), Hallazgo: fallo global falso que nunca se recupera, Pendiente de A.4 (+91 more)
 
 ### Community 7 - "test_notifica.py"
-Cohesion: 0.01
-Nodes (118): _acumula(), _fase_notifica(), _latido(), alerta_harvest_hermanas(), aviso_destino_grupo(), avisos_cortes_del_ciclo(), _arma_contribucion_digest(), ContribucionDigest (+110 more)
+Cohesion: 0.02
+Nodes (93): aviso_destino_grupo(), _arma_contribucion_digest(), ContribucionDigest, formatea_monto(), linea_contribucion(), RangoContribucion, ResidualTacos, SinDatoContribucion (+85 more)
 
 ### Community 8 - "productos.py"
-Cohesion: 0.04
-Nodes (64): _a_json(), AnuncioElegible, clave_limite(), cumple_limites_pausa(), _de_json(), DiaProducto, Dinero, EntradaProducto (+56 more)
+Cohesion: 0.03
+Nodes (91): _a_json(), ancla_familia(), AnuncioElegible, clave_economia(), clave_limite(), cumple_limites_pausa(), _de_json(), DiaProducto (+83 more)
 
 ### Community 9 - "test_precio_pantalla.py"
-Cohesion: 0.02
-Nodes (172): salud(), _avisar_compuerta_precio(), _avisar_huerfana_precio(), avisar_precio(), _avisar_resumen_precio(), _corrida_cerrada_hoy(), notifica_precio(), porcentaje_ui() (+164 more)
+Cohesion: 0.06
+Nodes (50): A.6 — bloque UI (`GET /precios`, `app/ui.py` + plantillas), _cliente_pantalla(), _config_pantalla(), _db_nueva(), _db_pantalla(), _db_sin_0039(), _decision_subir_pantalla(), _dsn_base() (+42 more)
 
 ### Community 10 - "reports.py"
-Cohesion: 0.04
-Nodes (64): _cobertura_integra(), _ejecutar_inserts(), escribir_grupo(), _ingestar(), escribir_grupo_transaccional(), _exigir_perfil_aceptado(), ingest_metrics(), ingest_productos() (+56 more)
+Cohesion: 0.02
+Nodes (133): _cobertura_integra(), descargar_filas(), _ejecutar_inserts(), escribir_grupo(), _ingestar(), escribir_grupo_transaccional(), _exigir_perfil_aceptado(), ingest_metrics() (+125 more)
 
 ### Community 11 - "_producto"
 Cohesion: 0.03
-Nodes (139): ejecuta_retiro(), planea_retiro(), Bloque W-M — Sacar anuncios «sin pedidos» revisa que de verdad no vendió, test_arreglos05_a_retiro_humano_put_403_cierra_y_vigia_no_reenvia(), plan(), test_i5_ejecutar_devuelve_retiro_ids(), test_i5_ejecutar_parcial_dice_cada_anuncio(), test_i5_ejecutar_sin_sku_422_sin_put() (+131 more)
+Nodes (141): ejecuta_retiro(), planea_retiro(), Bloque W-M — Sacar anuncios «sin pedidos» revisa que de verdad no vendió, Qué vas a encontrar, plan(), test_i5_ejecutar_devuelve_retiro_ids(), test_i5_ejecutar_parcial_dice_cada_anuncio(), test_i5_ejecutar_sin_sku_422_sin_put() (+133 more)
 
-### Community 12 - "test_ads_producto_ingesta.py"
-Cohesion: 0.07
-Nodes (20): _cliente(), _perfil(), test_body_reporte_productos(), handler(), test_descartes_de_clave_invalida_cuentan_todas_las_filas(), test_pipeline_productos_en_vivo(), _filas(), handler() (+12 more)
+### Community 12 - "jev_senales.py"
+Cohesion: 0.03
+Nodes (67): _canonico(), FalloProveedor, _identidad_del_censo(), _solo_no_activo(), pedir(), _canonico_termino(), clave_de(), exceso_contexto_detalle() (+59 more)
 
 ### Community 13 - "test_ads_descarga.py"
-Cohesion: 0.04
-Nodes (44): descarga(), GrupoDescarga, ResultadoEscritura, B-ING. Borrar el segundo camino de métricas (movimiento 4). Bloque D-A, 2. BLOQUEANTE — D-A.2: `tests/test_reports_pipeline.py` entra por `sync_metrics` y `_rango_desde_args`, y el plan no dice qué hacer con ese archivo, 2. Lo nuevo, Segunda pasada: cierre de los bloqueantes de ARREGLOS 02, 03 y 04 (2026-11-12), sync_placements() (+36 more)
+Cohesion: 0.06
+Nodes (35): ResultadoEscritura, handler(), _calendario_falso(), _ConnFalso, _create_storm(), respuesta(), _descarga_falsa(), _escritor_falso() (+27 more)
 
 ### Community 14 - "decide"
-Cohesion: 0.05
-Nodes (127): BidVigente, PrecioVentana, decide(), estado_grupo(), Mantener, Mover, 7. El caso de 0.06 USD de B.1 no dice piso, techo ni economía, F3. "Heredar el veredicto del ad group" recorta con el ACoS crudo de la propia hoja (dinero, ocurre hoy) (+119 more)
+Cohesion: 0.03
+Nodes (190): _bid_payload(), BidVigente, EpisodioProteccion, PrecioVentana, decide(), estado_grupo(), Mantener, Mover (+182 more)
 
 ### Community 15 - "test_architecture.py"
-Cohesion: 0.01
-Nodes (131): 5. Residuales declarados, C3 — volver al barrido de texto (`test_architecture.py`), Residuales de la mutación, C4 — relativos sin exclusión TYPE_CHECKING (`tests/test_architecture.py`), r2 (2026-09-18 UTC, sobre `7b86a46`, base real, restaurando con copia en `/tmp`), 3.1 DAG de imports en `app/optimizer/` (acíclico, cero IO), Reglas duras, Global Constraints (+123 more)
+Cohesion: 0.03
+Nodes (68): H4 (ALTA). M1, M2, M3 y M5: el contrato de freeze y la FK a `evaluacion_producto_ciclo` chocan con la pureza de `replay.reproduce(inputs)` y el validador estricto de `CasoHoja.desde_json`, 3.1 DAG de imports en `app/optimizer/` (acíclico, cero IO), Task 10: candado de arquitectura + documentación, _corrida_mas(), _es_modulo_jev(), _escritores_app_precio_goal(), _escritores_crudos_precio_goal(), _escritura_en_fuentes() (+60 more)
 
 ### Community 16 - "_entidad"
 Cohesion: 0.03
-Nodes (96): ModoDecision, resuelve_modos_decision(), TemporadaPlataforma, Estado final de los Aceptas sobre el SHA de cierre, Notas de comprobacion, reconciliacion de sellados-ambiguos), Ronda de revision 4 (doble recorte tras lectura ambigua), Ronda de revision 5 (segunda pasada de Devin: 4 hallazgos sobre la (+88 more)
+Nodes (94): Estado final de los Aceptas sobre el SHA de cierre, Notas de comprobacion, reconciliacion de sellados-ambiguos), Ronda de revision 4 (doble recorte tras lectura ambigua), Ronda de revision 5 (segunda pasada de Devin: 4 hallazgos sobre la, Ronda de revision 6 (el flujo que COMIENZA sin sello con campana pausada), Ronda de revision (fix del bloqueo persistente), Ronda de revision nativa 2 (tres hallazgos sobre 7bd7d11) (+86 more)
 
 ### Community 17 - "test_aplica_ajuste.py"
 Cohesion: 0.04
 Nodes (115): config_vigente(), _ajuste_hacia(), aplica_ajuste_campana(), regresa_ajuste_campana(), CambiarAjusteUbicacion, CambiarPresupuesto, _creds_fake(), _db() (+107 more)
 
-### Community 18 - "test_arreglos05_a_ciclo.py"
-Cohesion: 0.03
-Nodes (106): motivo_de_salto(), pendiente_reactivacion(), claim_lock(), reactivaciones_pendientes(), Mapa completo `hallazgo -> casilla` (seis pasadas de Astra y siete de Devin), Cuarta pasada (Astra), Cuarta pasada (Devin), Quinta pasada (Devin y Astra) (+98 more)
+### Community 18 - "Mapa completo `hallazgo -> casilla` (seis pasadas de Astra y siete de Devin)"
+Cohesion: 0.07
+Nodes (52): motivo_de_salto(), pendiente_reactivacion(), reactivaciones_pendientes(), Mapa completo `hallazgo -> casilla` (seis pasadas de Astra y siete de Devin), Quinta pasada (Devin y Astra), Bloque F — Fin de la baja: reactivar lo que Orbit pausó, _reloj(), _atiende() (+44 more)
 
-### Community 19 - "subprocess"
+### Community 19 - "main.py"
 Cohesion: 0.02
-Nodes (114): Pruebas del bloque, _canonicas(), main(), _produccion(), cuentas(), main(), _cambia_a_practica(), _espera_http() (+106 more)
+Nodes (54): _HeadersDashboard, version_estaticos(), Cdp, cuentas(), main(), _cambia_a_practica(), _espera_http(), _helper() (+46 more)
 
 ### Community 20 - "test_cycle.py"
-Cohesion: 0.03
-Nodes (101): Fila G.1, Rojo y verde, UI de Productos en fase 2, Mutantes de M.3: los 3 obligatorios, todos muertos, Tabla, 4.3 Ciclo y revalidación — `tests/test_pausa_economica_ciclo.py`, `tests/test_apply_cola.py`, _clave(), _corre_lote() (+93 more)
+Cohesion: 0.02
+Nodes (129): DatoCampana, evalua(), Mutantes de M.3: los 3 obligatorios, todos muertos, Tabla, 4.3 Ciclo y revalidación — `tests/test_pausa_economica_ciclo.py`, `tests/test_apply_cola.py`, test_arreglos05_j_politica_ilegible_aborta_sin_decisiones(), test_arreglos05_j_replay_pausa_historica_sin_politica(), test_arreglos05_j_sin_politica_conserva_el_target_para_cosecha() (+121 more)
 
 ### Community 21 - "AdsApiError"
-Cohesion: 0.02
-Nodes (115): anuncios_vivos_del_grupo(), _cambiar_estado_anuncios(), _es_rechazo_explicito(), estados_actuales(), _fila_del_grupo(), LecturaAmbigua, leer_anuncios(), ListaInvalida (+107 more)
+Cohesion: 0.03
+Nodes (71): Bloque B-A — Orbit ya no archiva anuncios por terminal sin dejar registro, _handler(), handler(), _handler_put(), handler(), test_r09r3_pausa_207_con_rechazo_por_item_es_fallo(), handler(), test_r09r4_ar02_relecturas_con_pausa() (+63 more)
 
 ### Community 22 - "listing"
-Cohesion: 0.04
-Nodes (51): 2. Métricas Ads por producto, 5. Pantalla de productos (BIDS 02 P.4), 6. Stock y disponibilidad, Ground 3: identidad, métricas Ads por producto, margen, pantalla y stock (explorador, 2026-11-04), Overview, Calidad de las fuentes, Costo, moneda y vigencia, Dictamen 0.1 (+43 more)
+Cohesion: 0.05
+Nodes (45): Calidad de las fuentes, Costo, moneda y vigencia, Dictamen 0.1, MARGEN ESTIMADO 01 · 0.1 — Inventario de fuentes, Resultado, Unidad de venta, A.7: readback del recuadro de cobertura en producción (2026-09-18), Contraste con el bridge (+37 more)
 
 ### Community 23 - "test_api_dashboard.py"
 Cohesion: 0.04
-Nodes (80): J5b: pantallas (senal en /cortes y /gasto-sin-venta), _acta_sync(), _campana(), _campana_con_hojas(), _ciclo(), _ciclo_live(), _cliente(), _config_version() (+72 more)
+Nodes (87): J5b: pantallas (senal en /cortes y /gasto-sin-venta), _acta_sync(), _campana(), _campana_con_hojas(), _ciclo(), _ciclo_live(), _cliente(), _config_version() (+79 more)
 
 ### Community 24 - "test_api_fabrica.py"
 Cohesion: 0.02
-Nodes (103): ObjetivoPlan, Estado por criterio, Qué vas a encontrar, _crear(), _db_i5(), _ejecutor_siembra_i5(), fabrica(), _escenario_leido() (+95 more)
+Nodes (108): Estado por criterio, _censo_fabrica(), _crear(), _db_i5(), _ejecutor_siembra_i5(), fabrica(), escenario(), _escenario_leido() (+100 more)
 
 ### Community 25 - "apply.py"
 Cohesion: 0.02
-Nodes (89): Aplicador, bids_recuperables(), _clave_cupo(), CupoDelCicloNoReservable, DecisionBid, _decisions_de(), evento_cap_saturado(), expira_no_intentadas() (+81 more)
+Nodes (91): Aplicador, bid_del_wire(), _bid_quantizado(), bids_recuperables(), _cap_de_config(), _clave_cupo(), consume_quota(), consume_quota_y_sello() (+83 more)
 
 ### Community 26 - "db_f2"
 Cohesion: 0.03
-Nodes (106): reconcilia_harvest(), _aprende_negative(), grupo_de_ad_group(), _rastro_fallo(), registra_keyword(), registra_negative(), tipo_producto_de_grupo(), normaliza_texto() (+98 more)
+Nodes (99): reconcilia_harvest(), Inventario AC → tests existentes (antes de mutar), Notas por mutante (M01–M14), Tabla de mutantes — obligatorios (M01–M14), 4. Tests nuevos y fortalecidos, Ronda de correcciones (lead → Muse, mismo PR), Mapa del lead: obligatorio → test que debería matarlo (por nombre, sin ejecutar), Archivos y fronteras (+91 more)
 
 ### Community 27 - "libera_vencidos"
-Cohesion: 0.03
-Nodes (137): claves_bloqueadas(), encola_cortes(), libera_vencidos(), _meet_goals(), _modo_efectivo_corte(), _payload_pause(), ResumenEncolado, skip_por_clave() (+129 more)
+Cohesion: 0.04
+Nodes (107): encola_cortes(), libera_vencidos(), _registra(), _payload_pause(), 4.3 El desenlace "no aplicado": `decision_sin_aplicar` (0044, ADS D.1), D.1b — choque, perdida, docs, espejos, R-C3-1, 3. Apply de PAUSE hoy, D.1b: registra el choque de clave y cierra los residuales de D.1 (+99 more)
 
 ### Community 28 - "caso.py"
 Cohesion: 0.02
-Nodes (107): decide_pause(), _decide_pause(), _decide_pause_v2(), exceso_economico(), _pausa_economica(), _pausa_umbral(), ResultadoBid, _a_json() (+99 more)
+Nodes (126): decide_pause(), _decide_pause(), _decide_pause_v2(), exceso_economico(), _pausa_economica(), _pausa_umbral(), ResultadoBid, LecturaRecienteEconomica (+118 more)
 
 ### Community 29 - "test_precio_reglas.py"
-Cohesion: 0.02
-Nodes (242): derivar_ref_fijo(), ErrorObjetivo, margen_a_precio(), paso(), piso_centavo(), precio_estrella(), ResultadoObjetivo, _revisar_cotizacion() (+234 more)
+Cohesion: 0.03
+Nodes (191): margen_a_precio(), precio_estrella(), DiaUnidad, HistoriaUnidad, CambioPrevio, HistorialMargen, ObservacionPricing, PideCotizacion (+183 more)
 
 ### Community 30 - "apply_harvest.py"
-Cohesion: 0.02
-Nodes (132): errores_de_ack(), estado_id_de_ack(), _estado_id_plano_de(), id_de_ack(), id_product_ad_de_ack(), envia_tras_lectura(), _avanza(), _cierra_o_sigue() (+124 more)
+Cohesion: 0.03
+Nodes (121): errores_de_ack(), estado_id_de_ack(), _estado_id_plano_de(), id_de_ack(), id_product_ad_de_ack(), _avanza(), _cierra_o_sigue(), _contexto() (+113 more)
 
 ### Community 31 - "fabrica_motor.py"
-Cohesion: 0.03
-Nodes (126): ack_de(), errores_put(), ejecuta(), Abortar, _roles_del_plan(), _cambia_estado_lote(), _desarmar(), desarmar_lote() (+118 more)
+Cohesion: 0.02
+Nodes (130): ack_de(), errores_put(), ejecuta(), Abortar, _cambia_estado_lote(), _desarmar(), desarmar_lote(), _pausa_una() (+122 more)
 
 ### Community 32 - "temporada.py"
 Cohesion: 0.03
-Nodes (104): centavo_hacia(), CadenaBid, ReduccionVigente, _aviso_cambio(), aviso_del_dia(), _bloques_de(), ConteoTemporada, _dia_preparacion() (+96 more)
+Nodes (93): CadenaBid, ReduccionVigente, _aviso_cambio(), aviso_del_dia(), _bloques_de(), ConteoTemporada, _dia_preparacion(), eventos() (+85 more)
 
 ### Community 33 - "precio/config.py"
-Cohesion: 0.02
-Nodes (128): cerrar_por_observacion(), Abierta, Anterior, armar_deriva(), cambios_en_vivo(), Cortacircuito, Deriva, _dispara() (+120 more)
+Cohesion: 0.03
+Nodes (64): Abierta, Anterior, armar_deriva(), cambios_en_vivo(), Cortacircuito, Deriva, _dispara(), es_nueva() (+56 more)
 
 ### Community 34 - "test_ui.py"
 Cohesion: 0.02
-Nodes (79): sin_registro(), _ctx_cortes_local(), _cara_senal_ui(), _corre_guion_dinero(), _ctx_bloqueos(), _ctx_cortes(), _ctx_cortes_hermanas(), _ctx_decisiones() (+71 more)
+Nodes (81): sin_registro(), _ctx_cortes_local(), _cara_senal_ui(), _corre_guion_dinero(), _ctx_bloqueos(), _ctx_cortes(), _ctx_cortes_hermanas(), _ctx_decisiones() (+73 more)
 
 ### Community 35 - "test_jev_juicios.py"
-Cohesion: 0.04
-Nodes (70): pares_de(), pedir(), _canonico_termino(), clave_de(), Contrato, contrato_por_defecto(), exceso_contexto_detalle(), FalloPar (+62 more)
+Cohesion: 0.05
+Nodes (60): HechoConFuente, Contrato, contrato_por_defecto(), leer_api_key(), request_sha256(), TN09: estuvo en rojo en master por D-J; D-E lo devolvió a verde, casoS1(), B1 (High): --decision-id se parseaba y se IGNORABA (+52 more)
 
 ### Community 36 - "chart.umd.min.js"
 Cohesion: 0.02
 Nodes (54): ai(), ao(), beforeLayout(), buildLookupTable(), co(), dataset(), Do(), draw() (+46 more)
 
 ### Community 37 - "test_harvest_destino.py"
-Cohesion: 0.03
-Nodes (104): decide(), DestinoHarvest, _Lectura, _lee(), _monto(), resolver_destino(), SaltoHarvest, simula_excepcion() (+96 more)
+Cohesion: 0.04
+Nodes (93): _config_harvest_de(), decide(), DestinoHarvest, _Lectura, _lee(), _monto(), resolver_destino(), SaltoHarvest (+85 more)
 
-### Community 38 - "CasoHoja"
+### Community 38 - "optimizer/politica.py"
 Cohesion: 0.02
-Nodes (79): _bid_payload(), CasoHoja, centavo_en_rango(), _evalua_r1(), _Fondo, _fondo_juicio(), _frena_subida_normal(), _freno_trayectoria() (+71 more)
+Nodes (91): centavo_en_rango(), centavo_hacia(), _factorial(), gamma_p(), _gamma_p_serie(), gamma_q(), _gamma_q_cabeza(), _valida_gamma() (+83 more)
 
 ### Community 39 - "fabrica_plan.py"
-Cohesion: 0.03
-Nodes (98): Expresion, Recomendacion, recomendaciones_como_json(), recomendaciones_desde_json(), _bid_objetivo(), _canonico_sin_derivados(), _cumple_harvest(), expresiones_bid() (+90 more)
+Cohesion: 0.02
+Nodes (142): bid_inicial(), bid_objetivo(), _clave(), consultar_roles(), _decimal(), error_parametro_amazon(), Expresion, interpretar() (+134 more)
 
 ### Community 40 - "_test_dsn"
 Cohesion: 0.03
-Nodes (132): _mutar(), huella_plan_v2(), _huella(), _solo_cliente_con_transporte(), test_arreglos05_d_allowlist_suma_los_creates_y_conserva_default_deny(), test_arreglos05_d_fabrica_207_con_error_por_item_no_sella_applied(), __call__(), test_arreglos05_d_fabrica_caida_tras_el_http_deja_el_paso_incierto() (+124 more)
+Nodes (125): _mutar(), huella_plan_v2(), _huella(), _solo_cliente_con_transporte(), test_arreglos05_d_allowlist_suma_los_creates_y_conserva_default_deny(), test_arreglos05_d_fabrica_207_con_error_por_item_no_sella_applied(), __call__(), test_arreglos05_d_fabrica_caida_tras_el_http_deja_el_paso_incierto() (+117 more)
 
-### Community 41 - "Importe"
-Cohesion: 0.01
-Nodes (143): _componentes_por_nombre(), CuentaLeida, _importe(), leer_cuenta(), leer_escenarios(), ultimo_contexto(), DetalleFee, partir_fees_meli() (+135 more)
+### Community 41 - "spapi/precio_mercado.py"
+Cohesion: 0.02
+Nodes (68): logistica_del_universo(), Universo, universo_de(), partir_fees_meli(), _cotizacion_de_arbol_meli(), _disponibilidad_meli(), historia_meli_unidad(), construir_lectura_unidad() (+60 more)
 
 ### Community 42 - "test_jev_pantallas.py"
 Cohesion: 0.03
-Nodes (94): _armado_aviso(), _avisar(), _avisos_de(), _enviar_avisos(), _nombres_grupo(), _fila_senal(), _grupos_internos_lote(), _propuestas() (+86 more)
+Nodes (88): _armado_aviso(), _avisar(), _avisos_de(), _enviar_avisos(), _nombres_grupo(), _ajustes(), CierreCorrida, _fila_senal() (+80 more)
 
 ### Community 43 - "test_apply_producto.py"
-Cohesion: 0.09
-Nodes (51): test_repone_regresa_la_pausa_de_un_producto_sin_ventas(), _Amazon, _aplicador(), _ciclo_nuevo(), _ciclo_vivo(), fabrica(), _cola(), _cola_producto() (+43 more)
+Cohesion: 0.07
+Nodes (62): test_repone_regresa_la_pausa_de_un_producto_sin_ventas(), _Amazon, _aplicador(), _ciclo_nuevo(), _ciclo_vivo(), fabrica(), _cliente(), _cola() (+54 more)
 
 ### Community 44 - "test_precio_migracion.py"
 Cohesion: 0.04
-Nodes (90): _cambio(), _cambio_virtual(), _check_pc_validado(), _config(), _cotizacion(), db_39(), db_58(), _decision() (+82 more)
+Nodes (85): _cambio(), _cambio_virtual(), _config(), _cotizacion(), db_39(), _decision(), _decision_58(), _decision_sin_siembra() (+77 more)
 
 ### Community 45 - "test_apply_harvest.py"
-Cohesion: 0.04
-Nodes (90): fila_cola(), aplica_harvest(), Fixtures portados al contrato nuevo, 5. Una «práctica de veto» en sombra congela la hoja para siempre (también sus bids), 7. Un negative confirmado por la reconciliación queda sin reversa ejecutable (regla 7), test_fila_shadow_vencida_no_bloquea_la_clave_para_siempre(), test_harvest_no_revierte_una_keyword_creada_si_el_list_es_incompleto(), test_negative_confirmado_por_reconciliacion_se_puede_revertir() (+82 more)
+Cohesion: 0.05
+Nodes (86): fila_cola(), aplica_harvest(), Fixtures portados al contrato nuevo, test_harvest_no_revierte_una_keyword_creada_si_el_list_es_incompleto(), _aplicador(), _claim_fila(), _db_temporal(), _decision_harvest() (+78 more)
 
 ### Community 46 - "test_fabrica_migracion.py"
 Cohesion: 0.03
-Nodes (76): Tareas 2-3 — migración 0018 y `v_margen_producto` (implementador escribe AQUÍ antes del código), Trampas conocidas, escenario(), db_fabrica(), _grupo(), _ledger_producto(), _lote(), test_0018_aplica_sobre_el_esquema_vivo() (+68 more)
+Nodes (75): Tareas 2-3 — migración 0018 y `v_margen_producto` (implementador escribe AQUÍ antes del código), Trampas conocidas, db_fabrica(), _grupo(), _ledger_producto(), _lote(), test_0018_aplica_sobre_el_esquema_vivo(), test_0019_permite_dos_listings_y_rechaza_identidad_invalida() (+67 more)
 
 ### Community 47 - "ubicacion_io.py"
 Cohesion: 0.04
-Nodes (112): CampanaTopada, _Candidato, _candidato_recorte(), _candidato_subida(), caso_a_json(), caso_desde_json(), CasoCampana, _compuerta_de_campana() (+104 more)
+Nodes (113): tx3_ubicaciones(), CampanaTopada, _Candidato, _candidato_recorte(), _candidato_subida(), caso_a_json(), caso_desde_json(), CasoCampana (+105 more)
 
 ### Community 48 - "apply_ubicacion.py"
 Cohesion: 0.03
-Nodes (100): AdsAuthError, AdsClientError, AdsConfigError, AjusteEnCurso, AjusteNoConfirmado, _aplica_y_confirma(), CambioExternoDetectado, _config_leida() (+92 more)
+Nodes (99): _ajustes(), _config_desde_fila(), config_por_id(), config_vigente_con_id(), ConfigCampana, configs_por_ids(), configs_vigentes_por_campana(), cuerpo_put_clase() (+91 more)
 
 ### Community 49 - "SpapiClient"
 Cohesion: 0.02
-Nodes (111): _clientes_precio(), _precio(), parse_retry_after_finito(), validar_ruta_relativa(), _es_imagen(), FotosPublicacion, _url_main(), cliente_compartido() (+103 more)
+Nodes (157): parse_retry_after_finito(), validar_ruta_relativa(), _es_imagen(), FotosPublicacion, _url_main(), cliente_compartido(), construir_ruta_catalogo(), construir_ruta_fees() (+149 more)
 
 ### Community 50 - "lecturas_caso.py"
-Cohesion: 0.09
-Nodes (42): _exige_tz(), lee_plataforma(), _ajuste_lec(), _arma(), _bid(), _ciclo(), _config(), _Contadora (+34 more)
+Cohesion: 0.08
+Nodes (45): lee_plataforma(), _asegura_vistas(), _dsn(), _economia(), main(), _ajuste_lec(), _arma(), _bid() (+37 more)
 
-### Community 51 - "hashlib"
-Cohesion: 0.04
-Nodes (52): _conexion_escritura(), agrega_flags_ceremonia(), ErrorCeremonia, valida_ceremonia(), OrbitDbError, Amazon, applicator(), database() (+44 more)
+### Community 51 - "harvest_excepcion.py"
+Cohesion: 0.08
+Nodes (19): agrega_flags_ceremonia(), ErrorCeremonia, valida_ceremonia(), test_ceremonia_dry_run_y_validaciones(), Abortar, _cmd(), _dsn_admin(), _envolvente() (+11 more)
 
 ### Community 52 - "test_precio_cobertura.py"
-Cohesion: 0.05
-Nodes (75): armar_recuadro(), aviso_puente(), cuadra_exact(), DetalleNoEvaluada, DetalleSinGoal, FilaPublicacion, _motivo_no_evaluada(), _universo_apagado() (+67 more)
+Cohesion: 0.07
+Nodes (45): contar_listing_identidad(), hoy_base(), leer_publicaciones(), max_dias_desde_settings(), r3 (2026-09-18 UTC, sobre `680dda2`, base real, restaurando con copia en `/tmp`), _config(), _db(), _decision() (+37 more)
 
 ### Community 53 - "test_arreglos05_b_reversas.py"
 Cohesion: 0.04
-Nodes (62): muere(), _Muerte, muta_y_muere(), _abiertos(), _Amazon, _aplicar_cosecha(), _cola(), _columnas_previas() (+54 more)
+Nodes (67): _write_client(), _db(), _abiertos(), _Amazon, _aplicar_cosecha(), _cola(), _columnas_previas(), _corte_negative() (+59 more)
 
 ### Community 54 - "EstadoCambio"
-Cohesion: 0.04
-Nodes (85): _aisla_corte(), _aplica_lectura_reversa(), aplica_reactivaciones(), candado_reversa_pause(), _cliente_mutacion(), _contabiliza_transicion_reactivacion(), _contabiliza_ya_reconciliada(), _contexto_reactivacion() (+77 more)
+Cohesion: 0.03
+Nodes (94): _aplica_lectura_reversa(), aplica_reactivaciones(), candado_reversa_pause(), _cliente_mutacion(), _contabiliza_transicion_reactivacion(), _contabiliza_ya_reconciliada(), _contexto_reactivacion(), DecisionResume (+86 more)
 
 ### Community 55 - "test_spapi_salud.py"
-Cohesion: 0.03
-Nodes (128): _quota_de(), _spapi_de(), aviso_spapi_fallo(), aviso_spapi_recuperada(), notifica_spapi_fallo(), notifica_spapi_recuperada(), prefijo_motivo(), bloque_salud() (+120 more)
+Cohesion: 0.13
+Nodes (33): evaluar_alertas(), Mutación exacta que mata cada test nuevo, A.5 — salud, flanco, transacción, Eje 3 — Append-only + GRANTs por columna, _canal(), db_pantalla(), db_salud(), _sellar() (+25 more)
 
 ### Community 56 - "test_precio_goals.py"
-Cohesion: 0.05
-Nodes (88): aplicar_plan(), OmitidaPlan, sembrar_goal(), A.1 — Catálogo de mutantes (REPRICING 01, carril A), cierre-r1 (2026-09-18 UTC, sobre `origin/master`, base real, restaurando con copia en `/tmp`), Fila del plan, Notas declaradas, Ronda 1 (auditoría del lead, 2026-09-18 UTC) (+80 more)
+Cohesion: 0.07
+Nodes (70): A.1 — Catálogo de mutantes (REPRICING 01, carril A), cierre-r1 (2026-09-18 UTC, sobre `origin/master`, base real, restaurando con copia en `/tmp`), Fila del plan, Ronda 1 (auditoría del lead, 2026-09-18 UTC), Runbook (a)–(i), _cadena(), _config(), _cuenta_goals() (+62 more)
 
-### Community 57 - "DISENO: grupo ads-escritura (I-H1, E-H1 = F-H2, E-H3, F-H1, I-H2, I-H4)"
-Cohesion: 0.13
-Nodes (14): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Decisiones que solo puede tomar el dueño (con recomendación), DISENO: grupo ads-escritura (I-H1, E-H1 = F-H2, E-H3, F-H1, I-H2, I-H4), E-H3. Un bid sin sellar deja que el ciclo siguiente recorte otra vez la misma hoja, Forma (+6 more)
+### Community 57 - "apply_cola.py"
+Cohesion: 0.03
+Nodes (77): _aisla_corte(), _aisla_fila(), _aisla_harvest(), _anota_espera(), _carga_cache_reciente(), claves_bloqueadas(), claves_released(), descarta_esperas_proteccion() (+69 more)
 
 ### Community 58 - "jev_senales.py"
-Cohesion: 0.03
-Nodes (96): _canonico(), _ajustes(), CierreCorrida, _grupo_interno(), ActaDeGrupo, ActaDeListado, Ajustes, ajustes_desde_settings() (+88 more)
+Cohesion: 0.04
+Nodes (59): ActaDeGrupo, ActaDeListado, _como_dinero(), _como_instante(), _como_motivo_no_evaluada(), _como_motivos_roster(), _como_productos_ok(), _como_str_set() (+51 more)
 
 ### Community 59 - "test_cycle_ubicacion.py"
 Cohesion: 0.07
-Nodes (66): atender_plataforma(), corre_ciclo(), 1. Matriz de fallos por frontera de integracion, 3. Plan de pruebas y evidencia antes/despues (TDD), AUTO-04 Correcciones: matriz de fallos, arquitectura y plan de pruebas, Orden de ejecucion (Fase 1), Punto 4: `notas.ubicaciones.aplicadas` de TX3 se calcula antes de aplicar (`app/cycle_sombra.py`), claim() (+58 more)
+Nodes (65): atender_plataforma(), corre_ciclo(), 1. Matriz de fallos por frontera de integracion, 3. Plan de pruebas y evidencia antes/despues (TDD), AUTO-04 Correcciones: matriz de fallos, arquitectura y plan de pruebas, Orden de ejecucion (Fase 1), Punto 4: `notas.ubicaciones.aplicadas` de TX3 se calcula antes de aplicar (`app/cycle_sombra.py`), claim() (+57 more)
 
 ### Community 60 - "main"
-Cohesion: 0.02
-Nodes (76): despacha(), main(), _reputacion_alertas(), _reputacion_snapshot(), job_key_de(), ResultadoAtencion, test_cycle_rechaza_decided_at_en_el_futuro(), Bloque W-H — Ya no se puede correr un ciclo a mano con una fecha futura (+68 more)
+Cohesion: 0.03
+Nodes (73): despacha(), main(), _reputacion_alertas(), _reputacion_snapshot(), job_key_de(), test_cycle_rechaza_decided_at_en_el_futuro(), Bloque W-H — Ya no se puede correr un ciclo a mano con una fecha futura, _captura() (+65 more)
 
 ### Community 61 - "_canal"
 Cohesion: 0.07
-Nodes (47): main_avisos_campana(), _corrida(), _db_avisos(), _dsns(), _hoy(), _obs_avisos(), _siembra_aviso(), _siembra_tres_clases() (+39 more)
+Nodes (45): main_avisos_campana(), _corrida(), _db_avisos(), _dsns(), _hoy(), _obs_avisos(), _siembra_aviso(), _siembra_tres_clases() (+37 more)
 
-### Community 62 - "estimacion_venta.py"
-Cohesion: 0.09
-Nodes (30): ComponenteEconomico, _cuantizar_frontera(), _decimal_setting(), detalle_fee_a_json(), detalle_fee_desde_json(), detalles_fee_desde_json(), fee_variable_efectivo(), multiplicador_referral_fee() (+22 more)
+### Community 62 - "DetalleFee"
+Cohesion: 0.03
+Nodes (79): _componentes_por_nombre(), CuentaLeida, _importe(), leer_cuenta(), leer_escenarios(), ultimo_contexto(), calcular_contribucion(), ComponenteEconomico (+71 more)
 
 ### Community 63 - "test_metricas_listas.py"
-Cohesion: 0.07
-Nodes (35): ResultadoCiclo, _skipped(), recommend_bids(), antes_del_fin(), conn_pg(), _ConnGuarda, _corre_avisos(), _corre_cycle() (+27 more)
+Cohesion: 0.11
+Nodes (27): antes_del_fin(), conn_pg(), _corre_avisos(), _corre_cycle(), _corre_jev(), _corre_vigia(), _reloj_fijo(), _run_ok() (+19 more)
 
 ### Community 64 - "test_propuestas_campana.py"
-Cohesion: 0.03
-Nodes (89): DatoCampana, descartar_propuesta(), envia_avisos_pendientes(), evalua(), Evaluacion, _evidencia(), guarda_evaluaciones(), lee_evaluaciones() (+81 more)
+Cohesion: 0.04
+Nodes (48): descartar_propuesta(), envia_avisos_pendientes(), Evaluacion, _evidencia(), guarda_evaluaciones(), lee_evaluaciones(), _goal(), _persiste() (+40 more)
 
 ### Community 65 - "tn"
 Cohesion: 0.04
 Nodes (10): d(), Di(), dt(), ke(), kn(), Pn(), qn(), Qs() (+2 more)
 
-### Community 66 - "EconomiaPlataforma"
-Cohesion: 0.05
-Nodes (41): _enrolla(), _junta(), _niveles_de(), _tramo(), Economia, EconomiaPlataforma, EvidenciaNivel, InsumosPausa (+33 more)
+### Community 66 - "decimal"
+Cohesion: 0.01
+Nodes (140): _enrolla(), _exige_tz(), _junta(), LecturasPlataforma, _niveles_de(), _lee_tramos(), ModoDecision, _tramo() (+132 more)
 
 ### Community 67 - "componer"
 Cohesion: 0.03
-Nodes (87): _absorber_pares(), CensoCongelado, componer(), _con_estado_ausente(), EstadoAnuncio, FichaFaltante, _identidad_del_censo(), Indeterminado (+79 more)
+Nodes (90): _absorber_pares(), CensoCongelado, componer(), _con_estado_ausente(), EstadoAnuncio, FichaFaltante, Indeterminado, MiembroCenso (+82 more)
 
 ### Community 68 - "test_cycle_target_ciclo.py"
-Cohesion: 0.04
-Nodes (79): 1.2 — Vista + guarda (GLM, rama bids-01-1.2), test_arreglos05_a_ejecutor_no_aplica_pausa_con_la_evaluacion_del_origen(), _goal_plataforma_sin_target(), _rango(), _siembra_kw_bid(), _siembra_kw_pause(), _a_live(), _ballena() (+71 more)
+Cohesion: 0.05
+Nodes (66): _run(), _a_live(), _ballena(), _etiqueta(), _familia(), _ledger_ventas(), _metrica_r9(), _mundo_familia() (+58 more)
 
 ### Community 69 - "retiro_anuncios.py"
-Cohesion: 0.03
-Nodes (68): AdsApiError, AnuncioARetirar, _abre_intencion(), _actor_de(), AutorizacionDeDecision, AutorizacionHumana, AutorizacionInvalida, _bloqueados() (+60 more)
+Cohesion: 0.02
+Nodes (94): pausar_anuncios(), AnuncioARetirar, _abre_intencion(), _actor_de(), AutorizacionDeDecision, AutorizacionHumana, AutorizacionInvalida, _bloqueados() (+86 more)
 
 ### Community 70 - "test_precio02_contratos.py"
-Cohesion: 0.04
-Nodes (64): _motivo_universo(), _canonica_miembros(), _carga_de(), _componentes_a_json(), _construir_entrada(), _construir_entrada_snapshot(), _construir_source_event_id(), _ContextoSiembra (+56 more)
+Cohesion: 0.07
+Nodes (42): ResultadoPersistenciaEscenario, ResultadoPolitica, _canonica_miembros(), _carga_de(), _componentes_a_json(), _construir_entrada(), _construir_entrada_snapshot(), _construir_source_event_id() (+34 more)
 
 ### Community 71 - "api_precios_write.py"
-Cohesion: 0.04
-Nodes (55): aplicar_goals(), CuerpoAplicar, CuerpoLiberar, CuerpoPlan, _fila_plan_dict(), _importe_str(), liberar_compuerta(), MetaUnidad (+47 more)
+Cohesion: 0.05
+Nodes (40): aplicar_goals(), CuerpoAplicar, CuerpoLiberar, CuerpoPlan, _fila_plan_dict(), _importe_str(), liberar_compuerta(), MetaUnidad (+32 more)
 
 ### Community 72 - "test_reputacion_alertas.py"
-Cohesion: 0.06
-Nodes (69): _conexion_lectura(), AlertaNueva, _duplicada(), evalua_caida_rating(), evalua_rating_bajo(), evalua_reclamos_suben(), evalua_resena_1(), evalua_salud_cuenta() (+61 more)
+Cohesion: 0.05
+Nodes (61): aviso_reputacion(), AlertaNueva, avisa_pendientes(), _duplicada(), ejecuta_alertas(), evalua_caida_rating(), evalua_rating_bajo(), evalua_reclamos_suben() (+53 more)
 
 ### Community 73 - "edita_goal"
-Cohesion: 0.03
-Nodes (76): _goals_set(), _bid_solo_efectivo(), _cambios_edicion(), crea_goal(), edita_goal(), _fila_respuesta(), GoalInexistente, GoalInvalido (+68 more)
+Cohesion: 0.02
+Nodes (135): _goals_set(), _bid_solo_efectivo(), _cambios_edicion(), crea_goal(), edita_goal(), _fila_respuesta(), GoalInexistente, GoalInvalido (+127 more)
 
 ### Community 74 - "test_ads_client.py"
-Cohesion: 0.02
-Nodes (125): MutationNotAllowedError, _validate_relative_path(), _load_json(), _require(), redact_dsn(), _kv_replace(), redact_url(), register_secret() (+117 more)
+Cohesion: 0.04
+Nodes (76): MutationNotAllowedError, Fase 0 — el dato (NO depende del flip; empieza hoy), _exception_chain(), _fake_credentials(), make_client(), test_401_dispara_un_refresh_forzado_y_un_retry(), handler(), test_401_luego_429_conserva_backoff_sin_segundo_refresh() (+68 more)
 
 ### Community 75 - "proxima_config"
-Cohesion: 0.02
-Nodes (98): cap_desde_settings(), _antes(), _aplica_campana_topada(), _aplica_envios_dias_cierre(), _aplica_limites_pausa(), _aplica_meta_alta(), _aplica_motor_bid(), _aplica_orbit07() (+90 more)
+Cohesion: 0.03
+Nodes (72): cap_desde_settings(), _antes(), _aplica_campana_topada(), _aplica_envios_dias_cierre(), _aplica_limites_pausa(), _aplica_meta_alta(), _aplica_motor_bid(), _aplica_orbit07() (+64 more)
 
 ### Community 76 - "test_reversa_harvest.py"
-Cohesion: 0.03
-Nodes (75): ejecuta_reversa_harvest(), plan_reversa_harvest(), avisa_si_fallo(), Sobrevivientes cerrados y tests nuevos, 1. Baseline ejecutado, 1. Punto 1 (H2 independiente), 2. Punto 2 (DSN), 2. Tabla M01–M27 (+67 more)
+Cohesion: 0.06
+Nodes (47): ejecuta_reversa_harvest(), plan_reversa_harvest(), 2. Punto 2 (DSN), 1. Veredicto preliminar, 4. Invariantes transversales, 6. Tests con poco poder discriminante, 7. Lo que no pude verificar, Auditoría del lead sobre el pre-pase (2026-09-15/16, noche) (+39 more)
 
 ### Community 77 - "test_api_write.py"
 Cohesion: 0.04
-Nodes (66): reversa_manual(), _creds_fake(), _db_ajustes(), _decision_en_ciclo_nuevo(), _entidad(), _handler_ajustes(), _handler_reversas(), handler() (+58 more)
+Nodes (62): reversa_manual(), _creds_fake(), _db_ajustes(), _decision_en_ciclo_nuevo(), _entidad(), _handler_ajustes(), _handler_reversas(), handler() (+54 more)
 
 ### Community 79 - "api_dashboard.py"
 Cohesion: 0.03
-Nodes (67): target_margen_del_ciclo(), _acoso(), _ahora_utc(), busquedas_sin_venta(), campanas(), _carga_goals(), chrome(), CongeladoCampana (+59 more)
+Nodes (78): _fila_ciclo(), _parse_notes(), _ahora_utc(), busquedas_sin_venta(), campanas(), _carga_goals(), chrome(), CongeladoCampana (+70 more)
 
 ### Community 80 - "test_schema.py"
 Cohesion: 0.03
-Nodes (50): _body_de(), _body_plpgsql(), _check_constraints(), _checks39(), _checks_de(), _cols39(), _grants_sobre_2(), _grants_sobre_39() (+42 more)
+Nodes (49): _check_constraints(), _checks39(), _checks_de(), _claves_foraneas(), _cols(), _cols2(), _cols39(), _cols_de() (+41 more)
 
 ### Community 81 - "precio_avisos.py"
-Cohesion: 0.05
-Nodes (42): _avisar_buybox_precio(), avisar_corrida_fallida(), _avisar_grupos_precio(), _avisar_noconf_precio(), _construye_aviso_precio(), _enviar_productos_precio_con_tope(), _grupos_precio_dia(), _leer_resumen_diario() (+34 more)
+Cohesion: 0.06
+Nodes (42): _avisar_buybox_precio(), _avisar_compuerta_precio(), avisar_corrida_fallida(), _avisar_grupos_precio(), _avisar_huerfana_precio(), _avisar_noconf_precio(), avisar_precio(), _avisar_resumen_precio() (+34 more)
 
 ### Community 82 - "impulso_io.py"
-Cohesion: 0.04
-Nodes (75): presupuesto_p90(), lotes(), _archiva_lote_vacio(), _archiva_vacios(), _descarta_huerfano(), _falla_si_hay_vivo(), _fallos_por_vivo(), lanza() (+67 more)
+Cohesion: 0.03
+Nodes (84): _archiva_lote_vacio(), _archiva_vacios(), _descarta_huerfano(), _falla_si_hay_vivo(), _fallos_por_vivo(), lanza(), _lanza_par_nuevo(), _lanza_un_plan() (+76 more)
 
-### Community 83 - "Forma"
-Cohesion: 0.14
-Nodes (12): La prueba discrimina las dos mitades del arreglo, P-A.1: la prueba falla antes del arreglo, Relevo, Rojo en el SHA previo, Candados, Dos fronteras, no una, Forma, La corrida: tres pasos sobre filas (+4 more)
+### Community 83 - "P-A.1: la prueba falla antes del arreglo"
+Cohesion: 0.40
+Nodes (4): La prueba discrimina las dos mitades del arreglo, P-A.1: la prueba falla antes del arreglo, Relevo, Rojo en el SHA previo
 
 ### Community 84 - "test_apply_ubicacion.py"
 Cohesion: 0.07
-Nodes (76): AdsApiErrorMutacion, leer_salud(), campanas_con_ajuste_en_vuelo(), Panel interrogate (verificados 2026-10-11, todos MUEREN), _abre_decide(), _caso(), _ciclo(), _cierra() (+68 more)
+Nodes (77): AdsApiErrorMutacion, campanas_con_ajuste_en_vuelo(), Punto 1: Replay vacio sale con 0 (`tools/auto04_verifica.py`), 1.3 Pruebas de P2-A (TDD), _abre_decide(), _caso(), _ciclo(), _cierra() (+69 more)
 
-### Community 85 - "test_jev_cli.py"
-Cohesion: 0.06
-Nodes (55): HayCompatible, AsesorAds, sigue_vigente(), 1.4 — `AsesorAds.evaluar` (app/jev_ads.py) + `tools/jev_ads.py` (13+5 pruebas), Comandos, E/B3-r1 — filas 1.3 y 1.4 del plan JEV ADS 01 (transporte y asesor), Limites respetados, Modelo fijo: verificado contra la documentacion viva (+47 more)
+### Community 85 - "E/B3-r1 — filas 1.3 y 1.4 del plan JEV ADS 01 (transporte y asesor)"
+Cohesion: 0.25
+Nodes (7): 1.4 — `AsesorAds.evaluar` (app/jev_ads.py) + `tools/jev_ads.py` (13+5 pruebas), Comandos, E/B3-r1 — filas 1.3 y 1.4 del plan JEV ADS 01 (transporte y asesor), Limites respetados, Modelo fijo: verificado contra la documentacion viva, SHA, Skills/agentes/modelos
 
 ### Community 86 - "test_apply.py"
-Cohesion: 0.06
-Nodes (54): bids_del_ciclo(), motor_quota(), reconcilia_bids(), _aplicador(), _con_tipo_hermana(), _db_temporal(), _decision_bid(), _fake_credentials() (+46 more)
-
-### Community 87 - "gamma_q"
 Cohesion: 0.07
-Nodes (31): _factorial(), gamma_p(), _gamma_p_serie(), gamma_q(), _gamma_q_cabeza(), _valida_gamma(), 3. Pruebas que se retiran con su código, Aritmética (+23 more)
+Nodes (54): bids_del_ciclo(), motor_quota(), reconcilia_bids(), _aplicador(), _con_tipo_hermana(), _db_temporal(), _decision_bid(), _decision_cupo() (+46 more)
 
-### Community 88 - "apply_cola.py"
-Cohesion: 0.02
-Nodes (116): _aisla_fila(), _aisla_harvest(), _anota_espera(), _carga_cache_reciente(), claves_released(), descarta_esperas_proteccion(), descarta_esperas_reciente_economica(), _descartes_al_apagar_economica() (+108 more)
+### Community 87 - "test_arreglos05_a_ciclo.py"
+Cohesion: 0.04
+Nodes (51): claim_lock(), Cuarta pasada (Devin), Revision automatica del PR #746, Revision de Astra (gpt-6.2-astra), Tercera pasada (Astra y Devin), _entidad(), _Amazon, _aplicadas_del_ciclo() (+43 more)
+
+### Community 88 - "_revalida_pause"
+Cohesion: 0.11
+Nodes (22): _revalida_pause(), Resolver la meta y el límite económico del mismo producto (M2), _cache_completo(), _cache_incompleto(), _corte(), _decide(), test_economica_abstiene_con_orders_o_clicks_desconocidos(), test_evidencia_registra_version_efectiva_no_nominal() (+14 more)
 
 ### Community 89 - "spapi/listings.py"
 Cohesion: 0.03
-Nodes (81): abrir_run_spapi(), AvanceEntidad, dia_utc(), ejecutar_con_politica_f2(), entero_no_negativo(), sellar_con_aviso_paginacion(), sellar_fallo_spapi(), sellar_spapi() (+73 more)
+Nodes (93): _ingest(), _es_pii(), prefijo_motivo(), sanear(), abrir_run_spapi(), AvanceEntidad, dia_utc(), ejecutar_cli_spapi() (+85 more)
 
 ### Community 90 - "test_estimacion_fees.py"
 Cohesion: 0.05
-Nodes (84): construir_fee_source_event_id(), cotizar_oferta(), FeesClientError, MutationNotAllowedError, parsear_respuesta_fees(), db_fees(), _dos_listings(), make_client() (+76 more)
+Nodes (86): construir_fee_outcome_canonical(), construir_fee_source_event_id(), cotizar_oferta(), FeesClientError, parsear_respuesta_fees(), _parsear_timestamp(), persistir_fee_observation(), ResultadoCotizacion (+78 more)
 
 ### Community 91 - "test_estimacion_insumos.py"
-Cohesion: 0.04
-Nodes (78): _buscar_corrida_validacion_costos(), construir_canonical_input(), construir_context_fingerprint(), construir_huella_snapshot_listing(), construir_source_event_id(), _corrida_validacion_costos_aceptable(), _costo_vigente_en(), CostoResuelto (+70 more)
+Cohesion: 0.05
+Nodes (72): _buscar_corrida_validacion_costos(), construir_canonical_input(), construir_context_fingerprint(), construir_source_event_id(), _corrida_validacion_costos_aceptable(), _costo_vigente_en(), CostoResuelto, evaluar_costo_candidatos() (+64 more)
 
-### Community 92 - "test_temporada01_c.py"
-Cohesion: 0.04
-Nodes (58): _lee_tramos(), Conexion, _fuente(), _cambios_por_hoja(), historia_de_hoja(), _historia_por_hoja(), _historia_temporada(), presupuesto_campana_hoy() (+50 more)
+### Community 92 - "revision/writes.py"
+Cohesion: 0.06
+Nodes (40): Los cinco rojos de producto, Amazon, applicator(), database(), external_io(), main(), metadata(), negative_pending() (+32 more)
 
 ### Community 93 - "error"
 Cohesion: 0.03
-Nodes (57): _actor_limpio(), _as_of_consulta(), asesoria_huella(), bids_sugeridos(), catalogo(), Confirmacion, _conservar_y_impulso(), crear() (+49 more)
+Nodes (88): _actor_limpio(), _as_of_consulta(), asesoria_huella(), bids_sugeridos(), catalogo(), Confirmacion, _conservar_y_impulso(), crear() (+80 more)
 
 ### Community 94 - "_ctx_pausa"
-Cohesion: 0.11
-Nodes (13): _ClienteLectura, _ctx_pausa(), _handler_estados(), _handler_pausa(), _handler_pausa_cuenta(), _lote_applied_dos(), test_pausar_lote_fila_pre_put_y_no_toca_goals(), test_pausar_lote_rechaza_transiciones_ilegales() (+5 more)
+Cohesion: 0.06
+Nodes (24): _lote_nuevo(), Decisiones D-CURSOR-177 (correcciones F1-F4 sobre #177), Decisiones y evidencia (se llena durante la ejecución; el implementador escribe AQUÍ antes del código), Tarea 11 — sonda (lead), Conteos, Cross-review Grok — PR 177 (FABRICA 01 tareas 7–10), Dismissed, Lo que ves (+16 more)
 
 ### Community 95 - "test_orbit07_m5m6.py"
 Cohesion: 0.05
-Nodes (57): CambioBid, EfectoCambio, EpisodioEconomico, VentanaEconomica, _acos(), _juicio_recorte(), juicio_repeticion(), _juicio_subida_v1() (+49 more)
+Nodes (63): _acos(), _juicio_recorte(), juicio_repeticion(), _juicio_subida_v1(), _juicio_subida_v2(), JuicioRepeticion, _utilizable(), _ventanas_medidas() (+55 more)
 
 ### Community 96 - "test_precio02_mercado_meli.py"
-Cohesion: 0.04
-Nodes (70): oferta_para_cotizar(), persistir_oferta_observation(), MercadoMeli, _unidades(), MeliWriteClient, MutationNotAllowedError, Miembro, preparar_meli() (+62 more)
+Cohesion: 0.03
+Nodes (75): oferta_para_cotizar(), persistir_oferta_observation(), MercadoMeli, _unidades(), _cuerpo_put_precio(), MeliWriteClient, MutationNotAllowedError, _texto_precio() (+67 more)
 
-### Community 97 - "test_goals_write.py"
-Cohesion: 0.04
-Nodes (41): 4. Hallazgo 4 (BAJO) — elección de Muse: pin de `mode` ignorado, _ctx(), _db_con_rol_admin(), _ConnMuda, _goal_monkeypatcheada(), _kw_crea(), _siembra_goal_plataforma(), test_arreglos01_x_editar_bid_ceiling_de_11_usd_se_rechaza() (+33 more)
+### Community 97 - "_canal_falso"
+Cohesion: 0.06
+Nodes (42): 1. Archivos, 4. DoD S.6 (clausula por clausula), M0 — obligatorio del plan: el aviso de compuerta sale en cada repaso, M-T1 — `test_s6_resumen_diario_uno_por_plataforma_y_dia_aunque_nada_se_mueva`, M-T2 — `test_s6_dos_corridas_mismo_dia_mandan_un_resumen`, M-T3 — `test_s6_compuerta_una_vez_por_universo_causa_y_dia_con_repasos`, M-T4 — `test_s6_textos_enviados_sin_costo_margen_ni_goal`, M-T5 — `test_s6_fallo_de_envio_no_tumba_la_corrida_y_el_repaso_reintenta` (+34 more)
 
 ### Community 98 - "test_estimacion_venta.py"
-Cohesion: 0.05
-Nodes (92): _cargar_fee(), _cargar_oferta(), persistir_escenario(), resolver_politica_aplicable(), ResultadoPersistenciaEscenario, ResultadoPolitica, sembrar_escenario_desde_refs(), sembrar_escenario_negativo_transicion() (+84 more)
+Cohesion: 0.07
+Nodes (75): _cargar_fee(), _cargar_oferta(), persistir_escenario(), resolver_politica_aplicable(), sembrar_escenario_desde_refs(), sembrar_escenario_negativo_transicion(), Recorrido persistido (DB aislada, sin prod), test_adjuntar_as_of_temprano_no_usa_filas_futuras() (+67 more)
 
-### Community 99 - "test_spapi_orders.py"
-Cohesion: 0.05
-Nodes (75): corte_resumen(), ejecutar_ingesta(), _extraer_ordenes(), _fila_insert(), IngestaOrdersError, OrdenOmitida, OrdenParseada, _pagina_ordenes_vacia() (+67 more)
+### Community 99 - "_db_temp"
+Cohesion: 0.08
+Nodes (39): salud(), A.6 — bloque PANTALLA (`GET /api/dashboard/precios`, `app/api_dashboard.py`), A.6 — bloque R1 (A3, A4, A5, B1, B9, T3 + C y B12 de pantalla), _cambio_pendiente_pantalla(), _db_temp(), _decision(), _goal(), _goal_live_pantalla() (+31 more)
 
 ### Community 100 - "umbral_corte"
-Cohesion: 0.04
-Nodes (47): _califica(), exceso_minimo(), piso_corte(), piso_pausa(), PisoResuelto, umbral_corte(), _valida_mult(), EvidenciaAdGroup (+39 more)
+Cohesion: 0.03
+Nodes (63): _alcance_cambio(), _economia_elegida(), _familia_respaldo(), _gracia_activa(), _hay_goal(), _modo_pausa_economica(), _pause_propio_verificado(), _peldano_congelado() (+55 more)
 
 ### Community 101 - "siembra.py"
 Cohesion: 0.05
-Nodes (50): _borde(), Candidato, _componente(), _cuantizar_goal(), _fila(), FilaPlan, GoalVigente, _huella() (+42 more)
+Nodes (49): _borde(), Candidato, _componente(), _cuantizar_goal(), _fila(), FilaPlan, GoalVigente, _huella() (+41 more)
 
-### Community 102 - "Cómo construir REPRICING 02"
-Cohesion: 0.06
-Nodes (30): EstadoSeguridad, 1. Compuerta del cupo (guía textual), 2. Rojo TDD (antes de implementar), 3. Verde (comando focalizado de la guía), 4. Ruff sobre lo tocado, 5. Archivos no listados que importan lo cambiado (solo colecta), S.1: borra el cupo y guarda al decidir — evidencia, Anotados (+22 more)
+### Community 102 - "precio/fuentes.py"
+Cohesion: 0.03
+Nodes (56): validar_put_item(), cambios_previos(), config_vigente_settings(), _direccion(), EstadoSeguridad, historial_margenes(), ledger_cubierto_hasta(), leer_seguridad() (+48 more)
 
 ### Community 103 - "test_pantalla_ruido.py"
-Cohesion: 0.04
-Nodes (64): _abstenciones_de(), _bloque(), _celda(), _comparacion(), _con_nombres(), _cuenta_decisiones(), _en_utc(), _encogimiento() (+56 more)
+Cohesion: 0.07
+Nodes (44): lee_ruido(), PantallaRuido, _aplicada(), _ciclo(), _config(), _db_ruido(), _decision_caso(), _entidad() (+36 more)
 
-### Community 104 - "ConfigCampana"
-Cohesion: 0.03
-Nodes (92): _ajustes(), config_de_payload(), _config_desde_fila(), config_por_id(), config_vigente_con_id(), ConfigCampana, configs_por_ids(), configs_vigentes_por_campana() (+84 more)
+### Community 104 - "test_campana_config.py"
+Cohesion: 0.07
+Nodes (47): config_de_payload(), cuerpo_put_campana(), _fuera(), guarda_config(), _presupuesto(), presupuesto_p90(), _payload_list(), list_sellado() (+39 more)
 
 ### Community 105 - "test_meli_ads_ingest.py"
 Cohesion: 0.05
-Nodes (53): main(), _nombres_vigentes(), leer_origen(), Corrección del bloqueante de la revisión (Limi 3.1), Segunda revisión (Limi 3.1), Sellado de motivos con NUL y controles, _conteos(), _corrige() (+45 more)
+Nodes (72): main(), _marcas_corridas(), _dinero(), _entero(), MeliAdsError, dinero_redondeado(), dinero_redondeado(), Corrección del bloqueante de la revisión (Limi 3.1) (+64 more)
 
 ### Community 106 - "Jev en Ads de Orbit"
 Cohesion: 0.02
-Nodes (90): Alternativas consideradas, APIs y operación, Candidato B: juicios por término y ficha versionada, Costos aceptados, Decisión de síntesis, Forma, Interpretación de los tres usos Ads, Problema (+82 more)
+Nodes (92): Alternativas consideradas, API y operación, Candidato A: evaluación por decisión y contexto completo, Catálogo e identidades, Compromisos aceptados, Decisión de síntesis, Forma, Los tres usos Ads (+84 more)
 
 ### Community 107 - "AdsWriteClient"
 Cohesion: 0.05
-Nodes (24): AdsWriteClient, _bid_wire(), _estado_de_creacion(), _monto_wire(), _snippet_cuerpo(), _texto_no_vacio(), _un_objeto(), _crea_paso() (+16 more)
+Nodes (23): _cambiar_estado_anuncios(), reactivar_anuncios(), _validate_relative_path(), AdsWriteClient, _bid_wire(), _estado_de_creacion(), _monto_wire(), _snippet_cuerpo() (+15 more)
 
 ### Community 108 - "ClienteMeli"
 Cohesion: 0.05
-Nodes (41): health(), main(), ClienteMeli, _id_item_valido(), _load_json(), MeliCredentials, ReputacionError, _require() (+33 more)
+Nodes (53): _leer_envios(), main(), ClienteMeli, _id_item_valido(), PaseVencidoError, ReputacionError, _total_valido(), _abrir_run() (+45 more)
 
 ### Community 109 - "_postgres_obligatorio_ausente"
 Cohesion: 0.06
-Nodes (44): F1. Un error 500 de Amazon en un solo bid frena todos los demás bids del día y la liberación de pausas vencidas, F2. Si la fase de apply falla una vez, el ciclo no se reintenta en todo el día, F3. Si el proceso muere a mitad del ciclo, el siguiente horario también se pierde, F4. El ciclo decide antes de reconciliar, al revés de lo que dice CONTEXTO, Fallas (con reproducción), _handler_put_5xx(), test_ciclo_degradado_por_apply_bloquea_los_otros_horarios_del_dia(), test_reconciliacion_corre_despues_de_decidir() (+36 more)
+Nodes (42): F1. Un error 500 de Amazon en un solo bid frena todos los demás bids del día y la liberación de pausas vencidas, F2. Si la fase de apply falla una vez, el ciclo no se reintenta en todo el día, F3. Si el proceso muere a mitad del ciclo, el siguiente horario también se pierde, F4. El ciclo decide antes de reconciliar, al revés de lo que dice CONTEXTO, Fallas (con reproducción), _handler_put_5xx(), test_ciclo_degradado_por_apply_bloquea_los_otros_horarios_del_dia(), test_reconciliacion_corre_despues_de_decidir() (+34 more)
 
-### Community 110 - "pathlib"
-Cohesion: 0.02
-Nodes (80): _HeadersDashboard, En la propia base de 31 casos, browser(), do_GET(), do_POST(), reply(), main(), metadata() (+72 more)
+### Community 110 - "re"
+Cohesion: 0.03
+Nodes (50): En la propia base de 31 casos, browser(), do_GET(), do_POST(), reply(), main(), metadata(), metricas() (+42 more)
 
-### Community 111 - "E/B2-r4 — correccion de la revision automatica post-push (F1/F2/F3)"
-Cohesion: 0.22
-Nodes (8): Comandos, E/B2-r4 — correccion de la revision automatica post-push (F1/F2/F3), F1 (Medium, 0049:71): ficha con listings vacio pasaba CHECK y trigger, F2 (Medium, jev_catalogo): iterable de un solo uso desalineaba hash y fila, Limites respetados, Rojo -> verde (TDD), SHA, Skills/agentes/modelos
+### Community 111 - "FichaVersion"
+Cohesion: 0.04
+Nodes (56): es_plataforma_amazon(), FichaVersion, sigue_vigente(), _ficha_de_fila(), ficha_vigente(), fichas_por_id(), _fichas_vigentes_lote(), hash_ficha() (+48 more)
 
 ### Community 112 - "_db59"
 Cohesion: 0.09
-Nodes (58): aplicar(), leer_precio_vivo(), _clientes(), _competitivo_body(), _cuerpo_falso(), _db59(), _escritor_otra_platform(), _mercado() (+50 more)
+Nodes (67): aplicar(), _cambio_cerrado(), _cambio_enviado(), _clientes(), _competitivo_body(), _cuerpo_falso(), _db59(), _decision() (+59 more)
 
 ### Community 113 - "test_spapi_vigilante.py"
-Cohesion: 0.04
-Nodes (53): avisa_ciego(), faltantes(), _fecha_utc(), lee_ventana(), main(), Alternativas, Cambio de comportamiento en vivo, Datos que ya existen (+45 more)
+Cohesion: 0.06
+Nodes (37): faltantes(), 1–5, 1. Crontab e instalador, 2. Contenedor, env y logs, 3. Ventana y tiempo, 5. Mutantes (tabla: mutante | resultado | test), 6. Diff, 7. Hallazgos numerados con severidad (alta = puede dejar de avisar, avisar falso, romper otro cron o el contenedor; media; baja) (+29 more)
 
 ### Community 114 - "etiqueta"
-Cohesion: 0.06
-Nodes (71): etiqueta(), _humaniza(), fecha_hora(), numero(), DecisionesProducto, _avisos_campana(), _ciclos(), _clase_estado() (+63 more)
+Cohesion: 0.07
+Nodes (67): fecha_hora(), numero(), _avisos_campana(), _ciclos(), _clase_estado(), _columna_skip(), _en_aviso(), _entero() (+59 more)
 
 ### Community 115 - "_MercadoErrorSiempre"
-Cohesion: 0.12
-Nodes (4): _catalogo_mx(), _MercadoErrorSiempre, _MercadoEstricto, _MercadoExcepcionSiempre
+Cohesion: 0.10
+Nodes (6): M17 — `test_s3_repaso_sin_nada_pendiente_no_llama_al_mercado`, _catalogo_mx(), _MercadoErrorSiempre, _MercadoEstricto, _MercadoExcepcionSiempre, test_s3_repaso_sin_nada_pendiente_no_llama_al_mercado()
 
 ### Community 116 - "test_familias.py"
 Cohesion: 0.05
@@ -1647,185 +1739,185 @@ Nodes (49): _dos_dec(), arbol(), asigna(), crea(), familia_de_productos(), Famil
 Cohesion: 0.02
 Nodes (26): Abierta, aviso_precio_resumen(), ConfigInvalida, DiaUnidad, EnvioImputado, EnvioIncluido, EnvioPropio, EstadoSeguridad (+18 more)
 
-### Community 118 - "db_f2"
-Cohesion: 0.03
-Nodes (103): 1. Hallazgo 1 (ALTO) — bid-solo post-D.2 editable, Archivos y fronteras, 2. `--migrar` dry-run y validación, _entidad(), db_f2(), _request_lista(), _request_post(), _semilla_grupo() (+95 more)
+### Community 118 - "test_harvest_excepcion.py"
+Cohesion: 0.07
+Nodes (52): _entidad(), _argv_go(), _argv_go_limpiar(), _argv_limpiar(), _argv_migrar(), _carga_tool(), _como_app_admin(), _destino() (+44 more)
 
 ### Community 119 - "status"
-Cohesion: 0.05
-Nodes (35): status(), Campanas, Driving it with curl, Gotchas, How to get to it (user POV), Casos que hoy no existen en producción, Costos de cada versión, Cómo se comprobó (+27 more)
+Cohesion: 0.06
+Nodes (31): status(), Campanas, Driving it with curl, Gotchas, How to get to it (user POV), Casos que hoy no existen en producción, Costos de cada versión, Cómo se comprobó (+23 more)
 
 ### Community 120 - "Importe"
-Cohesion: 0.08
-Nodes (39): _medidas(), CargoEnvio, clasificar_cargo(), _construir_muestra(), costo_de_orden(), Exclusiones, _maximo(), _mediana() (+31 more)
+Cohesion: 0.05
+Nodes (54): _medidas(), CargoEnvio, clasificar_cargo(), _construir_muestra(), costo_de_orden(), Exclusiones, _maximo(), _mediana() (+46 more)
 
 ### Community 121 - "test_pantalla_dinero.py"
 Cohesion: 0.08
 Nodes (47): _cinco_grupos(), _clases_ui(), _fila_camp_ui(), _fila_html(), _fila_ubi_ui(), _fila_ui(), _grupo(), _html_dinero() (+39 more)
 
 ### Community 122 - "test_bloqueo_dueno_efecto.py"
-Cohesion: 0.12
-Nodes (62): aprobar(), main(), reconcilia_todas(), Mutantes, Bloque B-B — Un término bloqueado está bloqueado de verdad, y quitarlo no se queda colgado, _db(), _db_o_mem(), _ctx() (+54 more)
+Cohesion: 0.10
+Nodes (72): aprobar(), reconcilia_todas(), Mutantes, _cola(), _db(), _db_o_mem(), _ctx(), _dsn_de() (+64 more)
 
-### Community 123 - "app/ui.py"
-Cohesion: 0.03
-Nodes (66): _decimal_o_none(), _dos_decimales(), estado_de(), EstadoFila, FilaVista, filtra_y_ordena_campanas(), GrupoCampanas, _meta_tarjeta() (+58 more)
+### Community 123 - "Request"
+Cohesion: 0.06
+Nodes (33): cortes(), _fecha_query(), filtra_listings_reputacion(), _href_decisiones(), _href_envios(), _limpia_query(), pagina_busquedas_sin_venta(), pagina_campanas() (+25 more)
 
 ### Community 124 - "bloqueo_dueno_efecto.py"
 Cohesion: 0.09
-Nodes (74): _payload_term(), _anota_incierto(), _aprobar_con_candado(), _aprobar_reparacion_con_candado(), _borra_y_relee_reversa(), _cierra_huerfano(), _cliente(), _concilia_clave() (+66 more)
+Nodes (74): _anota_incierto(), _aprobar_con_candado(), _aprobar_reparacion_con_candado(), _borra_y_relee_reversa(), _cierra_huerfano(), _cliente(), _concilia_clave(), _ejecuta() (+66 more)
 
-### Community 125 - "decision"
-Cohesion: 0.02
-Nodes (125): Decisiones, Driving it with curl, Gotchas, How to get to it (user POV), Sub-features, 1.1 Perímetro (sellado 1), 1.2 Tabla de transiciones EXACTA (sellado 4), 1.3 Clave de efecto (sellado 4) (+117 more)
+### Community 125 - "harvest"
+Cohesion: 0.07
+Nodes (31): Decisiones, Driving it with curl, Gotchas, How to get to it (user POV), Sub-features, BIDS 02 D.1 — despliegue del motor + fraccion US 0.8, Caminos (estado, evento, accion de la tabla que decide), Decision de sintesis (dos candidatos) (+23 more)
 
-### Community 126 - "test_optimizer_hygiene.py"
-Cohesion: 0.05
-Nodes (47): ConfigHarvest, AgregadoTermino, _db_temporal(), _decide(), _entidad(), _harvesteable(), _negativo(), _obs() (+39 more)
+### Community 126 - "_decide"
+Cohesion: 0.09
+Nodes (16): _decide(), _terminos(), test_cost_o_revenue_none_harvest_dato_faltante(), test_harvest_acos_borde_inclusivo_y_un_pelo_arriba(), test_harvest_duplicado(), test_harvest_duplicado_intra_llamada_mismo_texto_normalizado(), test_harvest_duplicado_normalizado_strip_y_casefold(), test_harvest_sin_config_none_y_parciales() (+8 more)
 
 ### Community 127 - "reposicion.py"
 Cohesion: 0.07
-Nodes (52): AbortoFase, _ack_seguro(), _ahora(), _bid_wire(), _desenlace(), _estado(), _lease(), _LectorSellado (+44 more)
+Nodes (54): AbortoFase, _ack_seguro(), _ahora(), _bid_wire(), _desenlace(), _estado(), _lease(), _LectorSellado (+46 more)
 
-### Community 128 - "test_verify_orbit.py"
-Cohesion: 0.06
-Nodes (14): _respuesta_reporte(), _sonda(), sonda_con_mock(), test_modulo_importable_sin_ejecutar_la_sonda(), test_post_parsea_report_id_del_cuerpo_completo(), dashboard(), http(), harness() (+6 more)
+### Community 128 - "settings"
+Cohesion: 0.05
+Nodes (30): _goal_editable(), settings(), CuerpoMantenerPausada, CuerpoTerminaBaja, mantener_pausada_temporada(), terminar_baja_temporada(), vista_previa_temporada(), clave_cap() (+22 more)
 
 ### Community 129 - "test_conciliar_meli_ads.py"
 Cohesion: 0.05
 Nodes (44): _campana(), _carga_script(), _Conexion, _corre(), _dia(), _orbit(), _Resultado, _snapshot() (+36 more)
 
-### Community 130 - "liberar"
-Cohesion: 0.10
-Nodes (17): CorridaSinRetencion, _fila(), Liberacion, liberar(), 10. P-C: la `prueba-real` depende del nombre de una variable, 11. P-E.1: una trampa al sembrar la observación de prueba, 12. Las migraciones de P-C y P-D no dicen cómo se llama su reversa, 13. Diseño P-C: cita equivocada de dónde se exige la observación del día (+9 more)
+### Community 130 - "_medir_compuerta"
+Cohesion: 0.03
+Nodes (75): CorridaSinRetencion, _fila(), Liberacion, liberar(), Alternativas, Alternativas, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo (+67 more)
 
 ### Community 131 - "test_apply_schema.py"
 Cohesion: 0.07
-Nodes (40): _avanzar(), _ciclo(), _db_temporal(), _db_temporal_c2a(), _db_temporal_d1(), _decision(), _encolar(), _entidad() (+32 more)
+Nodes (42): _avanzar(), _ciclo(), _db_temporal(), _db_temporal_c2a(), _db_temporal_d1(), _decision(), _encolar(), _entidad() (+34 more)
 
-### Community 132 - "SinDato"
-Cohesion: 0.09
-Nodes (30): meta_de_hoja(), SinDato, B-H1 (MEDIO, decisión del dueño). Al perder la meta de producto, la keyword salta a la economía de plataforma, B. Economía directa de producto (M2): resultado, H1. Al perder elegibilidad, la keyword salta a la economía de la plataforma y tarda semanas en llegar a la de su familia, Hallazgos confirmados, Sospechas sin confirmar, Zonas revisadas sin hallazgos (+22 more)
+### Community 132 - "_semilla_grupo"
+Cohesion: 0.10
+Nodes (31): _semilla_grupo(), _argv_go(), _carga_tool(), _huella_esperada(), _ids_goals_grupo(), _modes_grupo(), _siembra_envolvente(), test_cli_mode_off_aborta() (+23 more)
 
 ### Community 133 - "S.2: mutantes (uno por prueba nueva + los 2 obligatorios del plan)"
-Cohesion: 0.12
-Nodes (14): M11 — `test_umbral_ausente_aborta_al_arrancar[precio_modo_universo]`, M14 — `test_s2_proxima_precio_modos_rechaza_vocabulario_y_fuera_de_registro`, M15 — `test_s2_proxima_precio_global_corrupto_rechaza_edicion_que_no_lo_toca`, M16 — `test_s2_endpoint_post_precio_modos_wire_200_422_401`, M17 — `test_s2_literal_precio_modo_global_pineado_contra_vocabulario`, M18 — `test_s2_get_settings_expone_precio_modos`, M4 — `test_s2_global_off_limpia_y_no_decide`, M5 — OBLIGATORIO: la corrida NO relee la config antes de escribir [probe] (+6 more)
+Cohesion: 0.08
+Nodes (23): M10 — `test_s2_universo_sin_entrada_vale_off`, M11 — `test_umbral_ausente_aborta_al_arrancar[precio_modo_universo]`, M12 — `test_s2_guardar_precio_modo_global_off_conserva_claves`, M13 — `test_s2_proxima_precio_modo_universo_fusiona_por_universo`, M14 — `test_s2_proxima_precio_modos_rechaza_vocabulario_y_fuera_de_registro`, M15 — `test_s2_proxima_precio_global_corrupto_rechaza_edicion_que_no_lo_toca`, M16 — `test_s2_endpoint_post_precio_modos_wire_200_422_401`, M18 — `test_s2_get_settings_expone_precio_modos` (+15 more)
 
 ### Community 134 - "fabrica_datos.py"
 Cohesion: 0.04
-Nodes (67): _arma_plan(), _arma_plan_con_fuentes(), _arma_plan_v2(), _arma_plan_v2_con_fuentes(), avisos_presupuesto_alto(), _biblioteca(), _datos_plan_v2(), _datos_plan_v2_con_fuentes() (+59 more)
+Nodes (62): _arma_plan(), _arma_plan_con_fuentes(), _arma_plan_v2(), _arma_plan_v2_con_fuentes(), avisos_presupuesto_alto(), _biblioteca(), _datos_plan_v2(), _datos_plan_v2_con_fuentes() (+54 more)
 
 ### Community 135 - "test_pantalla_danadas.py"
-Cohesion: 0.04
-Nodes (57): _celda(), _en_utc(), HojaDanada, lee_danadas(), PantallaDanadas, _racha_vigente(), _ahora(), test_aviso_de_corte_en_practica_no_promete_ventana_48h() (+49 more)
+Cohesion: 0.06
+Nodes (48): _celda(), _en_utc(), HojaDanada, lee_danadas(), PantallaDanadas, _racha_vigente(), _cambio(), _ciclo() (+40 more)
 
 ### Community 136 - "test_precio02_escenario_meli.py"
-Cohesion: 0.10
-Nodes (59): ResultadoResolucionOferta, construir_fee_canonical_input_meli(), construir_fee_outcome_canonical_meli(), construir_fee_source_event_id_meli(), construir_oferta_canonical_input_meli(), construir_oferta_source_event_id_meli(), _decimal(), resolver_oferta_meli() (+51 more)
+Cohesion: 0.13
+Nodes (53): construir_fee_canonical_input_meli(), construir_fee_source_event_id_meli(), resolver_oferta_meli(), Consenso (>=2 revisores) -> aplicado, _costo(), _costo_id(), _db(), _dsn_base() (+45 more)
 
 ### Community 137 - "test_spapi_write_client.py"
-Cohesion: 0.07
-Nodes (33): MutationNotAllowedError, SpapiWriteClient, Cable del `patch_listing` (`test_spapi_write_client.py`), G1 — PATCH sin `marketplaceIds` (`write_client.py:patch_listing`, ALTO), G2 — `cambiar` con abierto del par (`precio_write.py:cambiar_precio`), G4 — competitivo caído bloquea con oferta propia (`precio_write.py`), G5 — cuerpo con `Decimal`/`float` a la red (`write_client.py`), Inventario DoD → tests (antes de mutar) (+25 more)
+Cohesion: 0.06
+Nodes (37): construir_ruta_listings(), SpapiError, SpapiNoPermitida, _validar_segmento_sku(), _espera_retry_after(), _exigir_cuerpo_serializable(), MutationNotAllowedError, SpapiWriteClient (+29 more)
 
 ### Community 138 - "jev-ads-02/diseno/bosquejo.py"
 Cohesion: 0.03
-Nodes (37): ActaDeGrupo, ActaDeListado, Ajustes, ajustes_desde_settings(), anunciados_hoy(), Apagado, banda_de_proporcion(), CierreCorrida (+29 more)
+Nodes (38): ActaDeGrupo, ActaDeListado, Ajustes, ajustes_desde_settings(), anunciados_hoy(), Apagado, banda_de_proporcion(), CierreCorrida (+30 more)
 
 ### Community 139 - "dashboard_resumen.py"
 Cohesion: 0.03
-Nodes (107): registra(), _bool_arg(), _construye_parser(), _decimal_arg(), _parse(), registra(), _parse_decided_at(), registra() (+99 more)
+Nodes (92): _hoy_pantalla(), registra(), _bool_arg(), _construye_parser(), _decimal_arg(), _parse(), registra(), registra() (+84 more)
 
 ### Community 140 - "test_evaluacion_catalogo.py"
 Cohesion: 0.03
-Nodes (68): _a_economia(), EconomiaProducto, colapsa_por_fecha(), EvaluacionAds, EvaluacionListing, evaluar_ads(), evaluar_listing(), fecha_madura() (+60 more)
+Nodes (70): EconomiaProducto, EvaluacionAds, EvaluacionListing, evaluar_ads(), evaluar_listing(), fecha_madura(), motivos_margen(), objetivo_comparacion() (+62 more)
 
 ### Community 141 - "cambios.py"
-Cohesion: 0.06
-Nodes (28): _insertar(), CambioNoReversible, DecisionSinAccion, _ejecutar_cas(), _escribir_y_sellar(), _fila_cambio(), _FilaCambio, _hay_cambio_abierto() (+20 more)
+Cohesion: 0.05
+Nodes (38): _insertar(), CambioNoReversible, cerrar_por_observacion(), _ejecutar_cas(), _escribir_y_sellar(), _fila_cambio(), _FilaCambio, _hay_cambio_abierto() (+30 more)
 
 ### Community 142 - "api_write.py"
-Cohesion: 0.06
-Nodes (42): aprobar_bloqueo(), asignar_familia(), cambiar_pausa_producto(), _codigo_error_ajuste(), crear_familia(), CuerpoAsignar, CuerpoDescartePropuesta, CuerpoFamilia (+34 more)
+Cohesion: 0.05
+Nodes (44): aplicar_ajuste(), aprobar_bloqueo(), asignar_familia(), cambiar_pausa_producto(), _codigo_error_ajuste(), _conexion_escritura(), crear_familia(), CuerpoAsignar (+36 more)
 
 ### Community 143 - "Diseño de arreglos: grupo precios-insumos (candidato opus)"
-Cohesion: 0.05
-Nodes (40): Alternativas, Alternativas, Alternativas, Alternativas, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo (+32 more)
+Cohesion: 0.06
+Nodes (31): Alternativas, Alternativas, Alternativas, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo, Causa raíz, Causa raíz (+23 more)
 
 ### Community 144 - "test_ui_fabrica.py"
-Cohesion: 0.12
-Nodes (10): _codigo_fabrica(), test_boton_retiro_presente_en_detalle_del_lote(), test_entrada_crear_desde_campanas(), test_flujo_js_invalida_plan_bloquea_duplicados_y_recupera_lote(), test_flujo_js_no_se_omite_en_ci_sin_node(), test_formulario_muestra_linea_de_margen_sin_manual(), test_js_datos_externos_sin_html_y_token_sin_persistencia(), test_pantalla_carga_bids_sugeridos_y_firma_su_fuente() (+2 more)
+Cohesion: 0.03
+Nodes (47): Cobertura, ORBIT 19 A.4 - selector por publicacion y objetivo explicito, Pruebas focales, Regresion, Verificacion visual, Alcance, App en vivo con la DB sembrada, Capturas (+39 more)
 
 ### Community 145 - "test_reputacion.py"
 Cohesion: 0.04
-Nodes (40): plan_snapshot_meli(), _cliente_scan(), _creds_meli(), _mock_meli_completo(), _sembrar_listing(), test_arreglos03_dl_pagina_final_con_preguntas_pendientes_aborta(), test_arreglos03_dl_pagina_repetida_aborta_lectura_de_preguntas(), test_arreglos03_dm_duplicados_no_acreditan_completitud() (+32 more)
+Nodes (45): R1 — Bajas indebidas al faltar el total (`app/reputacion_clientes.py`), _cliente_scan(), _creds_meli(), _mock_meli_completo(), _migracion(), _sembrar_listing(), test_arreglos03_dl_pagina_final_con_preguntas_pendientes_aborta(), test_arreglos03_dl_pagina_repetida_aborta_lectura_de_preguntas() (+37 more)
 
-### Community 146 - "ui_metricas.py"
-Cohesion: 0.03
-Nodes (64): fecha_corta(), fecha_corta(), _dec(), _delta_mini(), _dias_gasto_sin_venta(), _dias_gasto_sin_venta_cerrados(), _dias_texto(), _estado_tarjeta() (+56 more)
+### Community 146 - "etiqueta"
+Cohesion: 0.06
+Nodes (40): _acoso(), etiqueta(), _humaniza(), fecha_corta(), fecha_corta(), _dec(), _delta_mini(), _dias_gasto_sin_venta() (+32 more)
 
 ### Community 147 - "test_jev_senales.py"
-Cohesion: 0.09
-Nodes (55): huella_anuncios(), correr(), main(), Ajuste a una prueba que D-J dejó en rojo en master, D-E: rojo antes del cambio y verde después, Prueba real, antes del despliegue (solo lectura), Pruebas existentes que dependían de la hora (D-E.4 y vecinos de D-E.3), JEV (F4) (+47 more)
+Cohesion: 0.12
+Nodes (46): huella_anuncios(), correr(), JEV (F4), _mundo(), test_sin_llave_el_job_sale_0_y_no_avisa(), test_vigia_calla_si_jev_corre_sin_juzgar(), S.4 — mutantes (uno por prueba, 2026-10-06), _acta() (+38 more)
 
 ### Community 148 - "test_avisos_campana.py"
-Cohesion: 0.11
-Nodes (24): Aviso, avisos_ajuste_propio(), avisos_del_dia(), mensaje_clase(), _miles(), FilaCampana, _avisos(), _camp() (+16 more)
+Cohesion: 0.14
+Nodes (20): avisos_ajuste_propio(), mensaje_clase(), _avisos(), _camp(), test_aviso_propio_dentro_de_la_ventana_de_7_dias(), test_aviso_propio_fuera_de_ventana_u_otra_clase_da_none(), test_campana_4_dias_o_sin_tope_no_avisa(), test_campana_5_dias_al_tope_avisa_con_frase() (+12 more)
 
 ### Community 149 - "Acuse"
+Cohesion: 0.04
+Nodes (48): Acuse, K7 — el go devuelve 0 con reversas en error (`tools/precio_reversa.py`), 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde final (árbol limpio, mutantes revertidos), 4. Pruebas viejas del tool (premisa A.3 → S.5), 5. Desviaciones y decisiones (con razón), S.5: reversa en lote — evidencia (+40 more)
+
+### Community 150 - "decide_hygiene"
+Cohesion: 0.02
+Nodes (119): revalida_harvest(), _config_completa(), ConfigHarvest, decide_hygiene(), keywords_exactas_por_grupo(), _normaliza_texto(), _agrega_metricas(), _fecha_utc() (+111 more)
+
+### Community 151 - "ui_campanas.py"
 Cohesion: 0.05
-Nodes (39): Acuse, EscritorFalso, 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde final (árbol limpio, mutantes revertidos), 4. Pruebas viejas del tool (premisa A.3 → S.5), 5. Desviaciones y decisiones (con razón), S.5: reversa en lote — evidencia (+31 more)
-
-### Community 150 - "hygiene.py"
-Cohesion: 0.03
-Nodes (65): revalida_harvest(), _config_completa(), decide_hygiene(), keywords_campana_destino(), keywords_exactas_por_grupo(), _normaliza_texto(), ResultadoTermino, _skip() (+57 more)
-
-### Community 151 - "CLARIDAD 01: Orbit dice la verdad en pantalla"
-Cohesion: 0.08
-Nodes (21): _skips_traducidos(), titulo_de_banda(), Inventario de formato (2026-11-08, origen/master 7cf7c9a), CLARIDAD 01 I, CLARIDAD 01 J.1 (9-nov-2026), Contribución (`/contribucion`), Fuentes · 10-panel (Resumen, Campañas, Decisiones, Salud, Contribución), J.2, correcciones del lector fresco (`docs/evidencia/claridad-01/J/lector.md`) (+13 more)
+Nodes (38): _decimal_o_none(), _dos_decimales(), estado_de(), EstadoFila, FilaVista, filtra_y_ordena_campanas(), GrupoCampanas, _meta_tarjeta() (+30 more)
 
 ### Community 152 - "test_precio02_meli_catalogo.py"
-Cohesion: 0.10
-Nodes (52): Controles que ya pasaban antes (y siguen verdes), D-M — Cobertura del catálogo y resultado transaccional (TN06/TN14), Pruebas nuevas (escritas antes del cambio, corridas contra `1d197a9`), R1 — Bajas indebidas al faltar el total (`app/reputacion_clientes.py`), R2 — Éxito falso ante una página malformada (`app/meli/catalogo.py`), Re-validación tras la ronda (SHA `6e95475`), Rojo previo (SHA `1d197a9`, código sin el arreglo), Ronda 1 de revisión (PR #646): total heredado y scan fallido ≠ catálogo vacío (+44 more)
+Cohesion: 0.13
+Nodes (45): main(), Controles que ya pasaban antes (y siguen verdes), Pruebas nuevas (escritas antes del cambio, corridas contra `1d197a9`), _cliente_meli_real(), _ClienteFalso, _corre(), _db(), _dsn_base() (+37 more)
 
 ### Community 153 - "test_jev_catalogo.py"
-Cohesion: 0.04
-Nodes (93): es_plataforma_amazon(), HechoConFuente, censo_grupo(), _ficha_de_fila(), ficha_vigente(), fichas_por_id(), _fichas_vigentes_lote(), hash_ficha() (+85 more)
+Cohesion: 0.05
+Nodes (99): HayCompatible, censo_grupo(), FalloPar, Pruebas existentes de los módulos tocados, 1. Prueba primero: rojo por la razon correcta, 2. Comprueba del paso (todos en verde), 3. Mutantes obligatorios (3/3 muertos, ver `mutantes.md`), 4. Bateria completa (+91 more)
 
 ### Community 154 - "ROADMAP.md"
 Cohesion: 0.06
 Nodes (31): Archivos y reproduccion, Cadena causal comprobada, Cifras por SET, MXN por unidad, P13: la diferencia proviene de valor publicado retenido frente a materiales actuales, Por que no se ajustaron automaticamente los SET, Tratamiento propuesto, Matriz de las nueve variantes PEZ, Borrador mínimo, sin publicar (+23 more)
 
 ### Community 155 - "test_eras.py"
-Cohesion: 0.05
-Nodes (38): _inputs_pre_bids(), test_replay_pre_bids_con_expected_congelado_no_aplica_regla_nueva(), _agregado(), _bids(), _cortes(), _decide_v1(), _inputs_era(), test_ad_revenue_cero_con_cost_positivo_dispara_baja_sin_division() (+30 more)
+Cohesion: 0.06
+Nodes (36): _agregado(), _bids(), _cortes(), _decide_v1(), _inputs_era(), test_ad_revenue_cero_con_cost_positivo_dispara_baja_sin_division(), test_bid_actual_cero_es_dato_roto(), test_bid_actual_none_no_ajustable() (+28 more)
 
 ### Community 156 - "api_common.py"
-Cohesion: 0.04
-Nodes (49): _campo(), _fila_ciclo(), mensaje_validacion(), _parse_notes(), _partes_loc(), _razon(), _ultima_parte(), _harvest_destino_de() (+41 more)
+Cohesion: 0.08
+Nodes (22): _campo(), mensaje_validacion(), _partes_loc(), _ratio_ads_venta(), _razon(), target_margen_del_ciclo(), _ultima_parte(), _validacion_en_espanol() (+14 more)
 
 ### Community 157 - "test_ui_tema.py"
 Cohesion: 0.04
 Nodes (37): _decimal(), dinero(), fecha_dia(), hora(), momento_local(), pct(), _decimal(), _dias() (+29 more)
 
-### Community 158 - "test_reports_pipeline.py"
-Cohesion: 0.03
-Nodes (65): descargar_filas(), Bloqueantes, Cross-review H5 ronda 2 (revisor independiente), Lo verificado OK, Observaciones (no bloqueantes), D-G.1 y D-G.2 — rojo, verde y poder de discriminación, Poder de discriminación (mutantes), Pruebas (dinero) en `tests/test_reports_pipeline.py` (+57 more)
+### Community 158 - "Fallas (con reproducción)"
+Cohesion: 0.22
+Nodes (8): Cómo funciona, F2. Mercado Libre Ads: el día en curso se guarda como dato, F4. Las ventas de Amazon US pierden su importe original en dólares (regla 4), F5. El margen de Mercado Libre nunca se calcula: las devoluciones llegan sin etiqueta, Fallas (con reproducción), Qué comprobé que está bien, Revisión de la ingesta y el dinero base, Sospechas
 
 ### Community 159 - "productos_verifica.py"
 Cohesion: 0.05
-Nodes (49): evaluacion_de_fila(), amazon_por_fecha(), campos_distintos(), Comparacion, comparaciones(), dias(), halo(), pausa() (+41 more)
+Nodes (46): id_de_duplicado(), url_de_completado(), amazon_por_fecha(), campos_distintos(), Comparacion, comparaciones(), dias(), halo() (+38 more)
 
-### Community 160 - "test_listings_sync.py"
-Cohesion: 0.07
-Nodes (29): FilaListing, leer_origen(), ListingsError, OrigenListings, plan_listings(), _estado_listing(), _fila(), _snapshot_bridge() (+21 more)
+### Community 160 - "socket"
+Cohesion: 0.02
+Nodes (105): detectar_huecos(), _dia(), FilaOrigenFx, FxError, leer_origen(), main(), mapear_destino(), _motivo_skip() (+97 more)
 
-### Community 161 - "test_precio_write.py"
-Cohesion: 0.10
-Nodes (25): _cambio_cerrado(), _cambio_enviado(), _decision(), _dsn_db(), _goal_live(), _listing(), _producto(), _semilla_reversion() (+17 more)
+### Community 161 - "OrbitDbError"
+Cohesion: 0.06
+Nodes (24): OrbitDbError, aplicar_plan(), BloqueoSinConfirmar, HuellaDistinta, vitrina(), PedidoCierre, PlanGoals, r() (+16 more)
 
 ### Community 162 - "quick-wins-2026-11-04/README.md"
 Cohesion: 0.03
-Nodes (49): C.2b — aceptacion del dueno (2026-09-25), Actualizacion C6 — 4-nov-2026 (lecturas base 5-nov UTC), H6/H7 — estado 2026-09-25 ~20:05 UTC, actualizado 2026-09-30 UTC, H6 (proteccion economica), H7 (cierre), PASO EXACTO PARA DAVID 1/2 — pausa manual Amazon (C.5, cuando haya propuesta open), PASO EXACTO PARA DAVID 2/2 — permiso vivo (H5.4 + C.6), ADS PROTECCION: evidencia operativa A.4 / B.4 (+41 more)
+Nodes (47): C.2b — aceptacion del dueno (2026-09-25), Actualizacion C6 — 4-nov-2026 (lecturas base 5-nov UTC), H6/H7 — estado 2026-09-25 ~20:05 UTC, actualizado 2026-09-30 UTC, H6 (proteccion economica), H7 (cierre), PASO EXACTO PARA DAVID 1/2 — pausa manual Amazon (C.5, cuando haya propuesta open), PASO EXACTO PARA DAVID 2/2 — permiso vivo (H5.4 + C.6), ADS PROTECCION: evidencia operativa A.4 / B.4 (+39 more)
 
 ### Community 163 - "leer_snapshot"
 Cohesion: 0.11
@@ -1833,95 +1925,95 @@ Nodes (16): FilaFBA, FilaFBM, leer_snapshot(), plan_disponibilidad(), SnapshotDi
 
 ### Community 164 - "estimacion_ingest.py"
 Cohesion: 0.05
-Nodes (36): _contar_transicion_negativa_huella(), _cotizar_item(), ejecutar_ingesta(), _formato_skip_reason(), _huella_item(), _huella_meli_actual(), _log_excepcion_item(), _persistir_escenario_item() (+28 more)
+Nodes (33): _contar_transicion_negativa_huella(), _cotizar_item(), ejecutar_ingesta(), _formato_skip_reason(), _huella_item(), _huella_meli_actual(), _log_excepcion_item(), _persistir_escenario_item() (+25 more)
 
 ### Community 165 - "test_productos_pausa.py"
 Cohesion: 0.06
-Nodes (73): AdsCompletos, AnuncioExcluido, resolver_producto(), Regresión, _hueco_dia_30(), _anuncio(), _db(), _entrada() (+65 more)
+Nodes (70): AdsCompletos, AnuncioExcluido, resolver_producto(), Regresión, _anuncio(), _db(), _entrada(), _entradas() (+62 more)
 
 ### Community 166 - "estimacion_fees.py"
-Cohesion: 0.04
-Nodes (64): CotizadorAmazon, partir_fees(), _codigo_error_item(), construir_fee_canonical_input(), construir_fee_outcome_canonical(), construir_request_body(), construir_ruta_fees(), cotizar_a_precio() (+56 more)
+Cohesion: 0.07
+Nodes (21): _codigo_error_item(), construir_fee_canonical_input(), construir_request_body(), construir_ruta_fees(), _decimal_a_json_number(), _decimal_dinero(), _montos_equivalentes(), MutationNotAllowedError (+13 more)
 
 ### Community 167 - "_cliente_lista"
 Cohesion: 0.06
 Nodes (38): _body_con(), _cliente_lista(), _elemento_list_ok(), _elemento_list_roto(), test_lista_completa_elemento_incompleto_es_incompleta(), _handler(), test_lista_completa_enum_desconocido_es_incompleta(), _handler() (+30 more)
 
-### Community 168 - "test_archiva_inertes.py"
-Cohesion: 0.04
-Nodes (36): _plan_inertes(), _db_ledger(), _db_reposicion(), _evento_repo(), _inserta(), _kw_ledger(), _perfil(), _siembra_campana_21() (+28 more)
+### Community 168 - "skipif"
+Cohesion: 0.07
+Nodes (19): _db_21(), _db_ledger(), _db_reposicion(), _inserta(), _kw_ledger(), _siembra_campana_21(), test_21_doble_sync_preserva_first_seen(), test_21_migracion_rellena_sin_nulos_y_fija_default() (+11 more)
 
 ### Community 169 - "db_desde_template"
-Cohesion: 0.12
-Nodes (32): Filas H.1 y H.2, db_desde_template(), _puts(), _aplicador(), _decision(), _ejecutor(), _handler_que_cae(), _inputs() (+24 more)
+Cohesion: 0.13
+Nodes (31): Filas H.1 y H.2, db_desde_template(), _puts(), _aplicador(), _decision(), _ejecutor(), _handler_que_cae(), _inputs() (+23 more)
 
-### Community 170 - "pausa_economica_io.py"
-Cohesion: 0.07
-Nodes (29): _pausa_economica_de(), _ubicaciones_de(), _decisiones_economicas(), esquema_pausa_economica_disponible(), EvaluacionPausa, _fila_serie(), lee_cache_reciente(), resumen_evals() (+21 more)
+### Community 170 - "test_pausa_economica_io.py"
+Cohesion: 0.08
+Nodes (32): Comprobaciones ejecutadas, Dictamen asesor, H1 (ALTA). M2: el caso `8 % × 0.5 = 4 %` salta a `10 %` al converger o bajar, y su punto de equilibrio individual no entra a `R3` ni a `estado_grupo`, H2 (ALTA). M3 y M4: `app_decide` tiene `REVOKE SELECT` explícito sobre `impulso`, `impulso_lectura`, `anuncio_retiro`, `anuncio_reposicion` y `anuncio_retiro_intencion`, y el cliente de escritura está prohibido fuera de `app/apply.py`, H5 (MEDIA). M1: mantener una pausa en espera dentro de `apply_queue` bloquea los ajustes de bid de esa hoja en `cycle.py` y rompe `v_decision_huerfana` si se descarta antes de liberar o no registra `decision_sin_aplicar`, H6 (MEDIA). M4: los candados de esquema y consumidor de `anuncio_retiro` y `apply_queue` impiden insertar `pause_product_ad` sin ampliar 6 contratos acoplados, H7 (MEDIA). M5: `v_cambio_bid` proyecta hoy el `current_bid` actual en cambios históricos de campaña y `_lee_efecto` hace `1` consulta por hoja con cambio, Hallazgos verificados con evidencia (+24 more)
 
 ### Community 171 - "a"
 Cohesion: 0.06
 Nodes (19): a(), aa(), afterDatasetsUpdate(), afterInit(), Ba, Bi(), Ci(), Fi() (+11 more)
 
 ### Community 172 - "main"
-Cohesion: 0.07
-Nodes (30): _argv_reponer(), _cliente_repuesta(), _ClienteFalso, _ConnFalsa, _eventos(), _fakea_frontera(), _huella_de(), _obj_kw() (+22 more)
+Cohesion: 0.05
+Nodes (49): main(), _argv_reponer(), _cliente_repuesta(), _ClienteFalso, _ConnFalsa, _evento_repo(), _eventos(), _fakea_frontera() (+41 more)
 
 ### Community 173 - "api_precios.py"
 Cohesion: 0.07
 Nodes (27): _dec_str(), _acciones_precio(), _bloque_precios(), _cambios_por_decision(), _cobertura_dict(), _con_goal_precio(), _conteo_por_motivo(), _corrida_ausente() (+19 more)
 
 ### Community 174 - "origen"
-Cohesion: 0.03
-Nodes (53): _cliente_live_por_plataforma(), _cliente_reversa(), 1. Veredicto preliminar, 4. Invariantes transversales, 7. Lo que no pude verificar, E/R.1 — Pre-pase independiente de kimi sobre `7a32ec3` (noche del 2026-09-15), Revisión independiente R.1 — FABRICA 02 Fase A — SHA 7a32ec3, 1. Sello, roster y compatibilidad (+45 more)
+Cohesion: 0.07
+Nodes (30): keywords_campana_destino(), Causas raíz que resultaron distintas o más precisas que en HALLAZGOS, 1. Canon y módulo, 2. Keyword en el sello, 3. Cero filas donde no toca, 4. Negative en cola y en reconciliación, Brief para GLM: FABRICA 02 (F2) — tarea A.4, DoD binario (+22 more)
 
 ### Community 175 - "test_bloqueo_dueno.py"
-Cohesion: 0.08
-Nodes (50): _arma_pantalla(), Candidata, catalogo_de_miembros(), _enriquece(), FichaCatalogo, FilaMotor, _filas_bloqueo(), _gasto_desc() (+42 more)
+Cohesion: 0.09
+Nodes (48): _arma_pantalla(), Candidata, catalogo_de_miembros(), _enriquece(), FichaCatalogo, FilaMotor, _filas_bloqueo(), _gasto_desc() (+40 more)
 
 ### Community 176 - "productos"
 Cohesion: 0.05
-Nodes (35): productos(), Crear campanas (`/campanas/nuevas`), Driving it with curl, Gotchas, How to get to it (user POV), Sub-features, Driving it with curl, Familias (`/familias`) (+27 more)
+Nodes (36): estado_lote(), productos(), Crear campanas (`/campanas/nuevas`), Driving it with curl, Gotchas, How to get to it (user POV), Sub-features, Driving it with curl (+28 more)
 
-### Community 177 - "pg.py"
-Cohesion: 0.06
-Nodes (34): ahora_db(), _aplicador_de_prueba_nace_con_el_claim(), nace(), _canal_telegram_deshabilitado(), db_template(), parte_de(), pytest_collection_modifyitems(), pytest_sessionfinish() (+26 more)
+### Community 177 - "test_envios_ventana.py"
+Cohesion: 0.16
+Nodes (18): _aplica(), base(), _espera_candado(), _filas(), _siembra(), _sonda(), test_0103_con_config_vacia_no_inserta(), test_0103_espera_al_guardado_en_curso_y_conserva_su_clave() (+10 more)
 
-### Community 178 - "test_precio02_sonda_meli.py"
-Cohesion: 0.05
-Nodes (50): abrir(), ConfigInvalida, _mercado_de(), Decisiones con razon, R05-r3 B1 (sonda prueba la forma con variantes), R05d: filtro sin oferta viva (2026-10-16), Salidas guardadas (todas con su linea exit= al final), X.4: evidencia de los scripts (REPRICING 02, seccion 5) (+42 more)
+### Community 178 - "test_precio_sonda.py"
+Cohesion: 0.20
+Nodes (19): _db_sonda(), _dsn_base(), _dsn_de_db(), _listing(), _MercadoSondaFalso, test_sonda_con_go_mueve_un_centavo_y_revierte(), test_sonda_lee_vivo_imprime_y_no_escribe(), test_sonda_lee_vivo_rechaza_acepto_y_go() (+11 more)
 
 ### Community 179 - "pglast"
 Cohesion: 0.22
 Nodes (20): _corrida_costos(), db_estimacion(), _fee(), _oferta(), _politica(), _sembrar_listing(), test_append_only_y_truncate_bloqueados(), test_dedupe_evento_fuente_sin_rejuvenecer() (+12 more)
 
 ### Community 180 - "dashboard_pagina.py"
-Cohesion: 0.08
-Nodes (25): decisiones_conteos(), decisiones_pagina(), _fila_decision(), _fila_decision_pagina(), _filtros_decisiones(), _normaliza_busqueda(), PageWindow, _pares_busqueda_decisiones() (+17 more)
+Cohesion: 0.04
+Nodes (46): decisiones(), decisiones_conteos(), decisiones_pagina(), _fila_decision(), _fila_decision_pagina(), _filtros_decisiones(), _filtros_feed(), _normaliza_busqueda() (+38 more)
 
-### Community 181 - "Expresion"
-Cohesion: 0.07
-Nodes (32): bid_inicial(), bid_objetivo(), _clave(), consultar_roles(), _decimal(), error_parametro_amazon(), interpretar(), payload() (+24 more)
+### Community 181 - "armar_recuadro"
+Cohesion: 0.08
+Nodes (33): armar_recuadro(), aviso_puente(), cuadra_exact(), DetalleNoEvaluada, DetalleSinGoal, FilaPublicacion, _motivo_no_evaluada(), _universo_apagado() (+25 more)
 
 ### Community 182 - "exporta_casos.py"
-Cohesion: 0.06
-Nodes (29): Qué cambió, razon(), rangos(), spearman(), razon(), suma(), suma_hojas(), arma_caso() (+21 more)
+Cohesion: 0.08
+Nodes (17): Qué cambió, razon(), rangos(), spearman(), razon(), suma(), suma_hojas(), arma_caso() (+9 more)
 
 ### Community 183 - "lectura.py"
 Cohesion: 0.09
 Nodes (21): ahora_utc(), carga_envios(), _config_legible(), contador(), _fila(), listado(), _armar(), _buscables() (+13 more)
 
 ### Community 184 - "test_spapi_pricing.py"
-Cohesion: 0.07
-Nodes (53): parsear_dinero_spapi(), _competitivas_de(), _dinero(), ejecutar_ingesta(), _fila_insert(), IngestaPricingError, _minimo_resumen(), _ofertas_de() (+45 more)
+Cohesion: 0.06
+Nodes (63): _entero_no_negativo(), _competitivas_de(), _conteo_fba_resumen(), _conteo_total_resumen(), _dinero(), ejecutar_ingesta(), _es_asin_invalido_mp(), _fila_insert() (+55 more)
 
 ### Community 185 - "test_api_envios.py"
-Cohesion: 0.09
-Nodes (41): _articulo(), _base(), _bloque(), _consulta_documentada(), _corrida(), _envio(), _fecha(), _fija_dias() (+33 more)
+Cohesion: 0.10
+Nodes (40): _articulo(), _base(), _bloque(), _consulta_documentada(), _corrida(), _envio(), _fecha(), _fija_dias() (+32 more)
 
 ### Community 186 - "test_precio02_mercado.py"
-Cohesion: 0.04
-Nodes (65): leer_config(), ConfigInvalida, correr(), _persistir_uno(), ultima_subida(), Mercado, UnidadPrecio, Vitrina (+57 more)
+Cohesion: 0.06
+Nodes (48): ConfigInvalida, correr(), UnidadPrecio, historia_unidad(), MercadoAmazon, _ads(), _atribuir(), _cadena_sin_referral() (+40 more)
 
 ### Community 187 - "s"
 Cohesion: 0.04
@@ -1932,16 +2024,16 @@ Cohesion: 0.05
 Nodes (19): Be(), Bn(), _calculateBarValuePixels(), fn(), getLabelAndValue(), getMaxOverflow(), gn(), jn() (+11 more)
 
 ### Community 189 - "diario.py"
-Cohesion: 0.05
-Nodes (49): _envia_mensajes(), _escritor_diario(), _fallo_anterior_hoy(), _grupo_al_dia(), _grupos_diario(), _horario_actual(), main(), _paises_de_fallo() (+41 more)
+Cohesion: 0.09
+Nodes (27): _abre_run_ok(), conn_pg(), _ConnMensajes, _ConnMuda, _corrida(), _escrito_result(), _res(), _respuesta_json() (+19 more)
 
 ### Community 190 - "bids-02/diseno/bosquejo.py"
 Cohesion: 0.05
 Nodes (32): AnuncioARetirar, Aviso, avisos_del_dia(), CambiarAjusteUbicacion, CambiarPresupuesto, CuerpoLanzarImpulso, CuerpoRegresarBid, FilaAsinAjeno (+24 more)
 
 ### Community 191 - "test_envios_estado.py"
-Cohesion: 0.13
-Nodes (39): Clasificacion, dias_cierre_desde_settings(), DiasCierreInvalidos, Task 1: Base de datos (0102 + reversa), modelo puro, clasificador y escritor único, _antiguo(), _clasifica(), envio_de_prueba(), _juzga() (+31 more)
+Cohesion: 0.11
+Nodes (45): Clasificacion, dias_cierre_desde_settings(), DiasCierreInvalidos, huella(), Task 1: Base de datos (0102 + reversa), modelo puro, clasificador y escritor único, _antiguo(), _clasifica(), _envio_completo() (+37 more)
 
 ### Community 192 - "test_envios_meli_ingesta.py"
 Cohesion: 0.15
@@ -1949,71 +2041,71 @@ Nodes (41): main(), saltos_inesperados(), base(), _correr(), _corridas(), _envio
 
 ### Community 193 - "notifica.py"
 Cohesion: 0.04
-Nodes (41): leer_api_key(), alerta_biblioteca_no_escrita(), alerta_harvest_failed(), aviso_cap_agotado(), aviso_propuesta_campana_nueva(), canal_activo(), _config_canal(), _ConfigCanal (+33 more)
+Nodes (38): alerta_harvest_failed(), aviso_cap_agotado(), aviso_propuesta_campana_nueva(), avisos_cortes_del_ciclo(), canal_activo(), CorteEncolado, _envia_texto(), _enviar_construido() (+30 more)
 
-### Community 194 - "test_optimizer_proteccion.py"
-Cohesion: 0.12
-Nodes (26): EpisodioProteccion, Pausar, evalua(), Cómo funciona, F1. El piso aprendido no protege: el redondeo regresa la hoja justo al bid donde perdió su tráfico (dinero, ocurre hoy), F2. La regla anti-inversión de 10 días (D.2) que CONTEXTO da por vigente ya no existe (dinero, ocurre hoy), F4. Un ajuste de campaña se trata como si el bid hubiera subido (latente: hoy no hay ajustes), Fallas (con reproducción) (+18 more)
+### Community 194 - "Mercado"
+Cohesion: 0.05
+Nodes (17): Mercado, UnidadActiva, Vitrina, ARREGLOS 03, frente PRECIOS: diseño, Cruces con otros planes, Estado de hoy, medido, Lo que queda sin resolver, P-E. Decisión 4: en MeLi las variantes sin existencias no fijan el precio (+9 more)
 
-### Community 195 - "terminos_cortes"
-Cohesion: 0.03
-Nodes (58): _agrega_metricas(), _fecha_utc(), fin_ventana_bids(), fin_ventana_cortes(), guarda_plataforma(), inicio_ventana(), _max_fecha(), MotivoSkip (+50 more)
+### Community 196 - "precio_write.py"
+Cohesion: 0.06
+Nodes (21): DecisionSinAccion, PrecioVivo, PublicacionSinSku, EscrituraNoDisponible, PrecioVivoAusente, _ack_saneado(), construir_cuerpo_parche(), _estado_aceptado() (+13 more)
 
 ### Community 197 - "test_arreglos05_c_reposicion.py"
-Cohesion: 0.12
-Nodes (35): Revision, Ronda 2 (Astra, revisor asignado, pasada 1; `3f8d1005`), _abre_intento(), _Amazon, _cliente(), _eliminar(), eliminar(), _enviar() (+27 more)
+Cohesion: 0.09
+Nodes (40): Revision, Ronda 2 (Astra, revisor asignado, pasada 1; `3f8d1005`), _abre_intento(), _Amazon, _cliente(), _corre_cli(), _eliminar(), eliminar() (+32 more)
 
 ### Community 198 - "test_precio_d0.py"
 Cohesion: 0.07
 Nodes (32): Contratos que ninguna tarea puede cambiar, _cap(), _config_buena(), _corre_d0(), _db(), _git(), _numero_d0(), _pares() (+24 more)
 
 ### Community 199 - "test_ledger_sync.py"
-Cohesion: 0.06
-Nodes (34): LedgerError, leer_origen(), FilaOrigenLedger, plan_eventos(), Decisiones de la 0.6 (escritas ANTES del codigo, 2026-08-31), _fila(), _payload_sale(), _snapshot() (+26 more)
+Cohesion: 0.07
+Nodes (34): _params(), plan_eventos(), Prueba (dinero), Bloque D-I — Las ventas de Amazon Estados Unidos guardan su importe en dólares, _fila(), _payload_sale(), _snapshot(), test_amount_con_mas_de_4_decimales_se_rechaza() (+26 more)
 
-### Community 200 - "Resultado del bloque Z: cierre de ARREGLOS 05"
-Cohesion: 0.15
-Nodes (12): Aceptacion integrada (Z.2), Actualizacion de cierre final (2026-11-25): Bloque K-US cerrado, 31/31 sobre `c16c8c55`, manifiesto y cola actualizados, CI del PR, Matriz de cobertura (Z.1), Pendientes, Regresiones promovidas y vecinos (Z.2), Resultado del bloque Z: cierre de ARREGLOS 05, Revision global (Z.3) (+4 more)
+### Community 200 - "avisar_campanas"
+Cohesion: 0.05
+Nodes (31): avisar_campanas(), Archivos cambiados, Cambio de calculo y reversa (K.2 — Forma A + re-anclaje US), Decision K.2 (actualizada 2026-11-25): MX, MeLi y Amazon US adjudicados y cerrados, Fase 2, Resultado del bloque K: adjudicar la sospecha sobre impuesto de comisiones, Reversa, Seguimiento (P2) (+23 more)
 
 ### Community 201 - "test_settings_escritura.py"
-Cohesion: 0.05
-Nodes (22): Punto 15: Corregir cita documental de caps invalidos (`2026-11-26-auto-04-correcciones.md`), _cli_productos(), _filas_config(), test_arreglos01_d_el_motor_lee_el_cap_con_el_mismo_lector(), test_arreglos01_d_proxima_config_rechaza_tope_diario_imposible(), test_cli_orbit07_activa_y_revierte_sin_tocar_pausa_ni_meta(), test_cli_producto_modo_escribe_quita_y_no_repite(), test_cli_producto_modo_rechaza_valor_ajeno_y_pausa_en_vivo() (+14 more)
+Cohesion: 0.04
+Nodes (29): _ctx(), _db_con_rol_admin(), _cli_productos(), _filas_config(), test_arreglos01_d_el_motor_lee_el_cap_con_el_mismo_lector(), test_arreglos01_d_proxima_config_rechaza_tope_diario_imposible(), test_cli_orbit07_activa_y_revierte_sin_tocar_pausa_ni_meta(), test_cli_producto_modo_escribe_quita_y_no_repite() (+21 more)
 
-### Community 202 - "Diseño de los arreglos y cierre global"
-Cohesion: 0.18
-Nodes (11): A. Recuperación del ciclo y aislamiento de fallos, B. Identidad, confirmación y reversas, Cierre y límites, D–E. Escritor único y prácticas vencidas, Diseño de los arreglos y cierre global, Elección y fundamento, F–G. Meta base y sello temporal, H. Tope de 150 pujas ordinarias (+3 more)
+### Community 202 - "precio_reversa.py"
+Cohesion: 0.06
+Nodes (26): _clientes_precio(), _conexion_decide(), _FaltaDsn, _abrir_plataforma(), _avisar_caida(), main_precio(), _ventana_reporte(), _precio() (+18 more)
 
 ### Community 203 - "APPLY — contrato fino del módulo de escritura (ORBIT 04 / PR2)"
 Cohesion: 0.06
-Nodes (31): 0. Checklist 1:1 — decisión sellada → sección → verificación, 10.1 AUTH de escritura (sellado 18), 10.2 Telegram (sellado 19), 10.3 Goals amigables (sellado 26), 10. Superficies: auth de escritura, veto, Telegram, goals (sellados 18-20, 26), 11. Procedimientos operativos, 11a. Alta de una familia harvest nueva (sellado 15), 11b. Rotación del token estático de escritura (sellado 18) (+23 more)
+Nodes (34): 0. Checklist 1:1 — decisión sellada → sección → verificación, 10.1 AUTH de escritura (sellado 18), 10.2 Telegram (sellado 19), 10.3 Goals amigables (sellado 26), 10. Superficies: auth de escritura, veto, Telegram, goals (sellados 18-20, 26), 11. Procedimientos operativos, 11a. Alta de una familia harvest nueva (sellado 15), 11b. Rotación del token estático de escritura (sellado 18) (+26 more)
 
 ### Community 204 - "app/jev_ads.py"
-Cohesion: 0.02
-Nodes (85): _censo_a_json(), _censo_de_json(), ClavePar, es_asin_like(), FalloProveedor, FichaVersion, Juicio, _juicio_de_respuesta() (+77 more)
+Cohesion: 0.03
+Nodes (77): asesoria_por_huella(), _censo_a_json(), _censo_de_json(), ClavePar, es_asin_like(), Juicio, _juicio_de_respuesta(), NoAplicaTexto (+69 more)
 
 ### Community 205 - "o"
 Cohesion: 0.07
 Nodes (20): Ae(), b(), cn(), determineDataLimits(), eo(), g(), Gs(), hn() (+12 more)
 
 ### Community 206 - "orbit-07-motor-decisiones.md"
-Cohesion: 0.05
-Nodes (36): Dependencia de ejecución, Distinciones de estado, Matriz M1-M6, ORBIT 07: arranque, dependencia y matriz M1-M6, Roles, modelos y habilidad, Cómo continuar sin esta conversación, ORBIT 07: estado de ejecución, Contrato temporal de producto (M4) (+28 more)
+Cohesion: 0.10
+Nodes (13): Cómo continuar sin esta conversación, ORBIT 07: estado de ejecución, Evidencia reproducible, Límites, ORBIT 07 M2: economía compatible y fresca del producto, Rendimiento, Ajuste del plan después de la revisión cruzada, Comprobaciones ejecutadas (+5 more)
 
-### Community 207 - "ORDEN-IMPLEMENTACION.md"
-Cohesion: 0.05
-Nodes (29): Caminos nuevos y su casilla, Hechos y estado inicial, Invariantes que el bloque demuestra, Modelo de estados del bloque C (ARREGLOS 05): reposicion durable por fila, bloque(), previa.sh script, ARREGLOS 05 C: reposicion durable por fila, Vecinos del bloque C (+21 more)
+### Community 207 - "ROADMAP.md"
+Cohesion: 0.04
+Nodes (36): 1. Decisiones de producto del dueño, 2. Evidencia empírica en producción (`goncloud`, solo lectura), 3. Despliegue y encendido autorizado en `live`, A. Backtest histórico punto-en-el-tiempo (46 días, 443 hojas, `2026-10-12` → `2026-11-27`), B. Verificación directa del código desplegado (`56671091`) en `orbit-app-1`, Cierre operativo P03: ADS PROTECCIÓN 01 — `economic_pause_v2` en `live` (2026-11-27 UTC), 1. Simulación previa (`READ ONLY`, `min_dias_sin_impresiones=30`, `min_antiguedad=30`), 2. Ejecución y comprobación independiente (`ORBIT_DSN_READ`) (+28 more)
 
 ### Community 208 - "AUTO-03: decisiones publicitarias por producto"
-Cohesion: 0.06
-Nodes (26): Alcance compartido y propiedad de escrituras, AUTO-03, candidato B: controlador previo por producto, Balance, riesgos y siguiente paso, Forma y tipos propuestos, Modelo persistido, estados y reversa, Problema y eleccion, Regla economica exacta propuesta, Uso del llamador, escrito primero (+18 more)
+Cohesion: 0.04
+Nodes (45): Alternativas consideradas, AUTO-03 candidato A: politica por producto dentro del ciclo, Preguntas abiertas y riesgos, Problema, Siguiente paso de implementacion, Synthesis decision, Tradeoffs aceptados, Alcance compartido y propiedad de escrituras (+37 more)
 
-### Community 209 - "Ronda r5 (revisión de kimi, 2026-09-17)"
-Cohesion: 0.33
-Nodes (6): J1a — sin filtro `aplicado`: la sombra compite (`reglas.py`), J1b — sin filtro de resultado: todo lo aplicado compite (`reglas.py`), J1c — las que no compiten se reescriben a cuota (`reglas.py`), J2 — sin guarda de monedas (`reglas.py`), J3 — sin exigir centavos (`estimacion_fees.py`), Ronda r5 (revisión de kimi, 2026-09-17)
+### Community 209 - "cotizar_a_precio"
+Cohesion: 0.05
+Nodes (45): cotizar_a_precio(), A.2 — Catálogo de mutantes (REPRICING 01, reglas puras), Ayuda fantasma de tests (r3, NO es L2 del brief; r3b la sacó de `app/`), Baseline (sin base: son reglas puras; DSN solo por los tests vecinos), C1 — sin la cota `_MAX_DINERO` (`estimacion_fees.py`), C3 — volver al barrido de texto (`test_architecture.py`), G1 — historial sin ordenar por fecha (`reglas.py`), G2 — `repartir_cupo` devuelve en orden de prioridad (`reglas.py`) (+37 more)
 
 ### Community 210 - "runs.py"
-Cohesion: 0.14
-Nodes (30): _artifacts_present(), _assert_plain_path(), _base_metadata(), BenchError, blind_run(), _canonical_json(), _case_snapshot(), extend_run() (+22 more)
+Cohesion: 0.13
+Nodes (31): _artifacts_present(), _assert_plain_path(), _base_metadata(), BenchError, blind_run(), _canonical_json(), _case_snapshot(), extend_run() (+23 more)
 
 ### Community 211 - "zt"
 Cohesion: 0.06
@@ -2021,15 +2113,15 @@ Nodes (14): Bt(), Ft(), Gt(), It(), jt(), kt(), mt(), qt() (+6 more)
 
 ### Community 212 - "proyeccion_s5"
 Cohesion: 0.10
-Nodes (31): adjuntar_estimaciones(), _componente_s5(), _detalle_opcional(), _es_costo(), _es_fee(), _es_politica_comp(), _es_precio(), _fecha_fuente_persistida() (+23 more)
+Nodes (30): adjuntar_estimaciones(), _componente_s5(), _detalle_opcional(), _es_costo(), _es_fee(), _es_politica_comp(), _es_precio(), _fecha_fuente_persistida() (+22 more)
 
-### Community 213 - "test_fx_sync.py"
-Cohesion: 0.08
-Nodes (25): detectar_huecos(), _dia(), FilaOrigenFx, FxError, leer_origen(), main(), mapear_destino(), _motivo_skip() (+17 more)
+### Community 213 - "_conexion_lectura"
+Cohesion: 0.11
+Nodes (31): _conexion_lectura(), hace(), _parse_fecha(), db_reputacion(), _alerta(), _get_pagina(), _pregunta(), _render_reputacion() (+23 more)
 
 ### Community 214 - "MeliAdsError"
-Cohesion: 0.07
-Nodes (33): _abre_origen(), _dinero(), _entero(), _fila(), FilaMeliAds, _id_con_epoch(), _largo_ok(), MeliAdsError (+25 more)
+Cohesion: 0.06
+Nodes (26): _nombres_vigentes(), _abre_origen(), _fila(), FilaMeliAds, _id_con_epoch(), _largo_ok(), leer_origen(), _momento_utc() (+18 more)
 
 ### Community 215 - "test_optimizer_bid.py"
 Cohesion: 0.08
@@ -2037,31 +2129,31 @@ Nodes (24): _agregado(), _bids(), _cortes(), _decide(), test_bids_incompleto_6_f
 
 ### Community 216 - "test_pantalla_busquedas.py"
 Cohesion: 0.08
-Nodes (24): _ConnFalsa, _fila(), _resume(), test_arreglos04_w_e_busquedas_respeta_madurez_de_cortes(), test_asin_propio_se_marca_no_se_esconde(), test_asin_sumado_en_toda_la_cuenta(), test_lee_solo_tres_consultas_select(), test_metrica_none_no_suma_ni_cuenta_cero() (+16 more)
+Nodes (20): _fila(), _resume(), test_asin_propio_se_marca_no_se_esconde(), test_asin_sumado_en_toda_la_cuenta(), test_metrica_none_no_suma_ni_cuenta_cero(), test_misma_busqueda_en_dos_ad_groups(), test_palabra_corta_no_sale_sola(), test_palabra_sin_pedido_y_medio_camino() (+12 more)
 
 ### Community 217 - "report.py"
 Cohesion: 0.08
-Nodes (23): _analyze(), _artifacts_present(), _format_number(), _group_key(), _human_complete(), _metric_summary(), _run_directories(), _validate_grade() (+15 more)
+Nodes (22): _analyze(), _artifacts_present(), _format_number(), _group_key(), _human_complete(), _metric_summary(), _run_directories(), _validate_grade() (+14 more)
 
 ### Community 218 - "test_costo_historico_0011.py"
 Cohesion: 0.07
 Nodes (22): _dias_sin_costo(), _sembrar_estado_previo(), _sql_plano(), _tablas_mutadas(), test_0011_aborta_si_el_estado_no_es_el_esperado(), test_0011_deja_las_vigencias_exactas(), test_0011_deja_procedencia_propia(), test_0011_devuelve_el_append_only_armado() (+14 more)
 
 ### Community 219 - "RESUMEN-ADS-01 — Cierre de fase (listo para revisión de Limi 3.1)"
-Cohesion: 0.13
-Nodes (14): Alcance entregado, Archivos, Calidad, Contrato comprobado, Cuarta ronda (SHA revisado `d1bdbe5f`), Pendiente, Pruebas, Puerta de fuente (detuvo y se reportó) (+6 more)
+Cohesion: 0.09
+Nodes (21): Alcance entregado, Archivos, Calidad, Conciliación que falla ante cualquier diferencia, Cuarta ronda (SHA revisado `d1bdbe5f`), Evidencia, Modelo temporal por aceptaciones completas, Novena revisión (cross review Grok) (+13 more)
 
 ### Community 220 - "BASE/README.md"
 Cohesion: 0.07
-Nodes (32): corre(), pytest_paso(), ruta(), acepta.sh script, Actas residuales de la base integrada, Comandos de la fila, Control de TEMPORADA B.2 que no pasa, Controles confirmados y actas residuales (BASE.3) (+24 more)
+Nodes (33): corre(), pytest_paso(), ruta(), acepta.sh script, Actas residuales de la base integrada, Comandos de la fila, Control de TEMPORADA B.2 que no pasa, Controles confirmados y actas residuales (BASE.3) (+25 more)
 
 ### Community 221 - "envios/meli.py"
-Cohesion: 0.14
-Nodes (15): _articulo(), creada_el(), envio_desde_meli(), envio_ref_de_orden(), EnvioIlegible, _fecha(), _hechos_del_envio(), _id() (+7 more)
+Cohesion: 0.11
+Nodes (18): _articulo(), creada_el(), envio_actualizado_desde_meli(), envio_desde_meli(), envio_ref_de_orden(), EnvioIlegible, _fecha(), _hechos_del_envio() (+10 more)
 
 ### Community 222 - "revertir"
 Cohesion: 0.05
-Nodes (45): revertir(), construir_cuerpo_parche(), A.3 — Catálogo de mutantes (REPRICING 01, escritura y reversa), B1 — PATCH antes de que la pendiente sea durable (`precio_write.py` + `tools/precio_reversa.py`), Baseline (sin base: cliente falso; DSN solo por los tests vecinos), C2 — ilegible tapado por el detector (`tests/test_architecture.py`), C5 — lecturas sin limitador (`tools/precio_reversa.py` + `precio_write.py`), COMMIT — el go perdía sus escrituras (`tools/precio_reversa.py`) (+37 more)
+Nodes (44): revertir(), A.3 — Catálogo de mutantes (REPRICING 01, escritura y reversa), B1 — PATCH antes de que la pendiente sea durable (`precio_write.py` + `tools/precio_reversa.py`), Baseline (sin base: cliente falso; DSN solo por los tests vecinos), C2 — ilegible tapado por el detector (`tests/test_architecture.py`), C5 — lecturas sin limitador (`tools/precio_reversa.py` + `precio_write.py`), COMMIT — el go perdía sus escrituras (`tools/precio_reversa.py`), G1 — PATCH sin `marketplaceIds` (`write_client.py:patch_listing`, ALTO) (+36 more)
 
 ### Community 223 - "candidato-b/sketch.py"
 Cohesion: 0.07
@@ -2071,21 +2163,21 @@ Nodes (30): aplicar_item(), atender_plataforma(), base_anterior(), conciliar_fee
 Cohesion: 0.15
 Nodes (34): _costo(), _db(), _db_filtro(), _dsn_base(), _dsn_de_db(), _excluidas(), _fee(), _fila_que_llega_al_check() (+26 more)
 
-### Community 225 - "test_placements.py"
-Cohesion: 0.08
-Nodes (35): _clave_externa(), escribir_grupo(), _ingestar(), _FilaPlacement, ingest_placements(), _planea_filas_placements(), ultimo_dia_cerrado(), Modulo y wiring (verificados 2026-10-10, todos MUEREN con `1 failed`) (+27 more)
+### Community 225 - "diario.py"
+Cohesion: 0.03
+Nodes (81): _Corrida, descarga(), _FalloDeGrupo, GrupoDescarga, _Intento, ItemDescargado, _Logico, _registrar() (+73 more)
 
 ### Community 226 - "structure.py"
 Cohesion: 0.02
-Nodes (107): AdsStructureError, EstructuraAds, EstructuraPerfil, _evaluar_perfil(), perfil(), evaluar_perfiles(), _extraer_lista(), fetch_structure() (+99 more)
+Nodes (128): AdsClient, _clean_path(), _texto_respuesta(), AdsStructureError, EstructuraAds, EstructuraPerfil, _evaluar_perfil(), perfil() (+120 more)
 
-### Community 227 - "revision/ingest.py"
-Cohesion: 0.04
-Nodes (53): _aplica_plan(), ClienteCatalogo, _cuenta_mapeo(), _DeltaPlan, _entero_o_none(), _fetch_item(), _observa(), PlanItem (+45 more)
+### Community 227 - "historico/ingest.py"
+Cohesion: 0.08
+Nodes (16): _ClienteLectura, _ConnLote, _Cursor, _parches_desarmar(), _transporte_estados(), base(), caso05(), caso06() (+8 more)
 
-### Community 228 - "test_arreglos05_d_reposicion_lwa_rechazado_detiene_la_fase"
-Cohesion: 0.22
-Nodes (5): _corre_cli(), _fuerza_transporte(), test_arreglos05_d_inertes_401_del_cliente_llega_como_rechazo_al_intento(), test_arreglos05_d_inertes_reponer_envia_por_el_cliente_y_sella_repuesto(), test_arreglos05_d_reposicion_lwa_rechazado_detiene_la_fase()
+### Community 228 - "Fase A — Código y migración"
+Cohesion: 0.06
+Nodes (30): avisa_si_fallo(), grupo_de_ad_group(), _rastro_fallo(), registra_keyword(), registra_negative(), tipo_producto_de_grupo(), normaliza_texto(), 1. Baseline ejecutado (+22 more)
 
 ### Community 229 - "test_api.py"
 Cohesion: 0.08
@@ -2093,111 +2185,107 @@ Nodes (28): _acta_sync(), _ciclo(), _cliente(), _config_version(), _db_temporal(
 
 ### Community 230 - "test_optimizer_windows.py"
 Cohesion: 0.10
-Nodes (20): _acta_sync(), _agregado(), _db_temporal(), _db_temporal_a4(), _entidad(), _estado(), _metrica(), _obs() (+12 more)
+Nodes (19): _acta_sync(), _agregado(), _db_temporal(), _db_temporal_a4(), _entidad(), _estado(), _metrica(), _obs() (+11 more)
 
 ### Community 231 - "test_target_margen.py"
-Cohesion: 0.05
-Nodes (41): Pruebas primero, Revisión del lead sobre el PR #147 (2026-09-04), _cargo(), conn15(), _fila_vista(), _hoy(), _inputs_bid_acos_34(), _medicion() (+33 more)
+Cohesion: 0.10
+Nodes (23): _cargo(), conn15(), _fila_vista(), _hoy(), _inputs_bid_acos_34(), _producto(), _run(), _siembra_feliz() (+15 more)
 
 ### Community 232 - "apply_producto.py"
-Cohesion: 0.17
-Nodes (10): ejecuta_pause_producto(), _entrada_de(), _goals(), reconcilia_pause_producto(), _revalida(), revalida_pause_producto(), _sella_aplicada(), _sella_fallida() (+2 more)
+Cohesion: 0.08
+Nodes (17): ejecuta_pause_producto(), _entrada_de(), _goals(), reconcilia_pause_producto(), _revalida(), revalida_pause_producto(), _sella_aplicada(), _sella_fallida() (+9 more)
 
 ### Community 233 - "test_impulso.py"
 Cohesion: 0.10
 Nodes (25): acota_bids(), LecturaImpulso, PlanImpulso, presupuesto_diario(), TopeAprendizaje, veredicto_impulso(), VeredictoImpulso, _lectura() (+17 more)
 
 ### Community 234 - "Atribucion"
-Cohesion: 0.07
-Nodes (13): Atribucion, Atribuidor, AtribuidorAmazon, AtribuidorBase, contar(), main(), _motivo(), reintento() (+5 more)
+Cohesion: 0.12
+Nodes (9): AtribuidorAmazon, AtribuidorBase, contar(), main(), _motivo(), reintento(), _ventas(), test_close_no_olvida_conexion_inyectada() (+1 more)
 
 ### Community 235 - "t"
-Cohesion: 0.08
-Nodes (23): D-I — la prueba nueva falla sin el arreglo y lo demás se comprobó contra PG desechable, Migración 0088 contra PG16 desechable (127.0.0.1:55433), prueba.py (D-I.4), test_arreglos03_di_venta_de_us_guarda_su_importe_en_dolares (D-I.1), ventas-usd.sh (D-I.5), Fase 2: despliegue y recibo, t(), Embudo medido (+15 more)
+Cohesion: 0.17
+Nodes (11): D-I — la prueba nueva falla sin el arreglo y lo demás se comprobó contra PG desechable, Migración 0088 contra PG16 desechable (127.0.0.1:55433), prueba.py (D-I.4), test_arreglos03_di_venta_de_us_guarda_su_importe_en_dolares (D-I.1), ventas-usd.sh (D-I.5), Fase 2: despliegue y recibo, t(), Precondiciones (D.1.0), readback posterior (+3 more)
 
 ### Community 236 - "costs.py"
-Cohesion: 0.08
-Nodes (25): Cierre, _dia(), _plan_prefijo(), planear_sku(), PlanSku, _prefijo(), recortar(), Vigencia (+17 more)
+Cohesion: 0.10
+Nodes (17): Cierre, _costo_decimal(), _dia(), _plan_prefijo(), planear_sku(), PlanSku, _prefijo(), recortar() (+9 more)
 
-### Community 237 - "reversas.py"
+### Community 237 - "corrida.py"
 Cohesion: 0.03
-Nodes (72): liberar_lock(), soltar_lock_con_advisory(), tomar_lock_con_advisory(), insertar_virtual(), modo_efectivo(), _abrir_corrida(), _cerrar_corrida(), _decidir_lectura() (+64 more)
+Nodes (83): latir_lock(), liberar_lock(), soltar_lock_con_advisory(), tomar_lock_con_advisory(), insertar_virtual(), modo_efectivo(), ConfigPrecio, _abrir_corrida() (+75 more)
 
-### Community 238 - "Bloque W-N — Un presupuesto diario alto ya no se rechaza: Orbit avisa y pide tu confirmación"
+### Community 238 - "catalogo.py"
 Cohesion: 0.09
-Nodes (13): _vista_impulso(), aplicar_ajuste(), CuerpoAplicaAjuste, plan_ajuste(), _plan_de(), tipos_producto(), presupuesto_alto(), PresupuestoAlto (+5 more)
+Nodes (27): _aplica_plan(), ClienteCatalogo, _cuenta_mapeo(), _DeltaPlan, _entero_o_none(), _fetch_item(), _observa(), PlanItem (+19 more)
 
 ### Community 239 - "sync_costos"
-Cohesion: 0.13
-Nodes (12): _abiertas_por_sku(), _estado(), _filas_diez(), _filas_v1(), _snapshot(), test_arreglos01_f_el_sku_sin_vigencia_publicable_cuenta_para_el_cierre_masivo(), test_arreglos01_f_un_sku_sin_costo_no_frena_y_el_cierre_masivo_aborta(), test_arreglos01_f_un_solape_de_dos_abiertas_se_cierra_y_no_valida() (+4 more)
+Cohesion: 0.09
+Nodes (19): CostsError, leer_origen(), OrigenCostos, ResultadoSync, _sellar_run(), sync_costos(), _abiertas_por_sku(), _estado() (+11 more)
 
 ### Community 240 - "pantalla_dinero.py"
-Cohesion: 0.06
-Nodes (30): _avisos_campana_de(), avisar_campanas(), AjusteRegresable, _aviso_ajuste_de(), campana_topada_vigente(), _con_avisos(), _dinero2(), _etiqueta() (+22 more)
+Cohesion: 0.07
+Nodes (27): _avisos_campana_de(), AjusteRegresable, _aviso_ajuste_de(), campana_topada_vigente(), _con_avisos(), _dinero2(), _etiqueta(), FilaTipo (+19 more)
 
 ### Community 241 - "ho"
 Cohesion: 0.08
 Nodes (11): buildTicks(), configure(), _generate(), _getTimestampsForTable(), ho(), init(), lo(), ma() (+3 more)
 
 ### Community 242 - "archivar_inertes.py"
-Cohesion: 0.07
-Nodes (35): Abortar, _ack_de_mutacion(), _ack_ok(), _archivar(), _cerra_escritores(), _cerrar(), _dsn_admin(), _dsn_read() (+27 more)
+Cohesion: 0.06
+Nodes (37): Abortar, _ack_de_mutacion(), _ack_ok(), _archivar(), _cerra_escritores(), _cerrar(), _dsn_admin(), _dsn_read() (+29 more)
 
 ### Community 243 - "PEZ 01: cierre operativo de nueve correspondencias"
 Cohesion: 0.33
 Nodes (6): Alcance y seguimientos, Comprobaciones, Correccion, Estado previo comprobado, PEZ 01: cierre operativo de nueve correspondencias, Resultado en produccion
 
 ### Community 244 - "pantalla_decisiones_producto.py"
-Cohesion: 0.07
-Nodes (23): motivo_decision_es(), registro_navegador(), estado_pausa(), _fecha(), GrupoVista, _hoja(), HojaVista, lee_decisiones_producto() (+15 more)
+Cohesion: 0.05
+Nodes (32): familia_fresca(), lee_evaluacion_ciclo(), previo_hoja(), producto_exclusivo(), EvaluacionProducto, DecisionesProducto, estado_pausa(), _fecha() (+24 more)
 
-### Community 245 - "descarga.py"
-Cohesion: 0.07
-Nodes (20): _Corrida, _emitir_post(), _FalloDeGrupo, id_de_duplicado(), _Intento, ItemDescargado, _Logico, _post_reintentable() (+12 more)
+### Community 245 - "_usos_reloj"
+Cohesion: 0.06
+Nodes (22): H1 — `repartir_cupo` emparejaba por `id(decision)` (`reglas.py`), H2 — rama redundante del `Call` en `_usos_reloj` (`test_architecture.py`), Ronda r4b (auditoría, 2026-09-17), _puros_precio(), test_corrida_sin_reloj_ni_dinamico(), test_fuentes_sin_reloj_ni_entorno_ni_dinamico(), test_precio_frontera_caza_dunder_import(), test_precio_frontera_caza_importlib_dinamico() (+14 more)
 
 ### Community 246 - "test_costs_sync.py"
 Cohesion: 0.11
-Nodes (21): colapsar(), FilaCosto, _fila(), test_arreglos01_f_una_fila_rechazada_que_solapa_corta_el_sku(), test_costo_cero_no_se_escribe_y_corta_la_cadena(), test_costo_con_mas_de_4_decimales_rechazado(), test_costo_nulo_rechazado(), test_costo_subcentavo_cuantiza_a_cero_y_se_rechaza() (+13 more)
+Nodes (21): colapsar(), _fila(), test_arreglos01_f_el_aviso_tiene_tope_y_resume_los_que_sobran(), test_arreglos01_f_una_fila_rechazada_que_solapa_corta_el_sku(), test_costo_cero_no_se_escribe_y_corta_la_cadena(), test_costo_con_mas_de_4_decimales_rechazado(), test_costo_nulo_rechazado(), test_costo_subcentavo_cuantiza_a_cero_y_se_rechaza() (+13 more)
 
 ### Community 247 - "test_arreglos05_f_meta.py"
-Cohesion: 0.14
-Nodes (21): Filas F.1 y F.2, Rojo y verde, _aplicador_de_prueba(), _ciclo_previo(), _config(), _corre_f(), _envejece_ledger(), _mundo() (+13 more)
+Cohesion: 0.11
+Nodes (28): Acepta (salida completa en `F/acepta.txt`, partes en `F/acepta-1..3.txt`), Fallos previos de `master` en esta PC (no de este bloque), Filas F.1 y F.2, Foto de produccion (solo lectura), Migracion, Resultado del bloque F: la meta base avanza sin confundirse con temporada, Reversa, Rojo y verde (+20 more)
 
-### Community 248 - "_fugas_patch_crudos"
-Cohesion: 0.07
-Nodes (19): C3 — verbo buscado en la línea completa (`tests/test_architecture.py`), K13 — import dinámico invisible al candado (`tests/test_architecture.py`), _fugas_patch_crudos(), _importadores_dinamicos_spapi_write(), _sin_comentario(), test_imports_spapi_write_frontera_caza_dinamico_relativo(), test_imports_spapi_write_frontera_caza_import_dinamico(), test_imports_spapi_write_frontera_ilegible_cuenta_como_fuga() (+11 more)
+### Community 248 - "hacer_ilegible"
+Cohesion: 0.13
+Nodes (9): K13 — import dinámico invisible al candado (`tests/test_architecture.py`), _importadores_dinamicos_spapi_write(), test_imports_spapi_write_frontera_caza_dinamico_relativo(), test_imports_spapi_write_frontera_caza_import_dinamico(), test_imports_spapi_write_frontera_ilegible_cuenta_como_fuga(), test_imports_spapi_write_sin_import_dinamico(), test_precio_write_frontera_ilegible_cuenta_como_fuga(), hacer_ilegible() (+1 more)
 
 ### Community 249 - "Importe"
 Cohesion: 0.08
 Nodes (11): Acuse, Cotizacion, Importe, Insumos, MercadoAmazon, MercadoMeli, SinCotizador, UnidadPrecio (+3 more)
 
 ### Community 250 - "Cómo construir BIDS 02"
-Cohesion: 0.05
-Nodes (38): Antes de empezar, Archivos de la sección, Archivos de la sección, C.1: cierra las filas y los documentos, Cambios, Cambios, Cambios, Cambios (+30 more)
+Cohesion: 0.10
+Nodes (21): Archivos de la sección, Cambios, Cambios, Cambios, Comprueba, Comprueba, Comprueba, Comprueba la sección completa (+13 more)
 
 ### Community 251 - "handler"
 Cohesion: 0.11
-Nodes (17): handler(), _ultima_aplicada(), _vivo(), handler(), handler(), test_get_sellado_usa_el_scope_de_la_instancia(), handler(), test_list_sellado_es_la_puerta_de_readback_con_get_retirado() (+9 more)
+Nodes (16): handler(), _handler_cero_api(), handler(), handler(), test_get_sellado_usa_el_scope_de_la_instancia(), handler(), test_list_sellado_es_la_puerta_de_readback_con_get_retirado(), handler() (+8 more)
 
 ### Community 252 - "test_dashboard_resumen.py"
 Cohesion: 0.07
-Nodes (19): _bloque(), _dia(), test_acos_prioriza_la_cobertura_sobre_el_dinero_alineado(), test_acos_y_roas_salen_de_sumas_no_del_promedio_de_ratios(), test_catalogo_moneda_nativa_sin_ampliar_el_optimizador(), test_dia_observado_antes_del_cierre_se_marca_sin_cambiar_valores(), test_ma7_con_un_dia_desconocido_es_none_no_cero(), test_meli_no_hereda_la_madurez_d8_de_amazon() (+11 more)
+Nodes (18): _bloque(), _dia(), test_acos_prioriza_la_cobertura_sobre_el_dinero_alineado(), test_acos_y_roas_salen_de_sumas_no_del_promedio_de_ratios(), test_catalogo_moneda_nativa_sin_ampliar_el_optimizador(), test_dia_observado_antes_del_cierre_se_marca_sin_cambiar_valores(), test_ma7_con_un_dia_desconocido_es_none_no_cero(), test_meli_no_hereda_la_madurez_d8_de_amazon() (+10 more)
 
 ### Community 253 - "test_fabrica_0038.py"
 Cohesion: 0.08
-Nodes (21): db_38(), _fases_de_indice(), _goal(), _goal_estado3(), _job(), _semilla_grupo_minimo(), _semilla_harvest(), test_0038_app_decide_bibliotecas_statement_literal() (+13 more)
+Nodes (22): db_38(), _dos_conexiones_38(), _fases_de_indice(), _goal(), _goal_estado3(), _job(), _semilla_grupo_minimo(), _semilla_harvest() (+14 more)
 
 ### Community 254 - "CambiarAjusteUbicacion"
-Cohesion: 0.11
-Nodes (21): LimitarFueraDeAmazon, _planea(), test_ajuste_que_no_cambia_nada_levanta(), test_arreglos04_w_n_el_plan_avisa_contra_el_presupuesto_de_hoy(), test_arreglos04_w_n_el_plan_rechaza_un_presupuesto_que_no_cabe(), test_clase_sin_sonda_sellada_levanta_antes_de_todo(), test_coincide_clase_mira_solo_lo_que_la_clase_mueve(), test_fuera_de_amazon_fija_minimize_spend() (+13 more)
+Cohesion: 0.05
+Nodes (34): _ajuste_de(), AjusteSinCambio, coincide_clase(), _en_frase(), LimitarFueraDeAmazon, PlanAjuste, planea_ajuste(), _ya_limitado() (+26 more)
 
 ### Community 255 - "test_temporada01_i.py"
-Cohesion: 0.06
-Nodes (35): hoy_de_ventana(), 1. Ajustes: lo que ve y hace David, 2. Lo que guarda el endpoint (un solo escritor), 3. Lo que llama el ciclo, 4. Qué ve David (veredictos de ejemplo, Amazon MX), 5. Avisos por Telegram, Ejemplo de una keyword durante un año, Historia de revisiones (+27 more)
-
-### Community 256 - "reputacion_plan.py"
-Cohesion: 0.08
-Nodes (25): _escribe_hechos(), _escribe_todo_meli(), fetch_seller(), _entero_no_negativo(), _instante(), plan_question(), plan_seller(), PlanQuestion (+17 more)
+Cohesion: 0.11
+Nodes (21): 2bis. Hallazgo de review (Devin): guardas del margen vigente sobre su propio conjunto, 3. Demostraciones de las pruebas nuevas del bloque, 5. Exclusiones ambientales de Windows (documentadas, sin cambios en el repo), 6. Salidas de los Acepta del bloque (todas en este directorio), 7. Precondicion I.0, 8. Numeros de migracion, TEMPORADA 01 I — Diagnostico, hallazgo del guard y demostraciones (regla 9), _cargo() (+13 more)
 
 ### Community 257 - "test_orbit_bench.py"
 Cohesion: 0.21
@@ -2208,76 +2296,76 @@ Cohesion: 0.13
 Nodes (16): corre(), en_parte(), pytest_paso(), PYTHONPATH, ruta(), acepta.sh script, bloque(), previa.sh script (+8 more)
 
 ### Community 259 - "test_ui_contribucion.py"
-Cohesion: 0.13
-Nodes (22): Caso de borde: todo el rango fuera de la escala (h_c4b8e201), _contribucion_html_fakeado(), _fila_de(), _item_ausente(), _item_con_rango(), _payload(), test_lectura_contribucion_desactiva_nestloop(), test_rollup_sql_una_pasada_sin_filtro_por_plataforma() (+14 more)
+Cohesion: 0.11
+Nodes (23): Caso de borde: todo el rango fuera de la escala (h_c4b8e201), _contribucion_html_fakeado(), _fila_de(), _item_ausente(), _item_con_rango(), _payload(), test_lectura_contribucion_desactiva_nestloop(), test_rollup_sql_una_pasada_sin_filtro_por_plataforma() (+15 more)
 
 ### Community 260 - "test_preflight_1_4.py"
 Cohesion: 0.08
-Nodes (11): canal_fail(), canal_ok(), secrets_falsos(), test_aviso_cap_agotado_builder_texto(), test_fase_notifica_cap_agotado_canal_caido_deja_nota(), test_fase_notifica_cap_agotado_excepcion_no_pisa_la_nota_acumulada(), test_fase_notifica_dos_caps_agotados_canal_caido_la_nota_acumula(), test_fase_notifica_un_aviso_por_cap_y_latido() (+3 more)
+Nodes (12): canal_fail(), canal_ok(), secrets_falsos(), test_aviso_cap_agotado_builder_texto(), test_bids_saturan_cap_un_evento_y_rechazo_no_agrega(), test_fase_notifica_cap_agotado_canal_caido_deja_nota(), test_fase_notifica_cap_agotado_excepcion_no_pisa_la_nota_acumulada(), test_fase_notifica_dos_caps_agotados_canal_caido_la_nota_acumula() (+4 more)
 
 ### Community 261 - "ledger_plan.py"
-Cohesion: 0.11
-Nodes (18): _amount_decimal(), _desglose_negativo_en_payload(), _dia(), _importe_de_bloque(), _lookup_kind(), mapear_destino(), _money_from_payload(), _motivo_skip_basico() (+10 more)
+Cohesion: 0.12
+Nodes (16): _amount_decimal(), _desglose_negativo_en_payload(), _dia(), EventoLedger, FilaOrigenLedger, _importe_de_bloque(), _lookup_kind(), mapear_destino() (+8 more)
 
 ### Community 262 - "productos.js"
-Cohesion: 0.10
-Nodes (45): avisoVendieron(), botonEnvio(), cambioDeSeleccion(), cierraPaso(), contextoImpulso(), contextoRetiro(), ejecutaFlujo(), ejecutarRetiro() (+37 more)
+Cohesion: 0.22
+Nodes (19): avisoVendieron(), botonEnvio(), cambioDeSeleccion(), cierraPaso(), contextoRetiro(), ejecutaFlujo(), ejecutarRetiro(), habilitaEnvio() (+11 more)
 
 ### Community 263 - "pg"
 Cohesion: 0.18
 Nodes (7): D-F.2 — la ingesta cuenta el día en curso como saltado, Contenido, Correccion sobre 9e2c667a: conciliacion T+0 y CI fail closed, Pendiente (NO ejecutado aqui), pg(), _pg_o_skip(), test_pg_guard_falla_cerrado_en_ci_sin_postgres()
 
 ### Community 264 - "_RelojFijo"
-Cohesion: 0.04
-Nodes (33): Conciliación que falla ante cualquier diferencia, Evidencia, Modelo temporal por aceptaciones completas, Pruebas, rendimiento y documentación, Séptima revisión (corrección integral sobre `1a97cec5`), _ColisionTrasMax, _RelojFijo, test_as_of_futuro_no_envenena_la_marca() (+25 more)
+Cohesion: 0.07
+Nodes (9): _ColisionTrasMax, _RelojFijo, test_colision_de_pk_aborta_y_revierte_escrituras(), test_futuro_en_cuarentena_no_bloquea_una_correccion_cercana(), test_huella_no_colisiona_con_separadores_de_campo(), snap(), test_reloj_retrocede_no_deja_vigente_la_anterior(), test_revision_constante_no_oculta_correccion_con_as_of_nuevo() (+1 more)
 
-### Community 265 - "EventoLedger"
-Cohesion: 0.06
-Nodes (30): _atribuir_ventas(), _id_de_evento(), _params(), EventoLedger, _reatribuir_ventas(), _sql_insert_para(), Cruces, Forma elegida (+22 more)
+### Community 265 - "_atribuir_ventas"
+Cohesion: 0.08
+Nodes (19): _atribuir_ventas(), _id_de_evento(), _rows_skipped(), _reatribuir_ventas(), _modo(), ConfigInvalida, _mercado_de(), Forma (+11 more)
 
 ### Community 266 - "30-revision-10266d91/scripts/revision/orbit_review_d1bdbe5.py"
 Cohesion: 0.07
-Nodes (19): fila(), futuro_dentro_de_tolerancia(), reloj_retrocede(), case_clock_collision(), case_future_clock(), case_legacy(), case_mark_interleaving(), recopia_baja_id() (+11 more)
+Nodes (18): fila(), futuro_dentro_de_tolerancia(), reloj_retrocede(), case_clock_collision(), case_future_clock(), case_legacy(), case_mark_interleaving(), case_matrix() (+10 more)
 
 ### Community 267 - "candidato-a/sketch.py"
 Cohesion: 0.05
-Nodes (35): Bloques del nuevo 05, Candidato A: cerrar en los propietarios existentes, Comandos de acceptance para el ejecutor futuro, Conciliacion fees: decision condicional explicita, Contrato post-TEMPORADA01, Decision de sintesis, alternativas y tradeoffs, Estados, ownership, retry y rollback, Forma y mapa modular (+27 more)
+Nodes (34): Candidato A: cerrar en los propietarios existentes, Comandos de acceptance para el ejecutor futuro, Conciliacion fees: decision condicional explicita, Contrato post-TEMPORADA01, Decision de sintesis, alternativas y tradeoffs, Estados, ownership, retry y rollback, Forma y mapa modular, Ownership unico y orden (+26 more)
 
 ### Community 268 - "Conexion"
 Cohesion: 0.10
 Nodes (13): _aplicar_pendientes(), cerrar_por_observacion(), ConfigPrecio, _decidir_pendientes(), Exclusiones, leer_candidatos(), leer_cuenta(), leer_publicaciones() (+5 more)
 
-### Community 269 - "lecturas_caso.py"
+### Community 269 - "SP-API 01 / A.R — revisión independiente de Fase A"
 Cohesion: 0.08
-Nodes (14): _col_metrica_ventana(), _cols_ventana(), _completo(), _contribucion(), _EfectoLeido, _episodio_economico(), _fuente_nombrada(), _lee_efecto() (+6 more)
+Nodes (29): Cierre, Cron y orden de deploy (A.6 va a ejecutar esto), Eje 5 — Redacción, H1 — propuesta de cron no es instalable tal cual, H2 — tests no pinean el verbo GET, Hallazgos, Mutación, SP-API 01 / A.R — revisión independiente de Fase A (+21 more)
 
 ### Community 270 - "lee_busquedas"
-Cohesion: 0.18
-Nodes (19): lee_busquedas(), _ad_group(), _campana(), _db_p6(), _obs(), _run(), test_lee_asin_propio_de_listing_en_minusculas_y_de_us(), test_lee_campana_sin_nombre_no_revienta() (+11 more)
+Cohesion: 0.17
+Nodes (20): lee_busquedas(), _ad_group(), _campana(), _db_p6(), _obs(), _run(), test_lee_asin_propio_de_listing_en_minusculas_y_de_us(), test_lee_campana_sin_nombre_no_revienta() (+12 more)
 
 ### Community 271 - "DEPLOY — Orbit en goncloud (Postgres 16 + app)"
 Cohesion: 0.07
-Nodes (29): Activación (orden completo, sin desplegar desde este runbook), BIDS 02 D.1 — despliegue del motor + fraccion US 0.8, BIDS 02 D.2 — despliegue de ver la campana + dos lineas de cron, BIDS 02 D.3 — despliegue de los ajustes del dueno (sin cron), BIDS 02 D.4 — despliegue del impulso, los productos y el retiro (con cron), BIDS 02 D.5 — despliegue de la pantalla de busquedas (sin migracion ni cron), BIDS 02 D.6 y D.7: reversa vigente, Conciliación (+21 more)
+Nodes (28): Activación (orden completo, sin desplegar desde este runbook), BIDS 02 D.2 — despliegue de ver la campana + dos lineas de cron, BIDS 02 D.3 — despliegue de los ajustes del dueno (sin cron), BIDS 02 D.4 — despliegue del impulso, los productos y el retiro (con cron), BIDS 02 D.5 — despliegue de la pantalla de busquedas (sin migracion ni cron), BIDS 02 D.6 y D.7: reversa vigente, Conciliación, Contrato comprobado (2026-10-29, solo lectura) (+20 more)
 
 ### Community 272 - "test_contribucion_entidad.py"
-Cohesion: 0.12
-Nodes (25): _entidad(), _run_id(), _semilla_mx_completa(), test_catalogo_parcial_ausente(), test_contribucion_mx_publica_par_halo(), test_cost_null_anula_tacos_pct(), test_d8_candado_verde_con_quantity_uno(), test_d8_quantity_distinta_de_uno_falla() (+17 more)
+Cohesion: 0.11
+Nodes (26): _entidad(), _run_id(), _semilla_mx_completa(), test_catalogo_parcial_ausente(), test_contribucion_mx_publica_par_halo(), test_cost_null_anula_tacos_pct(), test_d8_candado_verde_con_quantity_uno(), test_d8_quantity_distinta_de_uno_falla() (+18 more)
 
-### Community 273 - "Servidor"
-Cohesion: 0.17
-Nodes (11): s(), Servidor, test_a_despliegue_completo_y_checklist_verde(), test_apagado_manual_se_respeta(), test_b_checklist_rojo_con_migracion_pendiente_o_clave_distinta(), test_i_sha_contenido_no_cambia_claves(), test_meta_encendida_a_mano_antes_el_checklist_pasa(), test_q_vaciar_el_archivo_apaga_las_claves() (+3 more)
+### Community 273 - "test_despliegue_motor.py"
+Cohesion: 0.08
+Nodes (44): _campo_harvest_en_cola(), _compose_log(), _consulta_de_estado_guardas(), _inicial(), s(), Servidor, _siembra_harvest(), test_a_despliegue_completo_y_checklist_verde() (+36 more)
 
-### Community 274 - "test_grupos_legado_0101.py"
-Cohesion: 0.36
-Nodes (8): _aplica_0101(), _aplica_reversa_0101(), _siembra_entidades_legado(), _sonda_0101(), test_0101_aborta_fail_closed_si_grupo_parcial_en_ad_entity(), test_0101_adopta_cinco_grupos_y_resuelve_destinos(), test_0101_esquema_invariantes_y_reversa(), test_migracion_0101_sintaxis_y_sonda()
+### Community 274 - "test_fabrica_f2.py"
+Cohesion: 0.10
+Nodes (17): _request_lista(), _request_post(), test_f2_fallo_por_hermana_solo_tumba_su_adgroup(), test_f2_fixture_levanta_con_maquinaria_de_harvest_y_grupos(), test_f2_list_honra_adgroupidfilter(), test_f2_list_pagina_con_nexttoken(), test_f2_semilla_grupo_cinco_roles_con_terna_a_la_exacta(), test_f2_semilla_harvest_reutilizada_siembra_goal_con_terna() (+9 more)
 
 ### Community 275 - "fabrica_vistas.js"
 Cohesion: 0.16
 Nodes (33): avisoMargen(), celdaDinero(), celdaDisponibilidad(), celdaMuestra(), celdaNumero(), chip(), chipsPublicacion(), conClase() (+25 more)
 
-### Community 276 - "test_precio02_contratos.py"
-Cohesion: 0.08
-Nodes (28): convertir(), EnvioImputado, EnvioPropio, _cuenta(), imp(), _fees(), _literales_de_motivo(), es_cadena() (+20 more)
+### Community 276 - "_literales_de_motivo"
+Cohesion: 0.33
+Nodes (4): _literales_de_motivo(), es_cadena(), junta(), test_todo_literal_de_motivo_de_la_estimacion_esta_en_motivos_estimacion()
 
 ### Community 277 - "test_migracion_0062.py"
 Cohesion: 0.13
@@ -2293,39 +2381,39 @@ Nodes (27): _ctx_resumen_con_payload(), _canal(), _canal_con_dias_sin_venta(), _
 
 ### Community 280 - "test_apply.py"
 Cohesion: 0.06
-Nodes (39): _actor_no_vacio(), _celda_cambio(), _clave_orden_cambio(), ConfirmacionDesactualizada, _hecho(), _racha_vigente_hoja(), regreso_del_dueno(), regreso_del_dueno_todas() (+31 more)
+Nodes (36): _actor_no_vacio(), _celda_cambio(), _clave_orden_cambio(), ConfirmacionDesactualizada, _hecho(), _racha_vigente_hoja(), regreso_del_dueno(), regreso_del_dueno_todas() (+28 more)
 
-### Community 281 - "REPRICING 02: el motor de precios en todas las plataformas"
-Cohesion: 0.07
-Nodes (25): Afirmaciones cotejadas contra el repo, Arena de diseño y juicio cruzado (2026-10-08), Base elegida: A, Dónde coincidieron los tres, Lo que los tres pasaron por alto, Los candidatos, Rechazado, y por qué, Rúbrica y puntajes del juez (1 a 5) (+17 more)
+### Community 281 - "REPRICING 02 — el motor de precios en todas las plataformas (diseño)"
+Cohesion: 0.09
+Nodes (18): Afirmaciones cotejadas contra el repo, Arena de diseño y juicio cruzado (2026-10-08), Base elegida: A, Dónde coincidieron los tres, Lo que los tres pasaron por alto, Los candidatos, Rechazado, y por qué, Rúbrica y puntajes del juez (1 a 5) (+10 more)
 
 ### Community 282 - "sync_ledger"
 Cohesion: 0.24
 Nodes (22): ResultadoSync, sync_ledger(), _atribuciones(), _db(), _dsn_base(), _dsn_de_db(), _inventario(), _listing() (+14 more)
 
 ### Community 283 - "_salud_html_fakeado"
-Cohesion: 0.08
-Nodes (21): _avisos_propuesta_de(), Bloqueantes, Cross-review rebase2 C.4 (revisor independiente), Lo verificado OK, Observaciones (no bloqueantes), _celda(), _fila_de(), _plataforma_harvest_destino() (+13 more)
+Cohesion: 0.11
+Nodes (15): _celda(), _fila_de(), _plataforma_harvest_destino(), _plataforma_quota(), _salud_html_fakeado(), test_arreglos04_w_o_salud_explica_motivos_en_espera(), test_ui_salud_ads_ingest_muestra_fecha_y_entrega_pendiente(), test_ui_salud_muestra_avisos_campana_y_sin_bloque_no_rompe() (+7 more)
 
 ### Community 284 - "W-P — La confirmación siempre corresponde a la previa visible (TN04)"
 Cohesion: 0.07
 Nodes (17): Cambio en el arnés y su razón, Cómo reproducir el banco TN, El defecto, antes y después, Lo que ya fallaba en master, Pantalla, W-P — La confirmación siempre corresponde a la previa visible (TN04), Fallos previos de esta PC (no de este bloque), _AmazonPausa (+9 more)
 
 ### Community 285 - "Resultado del bloque B de ARREGLOS 05"
-Cohesion: 0.07
-Nodes (22): B.1. Harvest y reconciliacion, B.2. Negative conciliado, B.3. Reversa de bid, Como se regresa, Decisiones y limites, Fase 2, Lectura previa de produccion, Migracion 0095 (+14 more)
+Cohesion: 0.08
+Nodes (18): Como se regresa, Decisiones y limites, Fase 2, Lectura previa de produccion, Para el dueño, Recorrido previo al empuje, Resultado del bloque B de ARREGLOS 05, Revision (+10 more)
 
 ### Community 286 - "test_bids02_vistas.py"
 Cohesion: 0.13
 Nodes (20): 0.b: mutantes (obligatorio + uno por prueba nueva), _aplicacion(), _ciclo(), _config(), _db_bids02(), _decision_bid(), _decision_pausa(), _entidad() (+12 more)
 
 ### Community 287 - "test_economia_observada.py"
-Cohesion: 0.11
-Nodes (18): por_listing(), por_producto(), Cobertura de los DoD de B.2, Decision (ADR B.2-1, compartir el motor), Entregable, Notas / pendientes para el lead, ORBIT 19 / B.2 — Reporte de pruebas: economia observada, Pruebas (salida) (+10 more)
+Cohesion: 0.10
+Nodes (19): _a_economia(), por_listing(), por_producto(), Cobertura de los DoD de B.2, Decision (ADR B.2-1, compartir el motor), Entregable, Notas / pendientes para el lead, ORBIT 19 / B.2 — Reporte de pruebas: economia observada (+11 more)
 
 ### Community 288 - "EnvioObservado"
-Cohesion: 0.11
-Nodes (33): _articulo(), envio_desde_orden(), _fecha(), _objeto(), _objetos(), _paquetes(), Articulo, _canonico() (+25 more)
+Cohesion: 0.16
+Nodes (25): _articulo(), envio_desde_orden(), _fecha(), _objeto(), _objetos(), _paquetes(), Articulo, EnvioObservado (+17 more)
 
 ### Community 289 - "fabrica.js"
 Cohesion: 0.16
@@ -2343,25 +2431,25 @@ Nodes (6): decide_bid_era_bandas(), Economia, EfectoCambio, estado_grupo(), Evid
 Cohesion: 0.23
 Nodes (26): _db(), _atribuciones(), _cargo_directo(), _corre(), _fila_meli(), _listing_meli(), _producto(), _run() (+18 more)
 
-### Community 293 - "_base_previa"
-Cohesion: 0.06
-Nodes (31): _base_de_snapshot(), _base_previa(), _BasePrevia, _overlay_temporada(), _OverlayTemporada, _resuelve_target_ciclo(), _target_de_notas(), Caminos (estado, evento, accion de la tabla que decide, base y overlay) (+23 more)
+### Community 293 - "test_arreglos05_e_migracion.py"
+Cohesion: 0.09
+Nodes (23): Acepta (salida completa en `E/acepta.txt`, partes en `E/acepta-1..3.txt`), Archivos cambiados, Fallos previos de `master` en esta PC (no de este bloque), Filas E.1 y E.2, Foto de produccion (solo lectura), Que cambia para el dueno y para quien mantiene, Resultado del bloque E: la practica vencida no bloquea el trabajo real, Reversa (+15 more)
 
 ### Community 294 - "CotizadorMeli"
-Cohesion: 0.09
-Nodes (29): CotizadorMeli, Ajuste posterior a la revision (2026-11-25), Bloque K: plan de adjudicacion de la sospecha sobre impuesto de comisiones, Consultas y comparaciones (solo lectura), Criterio explicito de adjudicacion, Fuente externa y respaldo de solo lectura, Que hara K.2 segun el resultado, Verificacion prevista (+21 more)
+Cohesion: 0.12
+Nodes (23): CotizadorMeli, Ajuste posterior a la revision (2026-11-25), Bloque K: plan de adjudicacion de la sospecha sobre impuesto de comisiones, Consultas y comparaciones (solo lectura), Criterio explicito de adjudicacion, Fuente externa y respaldo de solo lectura, Que hara K.2 segun el resultado, Verificacion prevista (+15 more)
 
 ### Community 295 - "test_arreglos02_cargos.py"
-Cohesion: 0.10
-Nodes (21): Diferencia con el diseño (D.2): v_ledger_cargo y los cargos sin source_event_id, 10. Quedan en TEMPORADA frases de «hoy» con el equilibrio viejo, 11. El margen «antes» de US sale distinto en el aviso y en los parches, 12. A.0 no comprueba toda la evidencia que el plan usa, 13. Riesgo con ARREGLOS 01 T (sin prueba: T no está en esta copia), 4. La prueba de D no detecta si se olvida cambiar `v_economia_producto`, 5. Los `\|` de las celdas, copiados tal cual, rompen comandos; uno da evidencia vacía sin avisar, 6. `reproduce` devuelve tres valores, no dos (+13 more)
+Cohesion: 0.21
+Nodes (9): Diferencia con el diseño (D.2): v_ledger_cargo y los cargos sin source_event_id, Bloque D — La comisión de Amazon ya no se cuenta dos veces en tu margen, _cargos_con_orden(), _db_arreglos02(), _muestra_margen(), _siembra(), test_arreglos02_d_el_cargo_sin_source_event_id_no_se_descarta(), test_arreglos02_d_la_estimada_no_se_suma_a_la_comision_real() (+1 more)
 
 ### Community 296 - "formato.js"
-Cohesion: 0.09
-Nodes (21): cifra(), desplazaDecimal(), dinero(), el(), etiqueta(), fechaHora(), fraccionPct(), getJson() (+13 more)
+Cohesion: 0.22
+Nodes (13): cifra(), desplazaDecimal(), dinero(), etiqueta(), fraccionPct(), getJson(), humaniza(), leeJson() (+5 more)
 
 ### Community 297 - "modelo-despliegue/modelo.py"
-Cohesion: 0.13
-Nodes (29): BASE.0 — Rebase, firmas y diferencias de contrato, Diferencias de contrato encontradas, Lo ya resuelto en master (no se reimplementa), Rebase y firmas, 1. Rojo en el SHA previo (sin el arreglo), 2. Discrimina: borrar una etiqueta ajena la pone en rojo, Discriminacion: borrar una etiqueta ajena pone la prueba en rojo, Prueba roja de BASE.1 — falla en el SHA previo al cambio y discrimina (+21 more)
+Cohesion: 0.17
+Nodes (25): 1. Rojo en el SHA previo (sin el arreglo), 2. Discrimina: borrar una etiqueta ajena la pone en rojo, Discriminacion: borrar una etiqueta ajena pone la prueba en rojo, Prueba roja de BASE.1 — falla en el SHA previo al cambio y discrimina, anota(), cfg(), checklist(), contiene() (+17 more)
 
 ### Community 298 - "test_arreglos05_i_cuotas.py"
 Cohesion: 0.16
@@ -2371,9 +2459,9 @@ Nodes (20): Rojo y verde, Cobertura del contrato, Fallos previos de `master` en 
 Cohesion: 0.12
 Nodes (15): G.2 — mutantes, _corrida(), _cuenta(), _medicion(), test_g2_aplicar_devuelve_omitidas(), test_g2_aplicar_huella_vieja_409_con_plan_nuevo(), test_g2_aplicar_live_todo_bloqueado_sin_go_422(), test_g2_aplicar_ok_escribe_el_lote() (+7 more)
 
-### Community 300 - "test_pausa_economica_v2.py"
-Cohesion: 0.07
-Nodes (39): 4.1 Motor puro — `tests/test_pausa_economica_v2.py`, 4.2 IO y esquema — `tests/test_pausa_economica_io.py`, `tests/test_apply_schema.py`, 4. Pruebas (TDD: rojo antes, verde después — Regla 9), ARREGLOS 01: los 4 altos y 23 medios de la revisión del 2026-11-09, Bloque A — Base: la propuesta 2869 no se aplica y las migraciones del plan sí entran, Bloque C — Se quitan los negatives que ya apagaron keywords propias, Bloque E — El freno de precios no se suelta solo, Bloque G — El vigilante de SP-API avisa cuando la corrida falló (+31 more)
+### Community 300 - "ARREGLOS 01: los 4 altos y 23 medios de la revisión del 2026-11-09"
+Cohesion: 0.11
+Nodes (18): ARREGLOS 01: los 4 altos y 23 medios de la revisión del 2026-11-09, Bloque A — Base: la propuesta 2869 no se aplica y las migraciones del plan sí entran, Bloque B — El motor no bloquea ni cosecha un término que ya es keyword propia del ad group, Bloque C — Se quitan los negatives que ya apagaron keywords propias, Bloque E — El freno de precios no se suelta solo, Bloque G — El vigilante de SP-API avisa cuando la corrida falló, Bloque H — Revertir una subida ya no deja un piso que bloquea recortes, Bloque I — Apagar la protección de venta descarta las pausas en espera (+10 more)
 
 ### Community 301 - "comun.sh"
 Cohesion: 0.14
@@ -2381,23 +2469,23 @@ Nodes (24): anota(), aplica_clave(), claves_a_converger(), claves_cambiadas(), c
 
 ### Community 302 - "test_temporada01_a.py"
 Cohesion: 0.10
-Nodes (10): _crudo(), test_aviso_del_dia_combina_sale_alta_y_prepara_alta_en_mismo_dia(), test_estado_de_baja_excluye_sin_aplicar_y_campanas_pausadas(), test_eventos_no_emite_prepara_alta_durante_bloque_alta_anterior(), test_identificadores_rechaza_id_fuera_de_bigint(), test_mensaje_guardado_reconoce_sale_alta_combinado_como_proxima_preparacion(), test_resumen_y_mensaje_guardado_no_mienten_en_cruce_sale_alta_prepara(), test_temporada01_a_estado_de_baja_con_mantener_pausada() (+2 more)
+Nodes (12): Aviso, avisos_del_dia(), _miles(), FilaCampana, _crudo(), test_aviso_del_dia_combina_sale_alta_y_prepara_alta_en_mismo_dia(), test_estado_de_baja_excluye_sin_aplicar_y_campanas_pausadas(), test_eventos_no_emite_prepara_alta_durante_bloque_alta_anterior() (+4 more)
 
 ### Community 303 - "environment"
 Cohesion: 0.07
 Nodes (29): build, depends_on, environment, ports, restart, user, volumes, context (+21 more)
 
-### Community 304 - "AUTO-03 candidato A: politica por producto dentro del ciclo"
-Cohesion: 0.13
-Nodes (15): Ads, halo, cero pedidos y madurez, Alternativas consideradas, AUTO-03 candidato A: politica por producto dentro del ciclo, Campanas compartidas, Flujo y reversa, Forma, Modelo de datos propuesto, Modulos y propiedad (+7 more)
+### Community 304 - "revision/ingest.py"
+Cohesion: 0.11
+Nodes (25): Antes de D-E: origin/master `a6ffa3251136af769751cf29356f382b4da6f3ef`, Corridas (PG desechable 127.0.0.1:55449, bajo el candado `locks/orbit-tn`), Después de D-E, Verde, Arnés TN (PG desechable 127.0.0.1:55449, bajo el candado `locks/orbit-tn`, `PYTHONUTF8=1`), Rojo previo (SHA `1d197a9`, código sin el arreglo), base(), caso05() (+17 more)
 
-### Community 305 - "consume_quota_y_sello"
-Cohesion: 0.03
-Nodes (76): _cap_de_config(), consume_quota(), consume_quota_y_sello(), estado_quota(), 5.1 La fila del día nace SOLO desde config (fail-closed), 5.2 Mapeo sellado config ↔ quota (testeado), 5.3 Consumo y reintentos, 5.4 Cap agotado (+68 more)
+### Community 305 - "archivar.py"
+Cohesion: 0.02
+Nodes (87): anuncios_vivos_del_grupo(), _es_rechazo_explicito(), estados_actuales(), _fila_del_grupo(), LecturaAmbigua, leer_anuncios(), ListaInvalida, parsear_reversa() (+79 more)
 
-### Community 306 - "test_despliegue_motor.py"
-Cohesion: 0.12
-Nodes (13): _campo_harvest_en_cola(), _commit(), _consulta_de_estado_guardas(), _crea_repo(), _instalador_cron_orbit(), _interruptores(), _siembra_harvest(), test_checklist_cron_orbit_usa_sha_desplegado_en_monotonia() (+5 more)
+### Community 306 - "subprocess"
+Cohesion: 0.06
+Nodes (31): Bloque A — La regla vieja de «10 días para invertir» sale del documento y las migraciones del plan entran al despliegue, _commit(), _crea_repo(), _falta_herramienta(), _git(), _interruptores(), test_arreglos01_a_las_migraciones_del_plan_entran_en_el_despliegue(), test_arreglos02_a_las_migraciones_del_plan_entran_en_el_despliegue() (+23 more)
 
 ### Community 307 - "test_estimacion_venta_schema.py"
 Cohesion: 0.15
@@ -2408,16 +2496,16 @@ Cohesion: 0.21
 Nodes (13): _db_inerte(), _entidad(), _estado(), _filas_por_external(), _metrica(), _run(), test_vista_0082_devuelve_las_mismas_filas_que_la_0013(), cuenta() (+5 more)
 
 ### Community 309 - "goals"
-Cohesion: 0.08
-Nodes (17): audit(), campaign_proposals(), _filtros_decision(), _filtros_goals(), goals(), C6-P1 — fotografia productiva de lectura, Fuentes, alcance y reproduccion, Inventario de escritores para sombra global (+9 more)
+Cohesion: 0.09
+Nodes (13): audit(), campaign_proposals(), _fila_propuesta_campana(), _filtros_decision(), _filtros_goals(), goals(), propuestas_campana_visibles(), cursor_dict() (+5 more)
 
 ### Community 310 - "test_jev_bloqueo_api.py"
-Cohesion: 0.21
-Nodes (13): _apaga(), _cliente(), _nombres(), _post(), _secrets(), _terminos(), test_cortes_consulta_rota_sigue_200(), test_interruptor_apagado_niega_sin_http_y_oculta_propuestas() (+5 more)
+Cohesion: 0.12
+Nodes (21): _cliente_ajuste(), cliente(), 1. B-A.4: su `Acepta` no puede salir 0 aunque se haga exactamente lo que pide la fila, 2. B-A.2: la búsqueda de «nada lo usa» todavía incluye `archiva_inertes`, y eso dispara la orden de parar el bloque, 3. B-D.2: la reparación en Amazon se dispara también cuando no se pudo leer el estado, Bloqueantes, Lector ejecutor · ARREGLOS 04 (plan + DISENO.md + DISENO-bloqueos.md), Verificado y correcto (+13 more)
 
-### Community 311 - "Orbit — contexto para Claude Chat"
-Cohesion: 0.07
-Nodes (28): Arquitectura (mapa de carpetas), Cómo se construye (roles), Dónde vive todo, Estado actual (se actualiza por phase), Glosario rápido, Instrucciones para el asistente de chat, Orbit — contexto para Claude Chat, Qué es Orbit (+20 more)
+### Community 311 - "firmas.py"
+Cohesion: 0.21
+Nodes (10): buscar(), es_dataclass(), firma_clase(), firma_funcion(), fuente(), main(), _nombre_tipado(), _parametro() (+2 more)
 
 ### Community 312 - "test_migracion_0067.py"
 Cohesion: 0.14
@@ -2436,32 +2524,32 @@ Cohesion: 0.40
 Nodes (9): db_reputacion(), _sembrar_listing(), test_alert_mutable_solo_para_sellar(), test_grants_por_rol(), test_meli_question_estados_y_dedup(), test_review_event_dedup_por_id_externo_y_rating(), test_seller_reputation_snapshot_append_y_conteos(), test_snapshot_invariantes_muerden() (+1 more)
 
 ### Community 316 - "C/compara.py"
-Cohesion: 0.18
+Cohesion: 0.17
 Nodes (17): _bajar(), _clase(), _comparar(), _comparar_recorte(), _datos_recorte(), _dinero(), _escala(), _filas_nuevas() (+9 more)
 
 ### Community 317 - "test_favicon.py"
-Cohesion: 0.18
-Nodes (18): _esquinas(), _fallos_png(), _leer_ico(), _leer_png(), _orejas_blancas_en_borde(), _paeth(), _pixel(), _reconstruir_filas() (+10 more)
+Cohesion: 0.32
+Nodes (10): _esquinas(), _fallos_png(), _leer_ico(), _leer_png(), _orejas_blancas_en_borde(), _paeth(), _pixel(), _reconstruir_filas() (+2 more)
 
 ### Community 318 - "crearModuloLotes"
-Cohesion: 0.08
-Nodes (23): crearModuloLotes(), cargarHistorial(), cargarLote(), ejecutarAccion(), mostrarLote(), pedirRetiro(), seleccionarLote(), Crear campañas (hojas 8 a 10) (+15 more)
+Cohesion: 0.31
+Nodes (6): crearModuloLotes(), cargarHistorial(), cargarLote(), ejecutarAccion(), mostrarLote(), seleccionarLote()
 
 ### Community 319 - "settings.js"
-Cohesion: 0.25
-Nodes (17): cambio(), cambioSelect(), consultaVistaPrevia(), guardarConfig(), guardarGoal(), guardarTemporada(), mantenerPausada(), pintaPlataformas() (+9 more)
+Cohesion: 0.27
+Nodes (16): cambio(), cambioSelect(), consultaVistaPrevia(), guardarConfig(), guardarGoal(), guardarTemporada(), mantenerPausada(), pintaPlataformas() (+8 more)
 
 ### Community 320 - "P"
-Cohesion: 0.07
-Nodes (20): Aviso de productos que vendieron, Publicaciones sin seller_sku, W-M: diferencias entre el diseño y lo entregado, Ampliacion de fuente externa: adjudicacion de Amazon US (2026-11-25), Cargo externo, Comparacion y diferencia, Cotizacion integra, Escenario (+12 more)
+Cohesion: 0.11
+Nodes (11): Aviso de productos que vendieron, Publicaciones sin seller_sku, W-M: diferencias entre el diseño y lo entregado, Separacion pedida por K.1, P, Alcance actual, Contrato ya cerrado, Exclusiones selladas (+3 more)
 
 ### Community 321 - "boceto.py"
 Cohesion: 0.12
 Nodes (17): atender_plataforma(), base_anterior(), BaseMeta, Confirmado, cotizacion_desde_evidencia(), CreacionPropia, EfectoReconciliado, Ejecucion (+9 more)
 
 ### Community 322 - "Conexion"
-Cohesion: 0.09
-Nodes (13): AjusteHecho, aplica_ajuste_campana(), Conexion, ejecuta_retiro(), lee_ruido(), PantallaRuido, planea_retiro(), PlanRetiro (+5 more)
+Cohesion: 0.08
+Nodes (14): AccionVigia, AjusteHecho, aplica_ajuste_campana(), Conexion, ejecuta_retiro(), PausadorDeCampanas, planea_retiro(), PlanRetiro (+6 more)
 
 ### Community 323 - "MARGEN ESTIMADO 01 — Estimacion por venta antes de Ads"
 Cohesion: 0.07
@@ -2475,9 +2563,9 @@ Nodes (15): _agrega_dias(), carga_orbit(), carga_origen(), _columnas(), compara(
 Cohesion: 0.11
 Nodes (15): _agrega_dias(), carga_orbit(), carga_origen(), _columnas(), compara(), _compara_ventana(), _comparable(), _con_actividad() (+7 more)
 
-### Community 326 - "test_ledger_atribucion.py"
-Cohesion: 0.09
-Nodes (35): Prueba (dinero: el margen alimenta la meta de ACoS), Bloque D-H — El margen de Mercado Libre vuelve a calcularse, _AtribuidorQueDevuelve, _AtribuidorQueNoPuede, _db_0085(), _devolucion_dh(), _fee_types_dh(), _fila_run() (+27 more)
+### Community 326 - "test_precio02_base.py"
+Cohesion: 0.28
+Nodes (15): _cadena_escenario(), _config_vieja(), _goal(), _hoy(), _insert_decision_de_hoy(), _producto_listing(), test_acepta_goal_reeditado_el_mismo_dia(), test_la_0054_deja_entrar_el_insert_de_decision_que_hace_hoy_el_codigo() (+7 more)
 
 ### Community 327 - "test_precio02_cobertura_meli.py"
 Cohesion: 0.16
@@ -2492,20 +2580,20 @@ Cohesion: 0.07
 Nodes (17): frase_en_curso(), frase_final(), frase_fuera_de_amazon(), ImpulsoVisto, _num(), PantallaProductos, ProductoCandidato, ProductoSinPedido (+9 more)
 
 ### Community 330 - "3. Reglas de clasificación (`app/envios/estado.py`, puro)"
-Cohesion: 0.09
-Nodes (20): 1. Amazon SP-API (`GET /orders/2026-01-01/orders`), 2. Mercado Libre (`MLM`, `GET /orders/search`, `GET /shipments/{id}`, `GET /shipment_statuses`), Claves exactas de ventanas y artículos, Cobertura y volumen (últimos 30 días al 2026-11-25), ENVIOS 01 — Acta de sonda real de solo lectura (2026-11-25), Pares `(platform, carrier, packageStatus.status, packageStatus.detailedStatus)` observados en 30 días, 1. Arquitectura elegida (Forma B: modelo unificado + clasificador puro), 2. Esquema SQL (`migrations/0102_envios01_seguimiento.sql` + reversa) (+12 more)
+Cohesion: 0.10
+Nodes (18): 1. Amazon SP-API (`GET /orders/2026-01-01/orders`), 2. Mercado Libre (`MLM`, `GET /orders/search`, `GET /shipments/{id}`, `GET /shipment_statuses`), Claves exactas de ventanas y artículos, Cobertura y volumen (últimos 30 días al 2026-11-25), ENVIOS 01 — Acta de sonda real de solo lectura (2026-11-25), Pares `(platform, carrier, packageStatus.status, packageStatus.detailedStatus)` observados en 30 días, 2. Esquema SQL (`migrations/0102_envios01_seguimiento.sql` + reversa), 3. Reglas de clasificación (`app/envios/estado.py`, puro) (+10 more)
 
 ### Community 331 - "ORBIT 07. Continuar las mejoras del motor después de AUTO-03"
 Cohesion: 0.10
-Nodes (21): Aplicar la evaluación económica y dar seguimiento a su resultado (M6), Apéndice A. Evidencia de planificación y límites, Apéndice B. Alternativas descartadas, Apéndice C. Riesgos y decisiones de negocio, Apéndice D. Fuentes, habilidades y adaptación a Orbit, Asignar responsables y dependencias, Cerrar el programa con evidencia de cada resultado, Compartir el aprendizaje entre anuncios del mismo producto (M3) (+13 more)
+Nodes (20): Aplicar la evaluación económica y dar seguimiento a su resultado (M6), Apéndice A. Evidencia de planificación y límites, Apéndice B. Alternativas descartadas, Apéndice C. Riesgos y decisiones de negocio, Apéndice D. Fuentes, habilidades y adaptación a Orbit, Asignar responsables y dependencias, Cerrar el programa con evidencia de cada resultado, Compartir el aprendizaje entre anuncios del mismo producto (M3) (+12 more)
 
 ### Community 332 - "Plataforma"
-Cohesion: 0.07
-Nodes (12): gasto_para_concluir_desde_settings(), lee_busquedas(), lee_danadas(), lee_dinero(), lee_productos(), PantallaBusquedas, PantallaDanadas, PantallaDinero (+4 more)
+Cohesion: 0.09
+Nodes (9): gasto_para_concluir_desde_settings(), lee_danadas(), lee_dinero(), lee_productos(), lee_ruido(), PantallaDanadas, PantallaDinero, PantallaProductos (+1 more)
 
 ### Community 333 - "Diseño sintetizado: una sola política de bid por niveles, y el impulso por producto"
-Cohesion: 0.08
-Nodes (21): Lo que la lectura en vivo mostró además, Lo único que sigue sin probar, Prueba 1. Cuánto se pasa Amazon de un presupuesto diario, Prueba 2. El reporte por placement con datos diarios, Prueba 3. Pausar un anuncio de producto en vez de archivarlo, Prueba 4. Cuánto tarda el ciclo con la lectura nueva, Pruebas de lo que faltaba (2026-10-09), Agregado después de la síntesis (2026-10-09, pruebas de solo lectura) (+13 more)
+Cohesion: 0.12
+Nodes (13): Lo que la lectura en vivo mostró además, Lo único que sigue sin probar, Prueba 1. Cuánto se pasa Amazon de un presupuesto diario, Prueba 2. El reporte por placement con datos diarios, Prueba 3. Pausar un anuncio de producto en vez de archivarlo, Prueba 4. Cuánto tarda el ciclo con la lectura nueva, Pruebas de lo que faltaba (2026-10-09), La tabla (+5 more)
 
 ### Community 334 - "sonda.py"
 Cohesion: 0.17
@@ -2524,56 +2612,56 @@ Cohesion: 0.17
 Nodes (13): combina_observaciones_stock(), estado_disponibilidad(), estados_disponibilidad_por_sku(), ofertas_destacadas_por_asin(), _spapi_fba_por_sku(), _tabla_existe(), db_disponibilidad(), _sembrar_catalogo() (+5 more)
 
 ### Community 338 - "revisa"
-Cohesion: 0.08
-Nodes (30): revisa(), Decisiones del dueño, Decisión por hallazgo, Forma final, Hechos medidos después de los candidatos (cambian el diseño), Orden y dependencias, Pruebas (una por unidad, regla de los 4 casos), Riesgos abiertos (+22 more)
+Cohesion: 0.07
+Nodes (32): revisa(), Decisiones del dueño, Decisión por hallazgo, Forma final, Hechos medidos después de los candidatos (cambian el diseño), Orden y dependencias, Pruebas (una por unidad, regla de los 4 casos), Riesgos abiertos (+24 more)
 
 ### Community 339 - "test_contribucion_multilisting.py"
 Cohesion: 0.14
 Nodes (14): _aplicar_esquema(), db(), _entidad(), _producto_us(), _run_id(), _semilla_us(), test_contrib_reconcilia_con_las_columnas_publicadas(), test_contribucion_publica_escala_dinero_4_decimales() (+6 more)
 
-### Community 340 - "_inicial"
-Cohesion: 0.23
-Nodes (10): _inicial(), test_arreglos01_m_guarda_ocupada_con_diario_ilegible_sale_1_sin_estado_terminal(), test_g_migracion_sin_cabecera_hace_fallar_desplegar(), test_k_corte_tras_la_primera_clave_y_guarda_ocupada(), test_l_muerte_a_media_copia_del_respaldo(), test_m_corte_entre_checklist_rojo_y_rollback(), test_n_rollback_cortado_a_la_mitad(), test_o_ensayo_no_escribe_y_falla_con_ssh_psql_o_sonda_vacia() (+2 more)
+### Community 340 - "precio/config.py"
+Cohesion: 0.10
+Nodes (20): _entero(), _fechas_excluidas(), _fraccion(), leer_config(), _numero(), _positivo(), _rango_fechas(), validar_freno_dias_error() (+12 more)
 
 ### Community 341 - "test_envio_muestras.py"
 Cohesion: 0.32
 Nodes (20): _igual(), refrescar_muestras(), _cargo(), _familia(), _muestras(), _producto(), _run(), test_cargo_otros_se_cuenta_y_no_entra_al_costo() (+12 more)
 
 ### Community 342 - "Hallazgo por hallazgo, con salida literal"
-Cohesion: 0.08
-Nodes (23): Sub-features, sobre(), Hallazgo 12 — histéresis: flapeo genuino vs falsa alarma, Hallazgo 18 (ronda r1) y hallazgo 26 (ronda r3) — columna correcta, sin duplicado, Hallazgo 19 — resultado (b) acotado, Hallazgo 20 — grilla completa en efecto-margen.sql, Hallazgo 21 — rezago-emision reescrita (dos medidas, sin observed_at), Hallazgo 22 — sonda ampliada (+15 more)
+Cohesion: 0.12
+Nodes (16): Hallazgo 12 — histéresis: flapeo genuino vs falsa alarma, Hallazgo 18 (ronda r1) y hallazgo 26 (ronda r3) — columna correcta, sin duplicado, Hallazgo 19 — resultado (b) acotado, Hallazgo 20 — grilla completa en efecto-margen.sql, Hallazgo 22 — sonda ampliada, Hallazgo 2 — costo a la fecha de la VENTA, no del cargo, Hallazgo 3 — sin imputación silenciosa, Hallazgo 4 — sonda de formato y cobertura (+8 more)
 
 ### Community 343 - "repara.py"
 Cohesion: 0.16
 Nodes (16): _candidato(), clasifica(), _ejecuta_reparacion(), _estado(), Fila, _fila_de(), _identidad(), Inventario (+8 more)
 
 ### Community 344 - "test_orbit_bench_cases.py"
-Cohesion: 0.26
-Nodes (19): _correcto_codigo(), _correcto_depuracion(), _correcto_mantenibilidad(), _entrega(), test_caso_desconocido_no_se_convierte_en_aprobacion(), test_casos_humanos_quedan_pendientes_aunque_haya_artefacto(), test_codigo_acepta_frontera_monetaria_y_rechaza_mutante_sin_moneda(), test_codigo_detecta_moneda_incorrecta_y_dato_faltante() (+11 more)
+Cohesion: 0.20
+Nodes (22): _correcto_codigo(), _correcto_depuracion(), _correcto_mantenibilidad(), _entrega(), test_caso_desconocido_no_se_convierte_en_aprobacion(), test_casos_humanos_quedan_pendientes_aunque_haya_artefacto(), test_codigo_acepta_frontera_monetaria_y_rechaza_mutante_sin_moneda(), test_codigo_detecta_moneda_incorrecta_y_dato_faltante() (+14 more)
 
 ### Community 345 - "test_envios_schema.py"
-Cohesion: 0.20
+Cohesion: 0.23
 Nodes (13): guardar(), _actual(), _cuenta(), _run(), _sonda(), test_0102_append_only_huella_permisos_y_reversa(), test_0102_columnas_sin_pii_ni_montos(), test_0102_invariantes_de_fila() (+5 more)
 
 ### Community 346 - "Síntesis — frente precios e insumos (G-H1, G-H3, J-H3, H-H1, G-H2, H-H4)"
 Cohesion: 0.33
-Nodes (5): Comprobado por mí contra el código y producción (2026-11-09, solo lectura), Decisiones del dueño, Riesgos, Síntesis — frente precios e insumos (G-H1, G-H3, J-H3, H-H1, G-H2, H-H4), Unidades y orden
+Nodes (5): Comprobado por mí contra el código y producción (2026-11-09, solo lectura), Decisión por hallazgo, Riesgos, Síntesis — frente precios e insumos (G-H1, G-H3, J-H3, H-H1, G-H2, H-H4), Unidades y orden
 
 ### Community 347 - "laboratorio.py"
-Cohesion: 0.18
-Nodes (17): _borrados(), caso_a(), caso_a2(), caso_b(), caso_c(), caso_d(), caso_e(), caso_f() (+9 more)
+Cohesion: 0.20
+Nodes (16): _borrados(), caso_a(), caso_a2(), caso_b(), caso_c(), caso_d(), caso_e(), caso_f() (+8 more)
 
-### Community 348 - "Resultado del bloque J: retirar modos sin uso conservando historia y apagadores"
-Cohesion: 0.14
-Nodes (13): Acepta (salida completa en `J/acepta-1.txt`, `-2.txt` y `-3.txt`), Archivos cambiados, Correccion de revision (Devin, ronda 1), Correccion de revision (notificaciones, ronda 2), Fallos previos o de entorno (no de este bloque), Fila J.1: inventario antes de borrar, Fila J.2: retiro y conservacion, Foto de produccion (solo lectura) (+5 more)
+### Community 348 - "test_cobertura.py"
+Cohesion: 0.09
+Nodes (13): filas_sin_costo(), main(), medir_cobertura(), resumen_por_plataforma(), Decision D4 · Ventana y vintage, test_cobertura_clasifica_y_pondera_en_vivo(), producto(), test_gasto_sin_fx_no_cuenta_como_cubierto() (+5 more)
 
 ### Community 349 - "artefactos_sha256"
 Cohesion: 0.08
 Nodes (23): artefactos_sha256, acceptance-initial.xml, acceptance.xml, ingest.py, optimizer.py, pricing.py, run-acceptance.sh, test_accept_ingest.py (+15 more)
 
 ### Community 350 - "metricas_listas.py"
-Cohesion: 0.03
-Nodes (68): main_impulso_vigia(), _ahora(), _dias(), fin_de_intentos(), guarda(), metricas_de_ayer_listas(), placements_de_ayer_listos(), productos_de_ayer_listos() (+60 more)
+Cohesion: 0.04
+Nodes (53): main_impulso_vigia(), main(), _ahora(), _dias(), fin_de_intentos(), guarda(), metricas_de_ayer_listas(), placements_de_ayer_listos() (+45 more)
 
 ### Community 351 - "CasoHoja"
 Cohesion: 0.12
@@ -2584,16 +2672,16 @@ Cohesion: 0.08
 Nodes (23): a) Historia disponible — `01-historia-disponible.sql` / `01-historia-disponible.txt`, b) Formato y fuentes — `00-sonda-formato.sql` + cobertura de `envio-por-producto.sql`, c) Productos que alcanzan el mínimo — `productos-que-alcanzan-minimo.sql` / `.txt`, d) Envío por producto (mediana, p75, p90, máximo) — `envio-por-producto.sql` / `.txt`, E.1 — Medición del envío por producto (FBM), e) Descartes — `descartes.sql` / `descartes.txt`, f) Cargos por orden y fuente — `cargos-por-orden-y-fuente.sql` / `.txt`, Formato real medido por el lead (2026-09-17) (+15 more)
 
 ### Community 353 - "Validación local de las consultas de E.1"
-Cohesion: 0.09
-Nodes (22): Bordes sembrados en `semilla.sql` (ronda r1 amplía la ronda anterior), Cómo se corrió, Hallazgo 1 — corrimiento de ids por una carga fallida, Hallazgo 29 (media) — cast de texto externo sin validar, Hallazgo 2 — la fixture de rezago negativo no discriminaba, Hallazgo 30 (baja) — un segundo día de carga inicial, invisible, Hallazgo 32 (baja) — el comentario decía "37 en cada plataforma", Hallazgo 34 (baja) — balde `sin_cociente` (+14 more)
+Cohesion: 0.12
+Nodes (16): Bordes sembrados en `semilla.sql` (ronda r1 amplía la ronda anterior), Cómo se corrió, Hallazgo 1 — corrimiento de ids por una carga fallida, Hallazgo 2 — la fixture de rezago negativo no discriminaba, Hallazgo 3 (encargo) — candado de citas, Qué NO valida este documento, Regla de no limpieza (ronda r4c en adelante), Ronda r1 (2026-09-17): mismo formato que `correr.sh` (+8 more)
 
 ### Community 354 - "decidir"
 Cohesion: 0.09
 Nodes (11): decidir(), Decision, Deriva, EntradaDecision, evaluar(), evaluar_cohorte(), evaluar_senal(), HistoriaUnidad (+3 more)
 
 ### Community 355 - "30-revision-d1bdbe5f/scripts/revision/orbit_review_d1bdbe5.py"
-Cohesion: 0.15
-Nodes (24): ingest_meli_ads(), base_temporal(), corrida_ausente(), cuerpo(), duplicados_conflicting(), cuerpo(), updated_at_invalido(), fila() (+16 more)
+Cohesion: 0.20
+Nodes (17): fila(), futuro_dentro_de_tolerancia(), reloj_retrocede(), case_clock_collision(), case_future_clock(), case_legacy(), case_mark_interleaving(), recopia_baja_id() (+9 more)
 
 ### Community 356 - "_ctx_propuestas"
 Cohesion: 0.09
@@ -2616,8 +2704,8 @@ Cohesion: 0.05
 Nodes (33): _Aceptacion, _coincide_con_ultimas(), _contenido(), _contenido_desde(), _decision_temporal(), _entidad(), _estado_temporal(), _formato_skip_reason() (+25 more)
 
 ### Community 361 - "ui_contribucion.py"
-Cohesion: 0.19
-Nodes (16): _clase_pct(), _clase_rango(), _dec(), _dinero(), _eje(), _fila(), _nice(), _pct() (+8 more)
+Cohesion: 0.23
+Nodes (15): _clase_pct(), _clase_rango(), _dec(), _dinero(), _eje(), _fila(), _nice(), _pct() (+7 more)
 
 ### Community 362 - "pglast"
 Cohesion: 0.07
@@ -2641,35 +2729,35 @@ Nodes (12): _db73(), _minimo(), _producto(), test_0073_amazon_feliz_pasa(), test
 
 ### Community 367 - "test_ui_campanas_rediseno.py"
 Cohesion: 0.13
-Nodes (14): _item(), _opcion_rail(), _rail(), _render(), _tarjetas(), test_campanas_conserva_filtros_busqueda_orden_y_accion(), test_campanas_diagnostico_en_etiquetas_y_no_en_los_importes(), test_campanas_filas_moviles_compactas_de_dos_lineas() (+6 more)
+Nodes (15): _item(), _opcion_rail(), _rail(), _render(), _tarjetas(), test_campanas_conserva_filtros_busqueda_orden_y_accion(), test_campanas_detalle_tablet_conserva_clics_meta_y_estado(), test_campanas_diagnostico_en_etiquetas_y_no_en_los_importes() (+7 more)
 
 ### Community 368 - "comprobar_sitios_pb2.py"
-Cohesion: 0.15
-Nodes (11): Estimación por venta antes de Ads (MARGEN ESTIMADO 01, migración `0028`), Motor de precios (REPRICING 01, migración `0039`), Vistas y funciones (lo que la app consume; nadie lee tablas crudas), _estado_corrida(), _rota_y_sana(), test_aplicar_aisla_el_rechazo_de_la_fila(), test_decidir_lectura_aisla_el_rechazo_de_la_fila(), test_error_de_infra_sigue_abortando() (+3 more)
+Cohesion: 0.12
+Nodes (17): _estado_corrida(), _rota_y_sana(), test_aplicar_aisla_el_rechazo_de_la_fila(), test_decidir_lectura_aisla_el_rechazo_de_la_fila(), test_error_de_infra_sigue_abortando(), test_insertar_virtual_aisla_el_rechazo_de_la_fila(), _aplicador(), _db() (+9 more)
 
 ### Community 369 - "W-E / TN15: madurez de 10 dias en busquedas sin venta, corte D-9 y cobertura en ruido"
-Cohesion: 0.10
-Nodes (19): Pendiente, Que cambia, Rojo previo (codigo con el arreglo retirado, `a967874`), Verde (head `9fdd54d`), W-D / TN16: comparacion a la misma edad y «faltan datos» en el Resumen, Cambios de contrato e invariantes, Corrida final con PostgreSQL 16 (W-E.5, W-E.6), Evidencia en verde (con el arreglo) (+11 more)
+Cohesion: 0.15
+Nodes (11): Pendiente, Que cambia, Rojo previo (codigo con el arreglo retirado, `a967874`), Verde (head `9fdd54d`), W-D / TN16: comparacion a la misma edad y «faltan datos» en el Resumen, test_16_resumen_no_afirma_ausencia_de_ventas_que_api_reporta(), Arranque y doctor, Casos adversos (+3 more)
 
 ### Community 370 - "Plataforma"
 Cohesion: 0.09
 Nodes (9): abrir(), aviso_precio_compuerta(), MercadoAbierto, modo_efectivo(), MuestraNueva, OrdenMedida, resolver_envio(), Retenida (+1 more)
 
-### Community 371 - "sonda_meli.py"
-Cohesion: 0.19
-Nodes (12): cargar_credenciales(), consultar(), cruzar_con_product(), imprimir(), inspeccionar(), main(), pregunta_cargos_y_visitas(), pregunta_permisos() (+4 more)
+### Community 371 - "MeliCredentials"
+Cohesion: 0.07
+Nodes (24): _load_json(), MeliCredentials, _require(), Fixtures portados, cargar_credenciales(), consultar(), cruzar_con_product(), imprimir() (+16 more)
 
-### Community 372 - "test_cycle_pause_cooldown.py"
-Cohesion: 0.16
-Nodes (12): _agregado(), _cache_ceros(), _corre_hoja(), test_2423_venta_cara_emite_pause_y_replayea_con_caso(), test_4925_pause_madura_14_sep_pasa_bid_cooldown_sin_lookahead(), test_bid_aplicado_hace_3_dias_con_datos_maduros_si_recibe_pause(), test_borde_exacto_7d_no_enfria(), test_flag_economico_apagado_decide_regla_vieja() (+4 more)
+### Community 372 - "app/__init__.py"
+Cohesion: 0.02
+Nodes (27): _ConnFalsa, _Cursor, _ConnFalsa, _ConnFalsa, _Resultado, Cur, FakeConn, CtxFalso (+19 more)
 
 ### Community 373 - "test_arreglos05_d_fabrica_reactiva_por_el_cliente_protegido"
 Cohesion: 0.06
 Nodes (14): _ConnPausaHuerfanas, _escritor(), _Lector, test_arreglos05_d_cambiar_estado_campana_solo_activa_o_pausa(), test_arreglos05_d_crear_ad_group_y_target_asin(), test_arreglos05_d_crear_campana_sella_ruta_vendor_y_scope(), handler(), test_arreglos05_d_crear_keyword_rechaza_match_y_estado_fuera_del_wire_sin_http() (+6 more)
 
 ### Community 374 - "dashboard_contribucion.py"
-Cohesion: 0.15
-Nodes (12): contribucion_campanas(), _contribucion_plataforma(), _contribucion_todas(), _dbname(), _fila_contribucion_campana(), invalidar_cache_contribucion(), _motivo_contribucion_es(), _ventana_de() (+4 more)
+Cohesion: 0.32
+Nodes (7): contribucion_campanas(), _contribucion_plataforma(), _contribucion_todas(), _dbname(), _fila_contribucion_campana(), _motivo_contribucion_es(), _ventana_de()
 
 ### Community 375 - "productos_pausa.js"
 Cohesion: 0.26
@@ -2688,8 +2776,8 @@ Cohesion: 0.10
 Nodes (9): aplicar(), cerrar_huerfanas(), correr(), Mercado, planear_reversa(), PlanReversa, ResultadoCambio, ResumenCorrida (+1 more)
 
 ### Community 379 - "AUTO-04: Especificacion de ajustes automaticos por ubicacion"
-Cohesion: 0.09
-Nodes (23): 1. Objetivo, alcance y exclusiones, 2. Decisiones aprobadas del dueno (2026-11-26), 3. Restricciones globales, 4. Arquitectura elegida (Forma A), 5. Esquema SQL (`migrations/0104_auto04_ubicacion.sql` + reversa), 6. Politica pura (`app/optimizer/ubicacion.py`), 7. Ciclo, concurrencia, reconciliacion y reversa, 8. Interfaz y visibilidad (+15 more)
+Cohesion: 0.10
+Nodes (21): 1. Objetivo, alcance y exclusiones, 2. Decisiones aprobadas del dueno (2026-11-26), 3. Restricciones globales, 4. Arquitectura elegida (Forma A), 5. Esquema SQL (`migrations/0104_auto04_ubicacion.sql` + reversa), 6. Politica pura (`app/optimizer/ubicacion.py`), 8. Interfaz y visibilidad, 9. Compuerta de encendido a `live` (+13 more)
 
 ### Community 380 - "Sección 3: ver la campaña"
 Cohesion: 0.10
@@ -2700,24 +2788,24 @@ Cohesion: 0.10
 Nodes (20): Corrida real de la 0.1 (2026-08-29, con el pipeline del PR), Corrida real de la 0.2 (2026-08-30, con el pipeline del PR), Decisiones de la 0.1 (GLM, 2026-08-29 — escritas ANTES del código, como exige el DoD), Decisiones de la 0.2 (GLM, 2026-08-30 — escritas ANTES del código, como exige el DoD), Decisiones de la 0.4 (aprobadas por el lead, 2026-08-31), Decisiones de la 0.5 (escritas ANTES del codigo, 2026-08-31), Decisiones de la 1.1 (PROPUESTA Cursor, 2026-08-31 — enmendada post cross-review adversario+Codex; pendiente de sello del lead), Decisiones SELLADAS (el header manda sobre las tareas) (+12 more)
 
 ### Community 382 - "_fugas_imports_goals_write"
-Cohesion: 0.11
+Cohesion: 0.13
 Nodes (13): _fugas_imports_goals_write(), _goals_write_mas(), _import_prohibido_goals_write(), _imports_goals_write(), _visitar(), test_candado_dinamico_goals_write_caza_dunder_import(), test_candado_imports_caza_fuga_sembrada(), test_candado_imports_goals_write_caza_from_os_getenv() (+5 more)
 
-### Community 383 - "test_product_ads_vinculo.py"
-Cohesion: 0.40
-Nodes (7): _cerrar(), _conectar_base_con_0004(), _estructura(), _perfil_us(), _sembrar_listing(), test_product_ad_resuelve_listing_id_y_no_toca_ad_group(), test_product_ad_sin_listing_se_escribe_con_listing_id_null()
+### Community 383 - "test_estimacion_amazon.py"
+Cohesion: 0.12
+Nodes (21): CotizadorAmazon, partir_fees(), plataformas_con_cotizador(), Comprueba, Decisiones, F.3: universos FBM de MX y US en la estimacion, Pruebas, _cliente() (+13 more)
 
 ### Community 384 - "construir_escritor"
-Cohesion: 0.14
-Nodes (14): ACK — aceptar cualquier 2xx (`precio_write.py:_estado_aceptado`), C-DIA — cerrar el mismo día (`precio_write.py:cerrar_por_observacion`), C-IGUAL — confirmar al revés (`precio_write.py:cerrar_por_observacion`), C-MONEDA — comparar solo importe (`precio_write.py:cerrar_por_observacion`), DRYRUN — el dry-run construye escritor (`tools/precio_reversa.py`), HUELLA — go sin verificar (`tools/precio_reversa.py`), LOCK-a — detector de PATCH crudo roto (`test_architecture.py`), LOCK-b — allowlist del write client vacía (`test_architecture.py`) (+6 more)
+Cohesion: 0.08
+Nodes (19): construir_escritor(), ACK — aceptar cualquier 2xx (`precio_write.py:_estado_aceptado`), C-DIA — cerrar el mismo día (`precio_write.py:cerrar_por_observacion`), C-IGUAL — confirmar al revés (`precio_write.py:cerrar_por_observacion`), C-MONEDA — comparar solo importe (`precio_write.py:cerrar_por_observacion`), DRYRUN — el dry-run construye escritor (`tools/precio_reversa.py`), HUELLA — go sin verificar (`tools/precio_reversa.py`), LOCK-a — detector de PATCH crudo roto (`test_architecture.py`) (+11 more)
 
 ### Community 385 - "dashboard.js"
 Cohesion: 0.24
 Nodes (19): activarCifras(), activarPestanasResumen(), actualizarLeyenda(), claveElegida(), colorCss(), datosDe(), dibujarCanal(), formatoDeClave() (+11 more)
 
-### Community 386 - "Forma"
+### Community 386 - "AdsApiError"
 Cohesion: 0.07
-Nodes (32): vigente(), B-C/TN02 — Un solo lector, contenedor estricto y paginación completa, Callers, estados y compatibilidad, Medición, pruebas y cierre, Pseudocódigo que sustituye F10, Apply y regreso (verificados 2026-10-11, todos MUEREN), Costuras para los efectos, Alternativas consideradas (+24 more)
+Nodes (28): AdsApiError, _emitir_post(), _post_reintentable(), _aplicador_falso(), _cliente_falso(), _comprueba_reversa_automatica(), _handler_caso(), handler() (+20 more)
 
 ### Community 387 - "comprueba.py"
 Cohesion: 0.24
@@ -2735,105 +2823,101 @@ Nodes (8): aplicar_plan(), Candidato, Cuenta, Miembro, miembro_que_manda(), plan
 Cohesion: 0.10
 Nodes (20): Arranque, Cuando algo se atora, Decisiones fijadas por este runbook (el plan las delega), Desviaciones declaradas (no son gos), Gos requeridos (ninguno preaprobado), H0a — aprobar el alcance del plan, H0b — aprobar este runbook, H1 — C.0 cotejo de autorizacion (gate del plan) (+12 more)
 
-### Community 391 - "sync_costos"
-Cohesion: 0.12
-Nodes (12): CostsError, leer_origen(), OrigenCostos, ResultadoSync, _sellar_run(), sync_costos(), Aplicar migraciones, Migracion 0019: fabrica v2 por publicacion (ORBIT 19 A) (+4 more)
+### Community 391 - "Aplicar migraciones"
+Cohesion: 0.50
+Nodes (4): Aplicar migraciones, Migracion 0019: fabrica v2 por publicacion (ORBIT 19 A), Migracion 0038: fase `hermanas_negadas` + trigger bid-solo (FABRICA 02 A.2), Migración 0039: motor de precios (REPRICING 01 A.0)
 
 ### Community 392 - "test_cleanup_guard.py"
 Cohesion: 0.29
 Nodes (15): _bash_blocks(), _bloque_paso1(), _bloque_paso2(), _log_lineas(), _mktemp_pgdata(), _run(), _script_paso2(), test_paso1_pgdata_ajeno_al_prefijo_es_refusado() (+7 more)
 
-### Community 393 - "preparar_escritor"
-Cohesion: 0.12
-Nodes (15): preparar_escritor(), Casos que recorre cada camino antes de empujar, D.2 y D.3: caminos nuevos y como se decide cada uno, Fuera de D, Como se regresa, D.3. Verificacion por sus duenos, Decisiones y limites, Fase 2: despliegue y recibo (+7 more)
-
 ### Community 394 - "test_reputacion_revision.py"
 Cohesion: 0.05
-Nodes (28): carga_resumen(), contador(), _previo(), resumen(), _series(), _tendencia(), _url_allowlist(), Cómo funciona (+20 more)
+Nodes (30): carga_resumen(), contador(), _previo(), resumen(), _series(), _tendencia(), _url_allowlist(), mejor_nivel_previo() (+22 more)
 
 ### Community 395 - "reversa_bid"
-Cohesion: 0.17
-Nodes (7): bid_del_wire(), _bid_quantizado(), _reconcilia_ambiguos_sellados(), reversa_bid(), 1. Orbit pisa el bid que el dueño cambió a mano, y la «reversa» regresa a un bid que nunca existió, test_bid_no_pisa_un_cambio_manual_hecho_despues_del_sync(), test_reversa_de_bid_regresa_al_bid_que_habia_en_amazon()
+Cohesion: 0.22
+Nodes (5): reversa_bid(), 1. Orbit pisa el bid que el dueño cambió a mano, y la «reversa» regresa a un bid que nunca existió, test_bid_no_pisa_un_cambio_manual_hecho_despues_del_sync(), test_negative_huerfano_no_se_repostea_si_la_lista_no_se_leyo_completa(), test_reversa_de_bid_regresa_al_bid_que_habia_en_amazon()
 
 ### Community 396 - "H-H2 = I-H3 = J-H2. El ciclo y el vigía tienen un solo horario y el salto sale 0"
 Cohesion: 0.14
 Nodes (12): _parsea_forzar(), _ya_salio(), Causa raíz, Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma (+4 more)
 
 ### Community 397 - "AtribuidorMeli"
-Cohesion: 0.11
-Nodes (13): AtribuidorMeli, Alcance, Evidencia M.2: abre ledger MeLi, Medicion, Mutantes, Panel, Pruebas, Repro (+5 more)
+Cohesion: 0.06
+Nodes (17): Atribucion, Atribuidor, AtribuidorMeli, Alcance, Evidencia M.2: abre ledger MeLi, Medicion, Mutantes, Panel (+9 more)
 
-### Community 398 - "test_arreglos03_pd_migracion_sin_precio_cap_y_su_reversa"
-Cohesion: 0.22
-Nodes (5): 3. P-C.2 y P-D.4: ningún `Acepta` comprueba la sonda ni la reversa de las dos migraciones, _migracion_pc(), _migracion_pd(), _sonda_pd(), test_arreglos03_pd_migracion_sin_precio_cap_y_su_reversa()
+### Community 398 - "No bloqueantes (por gravedad)"
+Cohesion: 0.08
+Nodes (22): P-D. F3 y F4: el fusible ve el paso a en vivo, y el tope de 50, 10. P-C: la `prueba-real` depende del nombre de una variable, 11. P-E.1: una trampa al sembrar la observación de prueba, 12. Las migraciones de P-C y P-D no dicen cómo se llama su reversa, 13. Diseño P-C: cita equivocada de dónde se exige la observación del día, 15. BASE: la `prueba-real` también sale en verde si `arreglos03` solo aparece en un comentario, 2. P-E: el diseño dice que cambian de variante 3 publicaciones, pero cambian 25, y la consulta «después» no puede llegar a 0, 3. P-C.2 y P-D.4: ningún `Acepta` comprueba la sonda ni la reversa de las dos migraciones (+14 more)
 
 ### Community 399 - "Resultado del bloque I: Ajustes rechaza una cuota que no puede guardar"
-Cohesion: 0.09
-Nodes (22): _cap_entrante(), Acepta (salida completa en `I/acepta.txt`, partes en `I/acepta-1..3.txt`), Archivos cambiados, Checklist, Despliegue real, Ensayo de solo lectura, Fallos previos de `master` en esta PC (no de este bloque), Fase 2: despliegue y recibo (+14 more)
+Cohesion: 0.11
+Nodes (18): Acepta (salida completa en `I/acepta.txt`, partes en `I/acepta-1..3.txt`), Checklist, Despliegue real, Ensayo de solo lectura, Fallos previos de `master` en esta PC (no de este bloque), Fase 2: despliegue y recibo, Fila I.1: validacion antes de serializar, Fila I.2: control y ficha (+10 more)
 
 ### Community 400 - "test_disponibilidad.py"
 Cohesion: 0.24
 Nodes (11): estado_desde_observaciones(), Comandos y salida, _t(), test_combina_fba_spapi_fresco_supera_bridge_y_conserva_fbm(), test_estado_cero_exige_todas_las_fuentes_con_cantidad(), test_estado_cero_observado(), test_estado_desconocido_sin_filas_o_solo_null(), test_estado_frescura_por_fuente() (+3 more)
 
-### Community 401 - "cross-review/README.md"
-Cohesion: 0.11
-Nodes (14): Ajuste del plan después de la revisión cruzada, Comprobaciones ejecutadas, Hipótesis y limitaciones, Dictamen asesor, Hipótesis y limitaciones no verificadas, Cambios recomendados antes de implementar, Clasificación de cada observación, Notas que deben resolverse con M0 o precisarse en la ejecución (+6 more)
+### Community 401 - "Revisión cruzada del plan ORBIT 07"
+Cohesion: 0.22
+Nodes (9): Cambios recomendados antes de implementar, Clasificación de cada observación, Notas que deben resolverse con M0 o precisarse en la ejecución, R1. Llevar la economía del producto hasta la revalidación de la cola, R2. Definir qué puede hacer una hoja mientras su pausa está protegida, R3. Separar la meta calculada de la meta aplicada al activar M2, Revisión cruzada del plan ORBIT 07, Verificación y límites (+1 more)
 
 ### Community 402 - "Plan de implementación — correcciones del esquema (ronda cross-review grok)"
 Cohesion: 0.11
 Nodes (18): Addendum — hallazgos de qwen (cross-review, validados contra el SQL real), D10 [baja] — `revenue_same_sku` fuera del CHECK de no-negativos, D11 [baja] — `harvest_job` acepta nacer en `done`/`failed`, D12 [media] — Test de integración: credenciales por entorno, D13 [baja] — `ledger_desglose_coherente` solo cubre `item_price`, D14 [baja] — NameError potencial en el test de integración, D15 [baja] — Candados estáticos para lo corregido en esta ronda, D1 [alta] — Restaurar cruce de plataforma en `search_term_observation` (REGRESIÓN) (+10 more)
 
 ### Community 403 - "test_ads_salud.py"
-Cohesion: 0.04
-Nodes (54): bloque_salud(), comprobar_atraso(), entregar_pendientes(), incidentes_de_run(), procesar_run(), _texto(), unidades_atrasadas(), _ads_ingest_de() (+46 more)
+Cohesion: 0.06
+Nodes (33): bloque_salud(), comprobar_atraso(), entregar_pendientes(), incidentes_de_run(), procesar_run(), _texto(), A.3d — caso reproducible del bloqueo (rama `feat/ads-proteccion-a3`), Opciones (decide el dueno) (+25 more)
 
 ### Community 404 - "_ConnFake"
-Cohesion: 0.12
-Nodes (10): _ConnFake, _hecho_m5(), _regreso_monkeypatcheado(), _todas(), _uno(), test_cuerpo_invalido_con_token_422(), test_regresar_endpoints_despachan_con_sus_parametros(), test_regresar_sin_token_401() (+2 more)
+Cohesion: 0.08
+Nodes (15): _ConnFake, _hecho_m5(), _regreso_monkeypatcheado(), _todas(), _uno(), _reversa_monkeypatcheada(), _reversa(), test_cuerpo_invalido_con_token_422() (+7 more)
 
 ### Community 405 - "estado.py"
-Cohesion: 0.23
-Nodes (9): clasificar(), _estado_amazon(), _estado_meli(), _estado_paquete(), fecha_limite(), _motivo(), _Regla, _vence_sin_confirmar() (+1 more)
+Cohesion: 0.19
+Nodes (11): clasificar(), _estado_amazon(), _estado_meli(), _estado_paquete(), fecha_limite(), _motivo(), _Regla, _vence_sin_confirmar() (+3 more)
 
 ### Community 406 - "envios_meli"
 Cohesion: 0.12
 Nodes (16): envios_meli(), Driving it with curl, Envíos (`/envios`), Gotchas, How to get to it (user POV), Sub-features, Cierre por vencimiento (Mercado Libre), Envíos cada 4 h (ENVIOS 01) (+8 more)
 
-### Community 407 - "LockOcupado"
-Cohesion: 0.12
-Nodes (8): LockOcupado, test_arreglos03_pb_corrida_caida_avisa_por_telegram(), _ocupado(), test_cli_precio_conexion_caida_sin_traceback(), _cae(), test_cli_precio_lock_ocupado_sale_cero(), _ocioso(), test_cli_precio_reporte_conexion_caida_sin_traceback()
+### Community 407 - "r0 (sobre `32ccf41`)"
+Cohesion: 0.04
+Nodes (29): LockOcupado, A.5 — Catálogo de mutantes (REPRICING 01, carril A), Notas, r0 (sobre `32ccf41`), r3 (BRIEF-r3, sobre el árbol final de r3), r4 (BRIEF-r4, sobre el árbol final de r4), r5 (BRIEF-r5, sobre `553377e`), _clientes() (+21 more)
 
 ### Community 408 - ".apply"
 Cohesion: 0.13
 Nodes (9): ce(), de, en, he(), te(), Hallazgos declarados (no incorporados) y razón, Hallazgos que cambiaron el diseño (convergentes entre perspectivas), Lo que las cinco perspectivas verificaron como correcto (sin observación) (+1 more)
 
-### Community 409 - ".cumple"
-Cohesion: 0.16
-Nodes (15): InformeRejuego, rejuega(), Synthesis decision, Cambios, Cambios, Comprueba, Comprueba, M.4: escribe el rejuego (+7 more)
+### Community 409 - "desde"
+Cohesion: 0.07
+Nodes (26): 2.1 Resumen, 2.2 Campañas, 2.3 Decisiones, 2.4 Salud, 2. Las cuatro pantallas, 3.3 Resumen de campañas — `GET /api/dashboard/campanas`  *(1.4)*, 3.4 Feed de decisiones — `GET /api/dashboard/decisiones`  *(1.4)*, 3.6 Reglas transversales de las series (selladas) (+18 more)
 
 ### Community 410 - "test_migracion_0074.py"
-Cohesion: 0.37
-Nodes (15): Mutantes, db_bloqueo(), _efecto(), _login(), _reanudacion(), test_append_only_rechaza_update_delete_y_truncate(), test_check_rechaza_paso_sin_motivo(), test_check_rechaza_paso_sin_negative_keyword_id() (+7 more)
+Cohesion: 0.21
+Nodes (21): 0074 libre, Baterias, Commits, Mutantes, Pendiente, Que quedo, R01-B1: migracion 0074, db_bloqueo() (+13 more)
 
 ### Community 411 - "REPUTACION 01 — Plan formal del módulo Reputación"
 Cohesion: 0.11
 Nodes (17): Aceptación verificable, Alcance puntuado (harness-plan, validación 2026-09-07), Confirmación operativa previa por fase, Convenciones de evidencia y pruebas, Decisiones (cerradas 2026-09-07; acta formal en 0.5), Especificación (Spec skip reason), Etapas y tareas, Fase 0 — Verificación de fuentes y contrato (+9 more)
 
 ### Community 412 - "_propuesta"
-Cohesion: 0.14
-Nodes (11): Bloque G — Propuestas de presupuesto que aprueba el dueño, _config(), _episodio(), _estacion(), _propuesta(), test_propuesta_alta_conserva_propuesta_tras_cambiar_porcentaje_baja(), test_propuesta_alta_no_confunde_recorte_post_cierre_con_restauracion(), test_propuesta_presupuesto_no_repite_subida_bajo_antes_ni_suprime_recorte_en_previa() (+3 more)
+Cohesion: 0.10
+Nodes (16): Bloque E — Lectura del bid antes de enviarlo y la mano del dueño, Bloque G — Propuestas de presupuesto que aprueba el dueño, Bloque H — En vivo en MX y US, Bloque I — El punto de equilibrio con el costo de hoy, Bloque P — Práctica encendida en MX y US, TEMPORADA 01: Orbit invierte según la temporada, _config(), _episodio() (+8 more)
 
-### Community 413 - "_contypes"
-Cohesion: 0.14
-Nodes (16): _claves_foraneas(), _cols(), _cols2(), _cols_de(), _contypes(), _fks_de_add_column(), _lideres_de_indice_no_parcial(), test_0002_familia_de_efecto_derivada_y_clave_coherente() (+8 more)
+### Community 413 - "_fugas_imports_fuentes"
+Cohesion: 0.08
+Nodes (17): r2 (2026-09-18 UTC, sobre `7b86a46`, base real, restaurando con copia en `/tmp`), _fuentes_mas(), _fugas_imports_fuentes(), _permitido(), _visitar(), test_candado_dinamico_fuentes_caza_dunder_import(), test_candado_escritura_fuentes_ignora_comentario(), test_candado_escritura_fuentes_ignora_import_deepcopy() (+9 more)
 
-### Community 414 - "Forma"
-Cohesion: 0.11
-Nodes (18): Alternativas consideradas, API y operación, Candidato A: evaluación por decisión y contexto completo, Catálogo e identidades, Compromisos aceptados, Decisión de síntesis, Forma, Los tres usos Ads (+10 more)
+### Community 414 - "ARREGLOS 03, frente DATOS Y TAREAS: diseño"
+Cohesion: 0.07
+Nodes (27): ARREGLOS 03, frente DATOS Y TAREAS: diseño, B-EST. Estimación solo cuando sirve (E4). Bloque D-D (no entra al plan), Cruces, Cruces, Cruces, DEV. Las devoluciones de MeLi traen su etiqueta (F5). Bloque D-H, La otra forma que descarté, La otra forma que descarté (+19 more)
 
 ### Community 415 - "Crons de Orbit (crontab de `gon`, ADITIVO)"
-Cohesion: 0.14
-Nodes (11): Crons de Orbit (crontab de `gon`, ADITIVO), Ingestas SP-API diarias 05:00–06:30 (A.5, PROPUESTA — NO instalada), Profundidad de la tirada diaria de métricas (sello 4.2), Refresco diario contable 08:15 (ORBIT 06 2.2), Vigilante SP-API 07:30 (aviso del silencio o la falla), _lineas(), test_el_bloque_canonico_trae_una_sola_linea_de_avisos(), _lineas() (+3 more)
+Cohesion: 0.12
+Nodes (12): Crons de Orbit (crontab de `gon`, ADITIVO), Ingestas SP-API diarias 05:00–06:30 (A.5, PROPUESTA — NO instalada), Profundidad de la tirada diaria de métricas (sello 4.2), Refresco diario contable 08:15 (ORBIT 06 2.2), Vigilante SP-API 07:30 (aviso del silencio o la falla), _lineas(), test_el_bloque_canonico_trae_una_sola_linea_de_avisos(), _lineas() (+4 more)
 
 ### Community 416 - "aplica_ajuste_campana"
 Cohesion: 0.14
@@ -2848,8 +2932,8 @@ Cohesion: 0.12
 Nodes (16): Checklist tras el primer ciclo, Cierre del plan JEV ADS 02, Despliegue del cierre, Despliegue del remate, El job antes del 2026-10-12, J6-21, Lo que no se construye, Los 16 fallos (+8 more)
 
 ### Community 419 - "E.0a: veredicto sobre las fuentes de `shipping_fee` (REPRICING 01)"
-Cohesion: 0.12
-Nodes (16): 1. Insumos, 2.1 Fuentes de `shipping_fee` en la ventana de 90 días — `consultas/00-sonda-formato-90d.sql`, 2.2 Órdenes por número de cargos y por combinación de fuentes (90 días) — `consultas/01-ordenes-por-numero-de-cargos-90d.sql`, 2.3 Las 54 órdenes de US con tres cargos, cargo por cargo — `consultas/02-ordenes-us-tres-cargos-desglose.sql`, 2.4 Par `finance:LabmanLabelPurchase` / `shipping_label` — `consultas/04-pares-labman-shipping-label.sql`, 2.5 Par `finance:ShippingHB` / `shipping_label` — `consultas/05-muestra-shippinghb-shipping-label.sql`, 2.6 Par `finance:LabmanLabelPurchase` / `finance:ShippingHB` — `consultas/06-par-labman-shippinghb.sql`, 2.7 Historia mensual por fuente — `consultas/08-historia-mensual-por-fuente.sql` (+8 more)
+Cohesion: 0.20
+Nodes (9): 1. Insumos, 3. Qué representa cada fuente (hipótesis con su cita), 4. Veredicto por par, 5. Regla de costo por orden que resulta, 6. Descartes por convención de signos — `consultas/07-descartes-por-signo.sql`, 7. La lista literal de órdenes a consultar en Seller Central, 8. Reproducir, E.0a: veredicto sobre las fuentes de `shipping_fee` (REPRICING 01) (+1 more)
 
 ### Community 420 - "test_dos_versiones_legadas_al_mismo_as_of_fallan_cerrado"
 Cohesion: 0.12
@@ -2857,23 +2941,23 @@ Nodes (15): 1. Mismo as_of legado con contenido distinto (bloqueante), 2. Día i
 
 ### Community 421 - "A.6 (final) — Deploy de A.4 + A.5, cron diario y primeras corridas"
 Cohesion: 0.12
-Nodes (16): 1. Respaldo y migraciones, 2. Verificación de esquema (como `orbit_read`, sin mutaciones), 3. Deploy del código, 4. Cron diario, 5. Primeras corridas reales (MX), 6. Smoke de candados (transacciones revertidas, `DEPLOY.md:1271`), 7. Reversa ensayada, 8. Qué NO se ejercitó todavía (+8 more)
+Nodes (15): 1. Respaldo y migraciones, 3. Deploy del código, 4. Cron diario, 5. Primeras corridas reales (MX), 6. Smoke de candados (transacciones revertidas, `DEPLOY.md:1271`), 7. Reversa ensayada, 8. Qué NO se ejercitó todavía, A.6 (final) — Deploy de A.4 + A.5, cron diario y primeras corridas (+7 more)
 
 ### Community 422 - "Fuentes · 40-catalogo (Reputación, Precios, Familias, Settings)"
 Cohesion: 0.12
 Nodes (16): Actualización J.1 (9-nov-2026), Familias, Familias, Familias, Fuentes · 40-catalogo (Reputación, Precios, Familias, Settings), J.2, correcciones del lector fresco (`docs/evidencia/claridad-01/J/lector.md`), Precios, Precios (+8 more)
 
 ### Community 423 - "sonda_aprendizaje.py"
-Cohesion: 0.19
-Nodes (11): _cumple_v2(), _entradas_e4(), _juicio(), _m4_produccion(), _m4_puro(), main(), _observa(), _otro_grupo() (+3 more)
+Cohesion: 0.17
+Nodes (12): _cumple_v2(), _entradas_e4(), _hueco_dia_30(), _juicio(), _m4_produccion(), _m4_puro(), main(), _observa() (+4 more)
 
 ### Community 424 - "env"
 Cohesion: 0.12
 Nodes (17): API_KEY, BASE_SHA, DEFAULT_BRANCH, FALLBACK_API_KEY, GH_TOKEN, GITHUB_TOKEN, HEAD_SHA, MAX_DIFF_BYTES (+9 more)
 
 ### Community 425 - "_ClienteListPaginado"
-Cohesion: 0.11
-Nodes (7): _aplicador_sin_db(), _ClienteListCrudo, _ClienteListPaginado, test_estado_de_readback_por_list_pagina_hasta_hallar_la_entidad(), test_readback_de_bid_por_list_pagina_hasta_hallar_la_entidad(), test_readback_paginado_corta_en_el_tope_de_paginas(), test_readback_sin_contenedor_es_ambiguo_no_ausencia()
+Cohesion: 0.10
+Nodes (8): _aplicador_sin_db(), _ClienteListCrudo, _ClienteListPaginado, test_estado_de_readback_por_list_pagina_hasta_hallar_la_entidad(), test_readback_de_bid_por_list_pagina_hasta_hallar_la_entidad(), test_readback_malformado_es_ambiguo_no_ausencia(), test_readback_paginado_corta_en_el_tope_de_paginas(), test_readback_sin_contenedor_es_ambiguo_no_ausencia()
 
 ### Community 426 - "test_arreglos05_h_migracion.py"
 Cohesion: 0.21
@@ -2883,57 +2967,57 @@ Nodes (8): _definicion(), _sonda(), _sonda_da(), _sql(), test_arreglos05_h_migra
 Cohesion: 0.29
 Nodes (13): _ajuste(), _antes_config(), _antes_config_us(), _campana(), _ciclo(), _config_version(), db_0104(), _evaluacion() (+5 more)
 
-### Community 428 - "_mezcla_evidencias_persistidas"
-Cohesion: 0.07
-Nodes (26): _registra(), _mezcla_evidencias_persistidas(), _sella_apply(), sella_notas_post_apply(), Bloqueantes, Cross-review rebase3 C.4 (revisor independiente), Lo verificado OK, Observaciones (no bloqueantes) (+18 more)
+### Community 428 - "Decisiones del dueno y cierre de los puntos del analisis Kimi (2026-09-27)"
+Cohesion: 0.29
+Nodes (6): Decisiones, Decisiones del dueno y cierre de los puntos del analisis Kimi (2026-09-27), Estado de los 10 puntos del analisis Kimi, Linea de tiempo de #342 (R-C4-1), UTC 2026-09-25, Punto 5 de Kimi: "2 negatives + 1 harvest live sin aplicar (14/19-sep)", Punto 6 de Kimi: "propuestas contradictorias el mismo dia sobre la misma entidad"
 
 ### Community 429 - "H5 — Plan de deploy B.4 + inicio shadow (PUNTO P3-H5, 2026-09-25 UTC)"
 Cohesion: 0.12
 Nodes (15): 0040 APLICADA EN PROD (ronda 2, 2026-09-25 entre 05:40 y 05:45:15 UTC, ingeniero de turno), BLOQUEANTE DECLARADO RONDA 1 (RESUELTO — ver seccion 0040 arriba), Estado D.3 (medido 2026-09-25 ~05:20 UTC, solo lectura, rol lector), Excepcion de ventana (declarada a posteriori), H5 — Plan de deploy B.4 + inicio shadow (PUNTO P3-H5, 2026-09-25 UTC), Paso 1 — Pre H5.1: inicio del shadow e IDs live, Paso 2 — Deploy regla 2 (DEPLOY.md D.1.4 adaptado, `$APROBADO`), Paso 3 — Flip de los IDs live a shadow (H5.2, acotado a IDs) (+7 more)
 
-### Community 430 - "reputacion_alertas.py"
-Cohesion: 0.05
-Nodes (29): aviso_reputacion(), avisa_pendientes(), ejecuta_alertas(), lectura_de_hoy(), _lee_abiertas(), _lee_mensajes_resena_1(), _lee_seller(), _lee_snapshots() (+21 more)
+### Community 430 - "REP-A. Reputación: las alertas salen solas y se avisa si la lectura no corrió (estimación F5 y F7). Bloque D-K"
+Cohesion: 0.29
+Nodes (7): Cruces, La otra forma que descarté, Medido, Prueba real, Qué pasa hoy, Qué se borra, REP-A. Reputación: las alertas salen solas y se avisa si la lectura no corrió (estimación F5 y F7). Bloque D-K
 
-### Community 431 - "Elementos"
-Cohesion: 0.11
-Nodes (9): Elementos, test_avisos_puja_manual_tienen_elemento_por_rol(), test_buscador_publicaciones_es_accesible(), test_crear_expone_progreso_y_banner_de_resultado(), test_dinero_vacio_y_token_sin_nombre_para_no_enviarlo_por_formulario(), test_flujo_js_comparador_muestra_ventana_cobertura_y_actualizacion_del_margen(), test_flujo_js_estimacion_estados_detalle_y_seleccion(), test_flujo_js_retiro_solo_applied_y_con_literal() (+1 more)
+### Community 431 - "AST"
+Cohesion: 0.08
+Nodes (17): C4 — relativos sin exclusión TYPE_CHECKING (`tests/test_architecture.py`), _candidatos_jev(), _visitar(), _es_bloque_type_checking(), _fugas_imports_corrida(), _permitido(), _visitar(), _import_prohibido_corrida() (+9 more)
 
 ### Community 433 - "Diseño: grupo precios-insumos (candidato sonnet)"
 Cohesion: 0.12
 Nodes (16): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Decisiones que solo el dueño puede tomar, Diseño: grupo precios-insumos (candidato sonnet), Estado después de #561 (`3c841f4`), Forma (+8 more)
 
 ### Community 434 - "BIDS 02: el motor de pujas para una cuenta con poca data"
-Cohesion: 0.11
-Nodes (19): BIDS 02: el motor de pujas para una cuenta con poca data, Contratos, Convivencia con REPRICING 02, Decisiones que gobiernan este plan, Interruptores y reversa, Orden y salida, Palabras de este plan, Pruebas que deben discriminar (+11 more)
+Cohesion: 0.09
+Nodes (26): InformeRejuego, rejuega(), BIDS 02: el motor de pujas para una cuenta con poca data, Cambios, Cambios, Comprueba, M.4: escribe el rejuego, Pruebas primero (+18 more)
 
-### Community 435 - "resultado"
-Cohesion: 0.05
-Nodes (38): resultado(), ADS PROTECCION 01 C.2 — replay economico sin lookahead, Puerta para live, Resultado por grano, Senal MX con ventana vieja, Veto de 48 horas y atribucion tardia, D.2 — decision del dueno: N = 10, Caso 3835 (el que motivó D.2) (+30 more)
+### Community 435 - "Cómo construir BIDS 02"
+Cohesion: 0.06
+Nodes (33): 0.a: incorpora el diseño y el plan al repo, 0.b: crea la base de lectura, Antes de empezar, Archivos de la sección, Archivos de la sección, C.1: cierra las filas y los documentos, Cambios, Cambios (+25 more)
 
-### Community 436 - "S.2: construye el apagador — evidencia"
-Cohesion: 0.12
-Nodes (12): 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde focalizado (después de implementar), 4. DoD de la fila S.2 (plan l.172), 5. Bloqueador RESUELTO: bug en el trigger `precio_retencion_coherente` (0054), 6. Revisión del lead (r3), S.2: construye el apagador — evidencia, _datos_temporada_minimos() (+4 more)
+### Community 436 - "CuerpoSettings"
+Cohesion: 0.07
+Nodes (23): CuerpoSettings, ConnFalsa, Fila, 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde focalizado (después de implementar), 4. DoD de la fila S.2 (plan l.172), 5. Bloqueador RESUELTO: bug en el trigger `precio_retencion_coherente` (0054) (+15 more)
 
 ### Community 437 - "check_push_creds.py"
-Cohesion: 0.16
+Cohesion: 0.18
 Nodes (5): test_check_push_creds_con_credencial_pasa(), test_check_push_creds_sin_git_falla_rapido(), test_check_push_creds_timeout_falla(), _hay_credencial(), main()
 
 ### Community 438 - "test_snapshot_listas.py"
-Cohesion: 0.04
-Nodes (26): _ClienteFalso, _ClienteInutilizado, _fakea_main(), _perfil(), _perfil_mx(), _perfil_us(), _Respuesta, _snap_minimo() (+18 more)
+Cohesion: 0.14
+Nodes (6): _perfil(), _perfil_us(), test_comparar_con_cache_filas_con_diferencia_con_signo(), test_main_out_y_solo_conteos_excluyentes(), test_main_platform_sin_perfiles_fail_closed(), test_main_sin_flags_error_de_uso()
 
 ### Community 439 - "bloque_target_margen"
-Cohesion: 0.15
-Nodes (8): bloque_target_margen(), _ratio_ads_venta(), _notas_con_target(), test_salud_bloque_target_abstencion_con_etiqueta(), test_salud_bloque_target_cobertura_y_ratio(), test_salud_bloque_target_desde_notes(), test_salud_bloque_target_sin_clave_da_nulls(), test_salud_bloque_target_abstencion_con_setting_vigente_null()
+Cohesion: 0.18
+Nodes (7): bloque_target_margen(), _notas_con_target(), test_salud_bloque_target_abstencion_con_etiqueta(), test_salud_bloque_target_cobertura_y_ratio(), test_salud_bloque_target_desde_notes(), test_salud_bloque_target_sin_clave_da_nulls(), test_salud_bloque_target_abstencion_con_setting_vigente_null()
 
 ### Community 440 - "aplicar_host_override"
 Cohesion: 0.18
 Nodes (11): aplicar_host_override(), Crear campanas desde el dashboard, Servicio app (API + CLI), test_connect_aplica_ORBIT_PG_HOST(), fake_connect(), test_connect_sin_ORBIT_PG_HOST_no_reescribe(), test_override_no_toca_un_host_que_ya_no_es_loopback(), test_override_reescribe_localhost() (+3 more)
 
 ### Community 441 - "Fuentes de 20-decidir-a.html"
-Cohesion: 0.17
-Nodes (14): descartar(), fechaLegible(), mensajeError(), motivoBloqueo(), postBloqueo(), vetar(), Búsquedas que gastan sin vender (/busquedas-sin-venta), CLARIDAD 01 C (2026-11-09): lo que cambió en Propuestas (+6 more)
+Cohesion: 0.18
+Nodes (13): descartar(), fechaLegible(), mensajeError(), motivoBloqueo(), postBloqueo(), vetar(), CLARIDAD 01 C (2026-11-09): lo que cambió en Propuestas, CLARIDAD 01 J (9-nov-2026): recaptura y textos de hoy (+5 more)
 
 ### Community 442 - "Fase D — deploy conjunto de D.2, D.1b y C.2a"
 Cohesion: 0.13
@@ -2944,24 +3028,24 @@ Cohesion: 0.15
 Nodes (4): Driving it with curl, Gotchas, How to get to it (user POV), Productos sin clics (`/productos-sin-clics`)
 
 ### Community 444 - "Síntesis del plan AUTO-03 (`plans/decisiones-producto-01.md`)"
-Cohesion: 0.08
-Nodes (19): limites_pausa_guardados(), cambia_pausa(), Revisión cruzada de Astra, pasada 1, Ajuste por el modelo de estados (2026-11-05), Alternatives considered, Correcciones por la revisión del PR #531 (2026-11-05), Decisiones de David (2026-11-05), Fases del skill (+11 more)
+Cohesion: 0.13
+Nodes (15): Ajuste por el modelo de estados (2026-11-05), Alternatives considered, Correcciones por la revisión del PR #531 (2026-11-05), Decisiones de David (2026-11-05), Fases del skill, Lectores frescos (2026-11-05), Límites de la pausa editables con simulación (2026-11-05), Next implementation step (+7 more)
 
 ### Community 445 - ".caso"
-Cohesion: 0.17
-Nodes (5): EconomiaPlataforma, InsumosPausa, LecturasPlataforma, lee_plataforma(), procesa_decisora()
+Cohesion: 0.11
+Nodes (9): BidVigente, EconomiaPlataforma, InsumosPausa, LecturasPlataforma, lee_plataforma(), Mantener, Mover, _paso() (+1 more)
 
-### Community 446 - "CAMPAÑA ACTIVA 01 — el motor solo toca campañas y ad groups ENABLED"
-Cohesion: 0.13
-Nodes (14): 1.3 — superficie, docs y PR, CAMPAÑA ACTIVA 01 — el motor solo toca campañas y ad groups ENABLED, Cross-review de #123 (1 ronda: CodeRabbit + codex, 2026-09-02) — adjudicación del lead, Decisiones selladas (diseño), Decisiones y evidencia (GLM escribe aquí ANTES del código), Desviaciones del plan, Estado medido que origina este plan (regla 8, lead, 2026-09-02 16:30 UTC, `orbit_read`), Guía de implementación (GLM) (+6 more)
+### Community 446 - "test_ui_productos.py"
+Cohesion: 0.11
+Nodes (14): Pruebas del bloque, _corre_guion_w_p(), _render_limites(), _sustituye_w_p(), test_arreglos04_w_p_409_no_rearma_una_seleccion_que_cambio_en_el_envio(), test_arreglos04_w_p_impulsar_aparte_invalida_su_previa_en_la_tabla_sin_pedido(), test_arreglos04_w_p_impulso_409_no_rearma_una_vista_que_ya_no_se_ve(), test_arreglos04_w_p_impulso_no_ejecuta_una_seleccion_cuya_previa_fallo() (+6 more)
 
 ### Community 447 - "ORBIT 19 — Plan formal de catalogo abierto y evaluacion"
 Cohesion: 0.13
 Nodes (14): Aceptacion verificable, Confirmacion operativa previa por fase, Decisiones (cerradas 2026-09-06 21:31 UTC), Estado para la siguiente sesion, Etapas y tareas, Evaluacion y trazabilidad de harness-plan, Evidencia Fase 0 (2026-09-06), Fase 0 — Investigacion y contrato (+6 more)
 
 ### Community 448 - "Shape"
-Cohesion: 0.18
-Nodes (11): Búsquedas que gastan sin vender (agregado el 2026-10-09, decisión D11), Carriles, costuras y encendido, Dónde vive cada cosa, Estructuras de datos, Flujo, Las diez dudas de la base, y dónde quedan resueltas, Lo que mostró el prototipo, Profundidad de interfaz (+3 more)
+Cohesion: 0.09
+Nodes (22): Alternatives considered, Búsquedas que gastan sin vender (agregado el 2026-10-09, decisión D11), Carriles, costuras y encendido, Decisiones del dueño (2026-10-09, cerradas), Diseño sintetizado: una sola política de bid por niveles, y el impulso por producto, Dónde vive cada cosa, Estructuras de datos, Flujo (+14 more)
 
 ### Community 449 - "precios.js"
 Cohesion: 0.31
@@ -2972,8 +3056,8 @@ Cohesion: 0.14
 Nodes (13): auto_incremental_review, auto_pause_after_reviewed_commits, language, instructions, path, reviews, auto_review, high_level_summary (+5 more)
 
 ### Community 451 - "Lo verificado OK"
-Cohesion: 0.14
-Nodes (12): 2. La punta es valida (local), 3. CI (gh en solo lectura), 4. Mergeabilidad, Bloqueantes, Bloqueantes, Confirmacion rebase C.4 (revisor independiente), Lo verificado OK, Lo verificado OK (+4 more)
+Cohesion: 0.12
+Nodes (14): propuestas_campana_desde_settings(), 1. Resolucion del conflicto (`app/optimizer/goals.py`), 2. La punta es valida (local), 3. CI (gh en solo lectura), 4. Mergeabilidad, Bloqueantes, Bloqueantes, Confirmacion rebase C.4 (revisor independiente) (+6 more)
 
 ### Community 452 - "Resultado del bloque C de ARREGLOS 05"
 Cohesion: 0.15
@@ -2992,8 +3076,8 @@ Cohesion: 0.14
 Nodes (14): ARREGLOS 05: ciclo, escrituras y cierre de la revisión completa, Bloque A — Completar un ciclo sin duplicar sus decisiones, Bloque B — Reversas sobre identidad y valor comprobados, Bloque BASE — Fijar el estado integrado y preparar aceptación, Bloque C — Reponer keywords con intención y ACK durables, Bloque D — Toda mutación Ads pasa por el cliente protegido, Bloque E — La práctica vencida no bloquea el trabajo real, Bloque F — La meta base sigue avanzando sin confundirse con temporada (+6 more)
 
 ### Community 458 - "BIDS 01 — cero ventas baja −25% (relativo al producto) + entidades sin tráfico fuera del motor, reportadas y archivables"
-Cohesion: 0.12
-Nodes (16): 1.1 — Regla A' (`app/optimizer/bid.py`, `app/cycle.py`, `app/optimizer/replay.py`, `app/apply.py`, `app/api_dashboard.py`), 1.2 — Vista `v_entidad_inerte` + guarda (`migrations/0013_entidad_inerte.sql`, `app/cycle.py`), 1.3 — `/inertes` y digest (DeepSeek), 1.3 — `/inertes` y digest (DeepSeek, rama bids-01-1-3), 1.4 — `tools/archiva_inertes.py` + `migrations/0014_keyword_archivo_manual.sql` (GLM), 2.1 — Sellar la edad (rama bids-01-2-1), BIDS 01 — cero ventas baja −25% (relativo al producto) + entidades sin tráfico fuera del motor, reportadas y archivables, Decisiones y evidencia (GLM / DeepSeek escriben aquí ANTES del código) (+8 more)
+Cohesion: 0.14
+Nodes (14): 2.1 — Sellar la edad (rama bids-01-2-1), 2.3 — Reconciliación del ledger (rama bids-01-2-3; base origin/master sin 2.1: no la toca), 2.4 — Autorizar por identidad (rama bids-01-2-4; base origin/master sin 2.1/2.3: no las toca), 2.5 — La reposición no gasta (rama bids-01-2-5; base origin/master sin 2.1/2.3/2.4: no las toca), BIDS 01 — cero ventas baja −25% (relativo al producto) + entidades sin tráfico fuera del motor, reportadas y archivables, Cross-review del lote de archivo (grok, 2026-09-04) — VEREDICTO: NO CORRERLO, Decisiones y evidencia (GLM / DeepSeek escriben aquí ANTES del código), Estado medido que origina este plan (regla 8, lead, 2026-09-03, `orbit_read`) (+6 more)
 
 ### Community 459 - "REPUTACION 01 — Brief para GLM: tarea A.2 (ingesta snapshots)"
 Cohesion: 0.14
@@ -3008,39 +3092,39 @@ Cohesion: 0.12
 Nodes (16): Archivos de la sección, Cambios, Cambios, Comprueba, Comprueba, Comprueba la sección completa, D.5: despliega la pantalla de búsquedas, P.6: construye la pantalla de búsquedas que gastan sin vender (+8 more)
 
 ### Community 463 - "AdsCredentials"
-Cohesion: 0.07
-Nodes (13): AdsClient, _clean_path(), _texto_respuesta(), AdsCredentials, perfil_aceptado_de(), Backup pre-cutover (ORBIT 04 4.4, 2026-08-28), Backups, main() (+5 more)
+Cohesion: 0.10
+Nodes (13): AdsConfigError, AdsCredentials, _load_json(), _require(), secrets_falsos(), test_config_archivo_faltante_error_sin_valores(), test_config_carga_ok_y_repr_redactado(), test_config_clave_faltante_error_sin_valores() (+5 more)
 
 ### Community 464 - "oo"
 Cohesion: 0.08
 Nodes (17): beforeDatasetDraw(), beforeDatasetsDraw(), beforeDraw(), ca, da(), fa(), ia(), Ie() (+9 more)
 
 ### Community 465 - "Contexto del proyecto Orbit"
-Cohesion: 0.06
-Nodes (28): Contexto del proyecto Orbit, Cómo leer el diseño v2 (ADS_OPTIMIZER_V2_DESIGN.md), Estado histórico del servidor viejo (referencia de migración), Fases de evolución (diseño v2), Integraciones externas, Módulo apply (ORBIT 04), Módulo dashboard (ORBIT 16 y DASHBOARD 01), Módulos avanzados (docs/traspaso/MODULOS-AVANZADOS.md) (+20 more)
+Cohesion: 0.11
+Nodes (15): ADS PROTECCION 01 — decisiones de producto, Campanas: propuesta y pausa manual en Amazon, Datos y calculo economico, Medicion y activacion, Precedencia y aplicacion en hojas, Resultado buscado, Salud de ingesta y avisos, Ads Optimizer v2 — diseño y fuente de verdad (+7 more)
 
 ### Community 466 - "clasifica.py"
-Cohesion: 0.15
-Nodes (12): Módulo apply (ORBIT 04 — migración 0002, AÚN NO APLICADA), Arreglo, Bloque Z - causa: un impulso pausado con su propio botón se queda atorado, Qué se probó, Se reproduce, asercion(), clase_de(), clasificar() (+4 more)
+Cohesion: 0.11
+Nodes (17): Configuración y decisiones, Convenciones transversales, Ledger, Métricas de ads (el corazón), Módulo apply (ORBIT 04 — migración 0002, AÚN NO APLICADA), Optimizador (spec: ADS_OPTIMIZER_V2_DESIGN.md), Orbit — Diseño de base de datos, Procedencia y catálogo (+9 more)
 
-### Community 467 - "_goal_db"
-Cohesion: 0.12
-Nodes (8): _goal_db(), test_get_settings_expone_confianzas_resueltas(), test_get_settings_expone_motor_bid_crudo_y_vive(), test_get_settings_fraccion_corrupta_no_se_muestra(), test_get_settings_motor_bid_corrupto_no_se_muestra(), test_s2_get_settings_expone_precio_modos(), test_endpoint_get_settings_expone_procedencia_por_plataforma(), test_pagina_settings_muestra_procedencia_y_advertencia_con_margen()
+### Community 467 - "test_config_write.py"
+Cohesion: 0.06
+Nodes (27): guarda_config(), lock_config_version(), _goal_db(), _base(), _base_precio(), test_aplica_recuperacion_normaliza_memoria_a_int(), test_arreglos01_x_la_meta_manual_de_settings_vive_en_la_banda(), test_cada_plataforma_conserva_sus_valores() (+19 more)
 
 ### Community 468 - "Candidato B: cerrar por propietario"
-Cohesion: 0.15
-Nodes (12): Candidato B: cerrar por propietario, Contrato posterior a TEMPORADA01, Decisión condicional de tasa/fee: bloque H, Evidencia y fronteras confirmadas, Forma y alternativas, Mapa modular y propiedad de los datos, Matriz única de cierre TN, Nuevo ARREGLOS05: bloques ejecutables después de TEMPORADA01 (+4 more)
+Cohesion: 0.08
+Nodes (16): Candidato B: cerrar por propietario, Comandos de aceptación y cierre, Decisión condicional de tasa/fee: bloque H, Evidencia y fronteras confirmadas, Forma y alternativas, Mapa modular y propiedad de los datos, Matriz única de cierre TN, Nuevo ARREGLOS05: bloques ejecutables después de TEMPORADA01 (+8 more)
 
-### Community 469 - "_correr_flujo_fabrica"
-Cohesion: 0.12
-Nodes (8): _correr_flujo_fabrica(), test_flujo_js_aviso_promedio_por_rol_en_campo_y_revision(), test_flujo_js_buscador_enter_no_envia_el_formulario(), test_flujo_js_buscador_filtra_en_vivo_y_conserva_seleccion(), test_flujo_js_crear_error_de_red_muestra_banner(), test_flujo_js_crear_muestra_progreso_y_banner_con_enlace(), test_flujo_js_puja_manual_sin_sugerencia_visible_en_campo_y_revision(), test_flujo_js_revision_muestra_semillas_por_campana()
+### Community 469 - "con_formato"
+Cohesion: 0.09
+Nodes (15): registro_navegador(), W-O — Salud explica los motivos que hoy salen sin texto, con_formato(), test_shell_pinta_el_contador_de_envios_solo_si_hay_atencion(), _node(), test_base_html_no_carga_scripts_de_otras_pantallas(), test_cero_innerhtml_en_scripts_del_frontend(), test_dashboard_js_sin_codigo_muerto_graficar_barras() (+7 more)
 
 ### Community 470 - "test_duplicados_id_cuenta_conflicto_real_del_indice"
 Cohesion: 0.13
 Nodes (5): Revisión (ronda 1) — `test_arreglos03_df_releer_tras_la_medianoche_no_escribe_el_dia_en_curso`, _DuplicadoId, test_arreglos03_df_releer_tras_la_medianoche_no_escribe_el_dia_en_curso(), test_duplicados_id_cuenta_conflicto_real_del_indice(), test_frontera_rechaza_blob_y_texto_oversize()
 
 ### Community 471 - "INGESTA 01 — la descarga diaria de Amazon Ads no falla"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (9): Cierre, Contratos, Criterios medidos, Horarios (UTC, crontab de `gon` en goncloud), INGESTA 01 — la descarga diaria de Amazon Ads no falla, Orden y salida, Sección 0 — sonda (en paralelo con A; no bloquea), Sección D — despliegue (+1 more)
 
 ### Community 472 - "ORBIT 19 / 0.1 — Inventario de catalogo (SKU / margen / lotes)"
@@ -3049,7 +3133,7 @@ Nodes (12): 1. Bridge: listings sin mapa Odoo, 2. Product ads sin listing_id, 3.
 
 ### Community 473 - "Rediseño completo de la interfaz de Orbit"
 Cohesion: 0.09
-Nodes (22): Arquitectura y datos, Campañas, Catálogo, Componentes compartidos, Crear campaña y formularios, Decisiones, Decisiones aprobadas, Entregable (+14 more)
+Nodes (20): CSP y caché, Fotos de publicaciones al crear campañas, Mapa por tareas, ORBIT 18 — Rediseño del dashboard, Reglas de datos y operaciones, Sistema A2, Validación integral, Arquitectura y datos (+12 more)
 
 ### Community 474 - "REPRICING 01 — Motor de precios por goal de margen (M1 / AUTO-07)"
 Cohesion: 0.13
@@ -3063,21 +3147,21 @@ Nodes (14): Aceptacion verificable, Confirmacion operativa previa por fase, Deci
 Cohesion: 0.17
 Nodes (11): Archivos principales, Comandos, Convenciones de código, Cómo trabajar con David, Estructura, Grafo de código y mapa de pantallas, Orbit, Reglas de comportamiento (+3 more)
 
-### Community 477 - "dashboard_cortes.py"
-Cohesion: 0.08
-Nodes (18): _fila_propuesta_campana(), propuestas_campana_visibles(), _texto_clave(), veta_efecto(), VetoNoEncontrado, VetoNoVetable, _bloqueos_jev(), _clave_texto() (+10 more)
-
-### Community 478 - "test_encender_con_limites_live_descarta_practicas_y_volver_a_practica"
+### Community 477 - "apply_veto.py"
 Cohesion: 0.18
-Nodes (9): _cliente(), _config_encender(), _configs_encender(), _post(), _practica_abierta(), test_encender_con_limites_live_descarta_practicas_y_volver_a_practica(), test_encender_get_pausa_sin_config_y_plataforma_ajena(), test_encender_sin_limites_guardados_422_y_no_escribe() (+1 more)
+Nodes (4): _texto_clave(), veta_efecto(), VetoNoEncontrado, VetoNoVetable
+
+### Community 478 - "kimi-A.6-c3.md"
+Cohesion: 0.08
+Nodes (18): A.6 — bloque CIERRE (`precio` CLI pasa `avisar`, `app/cli.py`), A.6 — bloque R1 (B3, B5, B10, B11 + C), A.6 — catalogo de mutantes, bloque AVISOS (`notifica_precio`), 2. Rojo TDD (antes de implementar), 3. Verde final (arbol limpio, mutantes revertidos), 5. Desviaciones con razon, S.6: manda los avisos — evidencia, _conn_cerrada() (+10 more)
 
 ### Community 480 - "arreglos-05/comprobar.sh"
 Cohesion: 0.18
 Nodes (11): CI, ORBIT_OPTIMIZER_TEST_DSN, ORBIT_REVIEW_DSN, ORBIT_REVIEW_PG_DSN, ORBIT_REVIEW_REPO, ORBIT_REVIEW_ROOT, ORBIT_UI_DSN, PYTHONDONTWRITEBYTECODE (+3 more)
 
 ### Community 481 - "A/estados.md"
-Cohesion: 0.09
-Nodes (21): corre(), pytest_paso(), PYTHONPATH, ruta(), acepta.sh script, bloque(), previa.sh script, Entorno de esta PC (+13 more)
+Cohesion: 0.10
+Nodes (19): corre(), pytest_paso(), PYTHONPATH, ruta(), acepta.sh script, bloque(), previa.sh script, Entorno de esta PC (+11 more)
 
 ### Community 482 - "F/acepta.sh"
 Cohesion: 0.24
@@ -3088,19 +3172,19 @@ Cohesion: 0.17
 Nodes (12): API, pantallas, configuración y avisos (`web.md`), Asignación vigente al 15-nov-2026, Ciclo del optimizador (`ciclo.md`), Decisiones del dueño (2026-11-12 y 2026-11-13), Escritura a Amazon y cortes (`apply.md`), Estimación, JEV y reputación (`estimacion.md`), Fábrica y catálogo (`fabrica.md`), Hallazgos de la revisión del 2026-11-12 y a qué plan va cada uno (+4 more)
 
 ### Community 484 - "Hallazgos, de más grave a menos grave"
-Cohesion: 0.10
-Nodes (16): 10. D-F y D-I: su `prueba-real` sale en rojo justo después del despliegue, 11. Detalles de citas y textos (se corrigen en la misma ronda), 1. BLOQUEANTE — D-E.5: con el horario nuevo fallan dos pruebas que el plan no nombra, y el diseño dice que una de ellas «sigue pasando», 3. BLOQUEANTE (regla de revisión) — D-D cambia el crontab de root sin prueba, sin comando y con una comprobación que no puede fallar, 4. D-A.1, D-B.1 y D-C.1: las búsquedas con `rg` no encuentran nada porque usan `\|`, 5. D-K parte de un dato viejo: las líneas de reputación ya llevan `cron-avisa`, 6. D-E.2: su `Acepta` no comprueba el módulo nuevo, y el seudocódigo no da el `ValueError` que pide el plan, 8. BASE.1: el parche que cita quita `arreglos02` si se pega tal cual (+8 more)
+Cohesion: 0.17
+Nodes (11): 10. D-F y D-I: su `prueba-real` sale en rojo justo después del despliegue, 11. Detalles de citas y textos (se corrigen en la misma ronda), 1. BLOQUEANTE — D-E.5: con el horario nuevo fallan dos pruebas que el plan no nombra, y el diseño dice que una de ellas «sigue pasando», 4. D-A.1, D-B.1 y D-C.1: las búsquedas con `rg` no encuentran nada porque usan `\|`, 5. D-K parte de un dato viejo: las líneas de reputación ya llevan `cron-avisa`, 6. D-E.2: su `Acepta` no comprueba el módulo nuevo, y el seudocódigo no da el `ValueError` que pide el plan, 8. BASE.1: el parche que cita quita `arreglos02` si se pega tal cual, 9. D-D.1: «leer la ayuda o el encabezado de `cron-avisa`» no trae comando (+3 more)
 
-### Community 485 - "skipif"
-Cohesion: 0.08
-Nodes (16): Capturas, Comando y salida, Comparación de Salud (bloque B), Copia nueva servida contra la base de producción, Corrección F1: valores de un dígito, Corrección F2: Telegram caído en el resumen, Corrección F6: 390 px con comprobación repetible, Después del despliegue (+8 more)
+### Community 485 - "Comparación de Salud (bloque B)"
+Cohesion: 0.17
+Nodes (10): Capturas, Comando y salida, Comparación de Salud (bloque B), Copia nueva servida contra la base de producción, Corrección F1: valores de un dígito, Corrección F2: Telegram caído en el resumen, Corrección F6: 390 px con comprobación repetible, Después del despliegue (+2 more)
 
-### Community 486 - "app/__init__.py"
+### Community 486 - "apply.py"
 Cohesion: 0.03
-Nodes (44): _ack_del_intento(), _bid_de_fila(), _bid_de_readback(), _bid_leido(), bid_previo_comprobado(), _estado_de_fila(), _estado_de_readback(), _estado_leido() (+36 more)
+Nodes (63): _cliente_live_por_plataforma(), _cliente_reversa(), estado_inicial_desde_hechos(), evento_desde_lectura_bid(), _confirma_por_lectura(), _con_efecto_temporada_abierto(), _reconcilia_ambiguos_sellados(), reconcilia_bids() (+55 more)
 
 ### Community 487 - "Cierre operativo P09: ORBIT 19 — conciliación, cobertura y Oferta destacada (2026-11-27 / 2026-11-28 UTC)"
-Cohesion: 0.18
+Cohesion: 0.17
 Nodes (11): 1. Conciliación externa de ventas y compras (residual 0.3 y ventana actual), 2. Cobertura solo-actividad en catálogo (`publicaciones`), 3. Conexión y verificación productiva de Oferta destacada y stock FBA fresco (PR #804), 4. Notas P2 no bloqueantes registradas (seguimiento), A. Cambios integrados (`41958d1e`), A. Causa demostrada de la diferencia histórica de `0.3` (`2026-09-03` MX), B. Conciliación actual (`2026-11-27 UTC`, mismo corte diario), B. Ingesta fresca `spapi_inventario` con `details=true` en `goncloud` (`2026-11-28 02:01–02:02 UTC`) (+3 more)
 
 ### Community 488 - "kimi-A.3-c3.md"
@@ -3112,20 +3196,16 @@ Cohesion: 0.24
 Nodes (7): _dsn(), _madurez(), _madurez_disponible(), main(), package(), _replay(), _todas()
 
 ### Community 491 - "ORBIT 06 Fase 2 — target de ACoS derivado del margen neto medido por plataforma"
-Cohesion: 0.17
-Nodes (11): 10. D7 · Entrada (reemplaza el DoD original de la 2.2), 11. Reject (con razón), 12. Reparto y proceso, 1. Decisiones literales del dueño (2026-09-03), 2. Estado medido que origina el diseño (regla 8, lead, 2026-09-03, base viva), 3. D1 · Fuente y fórmula — vista `v_target_margen_plataforma`, 6. D4 · Frescura obligatoria (requisito literal del dueño), 7. Lag declarado (para el dueño; va al digest y a `/salud`) (+3 more)
+Cohesion: 0.15
+Nodes (12): 10. D7 · Entrada (reemplaza el DoD original de la 2.2), 11. Reject (con razón), 12. Reparto y proceso, 1. Decisiones literales del dueño (2026-09-03), 2. Estado medido que origina el diseño (regla 8, lead, 2026-09-03, base viva), 3. D1 · Fuente y fórmula — vista `v_target_margen_plataforma`, 4. D2 · Fracción y target derivado, 6. D4 · Frescura obligatoria (requisito literal del dueño) (+4 more)
 
 ### Community 492 - "Módulos Avanzados — especificación master"
 Cohesion: 0.17
 Nodes (11): Capas, Dependencias entre módulos, Módulo 1 — Motor de Repricing, Módulo 2 — Creación de Campañas por API, Módulo 3 — Trackeo de Reputación, Módulo 4 — Central de Promociones, Módulo 5 — Seguimiento de Envíos, Módulos Avanzados — especificación master (+3 more)
 
-### Community 493 - "_aplicar_esquema"
-Cohesion: 0.24
-Nodes (5): _aplicar_esquema(), db(), test_set_local_nestloop_no_queda_en_sesion(), test_ui_contribucion_integracion_rollup_campana(), test_ui_contribucion_rollup_no_multiplica_por_dias()
-
 ### Community 494 - "pendiente_bid"
 Cohesion: 0.14
-Nodes (7): BidVigente, Mantener, Mover, _paso(), Pausar, pendiente_bid(), Regresar
+Nodes (6): lee_busquedas(), PantallaBusquedas, Pausar, pendiente_bid(), Regresar, resuelve_target_margen()
 
 ### Community 495 - "package.json"
 Cohesion: 0.15
@@ -3139,9 +3219,9 @@ Nodes (9): corre(), test_a_las_0615_justas_todavia_repite(), test_despues_de_las
 Cohesion: 0.14
 Nodes (13): API, CLI y snapshots v2, Comparacion y evidencia, Contrato, Contratos verificables de la formalizacion, Evaluacion interpretable, Fuentes nuevas necesarias, Fuentes y evidencia, Objetivo de campana para lanzamientos (+5 more)
 
-### Community 498 - "_perfiles"
+### Community 498 - "test_precio02_sonda_meli.py"
 Cohesion: 0.15
-Nodes (14): _perfiles(), _perfiles_item(), uno(), _responde(), handler(), handler(), handler(), handler_caido() (+6 more)
+Nodes (16): _acepto(), _Creds, _db(), _dsn_base(), _dsn_de_db(), _Lector, _listing_meli(), _mercado_real() (+8 more)
 
 ### Community 499 - "_lee_reviews_1"
 Cohesion: 0.18
@@ -3223,13 +3303,13 @@ Nodes (10): Activos y sensibilidad, Alcance y procedencia, Atacantes considerado
 Cohesion: 0.29
 Nodes (7): _archivos_que_nombran(), test_avisos_campana_es_puro(), test_campana_ajustes_es_puro(), test_detector_ajustes_caza_import_sembrado(), test_detector_caza_fuga_sembrada(), test_detector_puro_caza_import_sembrado(), test_solo_campana_config_nombra_llaves_de_payload()
 
-### Community 520 - ".poner_precio"
-Cohesion: 0.19
-Nodes (5): _cuerpo_put_precio(), _espera_retry_after(), _texto_precio(), test_retry_after_nan_e_inf_caen_a_default(), test_put_variaciones_con_id_numerico_va_como_numero()
+### Community 520 - "notifica_spapi_fallo"
+Cohesion: 0.08
+Nodes (21): notifica_spapi_fallo(), Cuándo alerta y cuándo NO, Alcance exacto, Brief para Muse: SP-API 01 A.5 — salud en /salud y alertas, Decisiones ya cerradas (no reabrir), Entrega del PR, Evidencia y cierre, Reglas duras (identicas a las de A.1–A.4) (+13 more)
 
-### Community 521 - "modo"
-Cohesion: 0.18
-Nodes (11): Driving it with curl, Gotchas, How to get to it (user POV), Propuestas (`/cortes`), Sub-features, Cambios, Comandos y conteos, Desviaciones con razon (+3 more)
+### Community 521 - "test_optimizer_hygiene.py"
+Cohesion: 0.14
+Nodes (12): _db_temporal(), _entidad(), _obs(), _rango(), _run(), _termino(), test_arreglos01_b_keywords_exactas_por_grupo_lee_filas(), test_desempate_source_report_id_en_vivo() (+4 more)
 
 ### Community 522 - "Verificar Orbit"
 Cohesion: 0.20
@@ -3239,6 +3319,10 @@ Nodes (9): Alcance comprobado automaticamente, Cleanup, Doctor, Drive, Entrevist
 Cohesion: 0.15
 Nodes (12): Baterias, Cambio de diseno pedido por R.1, Commits, Como quedo el POST, Paquete de produccion, Pendiente, Que cambia para el dueno, R1-cod: el POST incierto no sella fallido (+4 more)
 
+### Community 524 - "exporta_casos.py"
+Cohesion: 0.16
+Nodes (12): completo(), convierte(), _cuenta(), _dec(), _decision_a1(), _entrada(), _etiqueta(), _evidencia() (+4 more)
+
 ### Community 525 - "C/acepta.sh"
 Cohesion: 0.29
 Nodes (9): corre(), en_parte(), PATH, pytest_paso(), PYTHONPATH, ruta(), acepta.sh script, TEMP (+1 more)
@@ -3247,17 +3331,17 @@ Nodes (9): corre(), en_parte(), PATH, pytest_paso(), PYTHONPATH, ruta(), acepta.
 Cohesion: 0.22
 Nodes (9): CI, corre(), PATH, PYTHONDONTWRITEBYTECODE, PYTHONPATH, PYTHONUTF8, acepta.sh script, TEMP (+1 more)
 
-### Community 527 - "Modelo del bloque J: que desaparece y que queda como camino unico"
-Cohesion: 0.25
-Nodes (7): 1. Politica de bids apagada (`politica is None`), 4. `ads_pause_sin_cooldown_bid`, 5. Configuracion ausente o ilegible, 6. Decision historica y replay, 7. UI, Modelo del bloque J: que desaparece y que queda como camino unico, Regla de decision
+### Community 527 - "Brief para Muse: SP-API 01 A.5 — ronda de correcciones (review del lead)"
+Cohesion: 0.09
+Nodes (18): _spapi_de(), aviso_spapi_fallo(), bloque_salud(), _fila(), _historial(), _una(), Qué se corrigió, BLOQUEANTE 1 — `evaluar_alertas` deja la conexión en transacción abierta (+10 more)
 
 ### Community 528 - "run-acceptance.sh"
 Cohesion: 0.20
 Nodes (9): ORBIT_OPTIMIZER_TEST_DSN, ORBIT_REVIEW_DSN, ORBIT_REVIEW_PG_DSN, ORBIT_REVIEW_REPO, ORBIT_REVIEW_ROOT, ORBIT_UI_DSN, PYTHONDONTWRITEBYTECODE, PYTHONPATH (+1 more)
 
 ### Community 529 - "U3. H-H1: un costo corregido el mismo día congela el SKU y apaga los precios de las 3 plataformas"
-Cohesion: 0.22
-Nodes (9): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, Idempotencia, Prueba (una; dinero), Tamaño (+1 more)
+Cohesion: 0.20
+Nodes (10): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, Idempotencia, Prueba (una; dinero), Tamaño (+2 more)
 
 ### Community 530 - "U5. G-H2: MeLi con variaciones nunca recibe escritura de precio"
 Cohesion: 0.20
@@ -3315,17 +3399,17 @@ Nodes (8): cuenta_avisos(), cuenta_avisos_dedup_vigia(), extrae_bloque(), prepar
 Cohesion: 0.15
 Nodes (12): A.1 · Cliente único (`app/spapi/client.py`) — PR 1, A.2 · Ingesta Orders (`app/spapi/orders.py`) — PR 2, A.3 · Ingesta Pricing (`app/spapi/pricing.py`) — PR 3, A.4 · Listings + Inventario (`app/spapi/listings.py`, `inventario.py`) — PR 4, A.5 · Salud y alertas (`app/spapi/salud.py`) — PR 5, Brief para Muse: SP-API 01 Fase A — cliente único, ingesta diaria y salud, Decisiones ya cerradas por el dueño (2026-09-09), no reabrir, Entrega de cada PR (+4 more)
 
-### Community 544 - "Tareas 7-10 — mutacion, registro, reversa, candados (GLM escribe AQUI antes del codigo)"
-Cohesion: 0.10
-Nodes (15): _lote_nuevo(), Decisiones D-CURSOR-177 (correcciones F1-F4 sobre #177), Decisiones y evidencia (se llena durante la ejecución; el implementador escribe AQUÍ antes del código), Tarea 11 — sonda (lead), Tarea 1 — SELECTs regla 8 (lead), Tareas 7-10 — mutacion, registro, reversa, candados (GLM escribe AQUI antes del codigo), Conteos, Cross-review Grok — PR 177 (FABRICA 01 tareas 7–10) (+7 more)
+### Community 544 - "Resumen"
+Cohesion: 0.12
+Nodes (17): Resumen, Driving it with curl, Gotchas, How to get to it (user POV), Resumen, Sub-features, r2 (BRIEF-r2, sobre el árbol final de r2), test_cli_precio_con_errores_sale_distinto_de_cero() (+9 more)
 
 ### Community 546 - "Features por tarea"
 Cohesion: 0.22
 Nodes (9): Catálogo y Sistema, Convenciones, Decisiones y Rendimiento, Features por tarea, Mapa de verificación de Orbit, Oportunidades, Precondiciones baseline, Prueba y skips (+1 more)
 
-### Community 547 - "ORBIT 18 — Rediseño del dashboard"
-Cohesion: 0.29
-Nodes (7): CSP y caché, Fotos de publicaciones al crear campañas, Mapa por tareas, ORBIT 18 — Rediseño del dashboard, Reglas de datos y operaciones, Sistema A2, Validación integral
+### Community 547 - "Diseño de arreglos: grupo operación (opus)"
+Cohesion: 0.08
+Nodes (23): Alternativas, Alternativas, Cambio de comportamiento en vivo, Cambio de comportamiento en vivo, Causa raíz, Causa raíz, Datos que ya existen, Datos que ya existen (+15 more)
 
 ### Community 548 - "H6 — Deploy C.4/C.5: migraciones 0041+0042+0043 + codigo ad79eeb"
 Cohesion: 0.22
@@ -3339,17 +3423,17 @@ Nodes (12): Alcance v1 del plan (fijo; ampliar solo con el dueño), Brief para M
 Cohesion: 0.22
 Nodes (9): ARREGLOS 05: cobertura que debe quedar explícita, Cola de implementación completa, Dependencias reales y orden conservador, Evidencia que resolvería las incertidumbres restantes, Fuera de la cola autorizada, Histórico cerrado o sustituido, Implementado con seguimiento; bloqueos externos, Inventario de planes y dependencias de Orbit (+1 more)
 
-### Community 551 - "J-H4: el despliegue recrea el contenedor sin volver a mirar las guardas"
-Cohesion: 0.22
-Nodes (9): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, J-H4: el despliegue recrea el contenedor sin volver a mirar las guardas, Prueba, Tamaño (+1 more)
+### Community 551 - "test_f1b_cambio_que_si_entro_queda_como_error_y_la_reversa_lo_salta"
+Cohesion: 0.09
+Nodes (17): Cómo funciona, E2. Un solo armado de la lectura para Amazon y MeLi, E4. Borrar lo muerto y juntar lo gemelo en las reglas y las tablas, E5. Partir `corrida.py` (1,585 líneas): la medición a la compuerta y el candado a un solo módulo, Estructura: movimientos que borran complejidad, F1. El freno de 7 días se salta cuando Amazon tarda en mostrar el precio nuevo, y el registro queda diciendo que no hubo cambio, F2. Si una sola publicación provoca un error de base, la plataforma entera se queda sin precios todo el día y Orbit no avisa, F4. Se pueden mover más de 50 precios en un día sin confirmación, y el «tope de 1,000,000» ni siquiera existe en el código (+9 more)
 
 ### Community 552 - "Hallazgos confirmados"
 Cohesion: 0.22
 Nodes (8): H1. Un cambio de costo que contabilidad corrige el mismo día congela ese costo para siempre y detiene el motor de precios en las tres plataformas, sin aviso, H2. Si la ingesta de Ads de las 07:10 no termina antes de las 08:40, el ciclo de pujas no corre en todo el día, aunque Telegram dice que "espera", H3. Una ingesta SP-API que falla una vez por error del servidor de Amazon, red o contrato no avisa, y el vigilante la da por buena, H4. Si se corrige el producto de una publicación de Amazon (por ejemplo NH- contra SET-), las ventas ya registradas siguen cargándose al producto equivocado para siempre, H · Insumos de dinero e ingesta de datos: resultado, Hallazgos confirmados, Sospechas sin confirmar, Zonas revisadas sin hallazgos
 
-### Community 553 - "test_cap_ilegible_se_descarta_en_silencio_y_dice_guardado"
-Cohesion: 0.17
-Nodes (8): _base(), test_cap_ilegible_se_descarta_en_silencio_y_dice_guardado(), test_endpoint_settings_guarda_target_2000(), test_settings_js_number_de_cap_con_coma_viaja_como_null(), test_target_de_goal_fuera_de_banda_se_rechaza(), test_target_manual_fuera_de_banda_se_rechaza(), 1. Las metas de ACoS y el techo de puja se guardan sin ningún rango (dinero), 9. Un tope diario mal escrito se tira en silencio y la pantalla dice «Guardado»
+### Community 553 - "test_rev_settings.py"
+Cohesion: 0.06
+Nodes (25): test_campanas_30d_y_resumen_30d_dan_el_mismo_gasto_a_las_21h_cdmx(), _base(), test_cap_ilegible_se_descarta_en_silencio_y_dice_guardado(), test_endpoint_settings_guarda_target_2000(), test_error_422_de_settings_es_texto_legible(), test_settings_js_number_de_cap_con_coma_viaja_como_null(), test_target_de_goal_fuera_de_banda_se_rechaza(), test_target_manual_fuera_de_banda_se_rechaza() (+17 more)
 
 ### Community 554 - "0.b: comandos, salidas y SHA"
 Cohesion: 0.22
@@ -3432,12 +3516,12 @@ Cohesion: 0.22
 Nodes (9): steps, name, run, uses, with, path, persist-credentials, ref (+1 more)
 
 ### Community 574 - "DESPLIEGUE 01 — La guarda de despliegue no espera a un harvest en `pending_veto`"
-Cohesion: 0.29
-Nodes (6): Cambio, DESPLIEGUE 01 — La guarda de despliegue no espera a un harvest en `pending_veto`, Fuera de alcance, Matriz de fallos, Problema, Pruebas
+Cohesion: 0.20
+Nodes (9): Cambio, DESPLIEGUE 01 — La guarda de despliegue no espera a un harvest en `pending_veto`, Fuera de alcance, Hallazgos, Matriz de fallos, Problema, Pruebas, Veredicto del revisor (+1 more)
 
-### Community 577 - "ssh"
-Cohesion: 0.17
-Nodes (11): Despliegue por el motor, ssh(), Cómo se corre, D.0 — base de producción lista para la sonda (REPRICING 01), Después de la corrida (lead), Ensayo del lead, Qué hace, en orden, 8. Reproducir (+3 more)
+### Community 577 - "D.0 — base de producción lista para la sonda (REPRICING 01)"
+Cohesion: 0.33
+Nodes (5): Cómo se corre, D.0 — base de producción lista para la sonda (REPRICING 01), Después de la corrida (lead), Ensayo del lead, Qué hace, en orden
 
 ### Community 578 - "C.5 — absorcion opcion b (el nuestro absorbe al otro)"
 Cohesion: 0.25
@@ -3447,9 +3531,9 @@ Nodes (7): Bateria completa local (UNA sola corrida, summa-gate regla 1), C.5 �
 Cohesion: 0.25
 Nodes (7): #333 — A.2 `resultado de ingesta por perfil y reporte`, #334 — C.2 `medir replay economico sin lookahead`, #335 — B.3 `replay y version de cooldown PAUSE tras BID`, #339 — B.2a `flag off para PAUSE sin cooldown de BID`, Adenda 2026-09-26 (post-rebase; el veredicto NO LISTO de arriba aplica solo al SHA pre-rebase `97d74388`), H3 — pre-verificacion de merges (2026-09-25T00:57Z, solo lectura), Resumen
 
-### Community 580 - "Banda de cero ventas + guarda de entidad sin trafico — APROBADA por el dueno el 2026-09-03 (A' + C; B no)"
-Cohesion: 0.17
-Nodes (11): Banda de cero ventas + guarda de entidad sin trafico — APROBADA por el dueno el 2026-09-03 (A' + C; B no), Decision del dueno (2026-09-03) — SELLADO, Evidencia (base viva, 3 dias de shadow), Invariantes que cualquier opcion debe respetar, Lo que un experto haria distinto, Opcion A — Banda dura de cero ventas en el bid (minima), Opcion B — Umbral de pause secundario para cero ventas, Opcion C — Sin ajustes inertes + VISIBILIZAR, no silenciar (corregida por el dueno 2026-08-26) (+3 more)
+### Community 580 - "_body_de"
+Cohesion: 0.10
+Nodes (20): Los siete puntos, con lo que exige cada uno, _body_de(), _body_plpgsql(), _mapeo_cap_de_cuerpo(), _pares_de_transiciones(), test_0002_apply_queue_nace_pending_veto(), test_0002_fila_shadow_jamas_sale_del_permetro_veto_descartar(), test_0002_harvest_job_sella_progresion() (+12 more)
 
 ### Community 581 - "Brief común: cacería de bugs peligrosos en ORBIT 07"
 Cohesion: 0.25
@@ -3460,8 +3544,8 @@ Cohesion: 0.25
 Nodes (7): Brief común: cacería de bugs peligrosos en toda la app Orbit, Dónde trabajar, Estado real (comprobado hoy, 2026-11-09), Formato del archivo de salida (en español), Meta del dueño, Qué cuenta como hallazgo, Reglas
 
 ### Community 583 - "Revisión: fábrica de campañas y catálogo de productos"
-Cohesion: 0.17
-Nodes (11): 1. El servidor saca anuncios por «sin pedidos» sin comprobar que el producto de verdad no vendió, 2. Las semillas de un producto salen de las ventas de OTROS productos (NH- y SET- incluidos), 3. La exact nace con keywords que también viven en phrase y broad, sin negative cruzado, 4. «Pausar» un lote interrumpido deja viva una campaña cuyo id sí se conoce, y el lote dice «Pausado» (impacto bajo), 5. La lista de candidatos a impulso suma clics de otro SKU del mismo ASIN (latente), Cómo funciona, Fallas (con reproducción), Qué comprobé que está bien (+3 more)
+Cohesion: 0.14
+Nodes (12): 1. El servidor saca anuncios por «sin pedidos» sin comprobar que el producto de verdad no vendió, 2. Las semillas de un producto salen de las ventas de OTROS productos (NH- y SET- incluidos), 3. La exact nace con keywords que también viven en phrase y broad, sin negative cruzado, 4. «Pausar» un lote interrumpido deja viva una campaña cuyo id sí se conoce, y el lote dice «Pausado» (impacto bajo), 5. La lista de candidatos a impulso suma clics de otro SKU del mismo ASIN (latente), Cómo funciona, Fallas (con reproducción), Qué comprobé que está bien (+4 more)
 
 ### Community 584 - "Prototipos sobre datos reales (2026-10-09)"
 Cohesion: 0.25
@@ -3484,12 +3568,12 @@ Cohesion: 0.46
 Nodes (7): cuerpo(), gastos_en_dos_decimales(), http(), lee(), moneda_y_plataforma(), revisa(), checklist.sh script
 
 ### Community 589 - "R09-J: candado de esquema impulso -> grupo tipo impulso (migracion 0072)"
-Cohesion: 0.12
-Nodes (13): Consulta de aplicada (para desplegar.sh), Dato real antes de escribir (regla 8), Ensayo, Mutante, Prueba primero, R09-E: GRANT SELECT explicito sobre v_impulso_estado (migracion 0071), Ajuste de relectura, Consulta de aplicada (para desplegar.sh) (+5 more)
+Cohesion: 0.25
+Nodes (7): Ajuste de relectura, Consulta de aplicada (para desplegar.sh), Ensayo, FK o trigger, Mutante, Prueba primero, R09-J: candado de esquema impulso -> grupo tipo impulso (migracion 0072)
 
-### Community 590 - "_RutaFabrica"
-Cohesion: 0.10
-Nodes (17): _RutaFabrica, sin_input_privado(), Ajuste tras la revision: el 422 del plan conserva el motivo, Ajuste tras la revision: el impulso se mide por campana, Bloque X - diferencia entre las cifras del plan y los datos medidos, Forma final, Lo que dicen el plan y el diseno, Lo que dicen los datos (+9 more)
+### Community 590 - "CLARIDAD 01: causas encontradas (2026-11-08)"
+Cohesion: 0.25
+Nodes (7): CLARIDAD 01: causas encontradas (2026-11-08), Formato, Inertes tarda 235 s, Jev no corre desde el 2026-10-21 (Gasto sin venta vacía), Motor de precios con universo de más, Propuestas no dice la verdad, Subfamilia
 
 ### Community 591 - "Prototipos que cambiaron el diseño (2026-10-04)"
 Cohesion: 0.25
@@ -3532,20 +3616,20 @@ Cohesion: 0.25
 Nodes (7): Candidatos (Store, verificado 2026-09-08), Corridas minimas (con go 2026-09-08), Cuenta (verificado), Rating/count via junglee/Amazon-crawler (VERIFICADO 2026-09-08), REPUTACION 01 / 0.2 — Sonda Apify (CERRADA), Tabla recurrencia×cobertura definitiva (snapshots Amazon), Tabla recurrencia×cobertura (HIPOTESIS hasta corrida minima)
 
 ### Community 601 - "Corrección integral sobre `1a97cec5` (RESUMEN-ADS-01)"
-Cohesion: 0.25
-Nodes (7): Corrección integral sobre `1a97cec5` (RESUMEN-ADS-01), Offsets que desbordaban `datetime`, Pendientes reales, Perf y reinicio, Pruebas y gates, Qué se corrigió, Repros antes/después
+Cohesion: 0.22
+Nodes (8): Corrección integral sobre `1a97cec5` (RESUMEN-ADS-01), Offsets que desbordaban `datetime`, Pendientes reales, Perf y reinicio, Pruebas y gates, Qué se corrigió, Repros antes/después, test_updated_at_con_fraccion_o_anio_desbordado_se_rechaza()
 
-### Community 602 - "test_concurrencia_observed_at_se_toma_bajo_el_candado"
-Cohesion: 0.40
-Nodes (3): _espera_lock(), test_concurrencia_observed_at_se_toma_bajo_el_candado(), corre_ingesta()
+### Community 602 - "ingest_meli_ads"
+Cohesion: 0.13
+Nodes (19): ingest_meli_ads(), recopia_baja_id(), base_temporal(), corrida_ausente(), cuerpo(), duplicados_conflicting(), cuerpo(), updated_at_invalido() (+11 more)
 
-### Community 603 - "test_aplica_bids_cupo_tres_descarta_heredado_aunque_mas_gasto"
-Cohesion: 0.20
-Nodes (6): _decision_cupo(), _kw_con_state(), _lists(), _obj_de_put(), test_aplica_bids_cupo_dos_aplica_regreso_y_propio_descarta_resto(), test_aplica_bids_cupo_tres_descarta_heredado_aunque_mas_gasto()
+### Community 603 - "A.6 — bloque R2 (L1, L2, L14, L15, R2, R3, R4 + A1, L8, B1, B2, B3, B4, R1)"
+Cohesion: 0.10
+Nodes (12): porcentaje_ui(), A.6 — bloque R2 (L1, L2, L14, L15, R2, R3, R4 + A1, L8, B1, B2, B3, B4, R1), A.6 — bloque R3 (N2 + kimi r3-3, solo tests), _r2b_cambio(), _r2b_fila_subir_live(), _r3_fila_bajar_live(), test_r2_r4_avisar_precio_docstring_declara_residuo_segunda_corrida(), test_r2b_a1_live_cambio_error_como_esta() (+4 more)
 
 ### Community 604 - "Brief para Muse: FABRICA 02 (F2) — tarea A.2, migración `0038`"
-Cohesion: 0.20
-Nodes (9): Antes de escribir una línea, Brief para Muse: FABRICA 02 (F2) — tarea A.2, migración `0038`, DoD — tests con rol real, rojo primero, Entrega, Lo que A.1 dejó esperándote — y es parte de tu DoD, Los siete puntos, con lo que exige cada uno, Número y naturaleza, Reglas de proceso (el lead las verifica) (+1 more)
+Cohesion: 0.25
+Nodes (7): Antes de escribir una línea, Brief para Muse: FABRICA 02 (F2) — tarea A.2, migración `0038`, DoD — tests con rol real, rojo primero, Entrega, Lo que A.1 dejó esperándote — y es parte de tu DoD, Número y naturaleza, Reglas de proceso (el lead las verifica)
 
 ### Community 605 - "Brief para GLM: FABRICA 02 (F2) — tarea A.3a"
 Cohesion: 0.25
@@ -3564,36 +3648,36 @@ Cohesion: 0.25
 Nodes (7): (a) Simetria cancelar-antes-de-abrir en comprobar_atraso, (b) Tests rojo->verde: SI discriminan, Bloqueantes, (c) DoD H4.2/A.3: incompleto (ver bloqueante 2), Cross-review A.3 — draft 340 @ 2872567 (opus, independiente), (d) Merge de master: OK salvo 1 rojo, Observaciones (no bloqueantes)
 
 ### Community 610 - "reancle_goals_s4.py"
-Cohesion: 0.11
-Nodes (19): cerrar_goal(), test_arreglos05_k_calcular_goal_equivalente_us_s4_exacto(), test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte(), test_reancle_goals_s4_en_pg16(), test_reancle_preserva_precio_objetivo_exacto(), aplicar_reancle(), aplicar_reversa_reancle(), calcular_goal_equivalente_s4() (+11 more)
+Cohesion: 0.14
+Nodes (15): cerrar_goal(), test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte(), test_reancle_goals_s4_en_pg16(), aplicar_reancle(), aplicar_reversa_reancle(), _cargar_politicas_s4(), _comp(), construir_plan_reancle() (+7 more)
 
-### Community 612 - "AUTO-03, candidato B (sombra completa primero): rationale"
-Cohesion: 0.18
-Nodes (10): Alternatives considered, AUTO-03, candidato B (sombra completa primero): rationale, Chequeo de banderas rojas, Next implementation step, Open questions and risks, Problem, Salida de `motor valida`, Synthesis decision (+2 more)
+### Community 612 - "H-H3. La primera falla de SP-API (5xx/red/contrato) queda sin aviso"
+Cohesion: 0.10
+Nodes (20): _racha_fallida(), Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, H-H3. La primera falla de SP-API (5xx/red/contrato) queda sin aviso, Prueba (+12 more)
 
 ### Community 613 - "_fila_a_observacion"
 Cohesion: 0.18
 Nodes (5): _fila_a_observacion(), ObservacionDisponibilidad, oferta_destacada_desde_observacion(), _parsear_fetched_at(), test_oferta_destacada_desde_observacion_todos_los_estados()
 
 ### Community 614 - "features/README.md"
-Cohesion: 0.03
-Nodes (45): Búsquedas que gastan sin vender (`/busquedas-sin-venta`), Driving it with curl, Operaciones prohibidas en baseline, Sub-features, Contribucion, Driving it with curl, Gotchas, How to get to it (user POV) (+37 more)
+Cohesion: 0.07
+Nodes (22): Búsquedas que gastan sin vender (`/busquedas-sin-venta`), Driving it with curl, Operaciones prohibidas en baseline, Sub-features, Contribucion, Driving it with curl, Gotchas, How to get to it (user POV) (+14 more)
 
 ### Community 615 - "Orbit — Rediseño de la página Contribución (`/contribucion`)"
 Cohesion: 0.29
 Nodes (6): Antes de desplegar, Barra de rango, Clase por signo (solo presentación), Estructura, Orbit — Rediseño de la página Contribución (`/contribucion`), Reglas generales
 
-### Community 616 - "cierre-p03-2026-11-27.md"
-Cohesion: 0.33
-Nodes (6): 1. Decisiones de producto del dueño, 2. Evidencia empírica en producción (`goncloud`, solo lectura), 3. Despliegue y encendido autorizado en `live`, A. Backtest histórico punto-en-el-tiempo (46 días, 443 hojas, `2026-10-12` → `2026-11-27`), B. Verificación directa del código desplegado (`56671091`) en `orbit-app-1`, Cierre operativo P03: ADS PROTECCIÓN 01 — `economic_pause_v2` en `live` (2026-11-27 UTC)
+### Community 616 - "test_arreglos04_w_e_ruido_api_y_html_coexisten_madurez_y_cobertura"
+Cohesion: 0.13
+Nodes (13): Cambios de contrato e invariantes, Corrida final con PostgreSQL 16 (W-E.5, W-E.6), Evidencia en rojo (antes del arreglo), Evidencia en verde (con el arreglo), Feature Map y recorrido local real de pantallas, W-E / TN15: madurez de 10 dias en busquedas sin venta, corte D-9 y cobertura en ruido, test_15_ruido_no_publica_acos_con_gasto_desconocido(), test_control_contrato_resumen_conserva_desconocido_y_csp() (+5 more)
 
-### Community 617 - "_VivoFijo"
-Cohesion: 0.18
-Nodes (6): 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde focalizado (después de implementar), 4. Desviaciones con razón, S.4: deja de congelar por errores sin efecto — evidencia, _VivoFijo
+### Community 617 - "freno_por_error"
+Cohesion: 0.07
+Nodes (22): cerrar_huerfanas(), freno_por_error(), 1. Archivos, 2. Rojo TDD (antes de implementar), 3. Verde focalizado (después de implementar), 4. Desviaciones con razón, S.4: deja de congelar por errores sin efecto — evidencia, M0 — OBLIGATORIO: el cooldown ignora un error con readback nuevo (+14 more)
 
 ### Community 618 - "ARREGLOS 04 — cierre"
-Cohesion: 0.29
-Nodes (6): ARREGLOS 04 — cierre, Cómo reproducir, Los 21 bloques, Los ocho casos, sobre el SHA integrado, Qué queda fuera de este cierre, W-D.5, comparación después del desplegar
+Cohesion: 0.25
+Nodes (7): ARREGLOS 04 — cierre, Cómo reproducir, Los 21 bloques, Los ocho casos, sobre el SHA integrado, Qué queda fuera de este cierre, Servidor, W-D.5, comparación después del desplegar
 
 ### Community 619 - "Bloque Z: plan de cierre de ARREGLOS 05"
 Cohesion: 0.29
@@ -3627,13 +3711,17 @@ Nodes (5): aplicar(), reversa_de(), senales(), ensayo.sh script, volcar()
 Cohesion: 0.57
 Nodes (6): aplicada(), guardas_proceso(), huella_cron(), md5_de(), q(), desplegar.sh script
 
-### Community 627 - "M.3: comandos, salidas y SHA"
-Cohesion: 0.29
-Nodes (6): 1. Prueba primero: rojo por la razon correcta, 2. Comprueba del paso (todos en verde), 3. Mutantes obligatorios (3/3 muertos, ver `mutantes.md`), 5. Ruff a tocados, 6. Archivos, M.3: comandos, salidas y SHA
+### Community 627 - "_comparacion"
+Cohesion: 0.12
+Nodes (10): _abstenciones_de(), _bloque(), _celda(), _comparacion(), _en_utc(), _encogimiento(), _fila_ciclo(), TN15 — Cobertura antes de dividir (+2 more)
 
 ### Community 628 - "Fase 2: despliegue y recibo"
-Cohesion: 0.20
-Nodes (10): Checklist, Despliegue real, Ensayo de solo lectura, Fase 2: despliegue y recibo, Huella del codigo, Lectura RO de esquema, Migracion y reversa, Produccion: modos retirados y conservados (+2 more)
+Cohesion: 0.18
+Nodes (11): Checklist, Despliegue real, Ensayo de solo lectura, Fase 2: despliegue y recibo, Huella del codigo, Lectura RO de esquema, Migracion y reversa, Produccion: modos retirados y conservados (+3 more)
+
+### Community 629 - "_ConexionSinBase"
+Cohesion: 0.13
+Nodes (6): _ConexionSinBase, _copia(), corre(), _Cursor, _sin_meli(), _SinFees
 
 ### Community 630 - "S.0 — Nota de ejecucion de la sonda de latencia"
 Cohesion: 0.29
@@ -3663,9 +3751,9 @@ Nodes (6): 0.3 — Tarifa de TypeSafe y costo del piloto y del prototipo (2026-1
 Cohesion: 0.43
 Nodes (4): cortes_senal(), lee(), revisa(), checklist.sh script
 
-### Community 637 - "R01-B1: migracion 0074"
-Cohesion: 0.29
-Nodes (6): 0074 libre, Baterias, Commits, Pendiente, Que quedo, R01-B1: migracion 0074
+### Community 637 - "_fugas_patch_crudos"
+Cohesion: 0.11
+Nodes (10): C3 — verbo buscado en la línea completa (`tests/test_architecture.py`), _fugas_patch_crudos(), _sin_comentario(), test_precio_write_frontera_caza_formas_con_espacio(), test_precio_write_frontera_caza_llamada_ejecutable_con_prefijo(), test_precio_write_frontera_caza_patch_crudo(), test_precio_write_frontera_caza_prefijo_con_llamada_con_espacios(), test_precio_write_frontera_comentario_con_patch_no_es_fuga() (+2 more)
 
 ### Community 638 - "R01-B3: aprobar, rechazar, quitar y reconciliar"
 Cohesion: 0.29
@@ -3711,9 +3799,9 @@ Nodes (5): aplicar(), reversa_de(), senales(), ensayo.sh script, volcar()
 Cohesion: 0.48
 Nodes (5): compara(), conteo(), sembrar(), comparar.sh script, tool()
 
-### Community 649 - "test_flujo_js_comparador_etiquetas_orden_filtro_y_cero_escrituras"
-Cohesion: 0.20
-Nodes (7): Cambios, Dato real antes de las pruebas, GREEN local, ORBIT 19: correcciones del cross review Grok/Kimi, Regresiones RED contra el codigo anterior, test_flujo_js_comparador_etiquetas_orden_filtro_y_cero_escrituras(), test_flujo_js_comparador_recibe_objetivo_manual_y_derivado()
+### Community 649 - "Forma"
+Cohesion: 0.11
+Nodes (19): Alternativas consideradas, Correcciones posteriores al sello, Costos aceptados, Decisión de síntesis, Diseño de JEV ADS 02: la señal por búsqueda-en-grupo, El trabajo fuera del ciclo, Forma, Orden de entrega (+11 more)
 
 ### Community 650 - "RESUMEN-ADS-01 — Puerta de fuente (inspección de solo lectura)"
 Cohesion: 0.29
@@ -3726,14 +3814,6 @@ Nodes (6): Comando exacto, Evidencia previa citada, Procedencia de `--seller-id`
 ### Community 652 - "Orbit Bench v1"
 Cohesion: 0.29
 Nodes (6): Alcance, CLI y ciclo de vida, Contrato de los casos, Orbit Bench v1, Rubrica, Verificacion
-
-### Community 653 - "Diseño sintetizado: una sola política de bid por niveles, y el impulso por producto"
-Cohesion: 0.20
-Nodes (10): Alternatives considered, Decisiones del dueño (2026-10-09, cerradas), Diseño sintetizado: una sola política de bid por niveles, y el impulso por producto, Lo que corre el cron (UTC), Lo que ve y hace el dueño, Next implementation step, Open questions and risks, Problem (+2 more)
-
-### Community 654 - "_PausaAntesLock"
-Cohesion: 0.22
-Nodes (3): _PausaAntesLock, test_marca_es_el_maximo_entre_corridas_y_no_el_id(), recopia_baja_id()
 
 ### Community 655 - "ai-review-publish.yml"
 Cohesion: 0.29
@@ -3755,9 +3835,9 @@ Nodes (6): Evidencia y memoria consultadas, Gates de planificación, Puntuación
 Cohesion: 0.29
 Nodes (6): B1: resuelto, B2: resuelto, Merge f31058d: limpio, Mutantes, Observaciones (no bloqueantes), Re-review A.3-R2 — draft 340 @ 336afd3 (opus, independiente)
 
-### Community 660 - ".desplegar"
-Cohesion: 0.24
-Nodes (9): test_arreglos01_n_el_despliegue_instala_el_bloque_orbit(), test_d_rollback_no_toca_otro_sha_ni_abortado(), test_e_guarda_ocupada_sale_75_sin_cambiar_nada(), test_k_guarda_ocupada_y_reversa_incompleta_sale_1_y_el_motor_la_termina(), test_p_candado_ocupado(), test_refresh_estimacion_desplegar_lo_instala_el_checklist_lo_exige_y_el_rollback_lo_restaura(), test_t_migracion_que_revienta_no_deja_nada(), test_u_lectura_vigente_fallida_no_anota_ni_muta() (+1 more)
+### Community 660 - "Resultado del bloque G: un termino reobservado no revierte todo el lote"
+Cohesion: 0.11
+Nodes (17): Acepta (salida completa en `G/acepta.txt`, partes en `G/acepta-1..3.txt`), Checklist, Despliegue real, Ensayo de solo lectura, Fase 2: despliegue y recibo, Foto de produccion (solo lectura), Lectura RO de produccion (`previa-fase2.txt`), Migracion (+9 more)
 
 ### Community 661 - "_v_tacos_viva"
 Cohesion: 0.10
@@ -3784,12 +3864,16 @@ Cohesion: 0.22
 Nodes (9): D.1.0 Precondiciones (solo lectura, sin go), D.1.1 Decisión del cap y config nueva (go del dueño), D.1.2 Backup del schema, D.1.3 Migración 0038 en una transacción y verificación como lector, D.1.4 Deploy del código y smoke de lectura, D.1.5 Verificación de apagado (no es la reversa), D.2 Limpiar la terna del grupo 1 (go del dueño), D.3 Primer harvest de grupo en vivo y ensayo de reversa (+1 more)
 
 ### Community 667 - "test_presupuesto_de_tamano_por_modulo"
-Cohesion: 0.22
-Nodes (7): Pruebas vecinas de los módulos tocados, Pruebas y verificacion, BASE.0 Rebase, contratos vigentes y diferencias de entorno, Fixtures y diferencias de entorno registradas, Rebase y firmas de arranque, 4. Estado de las corridas amplias (descartadas por el dueño), test_presupuesto_de_tamano_por_modulo()
+Cohesion: 0.25
+Nodes (6): Pruebas vecinas de los módulos tocados, 4. Estado de las corridas amplias (descartadas por el dueño), Reglas duras, Global Constraints, test_imports_del_cliente_de_escritura_acotados(), test_presupuesto_de_tamano_por_modulo()
 
 ### Community 668 - "I-H4. Ninguna cifra de dinero tecleada por una persona tiene tope superior"
-Cohesion: 0.22
-Nodes (9): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, I-H4. Ninguna cifra de dinero tecleada por una persona tiene tope superior, Prueba, Tamaño (+1 more)
+Cohesion: 0.25
+Nodes (8): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, I-H4. Ninguna cifra de dinero tecleada por una persona tiene tope superior, Prueba, Tamaño, Uso primero
+
+### Community 669 - "_negativo"
+Cohesion: 0.11
+Nodes (9): _negativo(), test_arreglos01_b_termino_que_es_keyword_propia_no_da_negative_ni_harvest(), test_asin_like_skip_en_negative_y_en_harvest(), test_clicks_o_cost_none_negative_dato_faltante(), test_entidad_6_fechas_todos_skip_incluido_el_que_cumpliria(), test_negative_borde_exacto_us_clicks_20_cost_8(), test_negative_clicks_19_no(), test_negative_cost_129_99_no_mx() (+1 more)
 
 ### Community 670 - "Settings (`/settings`)"
 Cohesion: 0.33
@@ -3805,7 +3889,7 @@ Nodes (5): Causa y correccion, Comprobacion real posterior, Correccion del abort
 
 ### Community 673 - "B-D: revision en Amazon de los bloqueos aplicados"
 Cohesion: 0.33
-Nodes (5): B-D.1 Inventario (solo lectura), B-D.3 Lectura final, B-D: revision en Amazon de los bloqueos aplicados, Reversa, Riesgo conocido y fuera de alcance
+Nodes (5): B-D.3 Lectura final, B-D: revision en Amazon de los bloqueos aplicados, Pruebas y verificacion, Reversa, Riesgo conocido y fuera de alcance
 
 ### Community 674 - "Grounding arquitectonico — Orbit, ff03ed61"
 Cohesion: 0.33
@@ -3823,9 +3907,9 @@ Nodes (5): Grupo ads-decision (qué decide el motor de Ads), Grupo ads-escritura
 Cohesion: 0.33
 Nodes (5): Encargo común de los lectores frescos del plan AUTO-03, Formato de salida, Las cuatro fallas que siempre aparecen, Qué leer, en orden, Qué puedes ejecutar y qué no
 
-### Community 678 - "E/B6b — cierre de ledger (cc:DONE + seguimientos R1-R20 + triage)"
-Cohesion: 0.22
-Nodes (8): Alcance, Comandos, E/B6b — cierre de ledger (cc:DONE + seguimientos R1-R20 + triage), Límites, Precondiciones verificadas, Residuales R1-R20 (TAREA 2), Triage (TAREA 3), Verificación de evidencia por fila (TAREA 1)
+### Community 678 - "test_soltar_que_falla_no_enmascara"
+Cohesion: 0.12
+Nodes (11): M1 — `test_s1_ocho_live_mueven_precio`, M2 — `test_s1_segunda_corrida_aplica_lo_pendiente`, M3 — `test_s1_corrida_abre_cierra_y_aborta_la_anterior`, M4 — `test_s1_config_sin_caps_no_detiene`, M5 — `test_s1_corrida_no_toca_apply_quota_state`, M6 — `test_0058_rechaza_l_valor_sin_origen_y_mover_sin_verificacion`, M7 — `test_0058_reversa_quita_los_dos_check`, S.1: mutantes (uno por prueba nueva) (+3 more)
 
 ### Community 679 - "bids-02/ejecucion/D.2/ensayo.sh"
 Cohesion: 0.53
@@ -3920,8 +4004,8 @@ Cohesion: 0.47
 Nodes (3): q(), revisa(), checklist.sh script
 
 ### Community 702 - "S.2: comandos, salidas y SHA"
-Cohesion: 0.33
-Nodes (5): Comprueba final (tras implementar + revertir los 11 mutantes), Linea base (arbol limpio), Re-corrida J2 sobre el commit del PR (arbol limpio, F1), Rojo de "Pruebas primero" (TDD), S.2: comandos, salidas y SHA
+Cohesion: 0.29
+Nodes (6): Comprueba final (tras implementar + revertir los 11 mutantes), Linea base (arbol limpio), Re-corrida J2 sobre el commit del PR (arbol limpio, F1), Rojo de "Pruebas primero" (TDD), S.2: comandos, salidas y SHA, Sondeo previo al traslado (descartable, /tmp/s2-sondeo-enriquecer.py)
 
 ### Community 703 - "R01-B4: rutas y pantalla del bloqueo"
 Cohesion: 0.33
@@ -3947,17 +4031,17 @@ Nodes (5): Alcance revisado, Evidencia, ORBIT 19 A.R - revision independiente de
 Cohesion: 0.33
 Nodes (5): Lint / formato, ORBIT 19 / B.1 — Reporte de pruebas, Pendiente para el lead, pytest_focal, Regresiones vecinas
 
-### Community 709 - "_compose_log"
-Cohesion: 0.22
-Nodes (5): _compose_log(), test_arreglos01_m_con_app_cli_vivo_el_despliegue_no_recrea_y_sale_75(), test_arreglos01_m_docker_top_con_contenedor_parado_recrea_y_sale_0(), test_arreglos01_m_docker_top_con_error_desconocido_aborta_sin_recrear(), test_arreglos01_m_la_espera_no_pasa_del_tope_del_motor()
+### Community 709 - "estimacion.py"
+Cohesion: 0.18
+Nodes (6): ResultadoResolucionOferta, construir_fee_outcome_canonical_meli(), construir_oferta_canonical_input_meli(), construir_oferta_source_event_id_meli(), _decimal(), _variantes_sin_mapear()
 
 ### Community 710 - "Revision de avisos de la noche del 25 de octubre de 2026"
 Cohesion: 0.25
 Nodes (7): Harvest pendiente, no fallo, Otros avisos, Precios Amazon sin evaluar, Presupuestos, Prioridad confirmada: precios Mercado Libre, Recomendacion unica, Revision de avisos de la noche del 25 de octubre de 2026
 
-### Community 711 - "ORBIT 19 / B.5 — Reporte de pruebas del comparador UI"
-Cohesion: 0.22
-Nodes (7): Alcance, App en vivo con la DB sembrada, Capturas, ORBIT 19 / B.5 — Reporte de pruebas del comparador UI, pytest focal, Ruff, test_comparador_renderiza_controles_de_orden_filtro_y_sin_por_probar()
+### Community 711 - "_harvesteable"
+Cohesion: 0.15
+Nodes (8): AgregadoTermino, _harvesteable(), _term(), test_harvest_ad_revenue_cero_solo_pasa_con_cost_cero(), test_harvest_moneda_de_config_incoherente_con_plataforma(), test_moneda_incoherente_skip_harvest(), test_orders_2_habilita_orders_1_sin_banda(), test_ventanas_y_data_observed_at_por_camino()
 
 ### Community 712 - "ORBIT 19 - Deploy final y auditoria de integracion"
 Cohesion: 0.33
@@ -3982,6 +4066,10 @@ Nodes (5): Composicion, GLM 5.2 (opencode): APROBADA con fixes, 0 bloqueantes, G
 ### Community 717 - "Mutantes de F.3"
 Cohesion: 0.33
 Nodes (5): Cotizador y partido (`app/estimacion_amazon.py`, registro en `universo.py`), Escenarios (`app/estimacion_repository.py`, `app/estimacion_universo.py`, `0055`), Fees (`app/estimacion_fees.py`), Insumos (`app/estimacion_insumos.py`), Mutantes de F.3
+
+### Community 718 - "REPRICING 02: el motor de precios en todas las plataformas"
+Cohesion: 0.12
+Nodes (16): Carril F: FBM de México y Estados Unidos, Carril G: goals en pantalla, Carril M: Mercado Libre, Carril S: seguridad sin cupo y avisos, Contratos, Corte 0: separar lo compartido, Criterios de encendido, Despliegues y encendido (+8 more)
 
 ### Community 719 - "Mutantes de S.7"
 Cohesion: 0.33
@@ -4031,29 +4119,29 @@ Nodes (6): pr_number, description, required, type, workflow_dispatch, inputs
 Cohesion: 0.33
 Nodes (5): Lectura obligatoria, ORBIT 17 — Brief para GLM: tareas 4 y 5 de FABRICA 01, Preparacion y limites, Resultado esperado, Verificacion y entrega
 
-### Community 731 - "ORBIT 17 — Brief para GLM: tarea 6 de FABRICA 01"
-Cohesion: 0.33
-Nodes (5): Base y lectura, Comportamiento que debe quedar probado, Criterio de cierre, ORBIT 17 — Brief para GLM: tarea 6 de FABRICA 01, Proceso y pruebas
+### Community 731 - "test_g1_aplicar_live_valor_sin_derivar_omite_y_confirma"
+Cohesion: 0.21
+Nodes (11): _componentes(), _costo(), _escenario(), _fee(), _oferta(), _politica(), _run(), test_g1_aplicar_live_valor_sin_derivar_omite_y_confirma() (+3 more)
 
-### Community 732 - "Resultado del bloque K: adjudicar la sospecha sobre impuesto de comisiones"
-Cohesion: 0.25
-Nodes (7): Archivos cambiados, Cambio de calculo y reversa (K.2 — Forma A + re-anclaje US), Decision K.2 (actualizada 2026-11-25): MX, MeLi y Amazon US adjudicados y cerrados, Fase 2, Resultado del bloque K: adjudicar la sospecha sobre impuesto de comisiones, Reversa, Verificacion
+### Community 732 - "test_arreglos05_g_sello.py"
+Cohesion: 0.30
+Nodes (10): Fila G.1, _clave(), _corre_lote(), _mundo(), _por_kind(), _reobserva_buena_yarda(), test_arreglos05_g_lote_mixto_reobservado_se_confirma(), test_arreglos05_g_replay_igual_y_decisiones_conservadas() (+2 more)
 
 ### Community 733 - "Brief para Muse: ronda de correcciones del PR #258 (F2 · A.0 + A.1)"
 Cohesion: 0.33
 Nodes (5): Brief para Muse: ronda de correcciones del PR #258 (F2 · A.0 + A.1), Los cuatro huecos de test (mutantes que sobrevivieron), Los tres de CodeRabbit — los tres válidos, Proceso, Resultado de la ronda (cierre del lead, 2026-09-13)
 
-### Community 734 - "U4. E-H2: `piso_aprendido` solo de regresos que deshacen recortes"
-Cohesion: 0.25
-Nodes (8): Alternativas, Cambio en vivo, Datos que ya existen, Forma, Prueba (dinero), Tamaño, U4. E-H2: `piso_aprendido` solo de regresos que deshacen recortes, Uso primero
+### Community 734 - "calcular.py"
+Cohesion: 0.16
+Nodes (11): calcular(), convertir(), decimal(), Adenda CodeRabbit (CR-1 + CR-2a, seccion 5 cierre), Mutantes M.3 (39/39 muertos), Adenda CodeRabbit (cierre seccion 5, PR #456), Composicion, Individuales rechazados (con razon) (+3 more)
 
-### Community 735 - "F-H1. `reconcilia_bids` reenvía el bid viejo sin mirar modo ni decisiones más nuevas"
-Cohesion: 0.25
-Nodes (8): Alternativas, Cambio de comportamiento en vivo, Datos que ya existen, F-H1. `reconcilia_bids` reenvía el bid viejo sin mirar modo ni decisiones más nuevas, Forma, Prueba, Tamaño, Uso primero
+### Community 735 - "JEV ADS 02 — la señal por búsqueda-en-grupo"
+Cohesion: 0.13
+Nodes (15): Bloque E — efectos, todos condicionales, Bloque S — la señal (opciones 1, 2 y 4), Cierre, Contratos, Criterios medidos, Fase 0 — bases, Fase 5 — opción 5: filtrar semillas en la fábrica, Huecos conocidos (+7 more)
 
-### Community 736 - "Hallazgos confirmados"
-Cohesion: 0.25
-Nodes (7): C. Economía del último cambio de puja (M5/M6): resultado, H1. Una sola semana con ruido frena las subidas de una hoja rentable hasta 74 días, H2. El freno de subida no actúa cuando la semana previa no tuvo ventas, H3. Un cambio de puja dentro de `[x-7, x-1]` deja de contar al pasar de D-90 y el episodio contaminado queda "maduro", H4. Con la protección por venta reciente, una hoja que antes se pausaba ahora puede recibir +15 %, Hallazgos confirmados, Sospechas sin confirmar
+### Community 736 - "test_chat_context_guard.py"
+Cohesion: 0.15
+Nodes (4): test_muerde_tambien_con_el_marker_cc_done(), evaluar(), _git(), main()
 
 ### Community 737 - "repos"
 Cohesion: 0.33
@@ -4063,13 +4151,13 @@ Nodes (5): id, repos, hooks, repo, rev
 Cohesion: 0.33
 Nodes (5): (1) Determinismo: SI, (2) Asserts: mas estrictos, ninguno debil, Alcance, Observaciones (no bloqueantes), Review A.3-R3 — diff obs4 784ae5f...6aed71b (opus, independiente)
 
-### Community 740 - "PausadorDeCampanas"
-Cohesion: 0.25
-Nodes (3): AccionVigia, PausadorDeCampanas, vigila()
+### Community 740 - "_R"
+Cohesion: 0.13
+Nodes (6): recommend_bids(), _ConnGuarda, _R, test_guarda_exige_cada_plataforma_y_placements_cuando_se_pide(), test_target_margen_del_ciclo_acepta_notes_como_string_json(), execute()
 
-### Community 743 - "test_ui_catalogo_sistema_a2.py"
-Cohesion: 0.47
-Nodes (3): test_cada_formulario_tiene_una_accion_primaria(), test_catalogo_usa_resumen_y_conserva_contenido(), test_sistema_usa_resumen_y_no_oculta_formularios()
+### Community 743 - "test_ui_navegacion.py"
+Cohesion: 0.19
+Nodes (9): _base(), test_crear_campana_es_accion_y_configuracion_es_destino(), test_el_shell_no_fija_dos_canales_ni_asume_amazon_o_meli(), test_encabezado_sin_rectangulos_de_contexto(), test_fabrica_marca_campanas_en_el_sidebar_no_solo_en_movil(), test_menu_mas_funciona_sin_badges_y_con_apis_caidas(), test_selector_plataforma_parcial_rail_y_hoja_sin_canales_fijos(), test_subnavegacion_agrupa_todas_las_rutas() (+1 more)
 
 ### Community 744 - "LEEME — verify/ de Orbit"
 Cohesion: 0.33
@@ -4087,21 +4175,21 @@ Nodes (8): Activación y reversa, Casos que sustentan la regla, Dónde la regla 
 Cohesion: 0.32
 Nodes (5): _campanas_r07h(), _siembra_ajuste_r07h(), _siembra_config_r07h(), test_r07h_dos_campanas_cada_una_contra_su_vigente(), test_r07h_no_ofrece_regresar_si_volvio_la_clase_aunque_otro_campo_cambio()
 
-### Community 748 - "_motivo_rechazo"
+### Community 748 - "FilaCosto"
 Cohesion: 0.29
-Nodes (3): _costo_decimal(), _motivo_rechazo(), test_costs_motivo_rechazo_no_crashea_con_float_gigante()
+Nodes (3): FilaCosto, _motivo_rechazo(), test_costs_motivo_rechazo_no_crashea_con_float_gigante()
 
-### Community 749 - "M.4: adaptador MeLi + cliente escritura (MercadoMeli + MeliWriteClient)"
-Cohesion: 0.29
-Nodes (5): validar_put_item(), Archivos, Decisiones selladas, M.4: adaptador MeLi + cliente escritura (MercadoMeli + MeliWriteClient), Verificacion
+### Community 749 - "Rationale del candidato A (rebanadas por capacidad), plan `decisiones-producto-01`"
+Cohesion: 0.14
+Nodes (13): Alternatives considered, Chequeo de banderas rojas, Cómo lo lee el agente del motor que implementa un bloque, Decisiones del dueño fijadas como supuestos, Llamadas resultantes en el código (derivadas de lo anterior), Mapa de las 28 restricciones, Next implementation step, Problem (+5 more)
 
-### Community 750 - "main"
-Cohesion: 0.38
-Nodes (5): _aplicador_falso(), _comprueba_reversa_automatica(), _handler_caso(), handler(), main()
+### Community 750 - "Brief para GLM: FABRICA 02 (F2) — tarea A.3"
+Cohesion: 0.14
+Nodes (13): 1. Sello, roster y compatibilidad, 2. LIST e identidad, 3. Ledger y recuperación de crash, 4. Reintentos y cierre, 5. Reversa, Antes de escribir una línea, Archivos y fronteras, Brief para GLM: FABRICA 02 (F2) — tarea A.3 (+5 more)
 
-### Community 751 - "U6. A-H3: M4 descarta en silencio un día reciente con métrica NULL (solo shadow)"
-Cohesion: 0.29
-Nodes (7): Alternativa, Datos que ya existen / en vivo, Forma, Prueba, Tamaño, U6. A-H3: M4 descarta en silencio un día reciente con métrica NULL (solo shadow), Uso primero
+### Community 751 - "test_ingesta_cron.py"
+Cohesion: 0.26
+Nodes (11): _bloque(), _instala(), _prepara(), test_cada_linea_del_bloque_lleva_su_job_key(), test_cada_linea_del_bloque_queda_una_sola_vez_y_las_viejas_se_boran(), test_el_diario_se_agenda_en_los_minutos_de_HORARIOS_INGESTA(), test_la_tabla_de_horarios_documenta_los_mismos_minutos(), test_la_tabla_documenta_ads_salud_que_instala_el_bloque() (+3 more)
 
 ### Community 752 - "C.2b — brief de decision para David (PENDIENTE, 2026-09-24)"
 Cohesion: 0.40
@@ -4203,9 +4291,9 @@ Nodes (3): lee_id(), post(), encender.sh script
 Cohesion: 0.40
 Nodes (4): Ajuste del verificador tras CI, Alcance, Comprobaciones, Crear campanas - Rediseño del handoff UI (1)
 
-### Community 781 - "G. Motor de precios (repricing): resultado"
-Cohesion: 0.29
-Nodes (6): G. Motor de precios (repricing): resultado, H2. Mercado Libre: el motor nunca escribe precio en publicaciones con variantes (33 de 45 goals live), y cada intento cuenta como error de escritura, H3. Un movimiento de precio legítimo dispara un falso «insumo sistémico» al día siguiente y retiene todo el universo con una causa falsa, Hallazgos confirmados, Sospechas sin confirmar, Zonas revisadas sin hallazgos (una línea cada una, con qué comprobaste)
+### Community 781 - "unidades_atrasadas"
+Cohesion: 0.15
+Nodes (11): unidades_atrasadas(), H1. Si el ciclo de pujas o la corrida de precios dejan de correr, nadie recibe aviso, H2. El ciclo y el vigía del impulso tienen un solo horario: si la ingesta llega tarde, ese día no corren, H3. La corrida de precios de las 13:10 no espera a la estimación: con la espera nueva al bridge, US puede perder el día sin aviso, H4. El despliegue recrea el contenedor sin volver a mirar si hay un ciclo o una corrida en vuelo, Hallazgos confirmados, J. Operación (cron, avisos, despliegue, base): resultado, Línea de tiempo UTC de un día (crontab de `gon` y de root, con la evidencia) (+3 more)
 
 ### Community 782 - "ingesta-01/ejecucion/D.1/desplegar.sh"
 Cohesion: 0.70
@@ -4271,9 +4359,9 @@ Nodes (4): ORBIT 19 / B.3 — Reporte de pruebas, Regresiones demostradas durant
 Cohesion: 0.40
 Nodes (4): Capturas, Nota de accesibilidad, ORBIT 19 / B.5 — Verificacion en navegador (lead), Resultados por caso
 
-### Community 798 - "Verificado y correcto"
-Cohesion: 0.29
-Nodes (6): 1. B-A.4: su `Acepta` no puede salir 0 aunque se haga exactamente lo que pide la fila, 2. B-A.2: la búsqueda de «nada lo usa» todavía incluye `archiva_inertes`, y eso dispara la orden de parar el bloque, 3. B-D.2: la reparación en Amazon se dispara también cuando no se pudo leer el estado, Bloqueantes, Lector ejecutor · ARREGLOS 04 (plan + DISENO.md + DISENO-bloqueos.md), Verificado y correcto
+### Community 798 - "_motivo_universo"
+Cohesion: 0.15
+Nodes (12): _motivo_universo(), Corregido en el spec v1.3 y el plan v1.2, Disputa abierta, que por eso es una tarea y no un hecho, Validación de las fases E, B y M — segunda ronda (2026-09-16), Verificado y correcto (no volver a gastar aquí), Hechos verificados que condicionan el plan (2026-09-15/16), Carril F: FBM de México y Estados Unidos, F.0: lee tres cosas de producción (+4 more)
 
 ### Community 799 - "repricing-02/ejecucion/D.1/rollback.sh"
 Cohesion: 0.70
@@ -4283,9 +4371,9 @@ Nodes (4): huella_cron(), q(), rollback.sh script, w()
 Cohesion: 0.70
 Nodes (4): q(), revertir_cron(), rollback.sh script, w()
 
-### Community 801 - "B5-r2: ronda correctiva de la revision 2.R (bloqueantes de B5-r1)"
-Cohesion: 0.29
-Nodes (6): B5-r2: ronda correctiva de la revision 2.R (bloqueantes de B5-r1), Comandos de reproduccion (desde la raiz del repo), Hallazgo de la correccion que merece registro, Resultado de la auto-revision delta (grok) y decision de parada, Skills/agentes/modelos, Verificacion (salidas completas en este directorio)
+### Community 801 - "verRetiro"
+Cohesion: 0.28
+Nodes (13): contextoImpulso(), envioPendiente(), fallaPrevia(), lanzar(), listingsPorCasilla(), marcados(), mismaLista(), mismaSeleccion() (+5 more)
 
 ### Community 802 - "repricing-02/ejecucion/D.3/rollback.sh"
 Cohesion: 0.70
@@ -4379,9 +4467,9 @@ Nodes (5): default, description, required, type, finding_identity
 Cohesion: 0.40
 Nodes (5): kind, default, description, required, type
 
-### Community 825 - "Cómo construir el bloque S de JEV ADS 02"
-Cohesion: 0.10
-Nodes (19): _jev_de(), Antes de empezar, Cambios, Cambios, Comprueba, Comprueba, Cómo construir el bloque S de JEV ADS 02, Despliega (+11 more)
+### Community 825 - "envia_aviso"
+Cohesion: 0.11
+Nodes (17): envia_aviso(), Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, H-H1 · Costo congelado por corrección del mismo día o de historia, y precios apagado sin aviso, Prueba (dinero) (+9 more)
 
 ### Community 826 - "Plans — ORBIT 01: Levantar Postgres en Docker y aplicar migración en vivo"
 Cohesion: 0.40
@@ -4392,20 +4480,24 @@ Cohesion: 0.40
 Nodes (4): Alcance, DoD, ORBIT 18 — Rediseno UI, Tareas
 
 ### Community 828 - "temporada_io.py"
-Cohesion: 0.06
-Nodes (38): _confirma_resumen(), abre_efectos(), cerca_plataforma(), cierra_efecto_resumen(), cierra_efecto_sin_aplicar(), _config_live(), ContextoRevalidacion, episodios() (+30 more)
+Cohesion: 0.03
+Nodes (67): _confirma_resumen(), resuelve_modos_decision(), InsumosRecuperacion, cadena_bid(), destino_recuperacion(), multiplicador_sostenible(), techo_conocido(), techo_de_baja() (+59 more)
 
-### Community 832 - "ORBIT 19 A.4 - selector por publicacion y objetivo explicito"
-Cohesion: 0.29
-Nodes (6): Cobertura, ORBIT 19 A.4 - selector por publicacion y objetivo explicito, Pruebas focales, Regresion, Verificacion visual, test_selector_v2_exige_objetivo_y_envia_listings_no_productos()
+### Community 830 - "_ConnFalsa"
+Cohesion: 0.08
+Nodes (11): _ConnFalsa, _Cursor, test_busquedas_sin_venta_respeta_la_madurez_de_cortes(), test_ruido_antes_y_despues_no_mete_dias_inmaduros_sin_marca(), 5. «Búsquedas que gastan sin vender» te invita a negar a mano con datos de 3 días; el motor exige 10, 6. El tablero de ruido mete días inmaduros en «Después del encendido» y no lo avisa, Bloque W-E — Búsquedas sin venta y ruido ya no usan días cuyas ventas todavía llegan, _ConnFalsa (+3 more)
+
+### Community 832 - "Contexto del proyecto Orbit"
+Cohesion: 0.15
+Nodes (13): Contexto del proyecto Orbit, Cómo leer el diseño v2 (ADS_OPTIMIZER_V2_DESIGN.md), Estado histórico del servidor viejo (referencia de migración), Fases de evolución (diseño v2), Integraciones externas, Módulo apply (ORBIT 04), Módulo dashboard (ORBIT 16 y DASHBOARD 01), Módulos avanzados (docs/traspaso/MODULOS-AVANZADOS.md) (+5 more)
 
 ### Community 833 - "B.3 — replay de PAUSE tras BID, keyword 4925"
 Cohesion: 0.50
 Nodes (3): B.3 — replay de PAUSE tras BID, keyword 4925, Era, cola y readback reales, Resultado por ciclo
 
-### Community 834 - "B.2a — flag `ads_pause_sin_cooldown_bid` (contencion (a))"
-Cohesion: 0.50
-Nodes (3): Apagado (rollback del flag, con go), B.2a — flag `ads_pause_sin_cooldown_bid` (contencion (a)), Encendido (H5, con go de deploy; comando literal)
+### Community 834 - "ADS PROTECCION 01 C.2 — replay economico sin lookahead"
+Cohesion: 0.15
+Nodes (10): ADS PROTECCION 01 C.2 — replay economico sin lookahead, Puerta para live, Resultado por grano, Senal MX con ventana vieja, Veto de 48 horas y atribucion tardia, D.2 — decision del dueno: N = 10, Caso 3835 (el que motivó D.2), D.2 — replay de septiembre: inversiones que frena la regla (N = 10 vs N = 7) (+2 more)
 
 ### Community 835 - "SP-API 01 / 0.4 — Sonda Inventario FBA + comparacion bridge"
 Cohesion: 0.29
@@ -4415,9 +4507,9 @@ Nodes (6): Comando exacto, Comparacion contra el bridge (regla 10), Diferencias 
 Cohesion: 0.50
 Nodes (3): D-H — las pruebas nuevas fallan sin el arreglo, test_arreglos03_dh_devolucion_sin_categoria_queda_como_refund (D-H.2), test_arreglos03_dh_migracion_devoluciones_y_su_reversa (D-H.4)
 
-### Community 837 - "SP-API 01 / A.3 — Pase Pricing con Buy Box (evidencia)"
-Cohesion: 0.29
-Nodes (6): Cierre, Comandos y salidas (sin secretos), Conciliación contra E/0.2 (MockTransport), Decisiones con evidencia (no inventadas), Que cambia, SP-API 01 / A.3 — Pase Pricing con Buy Box (evidencia)
+### Community 837 - "test_ingesta01_d1_desplegar.py"
+Cohesion: 0.33
+Nodes (9): _corre(), _entorno(), _rev_parse(), test_checkout_shallow_sin_origin_master_llega_a_listo(), test_quality_failure_aborta_sin_esperar(), test_quality_in_progress_espera_y_sigue(), test_quality_no_responde_aborta(), test_sin_argumento_ni_motor_sha_aborta() (+1 more)
 
 ### Community 838 - "Recorrido de Settings con orbit-verify (ARREGLOS 05 I)"
 Cohesion: 0.50
@@ -4428,8 +4520,8 @@ Cohesion: 0.50
 Nodes (3): Caso adverso con Edge real (Windows), Recorrido de Settings de la fase 2 (SHA desplegado 0244dc38), Recorrido formal (helper sin adaptar, WSL Linux)
 
 ### Community 840 - "test_donde_poner_el_dinero_api_trae_ubicaciones_y_campanas_de_su_mercado"
-Cohesion: 0.29
-Nodes (3): test_donde_poner_el_dinero_api_delgada_vocabulario_y_passthrough(), test_donde_poner_el_dinero_api_trae_ubicaciones_y_campanas_de_su_mercado(), _falsa()
+Cohesion: 0.22
+Nodes (4): test_donde_poner_el_dinero_api_delgada_vocabulario_y_passthrough(), test_donde_poner_el_dinero_api_trae_ubicaciones_y_campanas_de_su_mercado(), test_keywords_danadas_api_delgada_vocabulario_y_passthrough(), _falsa()
 
 ### Community 842 - "Registro AUTO-01..10 — estado comprobado 2026-09-06"
 Cohesion: 0.50
@@ -4507,9 +4599,9 @@ Nodes (3): Cambio, ORBIT 19 A.3 - Registro, idempotencia y recuperacion v1/v2, R
 Cohesion: 0.50
 Nodes (3): Incidente operativo y fix, ORBIT 19 / B.1 — Conciliacion viva de la tabla persistida, Sumas: tabla producto vs agregado de campana (v_metric_latest, misma fecha/moneda)
 
-### Community 865 - "ORBIT 19 / B.R — Revision independiente del bloque B"
-Cohesion: 0.50
-Nodes (3): 1a ronda — commit `8b4f7fe` (2026-09-07), Correcciones — commit `8b407cc`, ORBIT 19 / B.R — Revision independiente del bloque B
+### Community 865 - "Ground 3: identidad, métricas Ads por producto, margen, pantalla y stock (explorador, 2026-11-04)"
+Cohesion: 0.17
+Nodes (9): familia_efectiva_por_campana(), 1. Identidad de producto, 2. Métricas Ads por producto, 5. Pantalla de productos (BIDS 02 P.4), 6. Stock y disponibilidad, Gotchas para AUTO-03, Ground 3: identidad, métricas Ads por producto, margen, pantalla y stock (explorador, 2026-11-04), Overview (+1 more)
 
 ### Community 866 - "prueba-candados.sh"
 Cohesion: 1.00
@@ -4659,17 +4751,21 @@ Nodes (4): request_id, description, required, type
 Cohesion: 0.33
 Nodes (5): D.1 — decision_sin_aplicar: merge y deploy, Deploy (2026-09-25 23:53 UTC, dueno con `!`), Merge, Pendiente, Primer ciclo post-deploy (2026-09-26, solo lectura)
 
-### Community 907 - "Cómo comprobar cada cierre"
-Cohesion: 0.33
-Nodes (6): Comandos existentes por hallazgo, Corrida global y UI de ARREGLOS 05 Z, Cómo comprobar cada cierre, Entorno y seguridad de las reproducciones, Red/green y mantenimiento de la evidencia, Veredicto Z
+### Community 907 - "ORDEN-IMPLEMENTACION.md"
+Cohesion: 0.07
+Nodes (25): BASE.0 — Rebase, firmas y diferencias de contrato, Diferencias de contrato encontradas, Lo ya resuelto en master (no se reimplementa), Rebase y firmas, Alternativas, límites y terminado, ARREGLOS 03 — Contrato vigente de datos y precios, Autoridad, orden y alcance, Matriz única y aceptación común (+17 more)
 
-### Community 911 - "Síntesis — frente ads-decisión (E-S1, E-H2, A-H1, A-H2, A-H3, B-H1, C-H1..C-H4, D-H1)"
-Cohesion: 0.33
-Nodes (5): Comprobado por mí contra el código y producción (2026-11-09, solo lectura), Decisiones del dueño, Riesgos, Síntesis — frente ads-decisión (E-S1, E-H2, A-H1, A-H2, A-H3, B-H1, C-H1..C-H4, D-H1), Unidades y orden
+### Community 910 - "reponer"
+Cohesion: 0.17
+Nodes (12): reponer(), Archivo manual de keywords inertes (BIDS 01), La reversa: `--reponer <lote>`, C.1. Migracion y ledger, C.3. Reversa, Por fila, Seguimiento (P2), C. Reposición durable por fila (+4 more)
 
-### Community 912 - "Medición real de AUTO-03 por mercado (E.4)"
-Cohesion: 0.33
-Nodes (5): Conciliación con Amazon (E.3, `concilia.txt`), Contraste con A.3 (`docs/evidencia/auto-03/plan/elegibilidad.txt`), Embudo, Lectura, Medición real de AUTO-03 por mercado (E.4)
+### Community 911 - "Caminos nuevos y como los decide la tabla `apply_queue`"
+Cohesion: 0.17
+Nodes (11): 1. Decision nueva con una shadow vencida de la misma clave, 2. Decision nueva con una shadow vigente, 3. Decision nueva con un live no terminal o un veto vigente, 4. Dos workers a la vez sobre la misma clave live, 5. Down con colisiones reales, 6. Cambio de dia en medio del lote y reloj de la base en UTC, 7. Decision calculada antes del veto que se encola despues, Caminos nuevos y como los decide la tabla `apply_queue` (+3 more)
+
+### Community 912 - "SP-API 01 / A.5 — Salud y alertas (evidencia)"
+Cohesion: 0.17
+Nodes (11): Comandos y salidas (sin secretos), Comandos y salidas (sin secretos), Migración 0036 (JUSTIFICACIÓN EN EL PR), Mutantes (regla 9), Nota de rama, Prefijos de motivo que nacen, Qué muestra /salud de nuevo, Qué NO toca (+3 more)
 
 ### Community 913 - "despliegue/checklist.sh"
 Cohesion: 0.83
@@ -4679,9 +4775,9 @@ Nodes (3): falla(), ok(), checklist.sh script
 Cohesion: 0.83
 Nodes (3): ensayo(), sal_75_con_cambios(), desplegar.sh script
 
-### Community 919 - "MARGEN ESTIMADO 01 · B.3 — Reporte AC10–AC14"
-Cohesion: 0.33
-Nodes (5): AC14 — resumen numerico, MARGEN ESTIMADO 01 · B.3 — Reporte AC10–AC14, Pendiente fuera de B.3, SQL en vivo (universo), Tests
+### Community 919 - "_inputs_negative"
+Cohesion: 0.17
+Nodes (6): _inputs_negative(), test_replay_hygiene_corte_sin_piso_usa_legacy_8(), test_replay_hygiene_lee_inputs_corte_congelado(), test_replay_hygiene_lee_piso_cost_usado_congelado(), test_replay_hygiene_legacy_mx_130_exacto(), test_replay_hygiene_legacy_sin_inputs_corte_usa_20()
 
 ### Community 932 - "ORBIT 19 / B.3 — Contrato de disponibilidad comercial"
 Cohesion: 0.33
@@ -4691,77 +4787,93 @@ Nodes (5): Conciliacion con Orbit, Fuentes (tabla (c)/(d) de 0.3, `docs/evidenci
 Cohesion: 0.33
 Nodes (6): C6-P2: replay economico RO, 5-nov-2026 UTC, Contraste externo disponible, Delta de elegibilidad historica, Limites y hallazgos para P3, Maduracion +10d sobre la misma ventana, Reproduccion
 
-### Community 963 - "P01: conciliación productiva MeLi Ads contra accounting"
-Cohesion: 0.33
-Nodes (5): Alcance y límite temporal, Cron posterior, P01: conciliación productiva MeLi Ads contra accounting, Reproducción y criterio de cierre, Resultado fila/día y totales
+### Community 963 - "_snap_minimo"
+Cohesion: 0.21
+Nodes (6): _snap_minimo(), test_main_out_deja_archivo_600_y_dir_700_en_posix(), test_no_deja_temporales_huerfanos(), test_out_dir_preexistente_permisivo_queda_en_700(), test_out_dir_symlink_se_rechaza_sin_tocar_el_destino(), test_temporal_predecible_plantado_no_se_sigue()
+
+### Community 967 - "Orbit — contexto para Claude Chat"
+Cohesion: 0.18
+Nodes (11): Arquitectura (mapa de carpetas), Cómo se construye (roles), Dónde vive todo, Estado actual (se actualiza por phase), Glosario rápido, Instrucciones para el asistente de chat, Orbit — contexto para Claude Chat, Qué es Orbit (+3 more)
 
 ### Community 968 - "PEZ: fuente primaria y ruta para completar costos"
 Cohesion: 0.33
 Nodes (6): Evidencia y limites, Matriz de identidad, PEZ: fuente primaria y ruta para completar costos, Reproduccion, Resultado, Ruta existente para completar
 
-### Community 969 - "A.7: readback del recuadro de cobertura en producción (2026-09-18)"
-Cohesion: 0.33
-Nodes (5): A.7: readback del recuadro de cobertura en producción (2026-09-18), Contraste con el bridge, Qué dice cada número, Reproducir, Resultado
+### Community 969 - "test_arreglos05_a_reversa_manual_con_rechazo_de_identidad_no_es_un_500"
+Cohesion: 0.20
+Nodes (6): Ronda 3 (Astra y Devin, segunda pasada), test_arreglos05_a_la_puja_rechazada_no_se_cierra_sin_el_claim(), test_arreglos05_a_rechazo_de_identidad_en_la_recuperacion_de_cosecha(), test_arreglos05_a_reversa_manual_con_rechazo_de_identidad_no_es_un_500(), rechazada(), rechazo()
 
-### Community 971 - "REPRICING 01 D.2 — encendido MX FBA: decisión A (sombra) del 2026-10-01"
-Cohesion: 0.33
-Nodes (5): Decisión del dueño (2026-10-01): A, Lo que se encontró, Pendiente, REPRICING 01 D.2 — encendido MX FBA: decisión A (sombra) del 2026-10-01, Sombra sembrada
+### Community 970 - "Nota de síntesis de la arena (2026-10-09)"
+Cohesion: 0.18
+Nodes (10): politica_bid_desde_settings(), Agregado después de la síntesis (2026-10-09, pruebas de solo lectura), Base elegida: runner-a, Candidatos, Decisiones del dueño (2026-10-09), Injertos, Lo que queda sin medir (va como pregunta o como sonda antes de construir), Nota de síntesis de la arena (2026-10-09) (+2 more)
 
-### Community 1073 - "F.1: atribuidor de Amazon"
-Cohesion: 0.33
-Nodes (5): Comprueba, Diseno, F.1: atribuidor de Amazon, Pruebas, autocommit()
+### Community 971 - "sin_dato"
+Cohesion: 0.10
+Nodes (20): sin_dato(), Decisión del dueño (2026-10-01): A, Lo que se encontró, Pendiente, REPRICING 01 D.2 — encendido MX FBA: decisión A (sombra) del 2026-10-01, Sombra sembrada, Hallazgos menores, también corregidos, Hallazgos que habrían hecho fallar la construcción (+12 more)
+
+### Community 1073 - "E/0.2 — confirmación contra el HEAD para Jev Ads 01"
+Cohesion: 0.18
+Nodes (10): 1. Mapa de archivos por área del plan, 2. Siguiente número de migración: 0049, confirmado libre, 3. Esquema de roles vigente, 4. Procedencia de fichas y roster: `desconocido` donde no hay prueba, 5. Disponibilidad de casos reales para el piloto (SELECT por mercado), 6. Spec sin delta, 7. Anomalía de ejecución: dos actores en el mismo worktree, Comandos ejecutados (+2 more)
 
 ### Community 1074 - "REPUTACION 01 / A.2 — Ingesta snapshots (implementado por el lead)"
 Cohesion: 0.33
 Nodes (5): Decisiones, Evidencia roja/verde, REPUTACION 01 / A.2 — Ingesta snapshots (implementado por el lead), Residuales, Spec del cron (para A.7, del acta §7 sin cambios)
 
-### Community 1075 - "test_arreglos04_ba_archivar_y_reponer_por_terminal_no_escriben"
-Cohesion: 0.33
-Nodes (5): Bloque B-A — Orbit ya no archiva anuncios por terminal sin dejar registro, test_allowlist_sellada_contenido_y_congelamiento(), test_arreglos04_ba_archivar_y_reponer_por_terminal_no_escriben(), _corre(), handler()
+### Community 1075 - "shell.js"
+Cohesion: 0.22
+Nodes (4): configurarMas(), configurarSelectorPlataforma(), cerrar(), configurarSubnavegacion()
 
-### Community 1076 - "ROADMAP maestro — Orbit"
-Cohesion: 0.33
-Nodes (6): Cómo mantener este registro, Entregas integradas, cerradas o sustituidas, Futuros sin implementación autorizada, Implementación pendiente, Pendientes de operación y cierre, ROADMAP maestro — Orbit
+### Community 1076 - "K.1 Conciliacion: cotizacion integra, cargo externo y escenario"
+Cohesion: 0.20
+Nodes (9): Ampliacion de fuente externa: adjudicacion de Amazon US (2026-11-25), Cargo externo, Comparacion y diferencia, Cotizacion integra, Escenario, Fuente externa, K.1 Conciliacion: cotizacion integra, cargo externo y escenario, Limites de la fuente (+1 more)
 
-### Community 1080 - ".estado"
-Cohesion: 0.53
-Nodes (3): test_arreglos01_m_sin_procesos_el_despliegue_recrea_y_sale_0(), test_c_h_rollback_deja_todo_igual_y_el_sha_siguiente_reaplica(), test_j_corte_y_reanudacion_aplica_todas_las_claves()
+### Community 1078 - "ORBIT 07: arranque, dependencia y matriz M1-M6"
+Cohesion: 0.18
+Nodes (10): Dependencia de ejecución, Distinciones de estado, Matriz M1-M6, ORBIT 07: arranque, dependencia y matriz M1-M6, Roles, modelos y habilidad, Estados, Evidencia, Fuentes de invalidación (+2 more)
 
-### Community 1081 - "_huella_conjunto"
+### Community 1080 - "Brief para GLM: FABRICA 02 (F2) — tarea A.5"
+Cohesion: 0.20
+Nodes (9): 1. Esqueleto y candados de CLI, 2. `--migrar` dry-run y validación, 3. `--migrar` go, 4. `--limpiar-terna` dry-run y validación, Brief para GLM: FABRICA 02 (F2) — tarea A.5, Mutantes que deben morir, Orden TDD obligatorio, Resultado exacto (+1 more)
+
+### Community 1081 - "ORBIT 04 — PR2 optimizador: APPLY con topes, veto y harvest real"
+Cohesion: 0.20
+Nodes (9): Decisiones SELLADAS (header manda sobre las tareas), ORBIT 04 — PR2 optimizador: APPLY con topes, veto y harvest real, Phase 1 — Migración 0002, cola, quota y cliente de escritura [lane:gate], Phase 2 — El apply integrado [lane:gate], Phase 3 — Superficies: veto, goals y Telegram [lane:gate], Phase 4 — Deploy, seeds y ensayo final [lane:release], Reject (con razón), Residuales declarados (tope de rondas alcanzado) (+1 more)
+
+### Community 1106 - "en_cooldown"
+Cohesion: 0.11
+Nodes (16): en_cooldown(), Codigo y tests: el poll ya esta en master, y la rama revierte B.2, Docs: la rama esta detras, H3 — clasificacion `fix/ads-report-timeout`: ABANDONAR (2026-09-25 UTC), Veredicto, Alternativas, _apply(), _campana() (+8 more)
+
+### Community 1107 - "test_ingesta01_d1_rollback.py"
+Cohesion: 0.36
+Nodes (8): _corre(), _entorno(), _sin_argumento(), test_contenedor_distinto_del_respaldo_es_falla(), test_reversa_de_redespliegue_termina_ok(), test_sin_argumento_predeploy_de_otro_sha_es_noop(), test_sin_argumento_restaura_el_predeploy_de_este_sha(), test_sin_argumento_sin_predeploy_es_noop()
+
+### Community 1108 - "test_temporada01_e_429_corta_el_lote_sin_reiniciar_la_espera"
+Cohesion: 0.24
+Nodes (4): handler(), test_temporada01_e_429_corta_el_lote_sin_reiniciar_la_espera(), test_temporada01_e_exclusion_sobrevive_al_aborto(), test_temporada01_e_lectura_fallida_no_cancela_el_lote()
+
+### Community 1109 - "productos_io.py"
+Cohesion: 0.06
+Nodes (34): colapsa_por_fecha(), ObservacionAds, suma_con_veneno(), _actividad(), _Alcance, _Anuncio, claves_por_producto(), _Cubierta (+26 more)
+
+### Community 1110 - "gen_favicons.py"
 Cohesion: 0.40
-Nodes (3): _huella_conjunto(), Interfaz del tool, test_24_huella_ordena_y_cubre_plataforma()
-
-### Community 1106 - "H3 — clasificacion `fix/ads-report-timeout`: ABANDONAR (2026-09-25 UTC)"
-Cohesion: 0.40
-Nodes (4): Codigo y tests: el poll ya esta en master, y la rama revierte B.2, Docs: la rama esta detras, H3 — clasificacion `fix/ads-report-timeout`: ABANDONAR (2026-09-25 UTC), Veredicto
-
-### Community 1107 - "Diferencias entre el codigo integrado y el diseno (BASE)"
-Cohesion: 0.40
-Nodes (5): Correcciones despues de la revision automatica del PR, Diferencias entre el codigo integrado y el diseno (BASE), Entorno de esta PC (Git Bash sobre Windows), Notas que no son bloqueo, Reproducciones legadas del ciclo
-
-### Community 1108 - "H1. La reversa documentada de ORBIT 07 pausa de golpe las keywords que vendieron en los últimos 9 días"
-Cohesion: 0.40
-Nodes (4): D. Funcionamiento del motor (orquestación, cola, config, despliegue): resultado, H1. La reversa documentada de ORBIT 07 pausa de golpe las keywords que vendieron en los últimos 9 días, Hallazgos confirmados, Sospechas sin confirmar
-
-### Community 1109 - "Lector fresco, pasada 2 (solo el diff de 3db714ec)"
-Cohesion: 0.40
-Nodes (4): Bloqueante, Lector fresco, pasada 2 (solo el diff de 3db714ec), No bloqueantes, Verificado y correcto (resumen)
-
-### Community 1110 - "Conciliación de planes y pendientes — 4 de noviembre de 2026"
-Cohesion: 0.40
-Nodes (5): Conciliación de planes y pendientes — 4 de noviembre de 2026, Conclusiones y cómo cerrarlas, Fuentes y límites, Reproducibilidad y mantenimiento, Verificación de esta actualización
+Nodes (8): es_lienzo(), escalar(), escribir_ico(), generar(), main(), perforar_esquinas(), _pil_image(), suavizar_halo()
 
 ### Community 1111 - "E/D.4 — deploy y remediación del job 2 (2026-10-02 UTC)"
 Cohesion: 0.40
 Nodes (4): Deploy del código (dueño con `!`, `deploy-codigo-8d4890a.sh`), Desviación del runbook (revisión IA de #380), E/D.4 — deploy y remediación del job 2 (2026-10-02 UTC), Remediación (go literal del dueño: «D.4 archivar negativo origen job 2»)
 
-### Community 1112 - "ORBIT 05 — cierre de 2.3 y 2.5 (2026-10-01 UTC)"
-Cohesion: 0.40
-Nodes (4): 2.3 — harvest aplicado por el motor de punta a punta, 2.5 — post-flip (checklist APPLY §12 ítem 10), Defecto del job 2: el harvest se negó a sí mismo, ORBIT 05 — cierre de 2.3 y 2.5 (2026-10-01 UTC)
+### Community 1112 - "test_reopen_contribucion_concurrente_un_solo_calculo"
+Cohesion: 0.25
+Nodes (5): invalidar_cache_contribucion(), test_reopen_contribucion_concurrente_un_solo_calculo(), correr(), test_reopen_contribucion_no_recomputa_la_vista(), fake()
 
-### Community 1113 - "S.5: muestra la señal en `/cortes` y crea `/gasto-sin-venta`"
-Cohesion: 0.40
-Nodes (5): Comprueba, Despliega, Pruebas primero, Qué vas a encontrar, S.5: muestra la señal en `/cortes` y crea `/gasto-sin-venta`
+### Community 1113 - "modo_efectivo"
+Cohesion: 0.22
+Nodes (5): _chequea_modo(), modo_efectivo(), Decisiones SELLADAS (header manda sobre las tareas), test_modo_efectivo_meet_del_reticulo(), test_modo_efectivo_valor_invalido_raise()
+
+### Community 1115 - "E-H1 = F-H2 — la guarda de 48 h mide al aplicador, no al sync"
+Cohesion: 0.22
+Nodes (9): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, E-H1 = F-H2 — la guarda de 48 h mide al aplicador, no al sync, Forma, Prueba (dinero: el motor escribe bids calculados sobre un cache viejo), Tamaño (+1 more)
 
 ### Community 1117 - "G.2 — rutas de goals y compuerta (REPRICING 02, Sección 3)"
 Cohesion: 0.50
@@ -4771,25 +4883,253 @@ Nodes (3): Comandos y salidas, Desviaciones con razón, G.2 — rutas de goals y
 Cohesion: 0.50
 Nodes (3): De paso: visitas, Las cuatro conclusiones, M.0: sonda de Mercado Libre (solo lectura, dentro de `orbit-app-1`)
 
+### Community 1122 - "I-H1. Un cap diario >= 2,147,483,648 tumba la fase de apply"
+Cohesion: 0.22
+Nodes (9): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, Forma, I-H1. Un cap diario >= 2,147,483,648 tumba la fase de apply, Prueba, Tamaño (+1 more)
+
+### Community 1124 - "_corre_cron_orbit"
+Cohesion: 0.22
+Nodes (6): 3. BLOQUEANTE (regla de revisión) — D-D cambia el crontab de root sin prueba, sin comando y con una comprobación que no puede fallar, Bloque N — El cron de Orbit vive en el repo y su instalador nunca quita los avisos, _corre_cron_orbit(), _instalador_cron_orbit(), test_arreglos01_n_el_instalador_no_quita_cron_avisa(), test_cron_orbit_deduplica_jev_vigia_fuera_del_bloque_y_restaura()
+
+### Community 1127 - "E/D.1 — Despliegue de 0038 y del código de F2 (2026-09-15)"
+Cohesion: 0.22
+Nodes (8): Backup del schema (D.1.2), Cap decidido (D.1.1), Deploy y smoke (D.1.4), E/D.1 — Despliegue de 0038 y del código de F2 (2026-09-15), Migración 0038 (D.1.3), verificada como `orbit_read`, Residuales, SHA desplegado, Verificación de apagado (D.1.5)
+
+### Community 1128 - "Estructura de las pantallas"
+Cohesion: 0.22
+Nodes (9): Campañas, Catálogo, Crear campaña y formularios, Decisiones, Estructura de las pantallas, Oportunidades, Rendimiento, Resumen (+1 more)
+
+### Community 1129 - "health"
+Cohesion: 0.25
+Nodes (6): health(), Archivos, Notas para 0.5, REPUTACION 01 / 0.3 — Sonda MeLi, Veredicto por endpoint, M.1: ingiere el catálogo
+
+### Community 1131 - "Ronda de correcciones (lectores novato y escéptico, 8-nov)"
+Cohesion: 0.25
+Nodes (8): pedirRetiro(), fechaHora(), momento(), Crear campañas (ahora 4 hojas; nueva «el lote hoy», ancla `fabrica-modo`), Dónde poner el dinero (ahora 3 hojas: tabla, «por campaña», «botones»), Inertes, Productos sin clics, Ronda de correcciones (lectores novato y escéptico, 8-nov)
+
+### Community 1132 - "sobre"
+Cohesion: 0.25
+Nodes (7): Sub-features, sobre(), Hallazgo 21 — rezago-emision reescrita (dos medidas, sin observed_at), Bloqueantes, Gates, Pendientes, Veredicto sobre `78888f3e`
+
+### Community 1133 - "I-H4 — no hay tope superior para el dinero que teclea una persona"
+Cohesion: 0.25
+Nodes (8): Alternativas, Cambio de comportamiento en vivo, Causa raíz, Datos que ya existen, I-H4 — no hay tope superior para el dinero que teclea una persona, Prueba (dinero: presupuesto), Tamaño, Uso primero
+
+### Community 1134 - "Cómo funciona"
+Cohesion: 0.25
+Nodes (7): AUTO-03 sobre el código actual: ciclo, cascada, cola, retiro y datos por producto, Cómo funciona, Datos por producto, Dónde vive cada cosa, El paso asimétrico del margen, Overview, `retiro_anuncios`: cómo pausa y repone product ads
+
+### Community 1135 - "test_escritura_de_goals_vive_solo_en_goals_write"
+Cohesion: 0.29
+Nodes (5): 5. Residuales declarados, Archivos y fronteras, _escritores_crudos_goals(), test_escritura_de_goals_vive_solo_en_goals_write(), test_harvest_excepcion_solo_importa_lo_declarado()
+
+### Community 1136 - "2. Lo medido"
+Cohesion: 0.25
+Nodes (8): 2.1 Fuentes de `shipping_fee` en la ventana de 90 días — `consultas/00-sonda-formato-90d.sql`, 2.2 Órdenes por número de cargos y por combinación de fuentes (90 días) — `consultas/01-ordenes-por-numero-de-cargos-90d.sql`, 2.3 Las 54 órdenes de US con tres cargos, cargo por cargo — `consultas/02-ordenes-us-tres-cargos-desglose.sql`, 2.4 Par `finance:LabmanLabelPurchase` / `shipping_label` — `consultas/04-pares-labman-shipping-label.sql`, 2.5 Par `finance:ShippingHB` / `shipping_label` — `consultas/05-muestra-shippinghb-shipping-label.sql`, 2.6 Par `finance:LabmanLabelPurchase` / `finance:ShippingHB` — `consultas/06-par-labman-shippinghb.sql`, 2.7 Historia mensual por fuente — `consultas/08-historia-mensual-por-fuente.sql`, 2. Lo medido
+
+### Community 1137 - "Cortes adaptativos per-producto (NEGATIVE_EXACT + PAUSE) — v4"
+Cohesion: 0.25
+Nodes (7): Arquitectura, Contrato de inputs congelados (sellado, ronda 1), Cortes adaptativos per-producto (NEGATIVE_EXACT + PAUSE) — v4, Decisiones del dueño (selladas), La regla, Riesgos aceptados (declarados), Testing
+
+### Community 1138 - "_corre_decisora_niveles"
+Cohesion: 0.25
+Nodes (4): _corre_decisora_niveles(), test_ciclo_decisora_que_abstiene_late(), test_ciclo_regreso_dueno_espera_efecto_y_precio_medido(), test_ciclo_regreso_dueno_piso_aprendido_frena_recorte()
+
+### Community 1139 - "_inputs_pause_legacy"
+Cohesion: 0.25
+Nodes (4): _inputs_pause_legacy(), test_replay_fiel_por_construccion_ignora_el_vigente(), test_replay_pause_congelada_cortes01_reproduce_con_piso_historico(), test_replay_pause_lee_el_umbral_congelado_jamas_el_default()
+
+### Community 1140 - "_ClienteFalso"
+Cohesion: 0.29
+Nodes (4): _ClienteFalso, _perfil_mx(), test_snapshot_con_cliente_falso(), test_snapshot_total_results_inconsistente_explota()
+
+### Community 1141 - "_salud_spapi"
+Cohesion: 0.36
+Nodes (6): _salud_spapi(), _sello(), test_ui_salud_paginacion_incompleta_sigue_ambar_sin_marcar_esperados(), test_ui_salud_salto_inesperado_o_ilegible_pinta_ambar(), test_ui_salud_saltos_esperados_no_pintan_ambar(), test_ui_salud_saltos_esperados_no_tapan_otra_fuente()
+
+### Community 1142 - "Bloque X - diferencia entre las cifras del plan y los datos medidos"
+Cohesion: 0.29
+Nodes (6): Ajuste tras la revision: el 422 del plan conserva el motivo, Ajuste tras la revision: el impulso se mide por campana, Bloque X - diferencia entre las cifras del plan y los datos medidos, Forma final, Lo que dicen el plan y el diseno, Lo que dicen los datos
+
+### Community 1144 - "test_arreglos05_a_rechazo_de_identidad_no_se_aisla_por_fila"
+Cohesion: 0.38
+Nodes (6): Forma, Freeze y replay, test_arreglos05_a_rechazo_de_identidad_no_se_aisla_por_fila(), corte(), corte_de_la_hoja(), rechazo()
+
+### Community 1146 - "R09-E: GRANT SELECT explicito sobre v_impulso_estado (migracion 0071)"
+Cohesion: 0.29
+Nodes (6): Consulta de aplicada (para desplegar.sh), Dato real antes de escribir (regla 8), Ensayo, Mutante, Prueba primero, R09-E: GRANT SELECT explicito sobre v_impulso_estado (migracion 0071)
+
+### Community 1147 - "3.1 — Preparación del piloto (lo que falta es de David)"
+Cohesion: 0.29
+Nodes (6): 1. Qué decide David, 2. Denominadores reales (prod, solo lectura, 2026-10-04), 3.1 — Preparación del piloto (lo que falta es de David), 3. Costo estimado, 4. Comandos (dentro de `orbit-app-1`, en seco primero), 5. Plantilla de etiquetado
+
+### Community 1148 - "E/B3-r2 — correccion VEREDICTO-B3-r1 (B1/B2 + dos ajustes de una linea)"
+Cohesion: 0.29
+Nodes (6): B1 (bloqueante): mismo id con otro payload, ahora para AMBOS sujetos, Comandos y salida real, E/B3-r2 — correccion VEREDICTO-B3-r1 (B1/B2 + dos ajustes de una linea), Limites respetados, SHA, Skills/agentes/modelos
+
+### Community 1149 - "ORBIT 07: cierre de la revisión del PR 547 (2026-11-08)"
+Cohesion: 0.29
+Nodes (6): Comprobacion del host antes de integrar, Hallazgo nuevo del host: la sonda de 0081 no aguantaba la tabla ausente, Límites, ORBIT 07: cierre de la revisión del PR 547 (2026-11-08), Triage F1-F29, Verificación ejecutada
+
+### Community 1150 - "M1: política de protección por venta reciente"
+Cohesion: 0.29
+Nodes (6): Decisiones de implementación, Estados y transiciones, Límites, M1: política de protección por venta reciente, Regla, Verificación
+
+### Community 1151 - "PEZ: si hay BOM activos; el problema es la referencia que integra Orbit"
+Cohesion: 0.29
+Nodes (7): BOM activos PEZ relacionados por familia, Desglose de las nueve referencias exactas de MeLi, Evidencia y reproduccion, PEZ: si hay BOM activos; el problema es la referencia que integra Orbit, Problema exacto de integracion y siguiente paso concreto, Que esta archivado y por que, Unidades, rendimiento, variantes y sub-BOM
+
+### Community 1152 - "Ronda r5a (2026-09-17): cast externo sin validar + 3 hallazgos bajos + 1 observación"
+Cohesion: 0.29
+Nodes (7): Hallazgo 29 (media) — cast de texto externo sin validar, Hallazgo 30 (baja) — un segundo día de carga inicial, invisible, Hallazgo 32 (baja) — el comentario decía "37 en cada plataforma", Hallazgo 34 (baja) — balde `sin_cociente`, Observación 33 — el par `finance:ShippingHB` / `shipping_label`, Regla de no limpieza (sin cambios desde r4c), Ronda r5a (2026-09-17): cast externo sin validar + 3 hallazgos bajos + 1 observación
+
+### Community 1153 - "Fuentes de 30-decidir-b.html"
+Cohesion: 0.29
+Nodes (6): Crear campañas (hojas 8 a 10), Dónde poner el dinero (hojas 1 y 2), Fuentes de 30-decidir-b.html, Inertes (hoja 7), J.2, correcciones del lector fresco (`docs/evidencia/claridad-01/J/lector.md`), Productos sin clics (hojas 3 a 6)
+
+### Community 1154 - "Brief para GLM: FABRICA 02 (F2) — tareas A.0 y A.1"
+Cohesion: 0.29
+Nodes (6): A.0 — Banco de pruebas (no depende de nadie), A.1 — Resolutor de destino, Antes de escribir una línea, Brief para GLM: FABRICA 02 (F2) — tareas A.0 y A.1, Entrega, Reglas de proceso (el lead las verifica)
+
+### Community 1155 - "_mapas_de_moneda"
+Cohesion: 0.29
+Nodes (3): _es_moneda(), _mapas_de_moneda(), test_detector_de_moneda_caza_las_dos_formas()
+
+### Community 1156 - "test_arreglos05_a_degraded_por_apply_abre_un_ejecutor_en_el_siguiente_horario"
+Cohesion: 0.29
+Nodes (3): _sello(), test_arreglos05_a_degraded_por_apply_abre_un_ejecutor_en_el_siguiente_horario(), test_arreglos05_a_lote_valido_vacio_deja_tx3_comprometida()
+
+### Community 1159 - "veredicto_de_motivo"
+Cohesion: 0.40
+Nodes (3): veredicto_de_motivo(), VeredictoRevalidacion, test_veredicto_de_motivo_separa_aplicar_esperar_descartar()
+
+### Community 1161 - "Inertes"
+Cohesion: 0.33
+Nodes (5): Driving it with curl, Gotchas, How to get to it (user POV), Inertes, Sub-features
+
+### Community 1162 - "Precios (`/precios`)"
+Cohesion: 0.33
+Nodes (5): Driving it with curl, Gotchas, How to get to it (user POV), Precios (`/precios`), Sub-features
+
+### Community 1163 - "Lectura de la elegibilidad AUTO-03 (A.3)"
+Cohesion: 0.33
+Nodes (5): Embudo medido, Lectura de la elegibilidad AUTO-03 (A.3), Lecturas, Qué promete cada interruptor si se enciende hoy, Reproducción
+
+### Community 1164 - "ORBIT 07: activacion y reversa de las mejoras"
+Cohesion: 0.33
+Nodes (6): Activacion, Comprobacion, ORBIT 07: activacion y reversa de las mejoras, Precondiciones, Reversa, Valores exactos (verificados en el codigo)
+
+### Community 1165 - "ORBIT 07 continúa sobre la entrega de AUTO-03"
+Cohesion: 0.33
+Nodes (5): Dependencia y autorización, Diferencias conservadas y trabajo heredado, Fuente comprobada, ORBIT 07 continúa sobre la entrega de AUTO-03, Verificación de la edición
+
+### Community 1166 - "kimi.md"
+Cohesion: 0.33
+Nodes (5): 1. M2 decide con el target del producto, pero revalida con el target de plataforma, 2. M3 agrega el insumo de aprendizaje, pero no asigna el freno al dueño de la subida, Dictamen asesor, Hallazgos verificados, Hipótesis y limitaciones no verificadas
+
+### Community 1167 - "Revision de arranque por Opus"
+Cohesion: 0.33
+Nodes (5): Decisiones de negocio para fases posteriores, Dependencias satisfechas, Límite exacto del primer encargo, Puntos que cambian el primer encargo, Revision de arranque por Opus
+
+### Community 1168 - "X.4: evidencia de los scripts (REPRICING 02, seccion 5)"
+Cohesion: 0.33
+Nodes (5): Decisiones con razon, R05-r3 B1 (sonda prueba la forma con variantes), R05d: filtro sin oferta viva (2026-10-16), Salidas guardadas (todas con su linea exit= al final), X.4: evidencia de los scripts (REPRICING 02, seccion 5)
+
+### Community 1169 - "Recaptura 9-nov (CLARIDAD 01 J.1)"
+Cohesion: 0.33
+Nodes (6): Crear campañas (hojas 9 a 12), Dónde poner el dinero (hojas 1 a 3), Formato y textos comunes, Inertes (hoja 8), Productos sin clics (hojas 4 a 7), Recaptura 9-nov (CLARIDAD 01 J.1)
+
+### Community 1172 - "_fakea_main"
+Cohesion: 0.33
+Nodes (4): _fakea_main(), test_main_out_crea_dir_y_escribe_json(), test_main_platform_filtra_a_ese_perfil(), test_main_solo_conteos_imprime_resumen_y_no_escribe()
+
+### Community 1173 - "vigente"
+Cohesion: 0.40
+Nodes (5): vigente(), Apply y regreso (verificados 2026-10-11, todos MUEREN), Costuras para los efectos, Dos módulos, uno por conocimiento, Qué se propone
+
+### Community 1174 - "Gasto sin venta (`/gasto-sin-venta`)"
+Cohesion: 0.40
+Nodes (4): Driving it with curl, Gasto sin venta (`/gasto-sin-venta`), Operaciones prohibidas en baseline, Sub-features
+
+### Community 1175 - "Detalle de ciclos (`/ruido`)"
+Cohesion: 0.40
+Nodes (4): Detalle de ciclos (`/ruido`), Driving it with curl, Operaciones prohibidas en baseline, Sub-features
+
+### Community 1176 - "Review A.3-R4: cierre del draft PR 340 @ 7accc9e (opus, independiente)"
+Cohesion: 0.40
+Nodes (4): (1) Delta: obs1 y obs2 de R3 cerradas, (2) Total: nada nuevo que bloquee, Observaciones (no bloqueantes), Review A.3-R4: cierre del draft PR 340 @ 7accc9e (opus, independiente)
+
+### Community 1177 - "Por fila"
+Cohesion: 0.40
+Nodes (5): B.1. Harvest y reconciliacion, B.2. Negative conciliado, B.3. Reversa de bid, Migracion 0095, Por fila
+
+### Community 1178 - "Rojo y verde"
+Cohesion: 0.40
+Nodes (3): Rojo y verde, UI de Productos en fase 2, test_arreglos05_j_ui_productos_no_anuncia_la_meta_en_practica()
+
+### Community 1179 - "AUTO-03: decisiones de anuncios por producto, primero en sombra y luego con efectos"
+Cohesion: 0.40
+Nodes (4): AUTO-03: decisiones de anuncios por producto, primero en sombra y luego con efectos, Bloque B — Tabla de evaluaciones, vista de impulso y receta de despliegue, Bloque E — Medición real de elegibilidad con el código nuevo, Bloque G — Retiro de anuncios con autorización por decisión y resultado por anuncio
+
+### Community 1180 - "M0: contrato temporal de hojas (M1)"
+Cohesion: 0.40
+Nodes (5): Contrato temporal de producto (M4), Evidencia local, M0: contrato temporal de hojas (M1), Reglas, Ventanas
+
+### Community 1181 - "ORBIT 19 A.5 - preflight de despliegue"
+Cohesion: 0.40
+Nodes (4): Esquema y estado, ORBIT 19 A.5 - preflight de despliegue, Secuencia preparada, Sonda de solo lectura
+
+### Community 1182 - "C6 — preparacion, 4-nov-2026"
+Cohesion: 0.40
+Nodes (5): C6 — preparacion, 4-nov-2026, Criterios para el expediente P3, Ejecucion P1/P2 y reproduccion, Evidencia reutilizada y alcance, Revision y limitaciones
+
+### Community 1183 - "REPUTACION 01 / 0.1 — Inventario de alcance"
+Cohesion: 0.40
+Nodes (4): Archivos, Conteos, Divergencias (reportadas, nunca rellenadas), REPUTACION 01 / 0.1 — Inventario de alcance
+
+### Community 1189 - "main"
+Cohesion: 0.50
+Nodes (3): main(), test_cli_reconcilia_aplica_orbit_pg_host(), test_cli_sin_dsn_admin_sale_2()
+
+### Community 1191 - "Lector ejecutor: ARREGLOS 03, cabecera, BASE y bloques P (precios)"
+Cohesion: 0.50
+Nodes (3): 1. P-C: la base de las pruebas de `tests/test_precio_corrida.py` no aplica la migración nueva, así que P-C.1 no puede salir en verde, Bloqueante, Lector ejecutor: ARREGLOS 03, cabecera, BASE y bloques P (precios)
+
+### Community 1192 - "M0: fuentes de la proteccion de venta reciente"
+Cohesion: 0.50
+Nodes (3): Evidencia de produccion, Fuentes de fases posteriores (inventario, sin construir), M0: fuentes de la proteccion de venta reciente
+
+### Community 1193 - "M1 — margen sin pasar a tanto por uno"
+Cohesion: 0.50
+Nodes (3): M1 — margen sin pasar a tanto por uno, M2 — TACoS sin signo de por ciento, Mutantes G.3 (uno por prueba nueva; el plan no lista obligatorios)
+
+### Community 1194 - "Corrección de los cinco bloqueantes sobre `4d1fa179`"
+Cohesion: 0.50
+Nodes (3): Corrección de los cinco bloqueantes sobre `4d1fa179`, Evidencia, Pendiente por infraestructura
+
+### Community 1202 - "1.2 Ocultar sugerencias cuando `ads_ubicacion_<platform>` está en `off`"
+Cohesion: 0.67
+Nodes (3): 1.1 Cambios en `MOTIVOS_UBICACION_ES` (`app/optimizer/ubicacion.py:118-139`), 1.2 Ocultar sugerencias cuando `ads_ubicacion_<platform>` está en `off`, 1. P2-A: textos de negocio y ocultar sugerencias en `off`
+
 ## Knowledge Gaps
 - **83 isolated node(s):** `PYTHONPATH`, `PYTHONPATH`, `PATH`, `TEMP`, `TMP` (+78 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14306 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **234 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14308 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **268 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `scrub()` connect `psycopg` to `_dsn`, `cycle.py`, `test_notifica.py`, `productos.py`, `test_precio_pantalla.py`, `reports.py`, `R1-cod: el POST incierto no sella fallido`, `test_ads_descarga.py`, `apply.py`, `db_f2`, `apply_harvest.py`, `fabrica_motor.py`, `test_jev_juicios.py`, `Importe`, `apply_ubicacion.py`, `SpapiClient`, `hashlib`, `test_spapi_salud.py`, `jev_senales.py`, `retiro_anuncios.py`, `edita_goal`, `test_ads_client.py`, `precio_avisos.py`, `impulso_io.py`, `test_jev_cli.py`, `spapi/listings.py`, `test_estimacion_fees.py`, `test_estimacion_insumos.py`, `ConfigCampana`, `test_meli_ads_ingest.py`, `AdsWriteClient`, `ClienteMeli`, `test_spapi_vigilante.py`, `test_bloqueo_dueno_efecto.py`, `app/ui.py`, `bloqueo_dueno_efecto.py`, `reposicion.py`, `fabrica_datos.py`, `test_reputacion.py`, `test_jev_senales.py`, `test_jev_catalogo.py`, `test_reports_pipeline.py`, `productos_verifica.py`, `estimacion_ingest.py`, `estimacion_fees.py`, `pausa_economica_io.py`, `api_precios.py`, `Expresion`, `test_precio02_mercado.py`, `diario.py`, `test_envios_meli_ingesta.py`, `notifica.py`, `app/jev_ads.py`, `test_fx_sync.py`, `revertir`, `structure.py`, `revision/ingest.py`, `Atribucion`, `reversas.py`, `pantalla_dinero.py`, `archivar_inertes.py`, `descarga.py`, `EventoLedger`, `DEPLOY — Orbit en goncloud (Postgres 16 + app)`, `test_apply.py`, `_salud_html_fakeado`, `test_jev_bloqueo_api.py`, `Cómo construir el bloque S de JEV ADS 02`, `30-revision-10266d91/scripts/conciliar.py`, `30-revision-78888f3e/scripts/conciliar.py`, `sonda.py`, `30-revision-d1bdbe5f/scripts/conciliar.py`, `30-revision-d1bdbe5f/scripts/revision/orbit_review_d1bdbe5.py`, `ads_ingest.py`, `test_ads_salud.py`, `reputacion_alertas.py`, `AdsCredentials`, `Candidato B: cerrar por propietario`, `dashboard_cortes.py`, `app/__init__.py`, `pausa_economica_verifica.py`?**
+- **Why does `scrub()` connect `psycopg` to `cycle.py`, `reports.py`, `R1-cod: el POST incierto no sella fallido`, `jev_senales.py`, `Brief para Muse: SP-API 01 A.5 — ronda de correcciones (review del lead)`, `apply_harvest.py`, `fabrica_motor.py`, `Resumen`, `fabrica_plan.py`, `apply_ubicacion.py`, `SpapiClient`, `test_spapi_salud.py`, `retiro_anuncios.py`, `test_reputacion_alertas.py`, `edita_goal`, `test_ads_client.py`, `api_dashboard.py`, `precio_avisos.py`, `impulso_io.py`, `productos_io.py`, `spapi/listings.py`, `test_estimacion_fees.py`, `ingest_meli_ads`, `error`, `H-H3. La primera falla de SP-API (5xx/red/contrato) queda sin aviso`, `test_meli_ads_ingest.py`, `AdsWriteClient`, `ClienteMeli`, `FichaVersion`, `bloqueo_dueno_efecto.py`, `reposicion.py`, `fabrica_datos.py`, `test_spapi_write_client.py`, `dashboard_resumen.py`, `test_reputacion.py`, `test_precio02_meli_catalogo.py`, `test_jev_catalogo.py`, `Fallas (con reproducción)`, `productos_verifica.py`, `socket`, `OrbitDbError`, `estimacion_ingest.py`, `estimacion_fees.py`, `api_precios.py`, `test_precio02_mercado.py`, `test_envios_meli_ingesta.py`, `notifica.py`, `precio_write.py`, `avisar_campanas`, `precio_reversa.py`, `app/jev_ads.py`, `diario.py`, `structure.py`, `Fase A — Código y migración`, `Atribucion`, `corrida.py`, `catalogo.py`, `pantalla_dinero.py`, `archivar_inertes.py`, `_atribuir_ventas`, `unidades_atrasadas`, `SP-API 01 / A.R — revisión independiente de Fase A`, `DEPLOY — Orbit en goncloud (Postgres 16 + app)`, `test_apply.py`, `test_jev_bloqueo_api.py`, `envia_aviso`, `30-revision-10266d91/scripts/conciliar.py`, `30-revision-78888f3e/scripts/conciliar.py`, `sonda.py`, `30-revision-d1bdbe5f/scripts/conciliar.py`, `test_cobertura.py`, `metricas_listas.py`, `ads_ingest.py`, `AdsApiError`, `r0 (sobre `32ccf41`)`, `Candidato B: cerrar por propietario`, `apply.py`, `pausa_economica_verifica.py`?**
   _High betweenness centrality (0.032) - this node is a cross-community bridge._
 - **What connects `PYTHONPATH`, `PYTHONPATH`, `PATH` to the rest of the system?**
   _83 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `psycopg` be split into smaller, more focused modules?**
-  _Cohesion score 0.01186465839147663 - nodes in this community are weakly interconnected._
-- **Why does `de` connect `.apply` to `s`, `chart.umd.min.js`?**
+  _Cohesion score 0.01155781556226495 - nodes in this community are weakly interconnected._
+- **Why does `_test_dsn()` connect `_test_dsn` to `psycopg`, `_dsn`, `goals.py`, `test_v_tacos_deja_de_duplicar_gasto_campaign_keyword`, `test_notifica.py`, `test_optimizer_hygiene.py`, `reports.py`, `_producto`, `test_ads_descarga.py`, `test_aplica_ajuste.py`, `main.py`, `test_cycle.py`, `test_api_dashboard.py`, `test_api_fabrica.py`, `db_f2`, `libera_vencidos`, `fabrica_motor.py`, `test_harvest_destino.py`, `test_jev_pantallas.py`, `test_apply_producto.py`, `test_precio_migracion.py`, `test_apply_harvest.py`, `test_fabrica_migracion.py`, `SpapiClient`, `lecturas_caso.py`, `J5b: pantallas (TDD rojo -> verde, mutantes, panel)`, `test_spapi_salud.py`, `_canal`, `DetalleFee`, `test_metricas_listas.py`, `decimal`, `componer`, `test_reversa_harvest.py`, `test_api_write.py`, `test_schema.py`, `test_apply.py`, `spapi/listings.py`, `test_estimacion_fees.py`, `test_estimacion_insumos.py`, `ingest_meli_ads`, `test_ola_a1_invariantes_en_pg16`, `test_orbit07_m5m6.py`, `reancle_goals_s4.py`, `test_estimacion_venta.py`, `test_pantalla_ruido.py`, `test_campana_config.py`, `test_meli_ads_ingest.py`, `_postgres_obligatorio_ausente`, `_db59`, `test_spapi_vigilante.py`, `test_familias.py`, `test_harvest_excepcion.py`, `test_pantalla_dinero.py`, `test_bloqueo_dueno_efecto.py`, `test_apply_schema.py`, `fabrica_datos.py`, `test_pantalla_danadas.py`, `test_evaluacion_catalogo.py`, `_PausaAntesLock`, `test_reputacion.py`, `test_jev_senales.py`, `test_jev_catalogo.py`, `socket`, `test_productos_pausa.py`, `skipif`, `main`, `test_envios_ventana.py`, `pglast`, `test_spapi_pricing.py`, `test_api_envios.py`, `diario.py`, `S.2: comandos, salidas y SHA`, `test_envios_meli_ingesta.py`, `test_precio_d0.py`, `test_ledger_sync.py`, `test_settings_escritura.py`, `_conexion_lectura`, `test_costo_historico_0011.py`, `diario.py`, `structure.py`, `test_api.py`, `test_optimizer_windows.py`, `corrida.py`, `sync_costos`, `test_costs_sync.py`, `test_fabrica_0038.py`, `test_temporada01_i.py`, `test_ui_contribucion.py`, `pg`, `SP-API 01 / A.R — revisión independiente de Fase A`, `lee_busquedas`, `DEPLOY — Orbit en goncloud (Postgres 16 + app)`, `test_contribucion_entidad.py`, `test_despliegue_motor.py`, `test_fabrica_f2.py`, `test_migracion_0062.py`, `test_bids02_vistas.py`, `test_economia_observada.py`, `test_arreglos02_cargos.py`, `test_estimacion_venta_schema.py`, `test_entidad_inerte.py`, `test_migracion_0067.py`, `test_reputacion_migracion.py`, `test_0003_goal_sin_piso_techo_revierte_y_con_bounds_pasa`, `estado_disponibilidad`, `test_contribucion_multilisting.py`, `test_envios_schema.py`, `test_cobertura.py`, `No bloqueantes (por gravedad)`, `test_disponibilidad.py`, `test_ads_salud.py`, `test_set_local_nestloop_no_queda_en_sesion`?**
   _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `_dsn` be split into smaller, more focused modules?**
-  _Cohesion score 0.020805783302477298 - nodes in this community are weakly interconnected._
-- **Why does `_test_dsn()` connect `_test_dsn` to `psycopg`, `_dsn`, `goals.py`, `socket`, `test_notifica.py`, `_producto`, `test_ads_producto_ingesta.py`, `test_ads_descarga.py`, `test_aplica_ajuste.py`, `test_cycle.py`, `test_api_dashboard.py`, `test_api_fabrica.py`, `db_f2`, `libera_vencidos`, `fabrica_motor.py`, `test_harvest_destino.py`, `Importe`, `test_jev_pantallas.py`, `test_apply_producto.py`, `test_precio_migracion.py`, `test_apply_harvest.py`, `test_fabrica_migracion.py`, `lecturas_caso.py`, `J5b: pantallas (TDD rojo -> verde, mutantes, panel)`, `test_spapi_salud.py`, `jev_senales.py`, `_canal`, `test_metricas_listas.py`, `test_reputacion_alertas.py`, `test_reversa_harvest.py`, `test_api_write.py`, `test_schema.py`, `test_jev_cli.py`, `test_apply.py`, `spapi/listings.py`, `test_estimacion_fees.py`, `test_estimacion_insumos.py`, `test_concurrencia_observed_at_se_toma_bajo_el_candado`, `test_ola_a1_invariantes_en_pg16`, `test_orbit07_m5m6.py`, `test_goals_write.py`, `reancle_goals_s4.py`, `test_estimacion_venta.py`, `test_spapi_orders.py`, `test_pantalla_ruido.py`, `ConfigCampana`, `test_meli_ads_ingest.py`, `_postgres_obligatorio_ausente`, `pathlib`, `_db59`, `test_spapi_vigilante.py`, `test_familias.py`, `db_f2`, `test_pantalla_dinero.py`, `test_bloqueo_dueno_efecto.py`, `test_optimizer_hygiene.py`, `test_verify_orbit.py`, `test_apply_schema.py`, `test_pantalla_danadas.py`, `test_evaluacion_catalogo.py`, `_PausaAntesLock`, `test_reputacion.py`, `test_jev_senales.py`, `test_jev_catalogo.py`, `test_reports_pipeline.py`, `test_listings_sync.py`, `test_productos_pausa.py`, `test_archiva_inertes.py`, `db_desde_template`, `pg.py`, `pglast`, `test_spapi_pricing.py`, `test_api_envios.py`, `diario.py`, `S.2: comandos, salidas y SHA`, `test_envios_meli_ingesta.py`, `test_precio_d0.py`, `test_ledger_sync.py`, `test_fx_sync.py`, `test_pantalla_busquedas.py`, `test_costo_historico_0011.py`, `test_placements.py`, `structure.py`, `test_api.py`, `test_optimizer_windows.py`, `sync_costos`, `test_costs_sync.py`, `test_fabrica_0038.py`, `test_temporada01_i.py`, `test_ui_contribucion.py`, `pg`, `lee_busquedas`, `DEPLOY — Orbit en goncloud (Postgres 16 + app)`, `test_contribucion_entidad.py`, `test_grupos_legado_0101.py`, `test_migracion_0062.py`, `test_apply.py`, `test_bids02_vistas.py`, `test_economia_observada.py`, `test_arreglos02_cargos.py`, `test_despliegue_motor.py`, `test_estimacion_venta_schema.py`, `test_entidad_inerte.py`, `test_migracion_0067.py`, `test_reputacion_migracion.py`, `test_0003_goal_sin_piso_techo_revierte_y_con_bounds_pasa`, `estado_disponibilidad`, `test_contribucion_multilisting.py`, `test_envios_schema.py`, `test_product_ads_vinculo.py`, `test_disponibilidad.py`, `test_ads_salud.py`, `_aplicar_esquema`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.029458466642967175 - nodes in this community are weakly interconnected._
+- **Why does `de` connect `.apply` to `s`, `chart.umd.min.js`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `test_impulso_io.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.016898792943361187 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.016822022688722554 - nodes in this community are weakly interconnected._
