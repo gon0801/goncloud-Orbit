@@ -14,7 +14,11 @@ logica financiera: renderizan las rutas reales con un lector de muestra.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -312,12 +316,191 @@ def test_temporadas_conserva_calendario_reglas_y_edicion(cliente):
     assert 'data-meta-alta="amazon_mx"' in html
     assert html.count('name="modo_amazon_us"') == 3
     assert html.count('name="modo_amazon_mx"') == 3
+    us = re.search(r'<section[^>]*id="plataforma-amazon_us"[^>]*>', html)
+    mx = re.search(r'<section[^>]*id="plataforma-amazon_mx"[^>]*>', html)
+    assert us is not None and 'data-temporada-plataforma="amazon_us"' in us.group(0)
+    assert mx is not None and 'data-temporada-plataforma="amazon_mx"' in mx.group(0)
     assert "Calendario anual" in html
     assert "Reglas de inversión" in html
     assert "Criterio de presupuesto agotado" in html
     assert "Así queda tu año" in html
     assert "Guardar temporadas" in html
     assert "Temporada baja desde el" in html
+
+
+def _payload_temporada(*, con_atributo: bool) -> dict:
+    """Ejecuta el `settings.js` real y captura el cuerpo de «Guardar temporadas».
+
+    Sin `data-temporada-plataforma` el selector no encuentra los paneles y el
+    modo sale vacio; con el atributo lleva las dos plataformas. Es la prueba del
+    cableado que un conteo de radios no cubre.
+    """
+    node = shutil.which("node")
+    if not node:
+        if "CI" in os.environ:
+            pytest.fail("Node es obligatorio en CI para probar el payload de temporadas")
+        pytest.skip("Node no disponible")
+    guion = r"""
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+function coincideUno(nodo, sel) {
+  let resto = sel.trim();
+  let checked = false;
+  if (resto.endsWith(":checked")) {
+    checked = true;
+    resto = resto.slice(0, -8);
+  }
+  const m = resto.match(/^([a-zA-Z0-9]*)((?:\[[^\]]+\])*)$/);
+  if (!m) throw new Error("selector no soportado: " + sel);
+  if (m[1] && nodo.tag !== m[1]) return false;
+  if (checked && !nodo.checked) return false;
+  const re = /\[([^\]=^]+)(?:([\^=])(?:'([^']*)'|"([^"]*)"))?\]/g;
+  let a;
+  while ((a = re.exec(m[2] || ""))) {
+    const nombre = a[1].trim();
+    if (!(nombre in nodo.attrs)) return false;
+    const valor = a[3] !== undefined ? a[3] : a[4];
+    if (a[2] === "=" && String(nodo.attrs[nombre]) !== valor) return false;
+    if (a[2] === "^" && !String(nodo.attrs[nombre]).startsWith(valor)) return false;
+  }
+  return true;
+}
+
+class Nodo {
+  constructor(tag, attrs = {}, valor = "") {
+    this.tag = tag;
+    this.attrs = Object.assign({}, attrs);
+    this.value = valor;
+    this.checked = !!attrs.checked;
+    this.hijos = [];
+    this.escuchas = {};
+    this.textContent = "";
+    this.hidden = false;
+  }
+  addEventListener(tipo, fn) { (this.escuchas[tipo] ||= []).push(fn); }
+  getAttribute(nombre) { return nombre in this.attrs ? String(this.attrs[nombre]) : null; }
+  setAttribute(nombre, valor) { this.attrs[nombre] = String(valor); }
+  appendChild(hijo) { this.hijos.push(hijo); return hijo; }
+  closest() { return null; }
+  descendientes() {
+    return this.hijos.flatMap((hijo) => [hijo, ...hijo.descendientes()]);
+  }
+  querySelectorAll(sel) {
+    return this.descendientes().filter(
+      (nodo) => sel.split(",").some((parte) => coincideUno(nodo, parte))
+    );
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+const CON = process.argv[2] === "con";
+const raiz = new Nodo("div", {
+  "data-temporada": "",
+  "data-config-id": "70",
+  "data-guardada": "false",
+  "data-fin-anticipado": "",
+  "data-mantener-pausadas": "[]",
+});
+const meses = [
+  "baja", "baja", "alta", "alta", "baja", "baja",
+  "normal", "normal", "normal", "alta", "alta", "normal",
+];
+meses.forEach((valor, i) => {
+  raiz.appendChild(new Nodo("select", {"data-mes": String(i + 1)}, valor));
+});
+const campos = {
+  reduccion_baja_pct: "30",
+  dias_preparacion: "21",
+  mult_cortes_baja: "2",
+  aumento_presupuesto_alta_pct: "25",
+};
+Object.entries(campos).forEach(([clave, valor]) => {
+  raiz.appendChild(new Nodo("input", {"data-temporada-campo": clave}, valor));
+});
+const modos = {amazon_us: "shadow", amazon_mx: "live"};
+["amazon_us", "amazon_mx"].forEach((plataforma) => {
+  raiz.appendChild(new Nodo("input", {"data-meta-alta": plataforma}, "25"));
+  const attrs = {"data-plataforma": plataforma};
+  if (CON) attrs["data-temporada-plataforma"] = plataforma;
+  const bloque = new Nodo("section", attrs);
+  ["off", "shadow", "live"].forEach((modo) => {
+    const attrsRadio = {
+      name: "modo_" + plataforma,
+      type: "radio",
+      value: modo,
+      checked: modo === modos[plataforma],
+    };
+    bloque.appendChild(new Nodo("input", attrsRadio, modo));
+  });
+  raiz.appendChild(bloque);
+});
+raiz.appendChild(new Nodo("input", {"data-topada-campo": "pct"}, "90"));
+raiz.appendChild(new Nodo("input", {"data-topada-campo": "dias"}, "5"));
+const boton = new Nodo("button", {"data-guardar-temporada": ""});
+raiz.appendChild(boton);
+raiz.appendChild(new Nodo("span", {"data-estado-temporada": ""}));
+raiz.appendChild(new Nodo("p", {"data-error-previa": ""}));
+raiz.appendChild(new Nodo("span", {"id": "settings-token"}));
+
+let capturado = null;
+global.document = {
+  activeElement: null,
+  escuchas: {},
+  addEventListener(tipo, fn) { (this.escuchas[tipo] ||= []).push(fn); },
+  getElementById(id) {
+    return id === "settings-token" ? new Nodo("input", {}, "token") : null;
+  },
+  querySelector(sel) { return sel === "[data-temporada]" ? raiz : null; },
+  querySelectorAll() { return []; },
+};
+global.window = {
+  addEventListener() {},
+  location: { hash: "", reload() {} },
+  history: { replaceState() {} },
+};
+global.Orbit = {
+  getJson() { return Promise.reject(new Error("sin red")); },
+  postJson(url, cuerpo) {
+    capturado = {url: url, cuerpo: cuerpo};
+    return Promise.resolve({ok: true, data: {label: "ok", config_version_id: 70}});
+  },
+  errorTexto() { return ""; },
+  fechaCorta(valor) { return String(valor); },
+};
+vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
+document.escuchas.DOMContentLoaded[0]();
+boton.escuchas.click[0]();
+console.log(JSON.stringify({
+  url: capturado && capturado.url,
+  meses: capturado && capturado.cuerpo.temporada.meses,
+  modo: capturado && capturado.cuerpo.temporada_modo,
+}));
+"""
+    resultado = subprocess.run(
+        [
+            node,
+            "-e",
+            guion,
+            str(RAIZ / "static" / "js" / "settings.js"),
+            "con" if con_atributo else "sin",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    return json.loads(resultado.stdout.strip().splitlines()[-1])
+
+
+def test_temporadas_guardar_lleva_el_modo_de_ambas_plataformas():
+    sin_atributo = _payload_temporada(con_atributo=False)
+    con_atributo = _payload_temporada(con_atributo=True)
+    assert sin_atributo["modo"] == {}, "sin el hook el payload pierde los modos"
+    assert con_atributo["modo"] == {"amazon_us": "shadow", "amazon_mx": "live"}
+    assert len(sin_atributo["meses"]) == len(con_atributo["meses"]) == 12
+    assert con_atributo["url"] == "/api/ads-optimizer/settings/amazon_mx"
 
 
 def _dentro_de_details(html: str, posicion: int) -> bool:

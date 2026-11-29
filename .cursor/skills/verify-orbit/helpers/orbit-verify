@@ -2378,6 +2378,10 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
         "temporadas_calendario": ttexto.count("data-mes=") == 12,
         "temporadas_guardar": "data-guardar-temporada" in ttexto,
         "temporadas_selector": "data-selector-plataforma" in ttexto,
+        "temporadas_hooks_modo": (
+            'data-temporada-plataforma="amazon_us"' in ttexto
+            and 'data-temporada-plataforma="amazon_mx"' in ttexto
+        ),
         "temporadas_token": 'id="settings-token"' in ttexto,
         "goals_http_200": st_goals == 200,
         "goals_data_pantalla": 'data-pantalla="goals"' in gtexto,

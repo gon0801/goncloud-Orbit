@@ -95,7 +95,7 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 | `#bloque-seguridad-<plataforma>`, `#bloque-cobertura-<plataforma>`, `#bloque-goals-<plataforma>` | Precios |
 | `GET /api/dashboard/*`, `GET /api/reputacion/resumen`, `GET /api/fabrica/{catalogo,lotes}` | JSON gemelo cuando existe; no son endpoints de test |
 
-La lista completa de selectores y estados vacios vive en `features/README.md` y sus 18 fichas. `drive-secundarias` verifica `/gasto-sin-venta`, `/busquedas-sin-venta`, `/keywords-danadas`, `/ruido`, `/donde-poner-el-dinero`, `/reputacion`, `/familias` y `/precios` con HTTP 200, `data-pantalla` y el enlace activo correcto; guarda un HTML por ruta y `secundarias/PROOF.json`.
+La lista completa de selectores y estados vacios vive en `features/README.md` y sus 21 fichas. `drive-secundarias` verifica `/gasto-sin-venta`, `/busquedas-sin-venta`, `/keywords-danadas`, `/ruido`, `/donde-poner-el-dinero`, `/reputacion`, `/familias` y `/precios` con HTTP 200, `data-pantalla` y el enlace activo correcto; guarda un HTML por ruta y `secundarias/PROOF.json`.
 
 Receta minima (tras doctor OK):
 
