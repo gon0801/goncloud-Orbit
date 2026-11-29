@@ -60,14 +60,18 @@ TOLERANCIA_CONCILIACION = Decimal("0.02")
 MONEDA = "MXN"
 
 _CAMPOS_DINERO = ("cost", "direct_amount", "indirect_amount", "total_amount", "sov")
-_CAMPOS_ENTEROS = (
-    "clicks",
-    "prints",
-    "units_quantity",
-    "organic_units_quantity",
-    "direct_units",
-    "indirect_units",
+# Nombre de la metrica en Product Ads v2 -> nombre interno (= columna SQL).
+# `direct_units`/`indirect_units` NO existen en la API (400); las reales son
+# `direct_units_quantity`/`indirect_units_quantity` (sonda GET 2026-11-27).
+_CAMPOS_ENTEROS_API = (
+    ("clicks", "clicks"),
+    ("prints", "prints"),
+    ("units_quantity", "units_quantity"),
+    ("organic_units_quantity", "organic_units_quantity"),
+    ("direct_units_quantity", "direct_units"),
+    ("indirect_units_quantity", "indirect_units"),
 )
+_CAMPOS_ENTEROS = tuple(interno for _, interno in _CAMPOS_ENTEROS_API)
 
 _SQL_CAMPANA = """
 INSERT INTO meli_ads_campana_obs
@@ -180,11 +184,10 @@ def _vista(item: dict) -> dict:
 def _metricas(item: dict, contexto: str) -> dict:
     vista = _vista(item)
     salida: dict[str, object] = {}
-    for campo in (*_CAMPOS_DINERO, *_CAMPOS_ENTEROS):
-        if campo in _CAMPOS_DINERO:
-            salida[campo] = _decimal(vista.get(campo), f"{contexto}.{campo}")
-        else:
-            salida[campo] = _entero(vista.get(campo), f"{contexto}.{campo}")
+    for campo in _CAMPOS_DINERO:
+        salida[campo] = _decimal(vista.get(campo), f"{contexto}.{campo}")
+    for nombre_api, interno in _CAMPOS_ENTEROS_API:
+        salida[interno] = _entero(vista.get(nombre_api), f"{contexto}.{nombre_api}")
     return salida
 
 
