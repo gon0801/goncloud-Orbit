@@ -124,7 +124,7 @@ Verifica en el navegador los periodos, el rango personalizado, MA7, la comparaci
 
 ## Rediseñar el Resumen y ACoS objetivo (RESUMEN-ADS-04)
 
-**Estado.** Integrado en #524 (merge `9934f9ef`, 5-nov 02:01 UTC) y desplegado: los 10 archivos de `app/` que cambió tienen el mismo SHA256 en master `9fb5a63f` y en `orbit-app-1` (5-nov 03:22 UTC). [Hashes](../docs/evidencia/resumen-ads-multicanal/04-despliegue/hashes.json). Falta la revisión visual en producción.
+**Estado.** **CERRADO** — integrado en #524 (merge `9934f9ef`, 5-nov 02:01 UTC), desplegado ([hashes](../docs/evidencia/resumen-ads-multicanal/04-despliegue/hashes.json)) y con revisión visual en producción completada el **29-nov-2026 UTC** ([acta y capturas](../docs/evidencia/resumen-ads-multicanal/04-despliegue/revision-visual-produccion-2026-11-29.md)).
 
 **Alcance.** La vista `/` pasa a siete bloques jerárquicos: filtros por canal y periodo conservados en la URL, tarjetas con métricas y tendencias, alertas priorizadas, totales por moneda y tablas plegables con cobertura. `/settings` agrega un ACoS objetivo opcional por canal; dejar el campo vacío elimina la meta. Las fichas `resumen.md` y `settings.md` de `.cursor/skills/verify-orbit/features/` describen el flujo.
 
@@ -132,7 +132,7 @@ Verifica en el navegador los periodos, el rango personalizado, MA7, la comparaci
 
 **Resultado visible.** El operador ve los siete bloques en `/` con filtros que sobreviven a recargar la página, y puede guardar o borrar el ACoS objetivo de cada canal en `/settings`.
 
-**Verificación proporcional y cierre.** La escritura del ACoS objetivo tiene su prueba (`tests/test_settings_escritura.py`). Falta la revisión visual en producción: recorrer `/` y `/settings` con `.cursor/skills/verify-orbit/helpers/orbit-verify` según sus fichas, a 390 px y en escritorio, y guardar las capturas en `docs/evidencia/resumen-ads-multicanal/04-despliegue/`. La fase cierra cuando esas capturas muestran los siete bloques con datos reales y una meta de ACoS guardada y luego borrada.
+**Verificación proporcional y cierre.** La escritura del ACoS objetivo tiene su prueba (`tests/test_settings_escritura.py`). Revisión visual en producción completada el 29-nov-2026 UTC sobre `http://10.13.13.1:8010` a `1440×900` y `390×844` (cero errores de consola y cero desborde horizontal), comprobando los siete bloques con datos reales, persistencia de filtros tras recarga (`/?canal=amazon_mx&periodo=7`) y el ciclo completo de guardar (`config_version 75`, Mercado Libre `25 %` reflejado en `/`) y borrar (`config_version 76`, restaurado igual a `74`) la meta de ACoS. Evidencia y capturas en [revision-visual-produccion-2026-11-29.md](../docs/evidencia/resumen-ads-multicanal/04-despliegue/revision-visual-produccion-2026-11-29.md).
 
 ## Decisiones de diseño
 

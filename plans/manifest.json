@@ -183,12 +183,12 @@
     {
       "name": "sp-api-02",
       "path": "plans/sp-api-02.md",
-      "description": "SP-API 02 — codigo y despliegue cerrados 22-oct (f273213): 429, repeticion nocturna y recuperacion. El acta conserva nocturna previa al deploy; recuperar evidencia posterior sin afirmar que no haya corrido. Seguimiento en ORDEN-IMPLEMENTACION."
+      "description": "SP-API 02 — CERRADO (codigo/despliegue 22-oct f273213; evidencia nocturna posterior recuperada el 29-nov-2026 UTC: corridas 2026-10-23 y 2026-11-28 8/8 ok=True, 164 reintentos 429 absorbidos y 3 repito comprobados en 37 dias, docs/evidencia/sp-api-02/ejecucion/C.1/nocturna-post-despliegue-2026-11-29.md)."
     },
     {
       "name": "resumen-ads-multicanal",
       "path": "plans/resumen-ads-multicanal.md",
-      "description": "RESUMEN ADS 01-04 — integrado y desplegado (04: #524, 10/10 hashes de app/ iguales entre master 9fb5a63f y contenedor, 5-nov 03:22 UTC, docs/evidencia/resumen-ads-multicanal/04-despliegue/hashes.json); P01 CERRADO 5-nov-2026 09:00 UTC: job 10 estado=OK, corrida 1374 con misma huella/as-of, conciliacion 812/812 y 203/203 dias sin diferencias, T+0 4/4 (docs/evidencia/quick-wins-2026-11-04/seguimiento-meli/resultado-job10-20261105T090000Z.json). Revision visual productiva pendiente de acta; runtime y conciliacion no la sustituyen."
+      "description": "RESUMEN ADS 01-04 — CERRADO (integrado y desplegado #524; P01 cerrado 5-nov-2026 09:00 UTC; revision visual en produccion cerrada el 29-nov-2026 UTC a 1440px y 390px con 7 bloques reales, filtros persistentes y ciclo guardar/borrar ACoS objetivo en config_version 75/76, docs/evidencia/resumen-ads-multicanal/04-despliegue/revision-visual-produccion-2026-11-29.md)."
     },
     {
       "name": "pez-01",
