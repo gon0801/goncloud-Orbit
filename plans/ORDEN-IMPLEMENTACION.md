@@ -83,7 +83,7 @@ Los P del [ROADMAP](ROADMAP.md) conservan su evidencia fechada. «Falta comproba
 ## Futuros sin implementación autorizada
 
 - AUTO-05 redistribución/pacing/intradía; AUTO-06 reactivación/limpieza automática. BIDS 01/02 ya entregaron las herramientas manuales. AUTO-04 (ubicaciones) quedó implementado en práctica; su paso a `live` es una compuerta operativa con aprobación de David, no código por construir. Las propuestas de TEMPORADA no autorizan el automatismo completo de presupuestos.
-- `meli-ads-01` (propuestas, sin escritura publicitaria) y AUTO-08/promociones: sin plan ejecutable. ENVIOS 01 (envíos Amazon/MeLi) está entregado: PR #780, `52cb4b02`, [acta](../docs/evidencia/envios-01/cierre-produccion.md).
+- `meli-ads-01` (propuestas, sin escritura publicitaria): **diseño y plan formal aprobados por Fable (29-nov-2026 UTC, 0 P0/P1, listos para implementar):** [spec](../docs/superpowers/specs/2026-11-29-meli-ads-01-design.md), [plan](../docs/superpowers/plans/2026-11-29-meli-ads-01.md). AUTO-08/promociones: sin plan ejecutable. ENVIOS 01 (envíos Amazon/MeLi) está entregado: PR #780, `52cb4b02`, [acta](../docs/evidencia/envios-01/cierre-produccion.md).
 - AUTO-09/REPUTACION 02: stub sin brief. Su fuente Amazon debe redefinirse después de retirar Apify; P05 no es permiso para reactivarlo.
 - Integraciones cruzadas reputación/campañas/promociones/envíos; JEV E.1/E.3/fábrica excluidos de cierres anteriores.
 - P10 atribución de reseñas compartidas: opcional. P11 lotes Apify: propuesta histórica superada por la retirada de 03 D-B, sin trabajo vigente de lotes ni recarga. P12 cifrado/observabilidad: delimitar alcance antes de una implementación.
