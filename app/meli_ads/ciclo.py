@@ -90,13 +90,15 @@ WITH ultima AS (
            e.estado,
            e.formula_version,
            e.contribucion_pct,
+           e.contribucion,
            e.observed_at
       FROM estimacion_escenario e
      WHERE e.platform = 'meli' AND e.canal = 'meli'
      ORDER BY e.listing_id, COALESCE(e.miembro_product_id, 0),
               e.observed_at DESC, e.id DESC
 )
-SELECT l.external_id, u.estado, u.formula_version, u.contribucion_pct, u.observed_at
+SELECT l.external_id, u.estado, u.formula_version, u.contribucion_pct,
+       u.contribucion, u.observed_at
   FROM ultima u
   JOIN listing l ON l.id = u.listing_id
  WHERE l.platform = 'meli'
@@ -228,17 +230,26 @@ def _serie(
 
 def _lee_margenes(
     conn: psycopg.Connection, ahora: dt.datetime
-) -> tuple[dict[str, Decimal | None], bool]:
-    """Margen por publicacion y su guarda global de frescura (48 h)."""
+) -> tuple[dict[str, Decimal | None], dict[str, Decimal | None], bool]:
+    """Margen por publicacion (pct y contribucion MXN) y frescura (48 h)."""
     por_item: dict[str, list[tuple[str, str, Decimal | None]]] = {}
+    contribuciones: dict[str, list[Decimal | None]] = {}
     ultimo: dt.datetime | None = None
-    for item_id, estado, formula, pct, observed_at in conn.execute(_SQL_MARGENES):
+    for item_id, estado, formula, pct, contribucion, observed_at in conn.execute(_SQL_MARGENES):
         por_item.setdefault(item_id, []).append((estado, formula, pct))
+        contribuciones.setdefault(item_id, []).append(contribucion)
         if ultimo is None or observed_at > ultimo:
             ultimo = observed_at
     margenes = {item_id: margen_publicacion(filas) for item_id, filas in por_item.items()}
+    # Contribucion monetaria por unidad: MIN sobre los miembros (piso
+    # conservador, igual que el porcentaje); el orden del cupo de inclusion usa
+    # pesos, no porcentajes.
+    mxn = {
+        item_id: min((valor for valor in valores if valor is not None), default=None)
+        for item_id, valores in contribuciones.items()
+    }
     disponible = ultimo is not None and ultimo >= ahora - dt.timedelta(hours=HORAS_MARGEN)
-    return margenes, disponible
+    return margenes, mxn, disponible
 
 
 def _lee_catalogo(
@@ -298,7 +309,7 @@ def _lee_entrada(
             )
         )
 
-    margenes, margen_disponible = _lee_margenes(conn, ahora)
+    margenes, contribuciones, margen_disponible = _lee_margenes(conn, ahora)
     catalogo, catalogo_disponible = _lee_catalogo(conn, ahora)
     ordenes, ledger_disponible = _lee_ledger(conn, ahora, fecha_corte)
 
@@ -368,6 +379,7 @@ def _lee_entrada(
         campanas=tuple(campanas),
         anuncios=tuple(anuncios),
         margenes=margenes,
+        contribuciones_mxn=contribuciones,
         ordenes_90d=ordenes,
         margen_disponible=margen_disponible,
         catalogo_disponible=catalogo_disponible,

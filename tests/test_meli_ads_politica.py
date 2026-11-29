@@ -375,9 +375,10 @@ def test_cierres_observan_el_efecto_y_no_caducan_por_dato_ausente():
     )
     assert detectar_cierres(dejo)[0].estado == "obsoleta"
 
-    # Sin margen fresco NO caduca nada: la dependencia no esta disponible.
+    # Sin margen fresco NO caduca nada mientras la campaña siga topando: la
+    # unica dependencia que falla es el margen, no la condicion de presupuesto.
     sin_margen = _entrada(
-        campanas=(_campana(dias=_dias(cost="10", ventas="100")),),
+        campanas=(_campana(dias=_dias(cost="240", ventas="1200", budget="240")),),
         margen_disponible=False,
         abiertas=(abierta("subir_presupuesto", "C1", snapshot={"budget": "240"}),),
     )
@@ -626,6 +627,39 @@ def test_cierre_no_caduca_cuando_no_se_puede_reevaluar():
     assert [c.estado for c in detectar_cierres(dejo)] == ["obsoleta"]
 
 
+def test_reactivacion_no_escapa_del_bloqueo_de_la_pausa_del_mismo_ciclo():
+    """El cierre de fuga de ESTA corrida ya bloquea la inclusion de 90 dias."""
+    abierta = PropuestaAbierta(
+        id=21,
+        tipo="pausar_fuga_30d",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    )
+    anuncio = _anuncio(
+        "MLM1",
+        ad_status="idle",
+        catalogo_estado="active",
+        stock=20,
+        dias=_dias(cost="0", ventas="0"),
+    )
+    entrada = _entrada(
+        campanas=(_campana(),),
+        anuncios=(anuncio,),
+        margenes={"MLM1": Decimal("30")},
+        ordenes_90d={"MLM1": 3},
+        abiertas=(abierta,),
+    )
+    evaluacion = evaluar_meli_ads(entrada)
+    assert [(c.estado, c.cierre_motivo) for c in evaluacion.cierres] == [
+        ("aplicada_observada", "anuncio_retirado")
+    ]
+    assert "incluir_publicacion:MLM1" not in {
+        f"{p.tipo}:{p.entidad_id}" for p in evaluacion.propuestas
+    }
+
+
 def test_fuga_aplicada_con_idle_deleted_y_sin_estado():
     """El diseno cierra la fuga como aplicada con None/idle/paused/deleted."""
     for estado in ("idle", "deleted", "paused", "hold", None):
@@ -710,6 +744,124 @@ def test_tope_de_inclusion_prioriza_por_impacto_y_es_determinista():
         anuncios=anuncios, margenes=margenes, ordenes_90d=ordenes, abiertas=dos_abiertas
     )
     assert set(abiertas(con_cupos)) == {"MLM7", "MLM6", "MLM5"}
+
+
+def test_prioridad_por_contribucion_monetaria_no_por_porcentaje():
+    """El orden del cupo usa pesos aportados (contribucion x pedidos)."""
+    anuncios = tuple(
+        _anuncio(
+            item,
+            ad_status="paused",
+            catalogo_estado="active",
+            stock=20,
+            dias=_dias(cost="0", ventas="0"),
+        )
+        for item in ("MLMA", "MLMB")
+    )
+    margenes = {"MLMA": Decimal("40"), "MLMB": Decimal("30")}
+    ordenes = {"MLMA": 10, "MLMB": 10}
+    contribuciones = {"MLMA": Decimal("100"), "MLMB": Decimal("1000")}
+
+    entrada = _entrada(
+        anuncios=anuncios,
+        margenes=margenes,
+        ordenes_90d=ordenes,
+        contribuciones_mxn=contribuciones,
+        abiertas=(
+            # Cuatro cupos ya usados: queda UNO para estas dos candidatas.
+            *(
+                PropuestaAbierta(
+                    id=indice,
+                    tipo="incluir_publicacion",
+                    nivel="item",
+                    entidad_id=f"OTRO{indice}",
+                    modo="shadow",
+                    abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+                )
+                for indice in range(4)
+            ),
+        ),
+    )
+    seleccion = [
+        propuesta.entidad_id
+        for propuesta in evaluar_meli_ads(entrada).propuestas
+        if propuesta.tipo == "incluir_publicacion"
+    ]
+    # MLMA tiene el mayor porcentaje (40 %), pero MLMB aporta mas pesos.
+    assert seleccion == ["MLMB"]
+
+
+def test_rechazo_definitivo_gana_sobre_dato_faltante():
+    """Un requisito comprobado como falso cierra aunque falte otro dato."""
+    abierta_subir = PropuestaAbierta(
+        id=30,
+        tipo="subir_presupuesto",
+        nivel="campaign",
+        entidad_id="C1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        snapshot_antes={"budget": "240"},
+    )
+    topped = [
+        MetricaDia(
+            fecha=FIN - dt.timedelta(days=indice),
+            cost=Decimal("240"),
+            total_amount=Decimal("650"),
+            clicks=10,
+            budget_dia=Decimal("240"),
+        )
+        for indice in range(7, 29)
+    ]
+    semana = [
+        MetricaDia(
+            fecha=FIN - dt.timedelta(days=indice),
+            cost=Decimal("240"),
+            total_amount=Decimal("650"),
+            clicks=10,
+            budget_dia=Decimal("240"),
+        )
+        for indice in (6, 5, 4, 3)
+    ]
+    abajo = [
+        MetricaDia(
+            fecha=FIN - dt.timedelta(days=indice),
+            cost=Decimal("10"),
+            total_amount=Decimal("650"),
+            clicks=10,
+            budget_dia=Decimal("240"),
+        )
+        for indice in (2, 1)
+    ]
+    # Semana incompleta, pero el ACoS (240/650 = 36.9 %) supera el objetivo 20 %.
+    dias = tuple(sorted(topped + semana + abajo, key=lambda d: d.fecha))
+    campana = _campana(dias=dias, budget="240", acos_target="20")
+    anuncios = (_anuncio(dias=_dias(30, cost="240", ventas="1950")),)
+    sin_abierta = _entrada(campanas=(campana,), anuncios=anuncios, margenes={"MLM1": Decimal("50")})
+    assert evaluar_meli_ads(sin_abierta).motivos["subir_presupuesto:C1"] == ("acos_sobre_target")
+    con_abierta = _entrada(
+        campanas=(campana,),
+        anuncios=anuncios,
+        margenes={"MLM1": Decimal("50")},
+        abiertas=(abierta_subir,),
+    )
+    assert [c.estado for c in detectar_cierres(con_abierta)] == ["obsoleta"]
+
+    # Inclusion: stock ausente no oculta un margen comprobado por debajo del 25 %.
+    abierta_incluir = PropuestaAbierta(
+        id=31,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM9",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    )
+    sin_stock_margen_bajo = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=None),),
+        margenes={"MLM9": Decimal("15")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(abierta_incluir,),
+    )
+    assert [c.estado for c in detectar_cierres(sin_stock_margen_bajo)] == ["obsoleta"]
 
 
 def test_semana_incompleta_no_caduca_una_propuesta_abierta():

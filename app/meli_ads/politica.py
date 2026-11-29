@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
@@ -206,6 +206,7 @@ class Entrada:
     campanas: tuple[Campana, ...] = ()
     anuncios: tuple[Anuncio, ...] = ()
     margenes: Mapping[str, Decimal | None] = field(default_factory=dict)
+    contribuciones_mxn: Mapping[str, Decimal | None] = field(default_factory=dict)
     ordenes_90d: Mapping[str, int] = field(default_factory=dict)
     margen_disponible: bool = False
     catalogo_disponible: bool = False
@@ -234,6 +235,9 @@ class Cierre:
     estado: str
     cierre_motivo: str
     detalle: Mapping[str, Any]
+    tipo: str = ""
+    nivel: str = ""
+    entidad_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -382,8 +386,13 @@ def _campana_activa(entrada: Entrada, campaign_id: str | None) -> bool:
 def _subir_presupuesto(
     entrada: Entrada, campana: Campana
 ) -> tuple[PropuestaNueva | None, str | None]:
+    # Igual que en la inclusion: un rechazo COMPROBADO (ACoS sobre el objetivo
+    # o sobre el margen) gana sobre un motivo indeterminado (semana incompleta,
+    # margen no disponible). El indeterminado se guarda y solo se devuelve si
+    # no hay nada definitivo.
+    indeterminado: str | None = None
     if not entrada.margen_disponible:
-        return None, "margen_no_disponible"
+        indeterminado = "margen_no_disponible"
     if campana.status != "active":
         return None, "campana_no_activa"
     if campana.budget is None or campana.budget <= 0:
@@ -404,6 +413,24 @@ def _subir_presupuesto(
             topados += 1
     if Decimal(topados) / Decimal(len(observados)) < TOPADO_DIAS_RATIO:
         return None, "no_topa_presupuesto"
+    # ACoS y margen primero: son rechazos definitivos cuando se pueden medir.
+    acos = _acos(cost_sum, ventas)
+    if acos is None:
+        return None, "sin_ventas"
+    if campana.acos_target is not None and acos > campana.acos_target:
+        return None, "acos_sobre_target"
+    if entrada.margen_disponible:
+        margen, cobertura = margen_ponderado_ventas(
+            campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
+        )
+        if margen is None:
+            indeterminado = indeterminado or "margen_campana_no_disponible"
+        elif cobertura < COBERTURA_MARGEN_MIN:
+            indeterminado = indeterminado or "cobertura_margen_baja"
+        elif acos >= margen:
+            return None, "acos_sobre_margen"
+    else:
+        margen = None
     # Los cinco de siete son DIAS CALENDARIO: un hueco reciente no deja que un
     # tope viejo justifique el aumento.
     inicio_semana = entrada.fecha_corte - dt.timedelta(days=6)
@@ -421,22 +448,10 @@ def _subir_presupuesto(
         # INCOMPLETA (no se abre nada, pero tampoco se caduca).
         sin_observar = max(0, 7 - len(ultimos_7))
         if topados_semana + sin_observar >= TOPADO_DIAS_ULTIMA_SEMANA:
-            return None, "semana_incompleta"
+            return None, indeterminado or "semana_incompleta"
         return None, "no_topa_ultima_semana"
-    acos = _acos(cost_sum, ventas)
-    if acos is None:
-        return None, "sin_ventas"
-    if campana.acos_target is not None and acos > campana.acos_target:
-        return None, "acos_sobre_target"
-    margen, cobertura = margen_ponderado_ventas(
-        campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
-    )
-    if margen is None:
-        return None, "margen_campana_no_disponible"
-    if cobertura < COBERTURA_MARGEN_MIN:
-        return None, "cobertura_margen_baja"
-    if acos >= margen:
-        return None, "acos_sobre_margen"
+    if indeterminado is not None or margen is None:
+        return None, indeterminado or "margen_campana_no_disponible"
     nuevo = (campana.budget * (Decimal(1) + PASO_PRESUPUESTO)).quantize(
         Decimal("1"), rounding=ROUND_HALF_UP
     )
@@ -682,34 +697,41 @@ def _ajustar_acos_campana(
 def _incluir_publicacion(
     entrada: Entrada, anuncio: Anuncio, abiertas_incluir: int
 ) -> tuple[PropuestaNueva | None, str | None]:
+    # Un requisito COMPROBADO como falso gana sobre un dato faltante: el
+    # motivo indeterminado se guarda y solo se devuelve si no hay ninguno
+    # definitivo (una propuesta abierta no puede quedarse por un dato ausente
+    # cuando otro requisito ya la descalifica).
+    indeterminado: str | None = None
     if not entrada.margen_disponible:
-        return None, "margen_no_disponible"
-    if not entrada.catalogo_disponible:
-        return None, "catalogo_no_disponible"
-    if not entrada.ledger_disponible:
-        return None, "ledger_no_disponible"
+        indeterminado = "margen_no_disponible"
+    elif not entrada.catalogo_disponible:
+        indeterminado = "catalogo_no_disponible"
+    elif not entrada.ledger_disponible:
+        indeterminado = "ledger_no_disponible"
     if anuncio.ad_status not in ("paused", "idle", None):
         return None, "anuncio_no_detenido"
     if anuncio.catalogo_estado != "active":
         return None, "catalogo_no_activo"
-    if anuncio.stock is None:
-        # Sin stock informado no se puede concluir que la publicacion no tenga
-        # stock: dato faltante, no una condicion incumplida.
-        return None, "dato_faltante"
-    if anuncio.stock < STOCK_MIN_INCLUIR:
-        return None, "stock_bajo"
     margen = entrada.margenes.get(anuncio.item_id)
-    if margen is None:
-        return None, "margen_publicacion_no_disponible"
-    if margen < MARGEN_MIN_INCLUIR:
+    if margen is not None and margen < MARGEN_MIN_INCLUIR:
         return None, "margen_bajo"
+    if margen is None and indeterminado is None:
+        indeterminado = "margen_publicacion_no_disponible"
+    if anuncio.stock is not None and anuncio.stock < STOCK_MIN_INCLUIR:
+        return None, "stock_bajo"
+    if anuncio.stock is None and indeterminado is None:
+        indeterminado = "dato_faltante"
     ordenes = entrada.ordenes_90d.get(anuncio.item_id)
-    if ordenes is None or ordenes < 1:
+    if ordenes is not None and ordenes < 1:
         return None, "sin_ventas_90d"
+    if ordenes is None and indeterminado is None:
+        indeterminado = "dato_faltante"
     if abiertas_incluir >= TOPE_INCLUIR_ABIERTAS:
         return None, "tope_abiertas"
     if _vencida(entrada, "incluir_publicacion", anuncio.item_id):
         return None, "anti_ping_pong"
+    if indeterminado is not None:
+        return None, indeterminado
     return (
         PropuestaNueva(
             tipo="incluir_publicacion",
@@ -755,13 +777,18 @@ def _causa_detenida(anuncio: Anuncio) -> str:
 
 
 def _impacto_inclusion(entrada: Entrada, anuncio: Anuncio) -> Decimal:
-    """Contribucion estimada de activar la publicacion: margen x ordenes 90d.
+    """Contribucion estimada de activar la publicacion (pesos, no porcentaje).
 
-    Es solo el ORDEN del tope de cinco (que cupo se llena primero); no cambia
-    ninguna condicion de elegibilidad.
+    `contribucion × ordenes_90d`: la contribucion monetaria por unidad de los
+    escenarios S4 vigentes. El porcentaje de margen solo es elegibilidad; usar
+    el porcentaje para ordenar el cupo equiparaba bases de venta distintas. Si
+    el monto no esta disponible se cae al porcentaje (aproximacion declarada).
     """
-    margen = entrada.margenes.get(anuncio.item_id) or Decimal(0)
     ordenes = entrada.ordenes_90d.get(anuncio.item_id) or 0
+    contribucion = entrada.contribuciones_mxn.get(anuncio.item_id)
+    if contribucion is not None:
+        return contribucion * Decimal(ordenes)
+    margen = entrada.margenes.get(anuncio.item_id) or Decimal(0)
     return margen * Decimal(ordenes)
 
 
@@ -900,6 +927,9 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
                     estado=CIERRE_APLICADA,
                     cierre_motivo=motivo_aplicada,
                     detalle=detalle,
+                    tipo=propuesta.tipo,
+                    nivel=propuesta.nivel,
+                    entidad_id=propuesta.entidad_id,
                 )
             )
             continue
@@ -911,6 +941,9 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
                     estado=CIERRE_OBSOLETA,
                     cierre_motivo="condicion_ya_no_se_cumple",
                     detalle={},
+                    tipo=propuesta.tipo,
+                    nivel=propuesta.nivel,
+                    entidad_id=propuesta.entidad_id,
                 )
             )
     return tuple(cierres)
@@ -964,26 +997,42 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     """Corre las cuatro reglas sobre la foto y devuelve propuestas y cierres."""
     if entrada.modo not in MODOS:
         raise ValueError(f"modo invalido: {entrada.modo!r}")
+    # Los cierres de ESTA corrida valen para las aperturas del mismo ciclo: un
+    # anuncio que acaba de pausarse (aplicada_observada) no puede recibir una
+    # propuesta de reactivacion que esquive el bloqueo de 90 dias.
+    cierres_previos = detectar_cierres(entrada)
+    cierres_del_ciclo = tuple(
+        CierreReciente(
+            tipo=cierre.tipo,
+            nivel=cierre.nivel,
+            entidad_id=cierre.entidad_id,
+            estado=cierre.estado,
+            cerrada_el=entrada.fecha_corte,
+        )
+        for cierre in cierres_previos
+    )
+    efectiva = replace(entrada, cierres_recientes=entrada.cierres_recientes + cierres_del_ciclo)
+    cierres = detectar_cierres(efectiva) if cierres_del_ciclo else cierres_previos
     propuestas: list[PropuestaNueva] = []
     motivos: dict[str, str] = {}
-    abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in entrada.abiertas}
-    incluir_abiertas = sum(1 for p in entrada.abiertas if p.tipo == "incluir_publicacion")
+    abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in efectiva.abiertas}
+    incluir_abiertas = sum(1 for p in efectiva.abiertas if p.tipo == "incluir_publicacion")
     candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]] = []
 
-    for campana in entrada.campanas:
+    for campana in efectiva.campanas:
         clave = ("subir_presupuesto", "campaign", campana.campaign_id)
-        if clave in abiertas or _en_cooldown(entrada, *clave):
+        if clave in abiertas or _en_cooldown(efectiva, *clave):
             continue
-        propuesta, motivo = _subir_presupuesto(entrada, campana)
+        propuesta, motivo = _subir_presupuesto(efectiva, campana)
         if propuesta is not None:
             propuestas.append(propuesta)
         else:
             motivos[f"subir_presupuesto:{campana.campaign_id}"] = motivo or "sin_propuesta"
 
-    for anuncio in entrada.anuncios:
+    for anuncio in efectiva.anuncios:
         clave = ("pausar_fuga_30d", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(entrada, *clave):
-            propuesta, motivo = _pausar_fuga(entrada, anuncio)
+        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
+            propuesta, motivo = _pausar_fuga(efectiva, anuncio)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:
@@ -992,8 +1041,8 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         # Ajuste de ACoS: primero el anuncio; si no aplica, la campana (su
         # propuesta es por campana y se evalua en su propio lazo abajo).
         clave = ("ajustar_acos_margen", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(entrada, *clave):
-            propuesta, motivo = _ajustar_acos_anuncio(entrada, anuncio)
+        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
+            propuesta, motivo = _ajustar_acos_anuncio(efectiva, anuncio)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:
@@ -1003,11 +1052,11 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         # impacto: con mas de cinco candidatas el cupo no puede depender del
         # orden en que llego la foto (que cambia entre corridas).
         clave = ("incluir_publicacion", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(entrada, *clave):
-            propuesta, motivo = _incluir_publicacion(entrada, anuncio, 0)
+        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
+            propuesta, motivo = _incluir_publicacion(efectiva, anuncio, 0)
             if propuesta is not None:
                 candidatas_incluir.append(
-                    (_impacto_inclusion(entrada, anuncio), anuncio.item_id, propuesta)
+                    (_impacto_inclusion(efectiva, anuncio), anuncio.item_id, propuesta)
                 )
             else:
                 motivos[f"incluir_publicacion:{anuncio.item_id}"] = motivo or "sin_propuesta"
@@ -1023,11 +1072,11 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     )[cupos:]:
         motivos[f"incluir_publicacion:{item_id}"] = "tope_abiertas"
 
-    for campana in entrada.campanas:
+    for campana in efectiva.campanas:
         clave = ("ajustar_acos_margen", "campaign", campana.campaign_id)
-        if clave in abiertas or _en_cooldown(entrada, *clave):
+        if clave in abiertas or _en_cooldown(efectiva, *clave):
             continue
-        propuesta, motivo = _ajustar_acos_campana(entrada, campana)
+        propuesta, motivo = _ajustar_acos_campana(efectiva, campana)
         if propuesta is not None:
             propuestas.append(propuesta)
         else:
@@ -1037,8 +1086,8 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
 
     return Evaluacion(
         propuestas=tuple(propuestas),
-        cierres=detectar_cierres(entrada),
-        bloqueos=_ganadoras_detenidas(entrada),
+        cierres=cierres,
+        bloqueos=_ganadoras_detenidas(efectiva),
         motivos=motivos,
         fecha_corte=entrada.fecha_corte,
         modo=entrada.modo,
