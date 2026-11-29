@@ -1,4 +1,6 @@
-/* DISENOS 01 A: Decisiones por dia, filtros y filas plegables (con contraste noche). */
+/* DISENOS 01 A / bloque 5: Decisiones por dia, filtros y filas compactas.
+   Una sola pieza de color semantico: la etiqueta del tipo de decision. Los
+   importes van en tinta normal. CSP-safe: sin estilos ni scripts inline. */
 .chip-tipo-puja-sube { background: #CCFBF1; color: #115E59; }
 .chip-tipo-puja-baja { background: #FEF3C7; color: #92400E; }
 .chip-tipo-pausa { background: #E5E7EB; color: #1F2937; }
@@ -8,38 +10,68 @@
 .dot-puja-sube { background: #14B8A6; }
 .dot-puja-baja { background: #F59E0B; }
 .dot-negativo { background: #C2410C; }
+.dot-captura { background: #2563EB; }
+
+/* Resumen de la pagina: cinco conteos en una banda, como el diseno aprobado. */
 .historial-resumen.decisiones-resumen { display: flex; flex-direction: column; gap: 14px; }
 .decisiones-resumen-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .decisiones-resumen-cab h2 { margin: 0; }
-.decisiones-kpis { margin-bottom: 0; }
-.decisiones-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0 0 18px; }
-.decisiones-buscar { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; }
-.decisiones-buscar label { font-size: 12px; font-weight: 600; color: var(--o-ink2); }
-.decisiones-buscar input { flex: 1 1 auto; min-width: 0; }
+.decisiones-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; }
+.decisiones-kpis .kpi { padding: 14px 16px; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; background: transparent; }
+.decisiones-kpis .kpi:last-child { border-right: 0; }
+.decisiones-kpis .kpi-etiqueta { margin-bottom: 6px; font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.decisiones-kpis .kpi-valor { font-size: 22px; letter-spacing: -.025em; }
+.decisiones-kpis .kpi-contexto { font-size: 11px; color: var(--muted); }
+
+/* Filtros: tipo a la izquierda y busqueda a la derecha; en movil se apilan. */
+.decisiones-filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 0 0 18px; }
+.decisiones-filtros .seg { flex: 0 1 auto; max-width: 100%; overflow-x: auto; }
+.decisiones-filtros .seg-btn { white-space: nowrap; }
+.decisiones-buscar { display: flex; align-items: center; gap: 8px; flex: 1 1 280px; justify-content: flex-end; }
+.decisiones-buscar label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.decisiones-buscar input { flex: 1 1 auto; min-width: 0; max-width: 320px; }
+.decisiones-buscar button { min-height: 38px; }
+
+/* Un dia por bloque, con su cabecera y su tarjeta de filas. */
+.decisiones-timeline { display: flex; flex-direction: column; gap: 2px; }
 .decisiones-dia { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
 .decisiones-dia-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 0 4px; }
-.decisiones-dia-cab h2 { margin: 0; font-size: 15px; font-weight: 600; }
-.decisiones-lista { background: var(--o-card); border: 1px solid var(--o-borde); border-radius: 12px; overflow: hidden; }
-.decisiones-fila { display: grid; grid-template-columns: 112px minmax(0, 1fr) 160px 56px; gap: 8px 16px; align-items: start; padding: 14px 18px; }
-.decisiones-fila + .decisiones-fila { border-top: 1px solid var(--o-borde2); }
-.decisiones-grupo { border-top: 1px solid var(--o-borde2); }
+.decisiones-dia-cab h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.decisiones-dia-cab .mutado { font-size: 12px; }
+.decisiones-lista { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+
+/* La fila usa un grid de cinco columnas; los contenedores se aplanan para
+   que entidad e importe ocupen columnas propias sin duplicar el dato. */
+.decisiones-tabla-cab,
+.decisiones-fila { display: grid; grid-template-columns: 92px minmax(0, 1fr) 150px 104px 52px; column-gap: 14px; align-items: start; }
+.decisiones-tabla-cab { padding: 9px 18px; background: var(--canvas); color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); }
+.decisiones-fila { padding: 13px 18px; row-gap: 2px; }
+.decisiones-fila + .decisiones-fila,
+.decisiones-grupo { border-top: 1px solid var(--line); }
 .decisiones-grupo:first-child { border-top: 0; }
+.decisiones-fila > .decisiones-cuerpo,
+.decisiones-fila > .decisiones-cuerpo > .decisiones-principal,
+.decisiones-fila > .decisiones-lado { display: contents; }
+/* El detalle de un grupo conserva cuerpo y lado como bloques propios: no se
+   aplana con la fila del resumen. */
+.decisiones-grupo-item .decisiones-cuerpo { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; min-width: 0; }
+.decisiones-grupo-item .decisiones-principal { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.decisiones-grupo-item .decisiones-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.decisiones-fila > .decisiones-cuerpo > .chip { grid-column: 1; grid-row: 1; justify-self: start; }
+.decisiones-entidad { grid-column: 2; grid-row: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.decisiones-bid { grid-column: 3; grid-row: 1; flex: none; font-size: 13px; text-align: right; }
+.decisiones-motivo { grid-column: 2; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.decisiones-meta { grid-column: 2; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.decisiones-target { grid-column: 4; grid-row: 1; font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.decisiones-hora { grid-column: 5; grid-row: 1; font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.decisiones-bid .mutado { color: var(--muted); }
+.decisiones-ver { grid-column: 2; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); font-weight: 600; }
+.decisiones-chev { transition: transform .15s; flex: none; }
 .decisiones-grupo > summary { list-style: none; cursor: pointer; }
 .decisiones-grupo > summary::-webkit-details-marker { display: none; }
 .decisiones-grupo[open] > summary .decisiones-chev { transform: rotate(90deg); }
-.decisiones-cuerpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.decisiones-entidad { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.decisiones-motivo { font-size: 12.5px; line-height: 1.45; color: var(--o-ink2); }
-.decisiones-meta { font-size: 11px; color: var(--o-ink3); font-variant-numeric: tabular-nums; }
-.decisiones-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-.decisiones-bid { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
-.decisiones-bid-sube { color: #0F766E; font-weight: 600; }
-.decisiones-bid-baja { color: #B45309; font-weight: 600; }
-.decisiones-hora { font-size: 12px; color: var(--o-ink3); text-align: right; font-variant-numeric: tabular-nums; }
-.decisiones-ver { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--o-ac); font-weight: 500; }
-.decisiones-chev { transition: transform .15s; flex: none; }
-.decisiones-grupo-items { padding: 0 18px 12px 146px; display: flex; flex-direction: column; }
-.decisiones-grupo-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; border-top: 1px dashed var(--o-borde); font-size: 12.5px; }
+.decisiones-grupo-items { padding: 0 18px 12px 124px; display: flex; flex-direction: column; }
+.decisiones-grupo-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
 
 /* Contraste accesible en modo noche (S9). */
 html[data-tema="noche"] .chip-tipo-puja-sube { background: #134E4A; color: #99F6E4; }
@@ -47,12 +79,40 @@ html[data-tema="noche"] .chip-tipo-puja-baja { background: #451A03; color: #FDE6
 html[data-tema="noche"] .chip-tipo-pausa { background: #2D313B; color: #E5E7EB; }
 html[data-tema="noche"] .chip-tipo-negativo { background: #431407; color: #FDBA74; }
 html[data-tema="noche"] .chip-tipo-captura { background: #1E3A8A; color: #BFDBFE; }
-html[data-tema="noche"] .decisiones-bid-sube { color: #5EEAD4; }
-html[data-tema="noche"] .decisiones-bid-baja { color: #FCD34D; }
+html[data-tema="noche"] .decisiones-tabla-cab { background: #17171d; }
 
-@media (max-width: 720px) {
-  .decisiones-fila { grid-template-columns: minmax(0, 1fr); }
-  .decisiones-lado { align-items: flex-start; text-align: left; }
-  .decisiones-hora { text-align: left; }
-  .decisiones-grupo-items { padding-left: 18px; }
+/* Tableta y movil: la fila se apila segun el ancho disponible de la lista, no
+   segun el ancho de la ventana. Con la barra lateral visible a 768 px la
+   entidad perderia su columna, asi que el corte entra antes de 60rem. */
+@media (max-width: 60rem) {
+  .decisiones-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .decisiones-kpis .kpi { border-right: 0; border-bottom: 1px solid var(--line); }
+  .decisiones-filtros { display: block; }
+  .decisiones-filtros .seg { display: flex; flex-wrap: nowrap; margin-bottom: 10px; }
+  .decisiones-buscar { display: flex; }
+  .decisiones-buscar input { max-width: none; }
+  .decisiones-tabla-cab { display: none; }
+  .decisiones-fila { display: flex; flex-direction: column; gap: 6px; padding: 13px 14px; }
+  .decisiones-fila > .decisiones-cuerpo { display: flex; flex-direction: column; gap: 3px; }
+  .decisiones-fila > .decisiones-cuerpo > .decisiones-principal { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+  .decisiones-fila > .decisiones-cuerpo > .chip { order: 2; align-self: flex-start; }
+  .decisiones-principal { order: 1; }
+  .decisiones-motivo { order: 3; }
+  .decisiones-meta { order: 4; }
+  .decisiones-ver { order: 5; }
+  .decisiones-entidad { font-size: 14px; }
+  .decisiones-bid { flex: none; font-size: 13.5px; }
+  .decisiones-fila > .decisiones-lado { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .decisiones-target { text-align: left; }
+  .decisiones-hora { text-align: right; }
+  .decisiones-grupo-items { padding: 0 14px 12px; }
+}
+
+@media (max-width: 40rem) {
+  .decisiones-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .decisiones-kpis .kpi:last-child { grid-column: 1 / -1; border-bottom: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decisiones-chev { transition: none; }
 }
