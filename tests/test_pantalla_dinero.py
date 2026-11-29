@@ -1081,7 +1081,7 @@ def test_guion_en_cada_celda_campana():
             )
         ],
     )
-    fila = _fila_html(html, "<td>—</td>")
+    fila = _fila_html(html, "data-dato-libre")
     assert fila.count("—") == 8
 
 

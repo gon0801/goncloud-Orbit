@@ -1,72 +1,139 @@
 {% extends "base.html" %}
+{% block estilos %}<link rel="stylesheet" href="/static/css/analisis_detalle.css?v={{ asset_version }}">{% endblock %}
 {% block contenido %}
 <h2>Detalle de ciclos</h2>
-{# Mercado con enlaces GET (guia S.5.5): no existe componente de pestanas. #}
-<p>
-  <a href="/ruido?plataforma=amazon_mx" {% if plataforma == "amazon_mx" %}aria-current="page"{% endif %}>Amazon MX</a>
-  <a href="/ruido?plataforma=amazon_us" {% if plataforma == "amazon_us" %}aria-current="page"{% endif %}>Amazon US</a>
-</p>
-<section class="historial-resumen superficie" aria-label="Decisiones por ciclo">
-<p class="mutado">
-  Cuántas keywords y productos movió el motor por ciclo y por qué, cuánto bajó
-  cada puja en 90 días y cómo se compara el antes y el después del encendido.
-</p>
-<h3>Por ciclo</h3>
-{% for ciclo in ciclos %}
-<div class="tarjeta">
-  <h4>Ciclo {{ ciclo.cycle_id }} · {{ ciclo.started_at | fecha_hora }}</h4>
-  <p>Decisiones por motivo y por dónde se midió:</p>
-  <ul>
-    {% for d in ciclo.decisiones %}
-    <li>{{ d.motivo | etiqueta("motivo_decision") | replace("{que}", "La keyword o el producto") }}{% if d.nivel %} · medido en {{ d.nivel | etiqueta("nivel") }}{% endif %}: {{ d.count | numero }}</li>
-    {% endfor %}
-  </ul>
-  {% if ciclo.abstenciones is none %}
-  <p>Sin conteo de abstenciones.</p>
-  {% else %}
-  <p>Abstenciones por motivo:</p>
-  <ul>
-    {% for motivo, veces in ciclo.abstenciones.items() %}
-    <li>{{ motivo | etiqueta("motivo_salud") }}: {{ veces | numero }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if ciclo.shadow %}
-  <p>De práctica, no aplicadas: {{ ciclo.shadow | numero }}.</p>
-  {% endif %}
+{# Una plataforma por vista: el parcial compartido del bloque 1 pinta el rail
+   de 190 px y la hoja inferior movil con los mismos GET reales. #}
+{% set selector_plataformas = [
+  {"id": "amazon_mx", "nombre": "Amazon MX", "href": "/ruido?plataforma=amazon_mx"},
+  {"id": "amazon_us", "nombre": "Amazon US", "href": "/ruido?plataforma=amazon_us"}
+] %}
+{% set selector_actual = plataforma %}
+{% set selector_titulo = "Mercados" %}
+<div class="selector-plataforma-layout analisis-layout">
+  {% include '_selector_plataforma.html' with context %}
+  <div class="analisis-contenido">
+    <section class="historial-resumen superficie analisis-resumen" aria-label="Decisiones por ciclo">
+      <p class="mutado">
+        Cuántas keywords y productos movió el motor por ciclo y por qué, cuánto bajó
+        cada puja en 90 días y cómo se compara el antes y el después del encendido.
+      </p>
+      <div class="analisis-resumen-fila">
+        <div class="analisis-resumen-dato">
+          <strong class="analisis-resumen-valor">{{ ciclos | length }} ciclo{% if ciclos | length != 1 %}s{% endif %}</strong>
+          <span class="analisis-resumen-contexto">
+            {%- if ciclos %}Último: ciclo #{{ ciclos[0].cycle_id }} · {{ ciclos[0].started_at | fecha_hora }}
+            {%- else %}Sin ciclos del motor en este mercado
+            {%- endif -%}
+          </span>
+        </div>
+        <div class="analisis-resumen-meta"><strong>Decisiones y abstenciones</strong>por ciclo, no se suman entre ciclos</div>
+      </div>
+    </section>
+
+    <section class="analisis-panel superficie" aria-label="Decisiones por ciclo">
+      <div class="analisis-panel-cab">
+        <h3>Decisiones por motivo</h3>
+        <span class="mutado">Por ciclo</span>
+      </div>
+      {% for ciclo in ciclos %}
+      <article class="analisis-grupo">
+        <header class="analisis-grupo-cab">
+          <strong>Ciclo {{ ciclo.cycle_id }}</strong>
+          <span class="mutado">{{ ciclo.started_at | fecha_hora }}</span>
+          <span class="chip-dx chip-dx-info">{{ ciclo.decisiones | length }} decisión{% if ciclo.decisiones | length != 1 %}es{% endif %}</span>
+          {% if ciclo.abstenciones is not none %}<span class="chip-dx">{{ ciclo.abstenciones | length }} motivo{% if ciclo.abstenciones | length != 1 %}s{% endif %} de abstención</span>{% endif %}
+        </header>
+        {% for d in ciclo.decisiones %}
+        <div class="analisis-fila">
+          <span class="analisis-entidad">{{ d.motivo | etiqueta("motivo_decision") | replace("{que}", "La keyword o el producto") }}</span>
+          <span class="analisis-importe">{{ d.count | numero }}</span>
+          <span class="analisis-contexto">
+            {%- if d.nivel %}Medido en {{ d.nivel | etiqueta("nivel") }}{% endif -%}
+            <span class="chip-dx chip-dx-info">Decisión</span>
+          </span>
+        </div>
+        {% else %}
+        <p class="analisis-vacio">Sin decisiones en este ciclo.</p>
+        {% endfor %}
+        {% if ciclo.abstenciones is none %}
+        <p class="analisis-vacio">Sin conteo de abstenciones.</p>
+        {% elif ciclo.abstenciones %}
+        <h4 class="analisis-subtitulo">Abstenciones por motivo</h4>
+        {% for motivo, veces in ciclo.abstenciones.items() %}
+        <div class="analisis-fila">
+          <span class="analisis-entidad">{{ motivo | etiqueta("motivo_salud") }}</span>
+          <span class="analisis-importe">{{ veces | numero }}</span>
+          <span class="analisis-contexto"><span class="chip-dx">Abstención</span></span>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="analisis-vacio">Sin abstenciones en este ciclo.</p>
+        {% endif %}
+        {% if ciclo.shadow %}
+        <p class="analisis-nota"><span class="chip-dx chip-dx-info">De práctica</span>De práctica, no aplicadas: {{ ciclo.shadow | numero }}.</p>
+        {% endif %}
+      </article>
+      {% else %}
+      <p class="analisis-vacio">Sin ciclos del motor en este mercado.</p>
+      {% endfor %}
+    </section>
+
+    <details class="analisis-panel superficie" open>
+      <summary class="analisis-panel-cab">
+        <h3 class="analisis-panel-titulo">Cuánto bajó cada puja</h3>
+        <span class="mutado">Últimos 90 días</span>
+      </summary>
+      <div class="analisis-panel-cuerpo">
+        {% for item in encogimiento %}
+        <div class="analisis-fila">
+          <span class="analisis-entidad">
+            <span data-dato-libre>{{ item.nombre or "Keyword o producto sin nombre" }}</span>
+            {%- if item.campana %}<small data-dato-libre>{{ item.campana }}</small>{% endif %}
+          </span>
+          <span class="analisis-importe">Quedó en {{ item.razon | porcentaje_ui }}</span>
+          <span class="analisis-contexto">Puja: {{ item.bid_base | dinero }} antes, {{ item.bid_hoy | dinero }} hoy ({{ item.moneda }}).</span>
+        </div>
+        {% else %}
+        <p class="analisis-vacio">Sin keywords ni productos con cambios de puja en los últimos 90 días.</p>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details class="analisis-panel superficie">
+      <summary class="analisis-panel-cab">
+        <h3 class="analisis-panel-titulo">Antes y después del encendido</h3>
+        <span class="mutado">Comparación simple, no causal</span>
+      </summary>
+      <div class="analisis-panel-cuerpo">
+        <p class="analisis-aviso">Es una comparación simple de antes y después. No es causal.</p>
+        {% if antes_y_despues %}
+        <p class="mutado">Encendido el {{ antes_y_despues.encendido_el | fecha_corta }}.</p>
+        <div class="analisis-lados">
+          <section class="analisis-lado">
+            <h4>Antes del encendido ({{ antes_y_despues.dias_antes }} día{% if antes_y_despues.dias_antes != 1 %}s{% endif %})</h4>
+            {% set bloque = antes_y_despues.antes %}
+            {% if bloque %}
+            <p>Gasto {{ bloque.gasto | dinero }} {{ antes_y_despues.moneda }}, {{ bloque.pedidos | numero }} pedidos, venta {{ bloque.venta | dinero }}{% if bloque.causa_acos == "cobertura_incompleta" or bloque.gasto is none or bloque.venta is none %}. Faltan datos para calcular el ACoS.{% else %}, ACoS {{ bloque.acos_pct | pct }}.{% endif %}</p>
+            {% else %}
+            <p>Sin datos.</p>
+            {% endif %}
+          </section>
+          <section class="analisis-lado">
+            <h4>Después del encendido ({{ antes_y_despues.dias_despues }} día{% if antes_y_despues.dias_despues != 1 %}s{% endif %}, hasta el {{ antes_y_despues.despues_hasta | fecha_corta }}; los últimos 8 días se dejan fuera porque sus ventas todavía llegan)</h4>
+            {% set bloque = antes_y_despues.despues %}
+            {% if bloque %}
+            <p>Gasto {{ bloque.gasto | dinero }} {{ antes_y_despues.moneda }}, {{ bloque.pedidos | numero }} pedidos, venta {{ bloque.venta | dinero }}{% if bloque.causa_acos == "cobertura_incompleta" or bloque.gasto is none or bloque.venta is none %}. Faltan datos para calcular el ACoS.{% else %}, ACoS {{ bloque.acos_pct | pct }}.{% endif %}</p>
+            {% else %}
+            <p>Sin datos.</p>
+            {% endif %}
+          </section>
+        </div>
+        {% else %}
+        <p>Sin fecha de encendido: todavía no hay comparación de antes y después.</p>
+        {% endif %}
+      </div>
+    </details>
+  </div>
 </div>
-{% else %}
-<p>Sin ciclos del motor en este mercado.</p>
-{% endfor %}
-</section>
-<h3>Cuánto bajó cada puja</h3>
-{% for item in encogimiento %}
-<div class="tarjeta">
-  <h4 title="#{{ item.hoja_id }}"><span data-dato-libre>{{ item.nombre or "Keyword o producto sin nombre" }}</span>{% if item.campana %} <span class="mutado">· <span data-dato-libre>{{ item.campana }}</span></span>{% endif %}</h4>
-  <p>Puja: {{ item.bid_base | dinero }} antes, {{ item.bid_hoy | dinero }} hoy ({{ item.moneda }}). Quedó en {{ item.razon | porcentaje_ui }}.</p>
-</div>
-{% else %}
-<p>Sin keywords ni productos con cambios de puja en los últimos 90 días.</p>
-{% endfor %}
-<h3>Antes y después del encendido</h3>
-<p>Es una comparación simple de antes y después. No es causal.</p>
-{% if antes_y_despues %}
-<p>Encendido el {{ antes_y_despues.encendido_el | fecha_corta }}.</p>
-<h4>Antes del encendido ({{ antes_y_despues.dias_antes }} día{% if antes_y_despues.dias_antes != 1 %}s{% endif %})</h4>
-{% set bloque = antes_y_despues.antes %}
-{% if bloque %}
-<p>Gasto {{ bloque.gasto | dinero }} {{ antes_y_despues.moneda }}, {{ bloque.pedidos | numero }} pedidos, venta {{ bloque.venta | dinero }}{% if bloque.causa_acos == "cobertura_incompleta" or bloque.gasto is none or bloque.venta is none %}. Faltan datos para calcular el ACoS.{% else %}, ACoS {{ bloque.acos_pct | pct }}.{% endif %}</p>
-{% else %}
-<p>Sin datos.</p>
-{% endif %}
-<h4>Después del encendido ({{ antes_y_despues.dias_despues }} día{% if antes_y_despues.dias_despues != 1 %}s{% endif %}, hasta el {{ antes_y_despues.despues_hasta | fecha_corta }}; los últimos 8 días se dejan fuera porque sus ventas todavía llegan)</h4>
-{% set bloque = antes_y_despues.despues %}
-{% if bloque %}
-<p>Gasto {{ bloque.gasto | dinero }} {{ antes_y_despues.moneda }}, {{ bloque.pedidos | numero }} pedidos, venta {{ bloque.venta | dinero }}{% if bloque.causa_acos == "cobertura_incompleta" or bloque.gasto is none or bloque.venta is none %}. Faltan datos para calcular el ACoS.{% else %}, ACoS {{ bloque.acos_pct | pct }}.{% endif %}</p>
-{% else %}
-<p>Sin datos.</p>
-{% endif %}
-{% else %}
-<p>Sin fecha de encendido: todavía no hay comparación de antes y después.</p>
-{% endif %}
 {% endblock %}
