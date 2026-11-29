@@ -8,7 +8,7 @@
     {
       "name": "orbit-02",
       "path": "plans/orbit-02.md",
-      "description": "ORBIT 02 — migracion y apagado completados; solo 3.4 (cloudflared) diferida. Seguimiento ROADMAP P06."
+      "description": "ORBIT 02 — CERRADO (migracion y apagado completados el 2026-08-22; P06 / 3.4 cloudflared cerrado el 2026-11-29 UTC: token ya en /etc/default/cloudflared 0600 desde el 24-ago sin exposicion en ps, dueno decidio no rotar por acceso exclusivo al servidor, docs/evidencia/orbit-02/cierre-p06-2026-11-29.md)."
     },
     {
       "name": "orbit-03",
