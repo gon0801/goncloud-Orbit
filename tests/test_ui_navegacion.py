@@ -29,6 +29,9 @@ def test_subnavegacion_agrupa_todas_las_rutas():
         "reputacion": ("Catálogo", "/precios", "/envios"),
         "envios": ("Catálogo", "/reputacion", "/familias"),
         "familias": ("Catálogo", "/precios", "/envios"),
+        "settings": ("Configuración", "/settings/temporadas", "/settings/goals"),
+        "temporadas": ("Configuración", "/settings", "/settings/goals"),
+        "goals": ("Configuración", "/settings", "/settings/temporadas"),
     }
     for pantalla, (grupo, primera, ultima) in esperado.items():
         html = _base(pantalla)
@@ -260,6 +263,28 @@ def test_crear_campana_es_accion_y_configuracion_es_destino():
     assert 'aria-label="Secciones de Campañas"' not in campanas
     assert 'href="/settings"' in settings
     assert 'aria-current="page"' in settings
+
+
+def test_configuracion_agrupa_sus_tres_vistas_y_marca_el_padre():
+    """Bloque 9: Configuración es un grupo con Plataformas, Temporadas y Goals.
+    El enlace del sidebar apunta a /settings; en la vista exacta lleva
+    aria-current="page" y en sus hermanas aria-current="true"."""
+    for pantalla, destino in (
+        ("settings", "/settings"),
+        ("temporadas", "/settings/temporadas"),
+        ("goals", "/settings/goals"),
+    ):
+        html = _base(pantalla)
+        sidebar = re.search(r'<nav id="nav-secciones"[^>]*>(.*?)</nav>', html, re.DOTALL)
+        assert sidebar is not None
+        enlace = re.search(r'<a href="/settings"[^>]*>Configuración</a>', sidebar.group(1))
+        assert enlace is not None
+        if pantalla == "settings":
+            assert 'aria-current="page"' in enlace.group(0)
+        else:
+            assert 'aria-current="true"' in enlace.group(0)
+        assert 'class="subnavegacion"' in html
+        assert f'href="{destino}"' in html
 
 
 def test_encabezado_sin_rectangulos_de_contexto():

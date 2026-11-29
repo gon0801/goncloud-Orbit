@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/settings.css?v={{ asset_version }}">
+{% endblock %}
+{% block contenido %}
+{% set plataformas = datos.plataformas %}
+{% set goals = datos.goals | selectattr("scope", "equalto", "campaign") | list %}
+{% set opciones = [] %}
+{% for p in plataformas %}
+  {% set metas_p = goals | selectattr("plataforma", "equalto", p.plataforma) | list %}
+  {% set detalle = p.moneda ~ " · " ~ (metas_p | length) ~ " goals" %}
+  {% set _ = opciones.append({"id": p.plataforma, "nombre": p.plataforma | etiqueta("plataforma"), "detalle": detalle, "href": "#plataforma-" ~ p.plataforma}) %}
+{% endfor %}
+{% set inicial = plataformas[0].plataforma if plataformas else none %}
+
+<section class="sistema-resumen superficie settings-sesion" aria-label="Goals de campaña">
+  <div class="settings-sesion-cab">
+    <div>
+      <h2>Goals de campaña</h2>
+      <p>
+        Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
+        · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
+      </p>
+    </div>
+    <details class="detalle-progresivo settings-token">
+      <summary>Token de escritura</summary>
+      <label class="form-campo">Token
+        <input type="password" id="settings-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+        <small>Obligatorio para guardar. No se muestra ni viaja en la URL.</small>
+      </label>
+    </details>
+  </div>
+  <p class="mutado">
+    Una meta de campaña manda sobre todo lo demás (meta de la plataforma, margen
+    y meta manual), aun si está apagada para sacar la campaña del motor; cada una
+    dice a quién pisa hoy. Los datos ausentes se muestran como —, nunca como cero.
+  </p>
+</section>
+
+<div class="settings-layout selector-plataforma-layout goals-layout">
+  {% with selector_plataformas=opciones, selector_actual=inicial, selector_titulo="Plataformas", selector_id="goals" %}
+    {% include "_selector_plataforma.html" %}
+  {% endwith %}
+  <div class="settings-contenido goals-contenido">
+    {% for p in plataformas %}
+    {% set metas_p = goals | selectattr("plataforma", "equalto", p.plataforma) | list %}
+    {% set activos = metas_p | selectattr("enabled") | list | length %}
+    {% set fuera = (metas_p | length) - activos %}
+    <section class="tarjeta settings-plataforma goals-plataforma"
+      id="plataforma-{{ p.plataforma }}" data-plataforma="{{ p.plataforma }}"
+      {% if p.plataforma != inicial %}hidden{% endif %}>
+      <p class="goals-sesion">
+        Moneda <strong>{{ p.moneda }}</strong>
+        · Meta de plataforma
+        <strong>{% if p.target_vigente.valor is none %}—{% else %}{{ p.target_vigente.valor | pct }}{% endif %}</strong>
+        · Los modos se consultan aquí
+      </p>
+
+      <section class="goals-hero" aria-label="Resumen de goals de {{ p.plataforma | etiqueta("plataforma") }}">
+        <div class="goals-hero-metrica">
+          <strong>
+            {% if metas_p %}{{ metas_p | length }} {% if metas_p | length == 1 %}goal de campaña{% else %}goals de campaña{% endif %}{% else %}Sin goals de campaña{% endif %}
+          </strong>
+          <span>
+            {% if metas_p %}
+              {{ activos }} {{ "activo" if activos == 1 else "activos" }}
+              · {{ fuera }} {{ "fuera del motor" if fuera == 1 else "fuera del motor" }}
+            {% else %}
+              La meta de plataforma manda en todas las campañas.
+            {% endif %}
+          </span>
+        </div>
+        <div class="goals-hero-meta">
+          Excepciones a la meta de plataforma<br>Edición individual por campaña
+        </div>
+      </section>
+
+      <p class="goals-prioridad">
+        <strong>Prioridad:</strong> la meta de campaña manda sobre plataforma, margen
+        y meta manual, incluso cuando está apagada para sacar la campaña del motor.
+      </p>
+
+      <section class="goals-panel" aria-labelledby="h-goals-{{ p.plataforma }}">
+        <div class="goals-panel-cab">
+          <h3 id="h-goals-{{ p.plataforma }}">Metas por campaña</h3>
+          <span>Target, límites y a quién pisa hoy</span>
+        </div>
+        {% if metas_p %}
+        <div class="goals-tabla-cab">
+          <span>Campaña</span>
+          <span>Target ACoS</span>
+          <span>Pujas mín. / máx.</span>
+          <span>Modo</span>
+          <span>Precedencia</span>
+          <span></span>
+        </div>
+        {% for goal in metas_p %}
+        <article class="goals-fila" data-goal="{{ goal.id }}">
+          <div class="goals-nombre">
+            <strong data-dato-libre>{{ goal.nombre or "campaña sin nombre" }}</strong>
+            <small>Meta #{{ goal.id }} · campaña #{{ goal.ad_entity_id }}</small>
+          </div>
+          <div class="goals-metrica goals-target" data-etiqueta="Target ACoS">
+            {% if goal.target is none %}<strong>—</strong><small>Sin target</small>
+            {% else %}<strong>{{ goal.target | pct }}</strong>{% endif %}
+          </div>
+          <div class="goals-metrica goals-pujas" data-etiqueta="Pujas mín. / máx.">
+            {% if goal.floor is none and goal.ceiling is none %}
+            <strong>— / —</strong><small>Sin límites</small>
+            {% else %}
+            <strong>{{ goal.floor if goal.floor is not none else "—" }} / {{ goal.ceiling if goal.ceiling is not none else "—" }}</strong>
+            <small>{{ goal.moneda }}</small>
+            {% endif %}
+          </div>
+          <div class="goals-modo" data-etiqueta="Modo">
+            {{ goal.mode | etiqueta("modo") }}
+          </div>
+          <div class="goals-precedencia" data-etiqueta="Precedencia">
+            <strong>{{ goal.pisa_a or "—" }}</strong>
+            <span class="chip-dx {% if goal.enabled %}chip-dx-ok{% endif %}">{{ "Activa" if goal.enabled else "Apagada" }}</span>
+          </div>
+          <details class="goals-editor">
+            <summary>Editar</summary>
+            <form data-settings-goal="{{ goal.id }}">
+              <div class="goals-edit-grid">
+                <label class="form-campo">Target ACoS (%)
+                  <input type="text" name="target_acos_pct" value="{{ goal.target or '' }}" inputmode="decimal">
+                  <small>Vacío significa sin target.</small>
+                </label>
+                <label class="form-campo">Puja mínima ({{ goal.moneda }})
+                  <input type="text" name="bid_floor" value="{{ goal.floor or '' }}" inputmode="decimal">
+                </label>
+                <label class="form-campo">Puja máxima ({{ goal.moneda }})
+                  <input type="text" name="bid_ceiling" value="{{ goal.ceiling or '' }}" inputmode="decimal">
+                </label>
+                <div class="goals-campo-check">
+                  <span class="goals-campo-etiqueta">Estado</span>
+                  <label class="settings-check">
+                    <input type="checkbox" name="enabled" value="true" {% if goal.enabled %}checked{% endif %}>
+                    Enabled
+                  </label>
+                </div>
+              </div>
+              <p class="goals-edit-nota">
+                Modo: {{ goal.mode | etiqueta("modo") }} · solo lectura.
+                {% if goal.pisa_a %}Al guardar, esta meta {{ goal.pisa_a }}.{% else %}Esta meta no cambia en temporada alta.{% endif %}
+              </p>
+              <div class="form-acciones">
+                <button type="submit" class="accion-primaria">Guardar goal campaña</button>
+                <span data-estado class="mutado" aria-live="polite"></span>
+              </div>
+            </form>
+          </details>
+        </article>
+        {% endfor %}
+        {% else %}
+        <p class="mutado goals-vacio">sin goals de campaña</p>
+        {% endif %}
+        <p class="goals-pie">Los datos ausentes se muestran como —, nunca como cero. Las metas de campaña no cambian en temporada alta.</p>
+      </section>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/settings.js?v={{ asset_version }}"></script>{% endblock %}
