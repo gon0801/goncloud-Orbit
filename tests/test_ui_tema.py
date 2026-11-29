@@ -350,25 +350,41 @@ def test_paginas_siguen_200_con_data_pantalla(monkeypatch):
     assert 'id="btn-tema"' in html_decisiones
 
 
-def test_css_campanas_carrusel_de_tarjetas_y_filas_moviles():
-    """En movil las tarjetas se deslizan con scroll-snap y la fila baja a
-    nombre + cifra; no hay tabla ni cifras monoespaciadas."""
+def test_css_campanas_plataforma_unica_y_filas_compactas():
+    """El rediseno de Campanas cambia el carrusel de tarjetas por el selector
+    de una plataforma por vista; la fila decide por el ancho de la propia
+    lista (contenedor) para que la identidad conserve espacio legible, y baja
+    a nombre + cifra con contexto en una segunda linea."""
     dashboard = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     campanas = (_RAIZ / "static" / "css" / "campanas.css").read_text(encoding="utf-8")
     assert 'body[data-pantalla="campanas"] table,' not in dashboard
     assert 'body[data-pantalla="campanas"] thead' not in dashboard
     assert "font-family: ui-monospace" not in campanas
     assert "font-variant-numeric: tabular-nums" in campanas
+    # El selector compartido pone el rail en escritorio y la hoja en movil.
+    assert ".selector-plataforma-layout" in dashboard
+    assert ".selector-plataforma-rail" in dashboard
+    assert ".selector-plataforma-hoja" in dashboard
+
+    # La lista es contenedor y la fila compacta entra por su ancho, no por la
+    # ventana: a 1024 px la cuadricula dejaba la identidad en cero.
+    assert "container-type: inline-size" in campanas
+    assert "container-name: lista-campanas" in campanas
     bloques = re.findall(
-        r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        r"@container\s+lista-campanas\s*\(max-width:\s*700px\)\s*"
+        r"\{(?:[^{}]|\{[^{}]*\})*\}",
         campanas,
     )
-    assert bloques, "falta el bloque 40rem de campanas"
+    assert bloques, "falta la consulta de contenedor de la lista"
     bloque = bloques[0]
-    assert "scroll-snap-type: x mandatory" in bloque
-    assert "flex: 0 0 86%" in bloque
-    assert "overflow-x: auto" in bloque
-    assert ".fila-movil" in bloque
+    assert ".fila-campana .fila-cifra" in bloque
+    assert "display: none" in bloque
+    assert ".fila-compacta-movil" in bloque
+    assert "display: block" in bloque
+
+    # Una plataforma por vista: no hay carrusel horizontal de tarjetas.
+    assert "scroll-snap-type: x mandatory" not in campanas
+    assert "flex: 0 0 86%" not in campanas
 
 
 def test_numero_miles_y_none():
