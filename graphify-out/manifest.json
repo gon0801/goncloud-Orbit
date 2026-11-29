@@ -5877,9 +5877,9 @@
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/resumen.md": {
-    "mtime": 1795923933.5133755,
-    "seen": 1795924014.1960042,
-    "ast_hash": "d3fa0fa024920d3ef944e20c0cdd51c5",
+    "mtime": 1795924293.8252766,
+    "seen": 1795924359.952161,
+    "ast_hash": "f9aa855b62edd36dd3b6875790b5790c",
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/salud.md": {
@@ -20775,9 +20775,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_resumen_rediseno.py": {
-    "mtime": 1795923941.1052773,
-    "seen": 1795924014.195009,
-    "ast_hash": "4ae156115ee11e94b3e4797d97a83471",
+    "mtime": 1795924293.9037673,
+    "seen": 1795924359.95119,
+    "ast_hash": "b75903385110ba69cfe4fce3310ba558",
     "semantic_hash": ""
   }
 }

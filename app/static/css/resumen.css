@@ -120,11 +120,13 @@ details.custom-range[open] > summary {
    El boton elige la cifra que dibuja la grafica. */
 .cifras-tiles {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(160px, 1fr));
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   box-shadow: var(--shadow);
   margin-bottom: 16px;
 }
@@ -169,6 +171,9 @@ details.custom-range[open] > summary {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Las cifras de 13 o mas caracteres bajan de tamano en escritorio para no
+   salirse de su columna cuando la tira esta cerca del corte de tableta. */
+.cifra-tile-val.larga { font-size: 18px; }
 .cifra-tile-meta {
   font-size: 11.5px;
   color: var(--muted);

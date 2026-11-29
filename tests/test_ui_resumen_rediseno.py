@@ -105,6 +105,28 @@ def test_que_revisar_con_conteo_sin_perder_el_bloque_de_pendientes():
     assert 'class="pendientes-count"' in bloque.group(0)
 
 
+def test_tira_de_kpis_reserva_ancho_y_hace_scroll_antes_de_superponer():
+    """En escritorio las seis columnas no pueden encogerse por debajo del
+    importe: reservan 160 px y la tira se desplaza si no cabe."""
+    contexto = _ctx_con_canales()
+    for canal in contexto["contrato"]["canales"].values():
+        canal["totals"].update({"ad_revenue": "1234567.8900", "cost": "123456.7800"})
+        canal["comparison"]["totals"].update({"ad_revenue": "1234567.8900", "cost": "123456.7800"})
+    html = _render(contexto)
+    assert "$1,234,567.89" in html
+    assert 'class="cifra-tile-val larga">$1,234,567.89' in html
+
+    css = _css()
+    tira = re.search(r"\.cifras-tiles\s*\{([^}]+)\}", css)
+    assert tira is not None
+    assert "repeat(6, minmax(160px, 1fr))" in tira.group(1)
+    assert "overflow-x: auto" in tira.group(1)
+    larga = re.search(r"\.cifra-tile-val\.larga\s*\{([^}]+)\}", css)
+    assert larga is not None and "font-size: 18px" in larga.group(1)
+    movil = _bloque_media(css, "@media (max-width: 40rem)")
+    assert ".cifra-tile-val.larga { font-size: 15px; }" in movil
+
+
 def test_pendientes_con_dos_enlaces_dejan_ancho_para_la_evidencia():
     """Amazon MX/US traen dos enlaces; en la tarjeta lateral deben bajar a su
     propia fila para no dejar la columna de la evidencia en cero."""
