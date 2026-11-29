@@ -78,6 +78,34 @@ function descartar(form) {
     });
 }
 
+// MELI ADS 01 (M5): descarte de una propuesta de Mercado Libre. Mismo patron
+// que el de campana: el token va en x-orbit-token y el descarte NO toca MeLi.
+// El endpoint es POST /api/ads-optimizer/meli-ads/propuestas/<id>/descartar.
+function descartarMeli(form) {
+  var estado = form.querySelector("[data-estado]");
+  estado.textContent = "Enviando…";
+  var cuerpo = {
+    actor: form.elements.actor.value,
+    dias: Number(form.elements.dias.value),
+  };
+  Orbit.postJson(
+    "/api/ads-optimizer/meli-ads/propuestas/" + form.dataset.descarteMeli + "/descartar",
+    cuerpo,
+    form.elements.token.value
+  )
+    .then(function (r) {
+      if (r.ok) {
+        estado.textContent =
+          "Descartada (propuesta " + (r.data.id || "?") + "). Mercado Libre no cambió.";
+      } else {
+        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
+      }
+    })
+    .catch(function () {
+      estado.textContent = "Error de red al descartar.";
+    });
+}
+
 function motivoBloqueo(codigo) {
   var texto = Orbit.etiqueta(codigo, "motivo_bloqueo");
   if (String(codigo).indexOf("http_") === 0 && texto.indexOf("Http ") === 0) {
@@ -142,6 +170,7 @@ document.addEventListener("DOMContentLoaded", function () {
     ["data-rechazar", "rechazar-"],
     ["data-quitar", "quitar-"],
     ["data-reanudar", "reanudar-"],
+    ["data-descartar-meli", "descarte-meli-"],
   ].forEach(function (par) {
     document.querySelectorAll("button[" + par[0] + "]").forEach(function (boton) {
       boton.setAttribute("aria-expanded", "false");
@@ -154,6 +183,7 @@ document.addEventListener("DOMContentLoaded", function () {
   [
     ["form[data-veto]", vetar],
     ["form[data-descarte]", descartar],
+    ["form[data-descarte-meli]", descartarMeli],
     ["form[data-bloqueo]", postBloqueo],
   ].forEach(function (par) {
     document.querySelectorAll(par[0]).forEach(function (form) {

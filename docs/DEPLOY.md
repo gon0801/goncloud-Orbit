@@ -848,6 +848,79 @@ nace abierta y se sella con UPDATE por columna. Borrar una corrida
 deduplicada pierde la marca y permite que un snapshot anterior vuelva a
 entrar.
 
+## Propuestas de Mercado Libre Ads (MELI ADS 01, solo lectura)
+
+MELI ADS 01 suma un subsistema propio (`app/meli_ads/`) que **solo lee** Product
+Ads y **solo propone**: no escribe campañas ni anuncios en Mercado Libre, no
+toca `ads_metric_observation` ni `apply_queue`, no manda avisos de Telegram por
+propuestas y **nunca enciende `live` solo**. Sus tablas nacen en
+`migrations/0106_meli_ads_01.sql` (con su reversa
+`migrations/0106_reversa_meli_ads_01.sql`) y las aplica el paso de migraciones
+del motor, con su cabecera `-- sonda-aplicada:` en verde.
+
+### Cron
+
+`tools/despliegue/crontab-orbit.txt` trae el job `meli-ads:detalle`:
+
+```
+35 13 * * * cron-avisa --nombre "Propuestas de Mercado Libre Ads" --cada 24 -- \
+  /bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock \
+  docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle && \
+  docker exec orbit-app-1 python -m app.cli meli-ads-evaluar'
+```
+
+Las **13:35 UTC** caen después de costos/ledger (08:15), el catálogo de MeLi
+(11:30) y la estimación de MeLi (13:10): el ciclo de propuestas necesita esas
+tres fuentes frescas. El `flock` comparte candado entre la ingesta y el ciclo, y
+`cron-avisa` solo reporta fallos técnicos del cron (cero avisos por propuestas).
+El bloque converge con el paso 5b del motor, igual que el resto del crontab.
+
+### Encendido controlado (`shadow` → `live`)
+
+El despliegue llega hasta `shadow`. `live` lo enciende el dueño, después de
+revisar las propuestas de práctica.
+
+```bash
+# 1) Migracion 0106: el paso de migraciones del motor; la sonda debe dar t.
+# 2) Backfill de 60 dias (source='meli_ads_backfill': no mueve la foto actual).
+docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle --backfill-dias 60
+# 3) Corrida diaria normal + modo shadow + ciclo de propuestas.
+docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle
+docker exec orbit-app-1 python -m app.cli meli-ads-modo --modo shadow --actor david
+docker exec orbit-app-1 python -m app.cli meli-ads-evaluar
+# 4) Revisar /cortes (seccion Mercado Libre) y /api/dashboard/chrome (propuestas.meli).
+```
+
+Sondas obligatorias antes de `live` (se archivan en
+`docs/evidencia/meli-ads-01/`):
+
+Primero, `0106` aplicada y permisos reales probados con `orbit_ingest`,
+`orbit_decide`, `orbit_read` y `orbit_admin`.
+Después, que un anuncio eliminado siga apareciendo en `ads/search`: la
+conciliación anuncios vs campañas no se pone en rojo.
+Luego, el huso horario con el que MeLi agrupa `date_from`/`date_to` para `MLM`
+frente a `America/Mexico_City`.
+Por último, la causa del desfase de las ganadoras detenidas con stock en el
+catálogo (`11:30` vs `13:35`).
+
+```bash
+# 5) Encendido (solo tras revisar shadow con el dueno; NUNCA automatico).
+docker exec orbit-app-1 python -m app.cli meli-ads-modo --modo live --actor david
+docker exec orbit-app-1 python -m app.cli meli-ads-evaluar
+```
+
+Al pasar `shadow -> live` las abiertas de práctica se cierran como `obsoleta`
+(`cierre_motivo='cambio_modo'`), nunca como `descartada`: `live` arranca limpio
+el mismo día. Bajar de `live` a `shadow`/`off` no toca las filas `live`.
+
+### Reversa
+
+Para apagar la superficie: `meli-ads-modo --modo off`; `/cortes` y `/chrome`
+dejan de consultar las tablas de MeLi Ads. Para retirar el subsistema: quitar la
+línea del crontab (converge en el siguiente despliegue) y aplicar
+`0106_reversa_meli_ads_01.sql`. La historia de propuestas se pierde con la
+tabla, así que va con backup verificado y aprobación del operador.
+
 ## Crons de Orbit (crontab de `gon`, ADITIVO)
 
 Tres jobs NUEVOS en el crontab de `gon`. Los de accounting (y el resto:

@@ -696,7 +696,7 @@ def productos_pausa(conn: ConexionLectura, platform: str) -> dict:
 
 @router.get("/chrome")
 def chrome(conn: ConexionLectura) -> dict:
-    """Resumen liviano para `shell.js` (3 queries en vez de /cortes + /salud)."""
+    """Resumen liviano para `shell.js` (unas queries en vez de /cortes + /salud)."""
     modos = dict(conn.execute(_SQL_CHROME_COLA).fetchall())
     watermarks = {
         plat: (dia.isoformat() if dia is not None else None)
@@ -713,10 +713,20 @@ def chrome(conn: ConexionLectura) -> dict:
             _SQL_CHROME_ULTIMO_CICLO
         ).fetchall()
     }
+    # MELI ADS 01 (M5): `meli` es el contador de propuestas de Mercado Libre.
+    # `None` cuando el bloque no es visible (off/shadow) o no se pudo leer: la
+    # pantalla no inventa un cero que parezca "nada pendiente".
+    from app.meli_ads.lectura import leer_propuestas_meli
+
+    meli_ads = leer_propuestas_meli(conn)
+    meli = (
+        int(meli_ads["total_abiertas"]) if meli_ads["visible"] and meli_ads["disponible"] else None
+    )
     return {
         "propuestas": {
             "live": int(modos.get("live", 0)),
             "shadow": int(modos.get("shadow", 0)),
+            "meli": meli,
         },
         "plataformas": {
             plat: {
