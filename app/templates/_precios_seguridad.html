@@ -15,7 +15,7 @@
       <h3 id="h-seguridad-{{ plataforma }}">{{ plataforma | etiqueta("plataforma") }}: compuerta</h3>
       {% if seg.retenciones_abiertas %}
       {% set n_ret = seg.retenciones_abiertas | length %}
-      <span class="chip-dx chip-dx-alerta">{{ n_ret }} retención{{ "" if n_ret == 1 else "es" }} abierta{{ "" if n_ret == 1 else "s" }}</span>
+      <span class="chip-dx chip-dx-alerta">{{ n_ret }} {% if n_ret == 1 %}retención{% else %}retenciones{% endif %} abierta{{ "" if n_ret == 1 else "s" }}</span>
       {% else %}
       <span class="chip-dx chip-dx-ok">Sin retenciones abiertas</span>
       {% endif %}

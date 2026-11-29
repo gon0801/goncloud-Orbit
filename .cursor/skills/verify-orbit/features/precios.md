@@ -28,7 +28,7 @@ Preconditions:
 - Doctor en verde. La semilla baseline incluye la configuración válida ya usada por `test_precio_pantalla.py` (`precio_aviso_dias_sin_evaluar`, antigüedad de catálogo, caps y modos), así que `/precios` y `/api/dashboard/precios` responden 200 con cobertura vacía. No se acepta un 503 como recorrido válido.
 - Para ver listas no vacías, sembrar en la base desechable listings con `spapi_listing_estado_observation` BUYABLE y oferta, goals y decisiones del día. Esa ampliación no forma parte del baseline.
 
-- **Abrir Precios.** Corre `curl -sS "$BASE/precios"`. Status 200. El HTML trae `Compuerta del motor de precios` y `Precios — cobertura, decisiones y divergencias del dia`, el selector de plataforma y el `<h2>` de la plataforma visible.
+- **Abrir Precios.** Corre `curl -sS "$BASE/precios"`. Status 200. El HTML trae `Amazon MX: compuerta`, `Precios — cobertura, decisiones y divergencias del dia`, `data-selector-plataforma` y el `<h2>Amazon MX</h2>` de la plataforma visible.
 - **Cambiar de plataforma.** Corre `curl -sS "$BASE/precios?plataforma=amazon_us"`. Status 200; solo existe `#bloque-goals-amazon_us` y el rail marca esa opción con `aria-current="page"`.
 - **Cuadre de la lista.** Corre `curl -sS "$BASE/api/dashboard/precios" -o /tmp/precios.json && python3 docs/evidencia/claridad-01/E/cuadra.py /tmp/precios.json`. Sale 0 si `no_evaluados_filas` cuadra con la Cobertura y ninguna unidad trae `tacos`.
 - **Proof.** Guarda HTML y JSON bajo `evidence/<run_id>/precios/`.

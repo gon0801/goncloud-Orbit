@@ -144,6 +144,7 @@ def _con_goal() -> list[dict]:
                 "antes": "110.00",
                 "despues": "116.00",
                 "moneda": "MXN",
+                "estado": "confirmado",
                 "estado_es": "confirmado",
             },
         }
@@ -393,3 +394,98 @@ def test_escritura_declara_post_para_no_filtrar_el_token_por_url(monkeypatch):
     precios = _get(monkeypatch, "/precios", precios=_precios())
     etiqueta = re.search(r"<form[^>]*data-precios-bar[^>]*>", precios).group(0)
     assert 'method="post"' in etiqueta
+
+
+# --- regresiones de la ronda 1 de ai-review --------------------------------
+
+
+def _etiqueta_abierta(html: str, ident: str) -> str:
+    return re.search(r'<[a-z]+[^>]*id="' + ident + r'"[^>]*>', html).group(0)
+
+
+def test_precios_chip_de_estado_deriva_del_ultimo_cambio(monkeypatch):
+    html = _get(monkeypatch, "/precios", precios=_precios())
+    seccion = html.split('id="bloque-con-goal-amazon_mx"')[1].split("</section>")[0]
+    assert re.search(r'class="chip-dx chip-dx-ok">confirmado<', seccion)
+
+    mx = _bloque("amazon_mx")
+    mx["con_goal"][0]["ultimo_cambio"]["estado"] = "pendiente"
+    mx["con_goal"][0]["ultimo_cambio"]["estado_es"] = "pendiente"
+    aviso = _get(monkeypatch, "/precios", precios=_precios(mx=mx))
+    tramo = aviso.split('id="bloque-con-goal-amazon_mx"')[1].split("</section>")[0]
+    assert re.search(r'class="chip-dx chip-dx-aviso">pendiente<', tramo)
+
+    mx = _bloque("amazon_mx")
+    mx["con_goal"][0]["ultimo_cambio"]["estado"] = "error"
+    mx["con_goal"][0]["ultimo_cambio"]["estado_es"] = "error"
+    alerta = _get(monkeypatch, "/precios", precios=_precios(mx=mx))
+    tramo = alerta.split('id="bloque-con-goal-amazon_mx"')[1].split("</section>")[0]
+    assert re.search(r'class="chip-dx chip-dx-alerta">error<', tramo)
+
+
+def test_precios_plural_retenciones(monkeypatch):
+    una = _bloque(
+        "amazon_mx",
+        retenciones={
+            "fba": {
+                "causa": "movimiento_masivo",
+                "medidas": 10,
+                "nuevas": 2,
+                "insumo": None,
+                "detalle": None,
+            }
+        },
+    )
+    html = _get(monkeypatch, "/precios", precios=_precios(mx=una))
+    assert "1 retención abierta" in html
+    dos = _bloque(
+        "amazon_mx",
+        retenciones={
+            "fba": {
+                "causa": "movimiento_masivo",
+                "medidas": 10,
+                "nuevas": 2,
+                "insumo": None,
+                "detalle": None,
+            },
+            "fbm": {
+                "causa": "movimiento_masivo",
+                "medidas": 4,
+                "nuevas": 1,
+                "insumo": None,
+                "detalle": None,
+            },
+        },
+    )
+    html = _get(monkeypatch, "/precios", precios=_precios(mx=dos))
+    assert "2 retenciones abiertas" in html
+    assert "retenciónes" not in html
+
+
+def test_familias_vista_arbol_oculta_productos(monkeypatch):
+    html = _familias_get(monkeypatch, "/familias?vista=arbol")
+    assert "hidden" not in _etiqueta_abierta(html, "vista-arbol")
+    assert "hidden" in _etiqueta_abierta(html, "vista-productos")
+    assert re.search(r'<button[^>]*data-vista-familias="arbol"[^>]*aria-pressed="true"', html)
+    assert re.search(r'<option value="arbol" selected', html)
+    assert html.count("data-vista-panel=") == 2
+    assert "data-vista-movil" in html
+
+
+def test_familias_productos_por_omision(monkeypatch):
+    html = _familias_get(monkeypatch, "/familias")
+    assert "hidden" in _etiqueta_abierta(html, "vista-arbol")
+    assert "hidden" not in _etiqueta_abierta(html, "vista-productos")
+    assert re.search(r'<button[^>]*data-vista-familias="productos"[^>]*aria-pressed="true"', html)
+    assert re.search(r'<option value="productos" selected', html)
+
+
+def test_familias_conmutador_de_vistas_cableado():
+    fuente = (_RAIZ / "static" / "js" / "familias.js").read_text(encoding="utf-8")
+    assert "function cambiarVista(vista)" in fuente
+    assert 'panel.hidden = panel.getAttribute("data-vista-panel") !== vista' in fuente
+    assert 'boton.setAttribute("aria-pressed", activo ? "true" : "false")' in fuente
+    assert 'document.querySelector("[data-vista-movil]")' in fuente
+    assert 'selector.addEventListener("change"' in fuente
+    assert "cambiarVista(selector.value)" in fuente
+    assert 'boton.getAttribute("data-vista-familias")' in fuente

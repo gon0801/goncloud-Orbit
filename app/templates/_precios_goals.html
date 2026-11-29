@@ -97,6 +97,7 @@
     </div>
     <div class="precios-panel-cuerpo">
       {% if datos.con_goal %}
+      {% set tono_estado = {"confirmado": "chip-dx-ok", "pendiente": "chip-dx-aviso", "enviado": "chip-dx-aviso", "error": "chip-dx-alerta", "no_confirmado": "chip-dx-alerta"} %}
       <p class="precios-resumen-linea">{{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} con objetivo hoy</p>
       <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Productos con goal" tabindex="0">
       <table class="precios-tabla precios-tabla-con-goal">
@@ -113,7 +114,7 @@
             <td>{{ f.canal or "—" }}</td>
             <td>{% set modo = f.modo | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if f.modo == "live" else "" }}">{{ modo }}</span></td>
             <td>{% if f.ultimo_cambio %}{{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }}{% else %}sin cambio registrado{% endif %}</td>
-            <td><span class="chip-dx{{ " chip-dx-alerta" if f.ultimo_cambio else "" }}">{{ estado }}</span></td>
+            <td><span class="chip-dx{{ " " ~ tono_estado.get(f.ultimo_cambio.estado, "chip-dx-aviso") if f.ultimo_cambio else "" }}">{{ estado }}</span></td>
             <td class="precios-celda-compacta">
               <div class="precios-compacta">
                 <div class="precios-compacta-linea">
