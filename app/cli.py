@@ -181,6 +181,82 @@ def _reputacion_alertas(args) -> int:
     )
 
 
+def _meli_ads_evaluar() -> int:
+    """`meli-ads-evaluar`: UN ciclo de propuestas de MeLi Ads (`ORBIT_DSN_DECIDE`).
+
+    Envoltorio delgado: cero reglas aqui. Sin DSN -> exit 2 fail-closed; un
+    fallo de la corrida -> exit 1; exito (incluido `off` y la abstencion por
+    ingesta desactualizada) -> exit 0.
+    """
+    dsn = os.environ.get("ORBIT_DSN_DECIDE")
+    if not dsn:
+        print(
+            "ORBIT_DSN_DECIDE no esta definido: no se puede evaluar MeLi Ads (fail-closed)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        from app.meli_ads.ciclo import ejecutar_ciclo_meli_ads
+
+        conn = connect(dsn)
+        try:
+            resumen = ejecutar_ciclo_meli_ads(conn, ahora=dt.datetime.now(dt.UTC))
+        finally:
+            conn.close()
+    except Exception as exc:
+        print(f"ciclo de MeLi Ads fallo: {scrub(str(exc))}", file=sys.stderr)
+        return 1
+    print(f"== Propuestas de Mercado Libre Ads (modo {resumen['modo']}) ==")
+    print(f"fecha_corte={resumen['fecha_corte']} evaluacion_id={resumen['evaluacion_id']}")
+    print(
+        f"propuestas={resumen['propuestas']} cierres={resumen['cierres']}"
+        f" mediciones_14d={resumen['mediciones']}"
+    )
+    if resumen["abstiene"]:
+        print(f"abstiene: {resumen['abstiene']}")
+    return 0
+
+
+def _meli_ads_modo(args) -> int:
+    """`meli-ads-modo --modo off|shadow|live`: unico escritor del modo.
+
+    Escribe con `ORBIT_DSN_ADMIN` por `app.meli_ads.modo.cambia_modo_meli_ads`
+    (candado compartido con el ciclo). Sin DSN -> exit 2; modo invalido -> 2.
+    """
+    dsn = os.environ.get("ORBIT_DSN_ADMIN")
+    if not dsn:
+        print(
+            "ORBIT_DSN_ADMIN no esta definido: no se puede cambiar el modo (fail-closed)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        from app.meli_ads.modo import ModoInvalido, cambia_modo_meli_ads
+
+        conn = connect(dsn)
+        try:
+            resultado = cambia_modo_meli_ads(
+                conn,
+                modo=args.modo,
+                actor=args.actor or f"{socket.gethostname()}:{os.getpid()}",
+                razon=args.razon or "",
+                ahora=dt.datetime.now(dt.UTC),
+            )
+        finally:
+            conn.close()
+    except ModoInvalido as exc:
+        print(f"modo invalido (exit 2): {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"cambio de modo de MeLi Ads fallo: {scrub(str(exc))}", file=sys.stderr)
+        return 1
+    if not resultado["cambio"]:
+        print(f"el modo de MeLi Ads ya era {resultado['modo']}: nada que escribir")
+        return 0
+    print(f"modo de MeLi Ads: {resultado['modo']} (cerradas shadow={resultado['cerradas']})")
+    return 0
+
+
 def _reputacion_snapshot(args) -> int:
     """`reputacion snapshot`: ingesta A.2 por el unico camino (app/reputacion).
 
@@ -232,6 +308,12 @@ def _ingest(args, rest: list[str]) -> int:
         from app.meli import ads_ingest
 
         return ads_ingest.main(rest)
+    if args.pipeline == "meli-ads-detalle":
+        # MELI ADS 01 (M2): Product Ads solo GET (metricas diarias + foto +
+        # 30d) con ORBIT_DSN_INGEST; nunca escribe en MeLi.
+        from app.meli_ads import ingesta as meli_ads_ingesta
+
+        return meli_ads_ingesta.main(rest)
     if args.pipeline == "estimacion":
         # MARGEN ESTIMADO A.3: ofertas frescas + Product Fees desde bridge.
         return estimacion_ingest.main(rest)
@@ -476,6 +558,7 @@ def _construye_parser() -> argparse.ArgumentParser:
             "fx",
             "ledger",
             "meli-ads",
+            "meli-ads-detalle",
             "estimacion",
             "spapi_orders",
             "spapi_pricing",
@@ -492,6 +575,7 @@ def _construye_parser() -> argparse.ArgumentParser:
             " fx: tipos de cambio desde contabilidad (--sqlite);"
             " ledger: ventas+cargos desde contabilidad (--sqlite);"
             " meli-ads: campana/dia de MeLi Ads desde contabilidad (--sqlite);"
+            " meli-ads-detalle: Product Ads solo GET (--dias/--backfill-dias);"
             " estimacion: ofertas+fees desde bridge (--sqlite);"
             " spapi_orders: resumenes Orders SP-API (--platform);"
             " spapi_pricing: pase Pricing SP-API (--platform);"
@@ -648,6 +732,23 @@ def _construye_parser() -> argparse.ArgumentParser:
     cli_productos.registra(sub)
     cli_envios.registra(sub)
 
+    # MELI ADS 01 (M4): evaluacion diaria y cambio de modo. Top-level como
+    # `spapi_vigilante`: la linea de crontab no contiene `app.cli ingest`.
+    sub.add_parser(
+        "meli-ads-evaluar",
+        help="UN ciclo de propuestas de MeLi Ads (requiere ORBIT_DSN_DECIDE)",
+    )
+    p_meli_modo = sub.add_parser(
+        "meli-ads-modo",
+        help="cambia el modo de propuestas de MeLi Ads (requiere ORBIT_DSN_ADMIN)",
+        allow_abbrev=False,
+    )
+    p_meli_modo.add_argument(
+        "--modo", required=True, choices=("off", "shadow", "live"), help="modo del subsistema"
+    )
+    p_meli_modo.add_argument("--actor", default=None, help="quien firma el cambio")
+    p_meli_modo.add_argument("--razon", default=None, help="razon del cambio (queda en el label)")
+
     return parser
 
 
@@ -688,6 +789,16 @@ def main(argv: list[str] | None = None) -> int:
         # Los args (--desde/--hasta/--dry-run) los valida el main del
         # modulo (patron report): ventana invalida -> exit 2 ahi.
         return spapi_vigilante.main(rest)
+    if args.comando == "meli-ads-evaluar":
+        if rest:
+            print(f"argumentos desconocidos para 'meli-ads-evaluar': {rest}", file=sys.stderr)
+            return 2
+        return _meli_ads_evaluar()
+    if args.comando == "meli-ads-modo":
+        if rest:
+            print(f"argumentos desconocidos para 'meli-ads-modo': {rest}", file=sys.stderr)
+            return 2
+        return _meli_ads_modo(args)
     if args.comando == "ads-salud":
         return ads_salud.main(rest)
     if args.comando in ("jev-senales", "jev-vigia"):

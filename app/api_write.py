@@ -156,6 +156,16 @@ class CuerpoReversaPause(BaseModel):
     queue_id: int = Field(ge=1)
 
 
+class CuerpoDescarteMeliAds(BaseModel):
+    """Descarte de una propuesta de Mercado Libre Ads (MELI ADS 01, M4):
+    actor humano no vacio y dias de cooldown en [1, 365] (default 30). El
+    `strip`/vacio del actor lo valida `descarte.descartar_propuesta`, que es
+    la unica implementacion (CLI y endpoint comparten camino)."""
+
+    actor: str = Field(min_length=1, max_length=200)
+    dias: int = Field(default=30, ge=1, le=365)
+
+
 class CuerpoReversaNegative(BaseModel):
     """ADV-2: el body JAMAS acepta negative_id — el id del DELETE sale del
     ack del ledger de ESA fila (regla 1, una fuente); borrar el negativo de
@@ -268,6 +278,48 @@ class CuerpoSettings(BaseModel):
     # plataforma (el motor que la lee llega con el bloque C).
     recuperacion_modo: Literal["off", "shadow", "live"] | None = None
     recuperacion_memoria_dias: Any = None
+
+
+@router.post("/meli-ads/propuestas/{propuesta_id}/descartar")
+def descartar_propuesta_meli_ads(
+    propuesta_id: Annotated[int, RutaPath(ge=1)],
+    _token: Annotated[str, Depends(exige_token)],
+    conn: ConexionEscritura,
+    cuerpo: CuerpoDescarteMeliAds,
+) -> dict:
+    """Descarta una propuesta de MeLi Ads `abierta` y `live` (MELI ADS 01).
+
+    Solo el dueno cierra una propuesta: 404 si no existe, 409 si ya esta
+    cerrada o si es del modo `shadow`, 422 si el body es invalido. El cierre
+    queda con actor y `descartada_hasta` (cooldown de 30 dias por defecto); la
+    fila JAMAS se borra."""
+    from app.meli_ads.descarte import (
+        DescarteInvalido,
+        PropuestaNoDescartable,
+        PropuestaNoEncontrada,
+        descartar_propuesta,
+    )
+
+    try:
+        resultado = descartar_propuesta(
+            conn,
+            propuesta_id,
+            dias=cuerpo.dias,
+            actor=cuerpo.actor,
+            ahora=dt.datetime.now(dt.UTC),
+        )
+    except PropuestaNoEncontrada as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except PropuestaNoDescartable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except DescarteInvalido as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    conn.commit()
+    return {
+        "id": resultado["id"],
+        "estado": resultado["estado"],
+        "descartada_hasta": resultado["descartada_hasta"].isoformat(),
+    }
 
 
 @router.post("/veto")
