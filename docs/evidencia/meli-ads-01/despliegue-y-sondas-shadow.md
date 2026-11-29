@@ -228,9 +228,10 @@ que exige `shadow` (la pantalla no inventa un cero que parezca "nada pendiente")
 
 ### Sonda 1: permisos + eliminados + conciliacion + API real
 
-- Permisos: los 4 roles LOGIN (`orbit_ingest`, `orbit_decide`, `orbit_read`,
-  `orbit_admin`) entran con la matriz esperada (ver PR previo `33249889`); sin
-  cambios de privilegios en `69a06c1b`.
+- Permisos: la sonda `0106` y el login real de los 4 roles (`orbit_ingest`,
+  `orbit_decide`, `orbit_read`, `orbit_admin`) con su matriz
+  `has_table_privilege` estan archivados en el **Anexo A** de este mismo archivo
+  (re-medidos tras `69a06c1b`).
 - **Anuncio eliminado en `ads/search`: si aparece.** Foto actual: `deleted = 3`
   (`status_raw E`), y `ads/search` devuelve los 79 con `active=5`, `deleted=3`,
   `hold=20` (S9/M8/G3), `idle=21`, `paused=30`.
@@ -260,6 +261,45 @@ De los **20** anuncios en `hold` (`status_raw` S9/M8/G3), la evaluacion detecta
 (`sin_stock`), sin proponer `incluir_publicacion`. El `hold` no es desfase
 horario entre la foto de catalogo (`11:30 UTC`) y el cron de MeLi Ads
 (`13:35 UTC`): es restriccion real de catalogo/stock.
+
+## Anexo A. Migración `0106` y permisos reales (evidencia archivada)
+
+Sonda exacta de la cabecera de `migrations/0106_meli_ads_01.sql` (re-medida tras
+`69a06c1b`):
+
+```
+t
+```
+
+Login real por rol en transaccion `READ ONLY` (sin mutar nada), con los datos ya
+cargados por las corridas de la seccion 2:
+
+| Rol | Consulta | Resultado |
+|---|---|---|
+| `orbit_ingest` | `SELECT count(*) FROM meli_ads_campana_obs` | 240 filas, sin error |
+| `orbit_decide` | `SELECT count(*) FROM v_meli_ads_campana_latest` | 240 filas, sin error |
+| `orbit_read` | `SELECT count(*) FROM v_meli_ads_anuncio_estado_actual` | 79 filas, sin error |
+| `orbit_admin` | `SELECT count(*) FROM meli_ads_propuesta` | 1 fila, sin error |
+
+Matriz `has_table_privilege` (mascara `S`=SELECT `I`=INSERT `U`=UPDATE
+`D`=DELETE `T`=TRUNCATE, `-` = sin permiso), medida con los grupos `app_*`:
+
+| Tabla / vista | `ingest` | `decide` | `read` | `admin` |
+|---|---|---|---|---|
+| `meli_ads_campana_obs` | `SI---` | `S----` | `S----` | `S----` |
+| `meli_ads_anuncio_obs` | `SI---` | `S----` | `S----` | `S----` |
+| `meli_ads_campana_estado_obs` | `SI---` | `S----` | `S----` | `S----` |
+| `meli_ads_anuncio_estado_obs` | `SI---` | `S----` | `S----` | `S----` |
+| `meli_ads_evaluacion` | `S----` | `SI---` | `S----` | `S----` |
+| `meli_ads_propuesta` | `S----` | `SIU--` | `S----` | `S-U--` |
+| `v_meli_ads_campana_latest` | `S----` | `S----` | `S----` | `S----` |
+| `v_meli_ads_anuncio_latest` | `S----` | `S----` | `S----` | `S----` |
+| `v_meli_ads_campana_estado_actual` | `S----` | `S----` | `S----` | `S----` |
+| `v_meli_ads_anuncio_estado_actual` | `S----` | `S----` | `S----` | `S----` |
+
+`UPDATE`/`DELETE`/`TRUNCATE` en las tablas append-only no aparecen en ningun
+rol; `live` no arranca por esta via. Esta es la evidencia que el plan exige
+archivar en esta carpeta antes de `live`.
 
 ## 9. Lo que falta para cerrar el bloque
 
