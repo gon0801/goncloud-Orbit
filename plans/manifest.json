@@ -208,27 +208,27 @@
     {
       "name": "orbit-07-motor-decisiones",
       "path": "plans/orbit-07-motor-decisiones.md",
-      "description": "ORBIT 07 — CERRADO y consolidado (7cf7c9ab: M1/M2/M4/M5/M6 integrados; M3 omitido con justificacion). Sonda 0081 True, proteccion_venta_reciente activa y claves proteccion_venta_v1/producto_directo_v1/economia_cambio_v2 verificadas en config_version 76 (docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md)."
+      "description": "ORBIT 07 — CERRADO y consolidado (7cf7c9ab: M1/M2/M4/M5/M6 integrados; M3 omitido con justificacion). Sonda 0081 True, proteccion_venta_reciente activa y claves proteccion_venta_v1/producto_directo_v1/economia_cambio_v2 verificadas en config_version 76 (docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md)."
     },
     {
       "name": "claridad-01",
       "path": "plans/claridad-01.md",
-      "description": "CLARIDAD 01 — CERRADO y consolidado (c44bd995, 4be5081c, 0e5abaf0), manual actualizado. Sonda 0082 True (v_entidad_inerte 90d activa: 241 MX / 154 US) y recibos enlazados en docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md."
+      "description": "CLARIDAD 01 — CERRADO y consolidado (c44bd995, 4be5081c, 0e5abaf0), manual actualizado. Sonda 0082 True (v_entidad_inerte 90d activa: 241 MX / 154 US) y recibos enlazados en docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md."
     },
     {
       "name": "disenos-01",
       "path": "plans/disenos-01.md",
-      "description": "DISEÑOS 01 — CERRADO y consolidado (A 19c2c7b3, B f15ffc77, C c6cb744f). Comprobacion productiva viva A.4 /decisiones, B.4 /salud y C.3 /contribucion en 1440px y 390px: HTTP 200, overflowX=false y 0 errores de consola (docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md)."
+      "description": "DISEÑOS 01 — CERRADO y consolidado (A 19c2c7b3, B f15ffc77, C c6cb744f). Comprobacion productiva viva A.4 /decisiones, B.4 /salud y C.3 /contribucion en 1440px y 390px: HTTP 200, overflowX=false y 0 errores de consola (docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md)."
     },
     {
       "name": "arreglos-02",
       "path": "plans/arreglos-02.md",
-      "description": "ARREGLOS 02 — CERRADO y consolidado (A dabfac13, D 9f0181f6, B 5b73e2ed, C 8d5a84c9). Sonda 0086 True (v_ledger_cargo en 4 vistas, excluye 317/334 fee_estimate en MX y 105/109 en US), margen vigente 46.91% MX / 29.35% US y replay B/C distintas 0 (docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md)."
+      "description": "ARREGLOS 02 — CERRADO y consolidado (A dabfac13, D 9f0181f6, B 5b73e2ed, C 8d5a84c9). Sonda 0086 True (v_ledger_cargo en 4 vistas, excluye 317/334 fee_estimate en MX y 105/109 en US), margen vigente 46.91% MX / 29.35% US y replay B/C distintas 0 (docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md)."
     },
     {
       "name": "arreglos-03",
       "path": "plans/arreglos-03.md",
-      "description": "ARREGLOS 03 — CERRADO y consolidado (20 bloques desplegados en 819fe1ff). Sondas 0087-0091 True y ambas comprobaciones del 19-nov 08:45 UTC positivas (t): D-F (dia-en-curso) y D-I (ventas-usd) archivadas y enlazadas en docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md."
+      "description": "ARREGLOS 03 — CERRADO y consolidado (20 bloques desplegados en 819fe1ff). Sondas 0087-0091 True y ambas comprobaciones del 19-nov 08:45 UTC positivas (t): D-F (dia-en-curso) y D-I (ventas-usd) archivadas y enlazadas en docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md."
     },
     {
       "name": "arreglos-04",
@@ -238,7 +238,7 @@
     {
       "name": "arreglos-01",
       "path": "plans/arreglos-01.md",
-      "description": "ARREGLOS 01 — CERRADO y consolidado (A-Z integrados; X 976df4dc, Y ac539365, Z f53ad3f8, S de895d18). Sondas 0083-0085 True y evidencias A-Z consolidadas en docs/evidencia/arreglos-05/base/actas-consolidadas-2026-11-29.md."
+      "description": "ARREGLOS 01 — CERRADO y consolidado (A-Z integrados; X 976df4dc, Y ac539365, Z f53ad3f8, S de895d18). Sondas 0083-0085 True y evidencias A-Z consolidadas en docs/evidencia/arreglos-05/BASE/actas-consolidadas-2026-11-29.md."
     },
     {
       "name": "temporada-01",
