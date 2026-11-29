@@ -61,6 +61,13 @@ from app.precio.config import MODOS as MODOS_PRECIO
 ACTOR = "settings-ui"
 CLAVE_RESUMEN_ACOS = "resumen_acos_objetivo"
 
+# MELI ADS 01 (M4): modo del subsistema de propuestas de Mercado Libre Ads.
+# Vive en `config_version.settings` (una sola fuente, como precio_modo_global)
+# y su unico escritor es `meli-ads-modo` via `guarda_config`. `off` = apagado;
+# `shadow` = propuestas de practica; `live` = propuestas revisables en /cortes.
+CLAVE_MELI_ADS_MODO = "meli_ads_propuestas_modo"
+MODOS_MELI_ADS = ("off", "shadow", "live")
+
 ADVERTENCIA_RESPALDO = (
     "este valor NO gobierna mientras el target por margen este encendido;"
     " queda de respaldo para cuando lo apagues"
@@ -645,6 +652,20 @@ def _aplica_pausa_economica(
         raise SettingsInvalido(str(exc)) from None
 
 
+def _aplica_meli_ads_modo(nuevo: dict, cambios: list[str], modo: str | None) -> None:
+    """MELI ADS 01 M4: modo del subsistema de propuestas (global, como el de
+    precios). `off` apaga el ciclo; `shadow` deja propuestas de practica que
+    nunca ven la UI; `live` las publica en /cortes. El vocabulario es cerrado:
+    cualquier otro valor se rechaza con el mensaje que ve el operador."""
+    if modo is None:
+        return
+    if modo not in MODOS_MELI_ADS:
+        raise SettingsInvalido(f"{CLAVE_MELI_ADS_MODO} debe ser off, shadow o live, llego {modo!r}")
+    if nuevo.get(CLAVE_MELI_ADS_MODO) != modo:
+        cambios.append(f"propuestas MeLi Ads {_antes(nuevo.get(CLAVE_MELI_ADS_MODO))} -> {modo}")
+        nuevo[CLAVE_MELI_ADS_MODO] = modo
+
+
 def proxima_config(
     actual: Mapping,
     platform: str,
@@ -677,6 +698,7 @@ def proxima_config(
     ubicacion_solo_bajadas: bool | None = None,
     ubicacion_max_en_espera: int | None = None,
     pausa_economica_modo: str | None = None,
+    meli_ads_propuestas_modo: str | None = None,
 ) -> tuple[dict, list[str]]:
     """Config NUEVA a partir de la vigente + la lista legible de cambios.
 
@@ -787,6 +809,7 @@ def proxima_config(
         max_en_espera=ubicacion_max_en_espera,
     )
     _aplica_pausa_economica(nuevo, cambios, platform, pausa_economica_modo)
+    _aplica_meli_ads_modo(nuevo, cambios, meli_ads_propuestas_modo)
 
     if not cambios:
         raise EdicionVacia("edicion vacia: nada que cambiar")

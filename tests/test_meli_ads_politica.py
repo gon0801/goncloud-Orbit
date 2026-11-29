@@ -1,0 +1,459 @@
+"""MELI ADS 01 (bloque M3): politica pura de propuestas.
+
+Sin base ni red: la entrada es un `Entrada` con `Decimal` y `None`. Cada caso
+apunta a una regla del diseno aprobado (seccion 3.3) y a la fila 2 de la
+matriz de fallos (margen por publicacion y campana).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+
+from app.meli_ads.politica import (
+    Anuncio,
+    Campana,
+    CierreReciente,
+    Entrada,
+    MetricaDia,
+    PropuestaAbierta,
+    detectar_cierres,
+    entrada_como_json,
+    evaluacion_como_json,
+    evaluar_meli_ads,
+    margen_ponderado_ventas,
+    medir_resultado_14d,
+)
+
+FIN = dt.date(2026, 11, 28)
+
+
+def _dias(
+    n: int = 30,
+    *,
+    cost: str = "10",
+    ventas: str = "0",
+    clics: int = 0,
+    budget: str | None = None,
+    fin: dt.date = FIN,
+) -> tuple[MetricaDia, ...]:
+    return tuple(
+        MetricaDia(
+            fecha=fin - dt.timedelta(days=n - 1 - indice),
+            cost=Decimal(cost),
+            total_amount=Decimal(ventas),
+            clicks=clics,
+            budget_dia=None if budget is None else Decimal(budget),
+        )
+        for indice in range(n)
+    )
+
+
+def _campana(
+    campaign_id: str = "C1",
+    *,
+    status: str = "active",
+    budget: str | None = "240",
+    acos_target: str | None = "20",
+    dias: tuple[MetricaDia, ...] | None = None,
+) -> Campana:
+    return Campana(
+        campaign_id=campaign_id,
+        nombre=f"Campana {campaign_id}",
+        status=status,
+        budget=None if budget is None else Decimal(budget),
+        acos_target=None if acos_target is None else Decimal(acos_target),
+        dias=_dias() if dias is None else dias,
+    )
+
+
+def _anuncio(
+    item_id: str = "MLM1",
+    *,
+    campaign_id: str | None = "C1",
+    ad_status: str | None = "active",
+    catalogo_estado: str | None = None,
+    stock: int | None = None,
+    dias: tuple[MetricaDia, ...] | None = None,
+    cost_30d_api: str | None = None,
+    total_30d_api: str | None = None,
+) -> Anuncio:
+    return Anuncio(
+        item_id=item_id,
+        campaign_id=campaign_id,
+        titulo=f"Publicacion {item_id}",
+        permalink=None,
+        ad_status=ad_status,
+        catalogo_estado=catalogo_estado,
+        stock=stock,
+        dias=_dias(ventas="0") if dias is None else dias,
+        cost_30d_api=None if cost_30d_api is None else Decimal(cost_30d_api),
+        total_amount_30d_api=None if total_30d_api is None else Decimal(total_30d_api),
+    )
+
+
+def _entrada(**cambios) -> Entrada:
+    base = {
+        "fecha_corte": FIN,
+        "modo": "shadow",
+        "campanas": (),
+        "anuncios": (),
+        "margenes": {},
+        "ordenes_90d": {},
+        "margen_disponible": True,
+        "catalogo_disponible": True,
+        "ledger_disponible": True,
+    }
+    base.update(cambios)
+    return Entrada(**base)
+
+
+def _propuestas(entrada: Entrada) -> dict[str, object]:
+    return {f"{p.tipo}:{p.entidad_id}": p for p in evaluar_meli_ads(entrada).propuestas}
+
+
+def test_subir_presupuesto_sugiere_20_por_ciento_y_soporta_acos_target_none():
+    ventas = "1200"
+    campana = _campana(acos_target=None, dias=_dias(cost="240", ventas=ventas, budget="240"))
+    entrada = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=_dias(cost="240", ventas=ventas, clics=10), campaign_id="C1"),),
+        margenes={"MLM1": Decimal("30")},
+    )
+    propuestas = _propuestas(entrada)
+    propuesta = propuestas["subir_presupuesto:C1"]
+    assert propuesta.valores_sugeridos == {"budget": "288", "paso_pct": "20.00"}
+    assert propuesta.dinero_en_juego == Decimal("288")
+    assert propuesta.snapshot_antes["acos_target"] is None
+
+
+def test_subir_presupuesto_usa_el_budget_historico_de_cada_dia():
+    # 190 sobre 240 (vigente) es 79 %; sobre el budget historico de 200 es 95 %.
+    dias = _dias(cost="190", ventas="1200", budget="200")
+    entrada = _entrada(
+        campanas=(_campana(dias=dias),),
+        anuncios=(_anuncio(dias=_dias(cost="190", ventas="1200")),),
+        margenes={"MLM1": Decimal("30")},
+    )
+    propuestas = _propuestas(entrada)
+    assert "subir_presupuesto:C1" in propuestas
+
+    sin_historico = _entrada(
+        campanas=(_campana(dias=_dias(cost="190", ventas="1200")),),
+        anuncios=(_anuncio(dias=_dias(cost="190", ventas="1200")),),
+        margenes={"MLM1": Decimal("30")},
+    )
+    assert "subir_presupuesto:C1" not in _propuestas(sin_historico)
+    motivos = evaluar_meli_ads(sin_historico).motivos
+    assert motivos["subir_presupuesto:C1"] == "no_topa_presupuesto"
+
+
+def test_subir_presupuesto_se_abstiene_sin_margen_fresco_o_con_cobertura_baja():
+    campana = _campana(dias=_dias(cost="240", ventas="1200", budget="240"))
+    anuncio = _anuncio(dias=_dias(cost="240", ventas="1200"))
+
+    sin_margen = _entrada(
+        campanas=(campana,),
+        anuncios=(anuncio,),
+        margenes={"MLM1": Decimal("30")},
+        margen_disponible=False,
+    )
+    assert "subir_presupuesto:C1" not in _propuestas(sin_margen)
+
+    # Solo el 10 % de las ventas de la campana tiene margen conocido.
+    poca_cobertura = _entrada(
+        campanas=(campana,),
+        anuncios=(
+            anuncio,
+            _anuncio("MLM2", dias=_dias(cost="0", ventas="10800")),
+        ),
+        margenes={"MLM1": Decimal("30")},
+    )
+    assert "subir_presupuesto:C1" not in _propuestas(poca_cobertura)
+    assert evaluar_meli_ads(poca_cobertura).motivos["subir_presupuesto:C1"] in (
+        "cobertura_margen_baja",
+        "acos_sobre_margen",
+    )
+
+
+def test_margen_ponderado_por_ventas_no_por_numero_de_publicaciones():
+    margenes = {"MLM1": Decimal("40"), "MLM2": Decimal("0")}
+    anuncios = (
+        _anuncio("MLM1", dias=_dias(cost="100", ventas="1000")),
+        _anuncio("MLM2", dias=_dias(cost="10", ventas="100")),
+    )
+    margen, cobertura = margen_ponderado_ventas("C1", anuncios, margenes)
+    assert margen == Decimal("36.3636")
+    assert cobertura == Decimal("1.0000")
+
+
+def test_pausar_fuga_exige_confirmacion_del_api_y_cobertura():
+    campana = _campana()
+    base = dict(cost="10", ventas="0", clics=5)  # $300 y 150 clics en 30 dias
+    with_api = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=_dias(**base), total_30d_api="0", cost_30d_api="300"),),
+    )
+    assert "pausar_fuga_30d:MLM1" in _propuestas(with_api)
+
+    # El local dice $0 pero el API trae venta: atribucion tardia, se abstiene.
+    con_venta_api = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=_dias(**base), total_30d_api="250", cost_30d_api="300"),),
+    )
+    assert "pausar_fuga_30d:MLM1" not in _propuestas(con_venta_api)
+    assert evaluar_meli_ads(con_venta_api).motivos["pausar_fuga_30d:MLM1"] == "venta_api"
+
+    # Sin agregado del API no hay confirmacion: fail-closed.
+    sin_api = _entrada(campanas=(campana,), anuncios=(_anuncio(dias=_dias(**base)),))
+    assert "pausar_fuga_30d:MLM1" not in _propuestas(sin_api)
+
+    # 24 dias observados no alcanzan la cobertura de 25.
+    corta = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=_dias(24, **base), total_30d_api="0", cost_30d_api="240"),),
+    )
+    assert "pausar_fuga_30d:MLM1" not in _propuestas(corta)
+
+
+def test_ajustar_acos_de_anuncio_se_abstiene_con_desfase_de_api():
+    campana = _campana()
+    dias = _dias(cost="20", ventas="100")  # $600 gasto, $3,000 ventas, ACoS 20 %
+    margenes = {"MLM1": Decimal("10")}  # exceso = 600 - 300 = $300
+
+    ok = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=dias, cost_30d_api="600", total_30d_api="3000"),),
+        margenes=margenes,
+    )
+    propuesta = _propuestas(ok)["ajustar_acos_margen:MLM1"]
+    assert propuesta.contexto["exceso_mxn"] == "300.0000"
+
+    # El local difiere mas de $1 MXN del API: atribucion tardia, no se decide.
+    desfase = _entrada(
+        campanas=(campana,),
+        anuncios=(_anuncio(dias=dias, cost_30d_api="600", total_30d_api="3005"),),
+        margenes=margenes,
+    )
+    assert "ajustar_acos_margen:MLM1" not in _propuestas(desfase)
+    assert evaluar_meli_ads(desfase).motivos["ajustar_acos_margen:MLM1"] == "desfase_api_ventas"
+
+
+def test_ajustar_acos_de_campana_con_2000_y_cero_ventas_no_caduca():
+    dias = _dias(cost="100", ventas="0")  # 30 x 100 = $3,000 y $0 ventas
+    entrada = _entrada(campanas=(_campana(dias=dias),))
+    propuesta = _propuestas(entrada)["ajustar_acos_margen:C1"]
+    assert propuesta.valores_sugeridos == {"acos_target": None, "pausar": True}
+
+    abierta = PropuestaAbierta(
+        id=7,
+        tipo="ajustar_acos_margen",
+        nivel="campaign",
+        entidad_id="C1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        snapshot_antes={"acos_target": None},
+        valores_sugeridos={"pausar": True},
+    )
+    cierres = detectar_cierres(_entrada(campanas=(_campana(dias=dias),), abiertas=(abierta,)))
+    assert cierres == ()
+
+
+def test_incluir_publicacion_respeta_anti_ping_pong_y_tope():
+    anuncio = _anuncio(
+        "MLM9",
+        ad_status="paused",
+        catalogo_estado="active",
+        stock=12,
+        dias=_dias(cost="0", ventas="0"),
+    )
+    base = {
+        "anuncios": (anuncio,),
+        "margenes": {"MLM9": Decimal("30")},
+        "ordenes_90d": {"MLM9": 3},
+    }
+    assert "incluir_publicacion:MLM9" in _propuestas(_entrada(**base))
+
+    # Pausada por fuga hace 10 dias: excluida 90 dias.
+    bloqueada = _entrada(
+        **base,
+        cierres_recientes=(
+            CierreReciente(
+                tipo="pausar_fuga_30d",
+                nivel="item",
+                entidad_id="MLM9",
+                estado="aplicada_observada",
+                cerrada_el=FIN - dt.timedelta(days=10),
+            ),
+        ),
+    )
+    assert "incluir_publicacion:MLM9" not in _propuestas(bloqueada)
+
+    # Cinco incluir abiertas ya consumieron el tope.
+    abiertas = tuple(
+        PropuestaAbierta(
+            id=indice,
+            tipo="incluir_publicacion",
+            nivel="item",
+            entidad_id=f"MLM{indice}",
+            modo="shadow",
+            abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        )
+        for indice in range(5)
+    )
+    assert "incluir_publicacion:MLM9" not in _propuestas(_entrada(**base, abiertas=abiertas))
+
+    # Sin ledger o sin catalogo frescos se abstiene.
+    assert "incluir_publicacion:MLM9" not in _propuestas(_entrada(**base, ledger_disponible=False))
+    sin_catalogo = _entrada(
+        **{
+            **base,
+            "anuncios": (_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=12),),
+        },
+        catalogo_disponible=False,
+    )
+    assert "incluir_publicacion:MLM9" not in _propuestas(sin_catalogo)
+
+
+def test_ganadoras_detenidas_son_informativas_y_nunca_propuestas():
+    anuncio = _anuncio(
+        "MLM7",
+        ad_status="hold",
+        catalogo_estado="paused",
+        stock=0,
+        dias=_dias(cost="50", ventas="1500"),
+    )
+    evaluacion = evaluar_meli_ads(_entrada(anuncios=(anuncio,)))
+    assert [bloqueo.causa for bloqueo in evaluacion.bloqueos] == ["sin_stock"]
+    assert all(propuesta.entidad_id != "MLM7" for propuesta in evaluacion.propuestas)
+
+
+def test_cierres_observan_el_efecto_y_no_caducan_por_dato_ausente():
+    def abierta(tipo: str, entidad: str, *, nivel="campaign", snapshot=None):
+        return PropuestaAbierta(
+            id=1,
+            tipo=tipo,
+            nivel=nivel,
+            entidad_id=entidad,
+            modo="shadow",
+            abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+            snapshot_antes=snapshot or {},
+        )
+
+    # Presupuesto +10 %: aplicada_observada.
+    subida = _entrada(
+        campanas=(_campana(budget="288"),),
+        abiertas=(abierta("subir_presupuesto", "C1", snapshot={"budget": "240"}),),
+    )
+    assert detectar_cierres(subida)[0].estado == "aplicada_observada"
+    assert detectar_cierres(subida)[0].cierre_motivo == "presupuesto_subido"
+
+    # Anuncio ausente de la ultima corrida ok: fuga aplicada.
+    ausente = _entrada(abiertas=(abierta("pausar_fuga_30d", "MLM1", nivel="item"),))
+    assert detectar_cierres(ausente)[0].cierre_motivo == "anuncio_ausente"
+
+    # acos_target reducido >= 1 pp.
+    acos = _entrada(
+        campanas=(_campana(acos_target="18"),),
+        abiertas=(abierta("ajustar_acos_margen", "C1", snapshot={"acos_target": "20"}),),
+    )
+    assert detectar_cierres(acos)[0].cierre_motivo == "acos_target_reducido"
+
+    # Anuncio activado: incluir aplicada.
+    activado = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="active"),),
+        abiertas=(abierta("incluir_publicacion", "MLM9", nivel="item"),),
+    )
+    assert detectar_cierres(activado)[0].cierre_motivo == "anuncio_activado"
+
+    # La condicion dejo de cumplirse: obsoleta (con margen fresco).
+    dejo = _entrada(
+        campanas=(_campana(dias=_dias(cost="10", ventas="100")),),
+        abiertas=(abierta("subir_presupuesto", "C1", snapshot={"budget": "240"}),),
+    )
+    assert detectar_cierres(dejo)[0].estado == "obsoleta"
+
+    # Sin margen fresco NO caduca nada: la dependencia no esta disponible.
+    sin_margen = _entrada(
+        campanas=(_campana(dias=_dias(cost="10", ventas="100")),),
+        margen_disponible=False,
+        abiertas=(abierta("subir_presupuesto", "C1", snapshot={"budget": "240"}),),
+    )
+    assert detectar_cierres(sin_margen) == ()
+
+    # Catalogo ilegible: la inclusion abierta permanece abierta.
+    sin_catalogo = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado=None),),
+        catalogo_disponible=False,
+        abiertas=(abierta("incluir_publicacion", "MLM9", nivel="item"),),
+    )
+    assert detectar_cierres(sin_catalogo) == ()
+
+
+def test_cooldown_30_dias_tras_descarte_y_14_tras_aplicada():
+    campana = _campana(dias=_dias(cost="240", ventas="1200", budget="240"))
+    anuncio = _anuncio(dias=_dias(cost="240", ventas="1200"))
+    margenes = {"MLM1": Decimal("30")}
+
+    reciente = _entrada(
+        campanas=(campana,),
+        anuncios=(anuncio,),
+        margenes=margenes,
+        cierres_recientes=(
+            CierreReciente(
+                tipo="subir_presupuesto",
+                nivel="campaign",
+                entidad_id="C1",
+                estado="descartada",
+                cerrada_el=FIN - dt.timedelta(days=10),
+            ),
+        ),
+    )
+    assert "subir_presupuesto:C1" not in _propuestas(reciente)
+
+    vieja = _entrada(
+        campanas=(campana,),
+        anuncios=(anuncio,),
+        margenes=margenes,
+        cierres_recientes=(
+            CierreReciente(
+                tipo="subir_presupuesto",
+                nivel="campaign",
+                entidad_id="C1",
+                estado="descartada",
+                cerrada_el=FIN - dt.timedelta(days=31),
+            ),
+        ),
+    )
+    assert "subir_presupuesto:C1" in _propuestas(vieja)
+
+
+def test_medir_resultado_14d_exige_diez_dias_por_lado():
+    dias = tuple(
+        MetricaDia(
+            fecha=FIN - dt.timedelta(days=20 - indice),
+            cost=Decimal("10"),
+            total_amount=Decimal("100"),
+            clicks=2,
+        )
+        for indice in range(21)
+    )
+    medicion = medir_resultado_14d(dias, FIN - dt.timedelta(days=10))
+    assert medicion is not None
+    assert medicion["antes"]["dias"] == 10
+    assert medicion["despues"]["dias"] == 11
+    assert medicion["antes"]["acos"] == "10.0000"
+
+    # Solo 9 dias despues del cierre: no hay madurez para medir.
+    assert medir_resultado_14d(dias, FIN - dt.timedelta(days=8)) is None
+
+
+def test_modo_invalido_y_freeze_decimal_a_texto():
+    with pytest.raises(ValueError, match="modo"):
+        evaluar_meli_ads(_entrada(modo="off"))
+    entrada = _entrada(campanas=(_campana(budget="240"),))
+    assert entrada_como_json(entrada)["campanas"][0]["budget"] == "240"
+    evaluacion = evaluar_meli_ads(entrada)
+    assert evaluacion_como_json(evaluacion)["politica"] == "meli_ads_v1"

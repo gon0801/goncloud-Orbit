@@ -1,0 +1,196 @@
+"""Fuente de solo lectura de Mercado Libre Product Ads v2 (MELI ADS 01, M2).
+
+Reutiliza `app.meli.client.ClienteMeli`, que por construccion solo habla `GET`
+y jamas renueva el token (lo renueva el cron del bridge). Aqui vive lo que el
+cliente no cubre:
+
+- `advertiser_id` de MLM via `/advertising/advertisers?product_id=PADS`.
+- Paginacion COMPLETA de `campaigns/search` y `ads/search`
+  (`aggregation_type=ITEM`); una paginacion truncada aborta la corrida.
+- Backoff `max(Retry-After, 2^k)` con tope de 90 s en timeout/429/5xx.
+- `401`/`403` fail-closed: no se reintenta y no se marca nada como ausente.
+- `permalink` estricto: solo `https://` en `mercadolibre.com.mx` o un
+  subdominio suyo; cualquier otro valor queda `None` (nunca se enlaza).
+
+La version del API viaja como parametro `api-version` porque `ClienteMeli`
+sella sus cabeceras (solo Authorization) y es el cliente canonico de MeLi.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from urllib.parse import urlsplit
+
+from app.meli.client import PaseVencidoError, ReputacionError
+
+SITIO = "MLM"
+RUTA_ADVERTISERS = "/advertising/advertisers"
+API_VERSION = 2
+LIMITE_PAGINA = 50
+MAX_PAGINAS = 200
+MAX_INTENTOS = 5
+TOPE_ESPERA_S = 90.0
+HOST_PERMALINK = "mercadolibre.com.mx"
+
+
+class FuenteMeliAdsError(Exception):
+    """Fallo de la fuente de Product Ads. El mensaje nunca lleva secretos."""
+
+
+def permalink_valido(valor: object) -> str | None:
+    """`https://mercadolibre.com.mx/...` o subdominio; cualquier otro, None."""
+    if not isinstance(valor, str):
+        return None
+    texto = valor.strip()
+    if not texto:
+        return None
+    partes = urlsplit(texto)
+    if partes.scheme != "https" or not partes.hostname:
+        return None
+    host = partes.hostname.lower()
+    if host != HOST_PERMALINK and not host.endswith(f".{HOST_PERMALINK}"):
+        return None
+    return texto
+
+
+def _id_mlm(datos: dict) -> str:
+    """Resuelve el `advertiser_id` de MLM; sin MLM en la respuesta, aborta."""
+    crudos = datos.get("advertisers")
+    if not isinstance(crudos, list):
+        crudos = datos.get("results")
+    if not isinstance(crudos, list):
+        raise FuenteMeliAdsError("advertisers?product_id=PADS no trae la lista de anunciantes")
+    for entrada in crudos:
+        if not isinstance(entrada, dict):
+            continue
+        sitio = entrada.get("site_id") or entrada.get("site") or entrada.get("siteId")
+        if not isinstance(sitio, str) or sitio.strip().upper() != SITIO:
+            continue
+        crudo_id = entrada.get("advertiser_id") or entrada.get("id")
+        if isinstance(crudo_id, bool) or crudo_id is None:
+            continue
+        texto = str(crudo_id).strip()
+        if texto:
+            return texto
+    raise FuenteMeliAdsError(
+        "advertisers?product_id=PADS no trae MLM: no se puede leer Product Ads (fail-closed)"
+    )
+
+
+def _total_pagina(datos: dict) -> int | None:
+    paging = datos.get("paging")
+    if not isinstance(paging, dict):
+        return None
+    total = paging.get("total")
+    if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+        return None
+    return total
+
+
+class FuenteMeliAds:
+    """Lectura paginada de Product Ads con backoff y fail-closed por estado."""
+
+    def __init__(
+        self,
+        cliente: object,
+        *,
+        sitio: str = SITIO,
+        dormir: Callable[[float], None] = time.sleep,
+        max_intentos: int = MAX_INTENTOS,
+        tope_espera: float = TOPE_ESPERA_S,
+        max_paginas: int = MAX_PAGINAS,
+    ) -> None:
+        self._cliente = cliente
+        self._sitio = sitio
+        self._dormir = dormir
+        self._max_intentos = max_intentos
+        self._tope_espera = tope_espera
+        self._max_paginas = max_paginas
+        self._advertiser_id: str | None = None
+
+    def _get(self, path: str, params: dict) -> dict:
+        """GET con backoff acotado; 401/403 o agotamiento -> error sin parciales."""
+        for intento in range(self._max_intentos):
+            try:
+                datos, _ = self._cliente.get(path, params)  # type: ignore[attr-defined]
+                return datos
+            except PaseVencidoError:
+                raise FuenteMeliAdsError(
+                    "Product Ads: 401 (pase del bridge vencido); fail-closed sin reintentar"
+                ) from None
+            except ReputacionError as exc:
+                estado = getattr(self._cliente, "ultimo_estado", None)
+                if estado in (401, 403):
+                    raise FuenteMeliAdsError(
+                        f"Product Ads: acceso rechazado ({estado}) en {path};"
+                        " fail-closed sin reintentar"
+                    ) from None
+                if intento + 1 >= self._max_intentos:
+                    raise FuenteMeliAdsError(
+                        f"Product Ads: agotados {self._max_intentos} intentos en {path}"
+                        f" (ultimo estado {estado}): {exc}"
+                    ) from None
+                retry_after = getattr(self._cliente, "ultimo_retry_after", None)
+                espera = max(
+                    float(retry_after) if retry_after is not None else 0.0,
+                    float(2 ** (intento + 1)),
+                )
+                self._dormir(min(self._tope_espera, espera))
+        raise FuenteMeliAdsError(f"Product Ads: sin respuesta en {path}")  # inalcanzable
+
+    def _pagina(self, path: str, params: dict) -> list[dict]:
+        """Pagina COMPLETA; una paginacion truncada aborta la corrida."""
+        resultados: list[dict] = []
+        total: int | None = None
+        for _ in range(self._max_paginas):
+            datos = self._get(path, {**params, "limit": LIMITE_PAGINA, "offset": len(resultados)})
+            crudos = datos.get("results")
+            if not isinstance(crudos, list):
+                raise FuenteMeliAdsError(f"Product Ads {path}: respuesta sin lista de resultados")
+            if any(not isinstance(fila, dict) for fila in crudos):
+                raise FuenteMeliAdsError(f"Product Ads {path}: resultado no-objeto")
+            total = _total_pagina(datos)
+            resultados.extend(crudos)
+            if total is not None and len(resultados) >= total:
+                return resultados
+            if not crudos:
+                break
+        raise FuenteMeliAdsError(
+            f"paginacion truncada en {path}: {len(resultados)} de {total} resultados"
+        )
+
+    def advertiser_id(self) -> str:
+        if self._advertiser_id is None:
+            datos = self._get(RUTA_ADVERTISERS, {"product_id": "PADS", "api-version": 1})
+            self._advertiser_id = _id_mlm(datos)
+        return self._advertiser_id
+
+    def _ruta(self, recurso: str) -> str:
+        return (
+            f"/advertising/{self._sitio}/advertisers/{self.advertiser_id()}"
+            f"/product_ads/{recurso}/search"
+        )
+
+    def campanas(self, desde, hasta) -> list[dict]:
+        """Campanas con sus metricas del rango `desde..hasta` (ambos cerrados)."""
+        return self._pagina(
+            self._ruta("campaigns"),
+            {
+                "api-version": API_VERSION,
+                "date_from": desde.isoformat(),
+                "date_to": hasta.isoformat(),
+            },
+        )
+
+    def anuncios(self, desde, hasta) -> list[dict]:
+        """Publicaciones agregadas por ITEM con sus metricas del rango."""
+        return self._pagina(
+            self._ruta("ads"),
+            {
+                "api-version": API_VERSION,
+                "date_from": desde.isoformat(),
+                "date_to": hasta.isoformat(),
+                "aggregation_type": "ITEM",
+            },
+        )

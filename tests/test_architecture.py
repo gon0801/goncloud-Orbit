@@ -63,6 +63,31 @@ ALLOWLIST_TAMANO = {
         "partir TX3 o el plan del dia en pedazos artificiales romperia la "
         "cohesion del unico dueno del ciclo (regla anti-Goodhart)"
     ),
+    "app/meli_ads/politica.py": (
+        "MELI ADS 01 M3: el motor PURO del modulo (una regla por tipo de "
+        "propuesta con su motivo de abstencion, cierres por dependencia y "
+        "medicion 14d). Cada regla, su motivo y su freeze comparten las mismas "
+        "constantes y el mismo `Entrada`; partir el archivo separaria una regla "
+        "de la razon por la que se abstiene, que es exactamente lo que el "
+        "replay necesita junto. El candado de pureza vive en "
+        "`test_meli_ads_politica_es_pura`"
+    ),
+    "app/api_write.py": (
+        "MELI ADS 01 M4: la superficie de ESCRITURA del optimizador ya era un "
+        "solo modulo (auth `exige_token` + `ORBIT_DSN_ADMIN` + un endpoint por "
+        "accion del dueno). El descarte de una propuesta de MeLi Ads es otra "
+        "accion del dueno y comparte exactamente esa ceremonia; un router "
+        "aparte duplicaria el guard de token y abriria una segunda superficie "
+        "de escritura (regla 1)"
+    ),
+    "app/config_write.py": (
+        "MELI ADS 01 M4: `config_write` es el UNICO escritor de "
+        "`config_version.settings` (regla 1). El modo del subsistema de "
+        "propuestas de MeLi Ads es una clave mas de `proxima_config`, con su "
+        "validacion y su rastro en el label; separarlo en otro modulo crearia "
+        "un segundo escritor de la MISMA fila de config, que es justo lo que "
+        "este archivo existe para impedir"
+    ),
 }
 
 # Fase 3.5 (ratchet solo-a-la-baja): techo de lineas por modulo allowlisted.
@@ -81,6 +106,11 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     "app/etiquetas.py": 1077,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
+    # MELI ADS 01 M3: techo congelado del motor puro de propuestas.
+    "app/meli_ads/politica.py": 960,
+    # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
+    "app/api_write.py": 912,
+    "app/config_write.py": 918,
 }
 
 
@@ -812,6 +842,49 @@ def test_fabrica_plan_es_puro():
     """app/fabrica_plan.py no importa IO (misma frontera que el motor)."""
     fugas = _violaciones(_imports_runtime(RAIZ / "app" / "fabrica_plan.py"), PROHIBIDOS_MOTOR)
     assert not fugas, f"app/fabrica_plan.py debe ser puro: {fugas}"
+
+
+# MELI ADS 01 (M3): la politica de propuestas es un motor PURO — sin red, sin
+# base, sin cliente MeLi y sin reloj. La lectura vive en ciclo.py; si la
+# politica importara IO, el replay de una evaluacion dejaria de ser
+# determinista y la base podria cambiar entre la lectura y la decision.
+PROHIBIDOS_MELI_ADS_POLITICA = (
+    "httpx",
+    "psycopg",
+    "app.db",
+    "app.ads",
+    "app.meli",
+    "<import-relativo-nivel-2>",
+)
+
+
+def test_meli_ads_politica_es_pura():
+    """`app/meli_ads/politica.py` no hace IO ni habla con MeLi ni con Postgres."""
+    ruta = APP / "meli_ads" / "politica.py"
+    assert ruta.is_file(), "falta app/meli_ads/politica.py"
+    fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
+    assert not fugas, f"app/meli_ads/politica.py debe ser puro: {fugas}"
+
+
+def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
+    """Regla 9: cada fuga sembrada dispara el candado de la politica."""
+    fuga = tmp_path / "politica_fuga.py"
+    fuga.write_text(
+        "import httpx\n"
+        "import psycopg\n"
+        "from app.db import connect\n"
+        "from app.meli import client\n"
+        "from .. import db\n",
+        encoding="utf-8",
+    )
+    violaciones = set(_violaciones(_imports_runtime(fuga), PROHIBIDOS_MELI_ADS_POLITICA))
+    assert {
+        "httpx",
+        "psycopg",
+        "app.db",
+        "app.meli",
+        "<import-relativo-nivel-2>",
+    } <= violaciones
 
 
 # ---------------------------------------------------------------------------

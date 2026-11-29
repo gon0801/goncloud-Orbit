@@ -99,6 +99,16 @@ def _total_valido(valor: object) -> int | None:
     return valor
 
 
+def _retry_after(valor: str | None) -> float | None:
+    """`Retry-After` en segundos (la forma que usa MeLi); fecha HTTP -> None."""
+    if not valor:
+        return None
+    texto = valor.strip()
+    if not texto.isdigit():
+        return None
+    return float(texto)
+
+
 class ClienteMeli:
     """GET a api.mercadolibre.com. Cualquier otro metodo levanta sin red.
 
@@ -121,6 +131,12 @@ class ClienteMeli:
         self._max_intentos = max_intentos
         self._backoff_base = backoff_base
         self._client = httpx.Client(base_url=MELI_BASE, transport=transport, timeout=timeout)
+        # Ultimo estado HTTP visto y el `Retry-After` que lo acompano (si lo
+        # hubo). Los lectores que manejan su propio backoff (MeLi Ads 01)
+        # construyen el cliente con `max_intentos=1` y distinguen 401/403 de
+        # 429/5xx con estos dos valores, sin abrir un segundo cliente HTTP.
+        self.ultimo_estado: int | None = None
+        self.ultimo_retry_after: float | None = None
 
     def close(self) -> None:
         self._client.close()
@@ -131,6 +147,8 @@ class ClienteMeli:
         validar_ruta_relativa(path, error_cls=ReputacionError, etiqueta="cliente MeLi path")
         headers = {"Authorization": "Bearer " + self._creds.access_token}
         for intento in range(self._max_intentos):
+            self.ultimo_estado = None
+            self.ultimo_retry_after = None
             try:
                 resp = self._client.request(metodo, path, params=params, headers=headers)
             except httpx.HTTPError as exc:
@@ -141,6 +159,9 @@ class ClienteMeli:
                     f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
                     f" ({type(exc).__name__}: {scrub(str(exc))})"
                 ) from None
+            self.ultimo_estado = resp.status_code
+            if resp.status_code in (429,) or resp.status_code >= 500:
+                self.ultimo_retry_after = _retry_after(resp.headers.get("Retry-After"))
             if resp.status_code == 401:
                 raise PaseVencidoError(
                     f"MeLi GET {path}: 401 (pase del bridge vencido;"
