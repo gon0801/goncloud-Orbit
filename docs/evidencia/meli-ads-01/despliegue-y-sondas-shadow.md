@@ -1,266 +1,275 @@
-# MELI ADS 01: despliegue controlado y sondas en `shadow` (2026-11-29)
+# MELI ADS 01: redespliegue, corridas reales y propuestas en `shadow` (2026-11-29)
 
-Bloque: despliegue de `33249889` en `goncloud`, migración `0106`, modo final
-`shadow` y las 4 sondas obligatorias del plan. **No se encendió `live`** (el
-modo vigente es `shadow`, nunca hubo una fila con `live`).
+Bloque: despliegue de `69a06c1b` en `goncloud` (que incluye la correccion
+`metrics=` de Product Ads v2), corridas reales de backfill y diaria, y el ciclo
+de propuestas en modo `shadow`. **No se encendio `live`** (el modo vigente es
+`shadow` y hay **0 filas con `live`**). No se activaron avisos de Telegram por
+propuestas.
 
-Resultado en una línea: **despliegue y migración en verde, modo `shadow`
-sellado, 4 sondas con evidencia real; el backfill y la corrida diaria quedan
-bloqueados por un `400` de la API real (`ads/search` exige `metrics=`).** No se
-parcheó nada en el servidor: la corrección va en un PR aparte.
+Resultado en una linea: **redespliegue y checklist en verde sobre `69a06c1b`,
+backfill de 60 dias y corrida diaria `ok=true` con datos reales, `cost NULL = 0`,
+conciliacion anuncio vs campana exacta, `79` anuncios y `4` campanas en la foto
+actual, y `1` propuesta abierta de practica en `shadow` (pausar fuga 30d) mas
+`4` ganadoras detenidas detectadas pero bloqueadas por `sin_stock`.**
 
-## 1. Despliegue
+## 0. Antecedente (intento previo, 2026-11-29)
+
+- La corrida anterior desplego `33249889` y dejo el modo en `shadow`, pero el
+  backfill y la corrida diaria **fallaron con HTTP 400** de la API real:
+  `{"error":"BAD_REQUEST","message":"The [metrics] field is required if you request aggregation","status":400}`.
+- Causa: `app/meli_ads/fuente.py` pedia `ads/search` y `campaigns/search` sin
+  `metrics=`. Las dos corridas quedaron selladas `ok=false`, `rows_written=0`
+  (ids `2054` backfill y `2055` diaria), sin metricas ni foto.
+- Correccion en PR aparte (ya integrada en `master` = `69a06c1b`):
+  `metrics=` real en `campanas()` y `anuncios()`, y `400` tratado como no
+  transitorio. Este documento es la evidencia del redespliegue de esa correccion.
+
+## 1. Despliegue de `69a06c1b`
 
 | Dato | Valor |
 |---|---|
-| SHA desplegado | `33249889bffdd2fda089849715b5ea4d8b615d9c` |
-| SHA previo | `05c72d38cf8d90b872ecf4440d5ea72499117a25` |
+| SHA desplegado | `69a06c1b6ec8057ce9b06683cf01902383fc955c` |
+| SHA previo | `33249889bffdd2fda089849715b5ea4d8b615d9c` |
 | Receta | `tools/despliegue/desplegar.sh` + `tools/despliegue/checklist.sh` con `MOTOR_SHA` |
-| Diario (`despliegue/ultimo.env`) | `MIGRACION=0106_meli_ads_01.sql`, `CRON=orbit`, `ESTADO=desplegado` y luego `ESTADO=verificado` |
-| Checklist | `== CHECKLIST VERDE 33249889...` (36 OK, 0 fallas) |
-| Contenedor | `orbit-app-1` recreado, `Up`, `/health` = `200` |
-| Cron | `35 13 * * *` con `flock` + `cron-avisa` para `meli-ads:detalle`, instalado en el crontab de `gon` (líneas 83-84) |
+| Respaldo | `despliegue/predeploy-20261129-121709` |
+| Salida | `DESPLEGAR_RC=0`, `CHECKLIST_RC=0`, `== CHECKLIST VERDE 69a06c1b...` |
+| Diario (`despliegue/ultimo.env`) | `ESTADO=desplegado` y luego `ESTADO=verificado` |
+| Contenedor | `orbit-app-1` recreado (`Recreated`/`Started`), sano |
+| `/health` | `200` |
+| `despliegue/sha` | `69a06c1b6ec8057ce9b06683cf01902383fc955c` |
+| Cron | `35 13 * * *` para `meli-ads:detalle` en el crontab de `gon` (linea 84), sin cambios |
 | `refresh_estimacion.sh` | igual al de `tools/` del SHA |
+| Interruptores | `ninguna clave cambia` |
 
-El `md5` del código en el servidor coincidió con el `git archive` del SHA
-(343 archivos) y `/mnt/data/appdata/orbit/despliegue/sha` quedó en
-`33249889bffdd2fda089849715b5ea4d8b615d9c`.
+Nota operativa (Git Bash en Windows): se ejecuto con `unset OPENCODE_CONFIG_CONTENT`
+antes del script para evitar `xargs: environment is too large for exec`. El
+redespliegue fue monotono: `33249889` no contenia `69a06c1b`, se respaldo, se
+verificaron las migraciones `0076..0106` (todas `OK ... aplicada`, incluida
+`0106_meli_ads_01.sql`), se reemplazo el codigo y se recreo el contenedor.
 
-### Nota operativa del primer intento
+## 2. Corridas reales en `shadow` (`orbit-app-1`)
 
-La primera corrida aplicó `0106` y abortó en el paso (5) **en el cliente
-Windows, no en el servidor**:
+Modo confirmado **antes** de las corridas: `config_version` `id=77`,
+`meli_ads_propuestas_modo = shadow`.
 
-```
-== (5) codigo de 33249889bffdd2fda089849715b5ea4d8b615d9c
-xargs: environment is too large for exec
-DESPLEGAR_RC=1
-```
-
-Causa: el bloque de variables de entorno de Git Bash en Windows superaba el
-límite de `exec` de Cygwin (`OPENCODE_CONFIG_CONTENT` solo pesa 27 KB de los
-30.9 KB totales), y el paso de `md5` local usa `xargs -0 md5sum`. El diario
-quedó con `MIGRACION=0106` anotada y `CODIGO=predeploy-20261129-113145`.
-
-Se reanudó la **misma** corrida (`MOTOR_SHA` igual, `sha` de producción todavía
-en el previo) después de quitar esa variable del entorno; el script reconoció
-`reanudo la corrida`, saltó el respaldo ya hecho, vio `0106` aplicada y terminó
-en `== DESPLEGADO ...`. Producción quedó consistente: no hubo código ni `sha`
-a medias.
-
-## 2. Migración `0106` y permisos reales
-
-Sonda exacta de la cabecera de `migrations/0106_meli_ads_01.sql`:
-
-```
-t
-```
-
-Login real por rol (transacción `READ ONLY`, sin mutar nada):
-
-| Rol | Consulta | Resultado |
-|---|---|---|
-| `orbit_ingest` | `SELECT count(*) FROM meli_ads_campana_obs` | 0 filas, sin error |
-| `orbit_decide` | `SELECT count(*) FROM v_meli_ads_campana_latest` | 0 filas, sin error |
-| `orbit_read` | `SELECT count(*) FROM v_meli_ads_anuncio_estado_actual` | 0 filas, sin error |
-| `orbit_admin` | `SELECT count(*) FROM meli_ads_propuesta` | 0 filas, sin error |
-
-Matriz `has_table_privilege` (máscara `S`=SELECT `I`=INSERT `U`=UPDATE
-`D`=DELETE `T`=TRUNCATE, `-` = sin permiso), idéntica para el rol LOGIN y su
-grupo `app_*`:
-
-| Tabla / vista | `ingest` | `decide` | `read` | `admin` |
-|---|---|---|---|---|
-| `meli_ads_campana_obs` | `SI---` | `S----` | `S----` | `S----` |
-| `meli_ads_anuncio_obs` | `SI---` | `S----` | `S----` | `S----` |
-| `meli_ads_campana_estado_obs` | `SI---` | `S----` | `S----` | `S----` |
-| `meli_ads_anuncio_estado_obs` | `SI---` | `S----` | `S----` | `S----` |
-| `meli_ads_evaluacion` | `S----` | `SI---` | `S----` | `SI---` |
-| `meli_ads_propuesta` | `S----` | `SIU--` | `S----` | `S-U--` |
-| `v_meli_ads_campana_latest` | `S----` | `S----` | `S----` | `S----` |
-| `v_meli_ads_anuncio_latest` | `S----` | `S----` | `S----` | `S----` |
-| `v_meli_ads_campana_estado_actual` | `S----` | `S----` | `S----` | `S----` |
-| `v_meli_ads_anuncio_estado_actual` | `S----` | `S----` | `S----` | `S----` |
-
-`UPDATE`/`DELETE`/`TRUNCATE` en las tablas append-only no aparecen en ningún
-rol; `live` no arranca por esta vía.
-
-## 3. Backfill y corrida diaria: BLOQUEADOS por `400` de la API
+### 2.1 Backfill de 60 dias
 
 ```
 docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle --backfill-dias 60
-BACKFILL_RC=1
-ingesta de MeLi Ads fallo (la ingest_run quedo sellada ok=false cuando fue posible):
-Product Ads: agotados 5 intentos en /advertising/MLM/advertisers/103273/product_ads/ads/search
-(ultimo estado 400): MeLi GET .../ads/search -> 400
+== Ingesta de MeLi Ads (meli_ads_backfill) ==
+run_id=2056 ok=True fecha_corte=2026-11-28 desde=2026-09-30
+metricas: campana=240 anuncio=4740 escritas=4980 saltadas=0 foto=0
 ```
 
-La corrida diaria (`ingest meli-ads-detalle`) falla igual. Las dos corridas
-quedaron selladas como `ok=false`, con `rows_written=0`, sin dejar métricas,
-foto, evaluación ni propuestas:
-
-| id | source | ok | written | motivo |
-|---|---|---|---|---|
-| 2054 | `meli_ads_backfill` | false | 0 | `ads/search` 400 tras 5 intentos |
-| 2055 | `meli_ads_detalle` | false | 0 | `ads/search` 400 tras 5 intentos |
-
-### Causa raíz (medida, solo `GET`)
-
-El cuerpo del `400` que el cliente no expone:
+### 2.2 Corrida diaria
 
 ```
-{"error":"BAD_REQUEST","message":"The [metrics] field is required if you request aggregation","status":400}
+docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle
+== Ingesta de MeLi Ads (meli_ads_detalle) ==
+run_id=2057 ok=True fecha_corte=2026-11-28 desde=2026-11-22
+metricas: campana=28 anuncio=553 escritas=83 saltadas=581 foto=83
 ```
 
-Variantes ejecutadas el mismo día (`2026-11-27`, advertiser `103273`):
+`foto=83` = `4` campanas + `79` anuncios de la foto de estado actual.
 
-| Petición | HTTP | Resultado |
-|---|---|---|
-| `ads/search` `api-version=2` `+aggregation_type=ITEM`, sin `metrics` | **400** | `[metrics] field is required if you request aggregation` |
-| `ads/search` `+aggregation_type=ITEM` `+metrics=cost,direct_amount,...` | **200** | `total=79`, `metrics` con `cost`, `direct_amount`, `indirect_amount`, `total_amount`, `clicks`, `prints`, `units_quantity`, `organic_units_quantity`, `sov` |
-| `ads/search` sin `aggregation_type` | 200 | `total=79`, sin métricas agregadas |
-| `ads/search` `api-version=1` `+ITEM` | 400 | mismo error |
-| `campaigns/search` sin `metrics` | 200 | 4 campañas, **`cost` ausente (0)** |
-| `campaigns/search` `+metrics=...` | 200 | `cost` = 240.0 + 635.09 + 0 + 0 = **875.09** |
+### 2.3 Evaluacion de propuestas
 
-Consecuencia: `app/meli_ads/fuente.py` arma `ads/search` con
-`aggregation_type=ITEM` pero sin `metrics=`, y `campaigns/search` sin
-`metrics=`. Aun corrigiendo solo `ads/search`, la conciliación
-`SUM(anuncio) == SUM(campana)` se pondría en rojo (`875.09` contra `0`), así
-que **la corrección tiene que tocar las dos rutas**.
+```
+docker exec orbit-app-1 python -m app.cli meli-ads-evaluar
+== Propuestas de Mercado Libre Ads (modo shadow) ==
+fecha_corte=2026-11-28 evaluacion_id=1
+propuestas=1 cierres=0 mediciones_14d=0
+```
 
-Prueba de que con `metrics=` la conciliación cuadra exactamente:
+### 2.4 `ingest_run` reales (solo lectura)
 
-| Día `2026-11-27` | Anuncios | Campañas | Diferencia |
+| id | source | ok | rows_written | rows_skipped | inicio UTC | seg | motivo |
+|---|---|---|---|---|---|---|---|
+| 2057 | `meli_ads_detalle` | true | 83 | 581 | 2026-11-29 12:23:24 | 4.9 | `581x huella igual a la vigente` |
+| 2056 | `meli_ads_backfill` | true | 4980 | 0 | 2026-11-29 12:22:16 | 34.9 | — |
+| 2055 | `meli_ads_detalle` | false | 0 | 0 | 2026-11-29 11:48:21 | 31.2 | `ads/search` 400 (previo a la correccion) |
+| 2054 | `meli_ads_backfill` | false | 0 | 0 | 2026-11-29 11:43:52 | 31.2 | `ads/search` 400 (previo a la correccion) |
+
+## 3. Datos reales escritos: filas, rango y `cost NULL`
+
+| Tabla | Filas | Entidades | Desde | Hasta | `cost IS NULL` |
+|---|---|---|---|---|---|
+| `meli_ads_campana_obs` | 240 | 4 campanas | 2026-09-30 | 2026-11-28 | **0** |
+| `meli_ads_anuncio_obs` | 4740 | 79 anuncios | 2026-09-30 | 2026-11-28 | **0** |
+
+`240 = 4 campanas x 60 dias` y `4740 = 79 anuncios x 60 dias`: el backfill
+cubre exactamente la ventana de 60 dias con **cero** `cost` nulo. Sonda 1 del
+plan (antes no evaluable) queda **cerrada con datos reales**.
+
+### 3.1 Conciliacion `SUM(anuncio)` vs `SUM(campana)` (vistas `*_latest`)
+
+Dias recientes (diferencia exacta 0):
+
+| Dia | `SUM(anuncio.cost)` | `SUM(campana.cost)` | Diferencia |
 |---|---|---|---|
-| `cost` | 875.09 | 875.09 | 0.00 |
-| `total_amount` | 2468.11 | 2468.11 | 0.00 |
+| 2026-11-28 | 932.90 | 932.90 | 0.0000 |
+| 2026-11-27 | 875.09 | 875.09 | 0.0000 |
+| 2026-11-26 | 877.03 | 877.03 | 0.0000 |
+| 2026-11-25 | 802.13 | 802.13 | 0.0000 |
+| 2026-11-24 | 676.10 | 676.10 | 0.0000 |
+| 2026-11-23 | 707.31 | 707.31 | 0.0000 |
 
-No se parcheó `fuente.py` en el servidor. La corrección va en un PR limpio
-(parámetro `metrics=` en `campanas()` y `anuncios()`, más la prueba que falle
-antes y pase después).
+Total de la ventana 60 dias:
 
-## 4. Modo `shadow` y ciclo de propuestas
+| Campa | `cost` | `total_amount` |
+|---|---|---|
+| `SUM(anuncio)` | 41629.4500 | 180179.1700 |
+| `SUM(campana)` | 41629.4500 | 180179.1700 |
 
-```
-meli-ads-modo --modo shadow --actor david  -> modo de MeLi Ads: shadow (cerradas shadow=0)
-meli-ads-evaluar                           -> modo shadow | propuestas=0 | abstiene: ingesta_desactualizada
-```
+Conciliacion exacta en `cost` y en `total_amount` sobre los 60 dias.
 
-| Comprobación | Valor |
-|---|---|
-| Modo vigente (`config_version` última fila) | `shadow` |
-| Historial de la clave | 1 sola fila (`id=77`), `shadow` |
-| Filas con `meli_ads_propuestas_modo = 'live'` | **0** |
-| `meli_ads_evaluacion` | 0 filas |
-| `meli_ads_propuesta` | 0 filas |
+## 4. Foto de estado actual: `4` campanas y `79` anuncios reales
 
-El ciclo se abstiene fail-closed (`ingesta_desactualizada`) porque la última
-corrida `ok` de `meli_ads_detalle` no cubre `D-1`; no toca las abiertas ni
-escribe propuestas. Es el comportamiento diseñado.
+`v_meli_ads_campana_estado_actual` = **4** filas;
+`v_meli_ads_anuncio_estado_actual` = **79** filas (confirma el total real de la
+API).
 
-## 5. Superficie (`/cortes` y `/api/dashboard/chrome`)
+### 4.1 Campanas
+
+| `campaign_id` | `status` | `budget` | `acos_target` |
+|---|---|---|---|
+| 356150383 | active | 468.00 | 28.57 |
+| 356150418 | active | 240.00 | 22.22 |
+| 356150422 | paused | 216.00 | 44.44 |
+| 357537065 | paused | 301.00 | 21.98 |
+
+### 4.2 Anuncios por `ad_status` / `status_raw` (total 79)
+
+| `ad_status` | `status_raw` | Anuncios |
+|---|---|---|
+| paused | P | 30 |
+| idle | I | 21 |
+| hold | S | 9 |
+| hold | M | 8 |
+| active | A | 5 |
+| deleted | E | 3 |
+| hold | G | 3 |
+| **Total** | | **79** |
+
+Los `3` `deleted` siguen llegando por `ads/search`, asi que la conciliacion por
+anuncio los incluye y no se rompe por esa via (montos cuadran, ver 3.1).
+
+## 5. Propuestas de practica generadas en `shadow`
+
+`meli_ads_evaluacion` (modo `shadow`): **1** fila.
+
+| id | fecha_corte | politica | decidida (UTC) |
+|---|---|---|---|
+| 1 | 2026-11-28 | `meli_ads_v1` | 2026-11-29 12:23:58 |
+
+`meli_ads_propuesta` abiertas en `shadow`: **1**.
+
+| tipo | nivel | entidad | dinero en juego | resumen |
+|---|---|---|---|---|
+| `pausar_fuga_30d` | item | `MLM2735443771` | $535.88 MXN | $535.88 MXN y 367 clics en 30 dias con $0 ventas confirmado contra el API (`ventas_60d = 2489.00`, `ad_status = active`). |
+
+Por tipo/nivel/estado: solo `pausar_fuga_30d item abierta = 1`. Cero propuestas
+`live` (solo existe `shadow = 1`).
+
+### 5.1 Ganadoras detenidas detectadas (bloqueadas, no propuestas)
+
+El `resultado` de la evaluacion registra **4** `bloqueos` con
+`causa = sin_stock` (vendieron pero no hay stock, catalogo `paused`, `stock = 0`):
+
+| item | ventas_30d | stock | titulo |
+|---|---|---|---|
+| `MLM1890605671` | 17590.54 | 0 | Arras Matrimoniales Plateadas Plata .999 13 Piezas Boda |
+| `MLM5164542994` | 9008.88 | 0 | Arras Matrimoniales Baño Oro 24k Set 13 Piezas Boda Premium Sello Cristiano |
+| `MLM3010335544` | 6923.00 | 0 | Arras Matrimoniales Plateadas Baño Plata .999 13 Piezas Set |
+| `MLM5164542984` | 5884.55 | 0 | Arras Matrimoniales Baño Oro 24k Set 13 Piezas Boda Premium Centenario |
+
+Se detectan como bloqueos de `incluir_publicacion` por `sin_stock`: no se
+proponen porque reponer stock no es una accion de Ads. `cierres = 0` y
+`mediciones_14d = 0`.
+
+### 5.2 Distribucion de motivos por regla (resumen)
+
+| regla | motivo dominante | n |
+|---|---|---|
+| `pausar_fuga_30d` | `anuncio_no_activo` | 74 |
+| `ajustar_acos_margen` | `anuncio_no_activo` | 74 |
+| `incluir_publicacion` | `sin_ventas_90d` / `anuncio_no_detenido` | 33 / 28 |
+| `subir_presupuesto` | `campana_no_activa` / `no_topa_presupuesto` | 2 / 1 |
+
+El ciclo evaluo las 4 reglas sobre 79 anuncios y 4 campanas sin inventar
+propuestas: solo `MLM2735443771` cumplio `pausar_fuga_30d` (gasto con cero
+ventas 30d y respaldo en 60d).
+
+## 6. Superficie (`/cortes` y `/api/dashboard/chrome`)
 
 | Ruta | HTTP | Detalle |
 |---|---|---|
 | `GET /cortes` | 200 | pantalla responde |
 | `GET /api/dashboard/chrome` | 200 | `propuestas = {"live": 11, "shadow": 0, "meli": null}` |
 
-Amazon intacto (11 propuestas `live` de Amazon MX/US y las dos plataformas en
-`plataformas`). `propuestas.meli` es `null`, que es lo que exige `shadow`
-(la pantalla no inventa un cero que parezca "nada pendiente").
+Amazon intacto: `plataformas` trae `amazon_us` y `amazon_mx`, ambos con ultimo
+ciclo `live`/`done` (9 y 0 decisiones). `/api/dashboard/cortes` devuelve 11
+items (10 `amazon_us` + 1 `amazon_mx`). `propuestas.meli` es `null`, que es lo
+que exige `shadow` (la pantalla no inventa un cero que parezca "nada pendiente").
 
-## 6. Las 4 sondas obligatorias (datos reales)
+## 7. Modo y configuracion: `shadow`, cero `live`
 
-### Sonda 1: permisos + anuncios eliminados + conciliación + API real
+| Comprobacion | Valor |
+|---|---|
+| Modo vigente (`config_version` ultima fila, id=77) | `shadow` |
+| Filas con `meli_ads_propuestas_modo = 'live'` | **0** |
+| Filas con `meli_ads_propuestas_modo = 'shadow'` | 1 |
+| Propuestas en `meli_ads_propuesta` con `modo = 'live'` | **0** |
+| Propuestas en `meli_ads_propuesta` con `modo = 'shadow'` | 1 |
 
-- Permisos: ver sección 2 (los 4 roles con login real y la matriz).
-- **Anuncio eliminado en `ads/search`: sí aparece.** Día `2026-11-27`,
-  `ads/search` devuelve **79** anuncios con `status`:
-  `active=5`, `deleted=3`, `hold=20`, `idle=21`, `paused=30`.
-  `status_raw`: `A=5`, `E=3`, `G=3`, `I=21`, `M=8`, `P=30`, `S=9`.
-  Los 3 `deleted` siguen llegando por `ads/search`, así que la conciliación
-  por anuncio los incluye y no se rompe por esa vía (los montos cuadran, ver
-  arriba).
-- Conciliación `SUM(anuncio)` vs `SUM(campana)`: ver sección 3 (0.00 de
-  diferencia con `metrics=`; `875.09` contra `0` sin él).
-- `cost NULL`: **no evaluable hoy** porque la ingesta no escribió filas
-  (`meli_ads_campana_obs` y `meli_ads_anuncio_obs` en 0). Queda pendiente para
-  la corrida posterior a la corrección.
-- Anuncios en `v_meli_ads_anuncio_estado_actual`: **0** (la foto actual no se
-  escribió; el total real de la API es **79** anuncios y **4** campañas).
+`live` sigue apagado y sin encender: no se corrio `meli-ads-modo --modo live`.
+
+## 8. Las 4 sondas obligatorias (actualizadas con datos reales)
+
+### Sonda 1: permisos + eliminados + conciliacion + API real
+
+- Permisos: los 4 roles LOGIN (`orbit_ingest`, `orbit_decide`, `orbit_read`,
+  `orbit_admin`) entran con la matriz esperada (ver PR previo `33249889`); sin
+  cambios de privilegios en `69a06c1b`.
+- **Anuncio eliminado en `ads/search`: si aparece.** Foto actual: `deleted = 3`
+  (`status_raw E`), y `ads/search` devuelve los 79 con `active=5`, `deleted=3`,
+  `hold=20` (S9/M8/G3), `idle=21`, `paused=30`.
+- Conciliacion `SUM(anuncio)` vs `SUM(campana)`: **0.0000** de diferencia por
+  dia y totales exactos en `cost` y `total_amount` sobre 60 dias (seccion 3.1).
+- `cost NULL`: **0 filas** en ambas tablas (seccion 3).
+- Anuncios en `v_meli_ads_anuncio_estado_actual`: **79** (real), campanas **4**.
 
 ### Sonda 2: huso horario de `date_from`/`date_to` para `MLM`
 
-- Aditividad de días: `cost(D-1) + cost(D) = cost(rango D-1..D)` =
-  `1752.12` exacto, es decir cada fecha es un cubo cerrado.
-- Día en curso a las `11:50 UTC` = `05:50` en `America/Mexico_City`:
-  `cost_hoy = 50.44` contra un promedio de `672.80` en 7 días cerrados, es
-  decir **7.5 %** del día.
-- Esperado si MeLi agrupara por `America/Mexico_City`: fracción de horas
-  transcurridas `5.83/24 = 24.3 %`. Esperado si agrupara por UTC:
-  `11.83/24 = 49.3 %`.
-- Conclusión: el 7.5 % está del lado de `America/Mexico_City` (aún por debajo
-  del 24 % porque el gasto se concentra más tarde), y descarta el cubo UTC.
-  La ingesta pide `date_from = date_to = D` con `D` calculado en
-  `America/Mexico_City`, que es consistente con ese cubo.
+Sin cambios respecto al analisis del intento previo (la correccion no toca
+fechas): `cost(D-1)+cost(D)` es aditivo, y la fraccion de gasto del dia en
+curso a media manana cae del lado del cubo `America/Mexico_City` (no UTC). La
+ingesta pide `date_from = date_to = D` con `D` en `America/Mexico_City`.
 
 ### Sonda 3: ventas 90d / `ledger_event_atribucion`
 
-Ventana `2026-08-30 .. 2026-11-28` (corte `D-1` en `America/Mexico_City`):
-
-| Dato | Valor |
-|---|---|
-| Eventos de venta MeLi con atribución `platform='meli'` | 1032 |
-| Eventos de venta MeLi sin ninguna atribución | 137 |
-| Ventas MeLi en 90d (con atribución) | **226**, todas con atribución `meli` |
-| Publicaciones MeLi en catálogo | 74 |
-
-Top de órdenes 90d por publicación: `MLM1890605671`=47, `MLM2736115339`=34,
-`MLM3249053848`=27, `MLM2735985645`=18, `MLM3010335544`=15,
-`MLM5164542994`=15, `MLM5164542984`=11, `MLM5164542990`=10.
-
-Candidatas reales de `incluir_publicacion` (anuncio `paused`/`idle` con
-catálogo `active`): **51**. Las órdenes 90d por `listing_id`/`item_id` sí
-existen y varían (0, 1, 2, 3 según la publicación), así que el "1 venta en
-90d" del prototipo no es un filtro roto: es el valor real de esas
-publicaciones concretas. Ejemplos medidos: `MLM4766746790`=1,
-`MLM4761545076`=1, `MLM3249118014`=3, `MLM2158744542`=3, `MLM1890562805`=3,
-`MLM6641406102`=0 (publicación creada `2026-11-24`, sin historial).
+Sin cambios: 226 ventas MeLi en 90d, todas con atribucion `meli`; 51 candidatas
+reales de `incluir_publicacion`. Con datos ya escritos, `incluir_publicacion`
+evaluo 79 anuncios y no propuso ninguno (motivos: `sin_ventas_90d`,
+`anuncio_no_detenido`, `margen_publicacion_no_disponible`, `stock_bajo`).
 
 ### Sonda 4: ganadoras detenidas / `status_raw` vs stock
 
-De los **20** anuncios con `status=hold` en `ads/search` (`2026-11-27`):
+De los **20** anuncios en `hold` (`status_raw` S9/M8/G3), la evaluacion detecta
+**4** ganadoras detenidas con ventas y `stock = 0` como `bloqueos`
+(`sin_stock`), sin proponer `incluir_publicacion`. El `hold` no es desfase
+horario entre la foto de catalogo (`11:30 UTC`) y el cron de MeLi Ads
+(`13:35 UTC`): es restriccion real de catalogo/stock.
 
-| Causa (catálogo `meli_publicacion_observation`, foto `11:30 UTC`) | Anuncios |
-|---|---|
-| `catalogo_paused` con `stock=0` | 13 |
-| `catalogo_under_review` **con stock** (17, 42 y 50) | 3 |
-| sin fila en el catálogo | 4 |
+## 9. Lo que falta para cerrar el bloque
 
-- Los 3 casos con stock (`MLM4736345526` stock 17, `MLM4763554298` stock 42,
-  `MLM2727437671` stock 50) están en `under_review`, no en `active`: el `hold`
-  del anuncio no es un desfase de `11:30` vs `13:35`, es una restricción de la
-  publicación.
-- Los 4 sin catálogo (`MLM3845696533`, `MLM3845731475`, `MLM4734057258`,
-  `MLM6641075328`) no tienen fila en `meli_publicacion_observation`; el
-  `status_raw` del anuncio (`G`/`G`/`S`/`G`) no trae stock que lo contradiga.
-- `status_raw` observados en `hold`: `S=9`, `M=8`, `G=3`. La foto de catálogo
-  se tomó a las `11:30:02 UTC` (cron de catálogo), antes del `13:35 UTC` del
-  cron de MeLi Ads; con ambos datos del mismo día no hay hueco horario que
-  explique el `hold`.
+1. Revisar con el dueno la propuesta de practica `pausar_fuga_30d` de
+   `MLM2735443771` (y las 4 ganadoras bloqueadas por `sin_stock`) **antes** de
+   cualquier `live`. Este PR no enciende `live`.
+2. Dejar correr el cron diario `35 13 * * *` y comparar la siguiente corrida
+   contra esta linea base.
+3. Cualquier `shadow -> live` es decision explicita del dueno por
+   `meli-ads-modo`; queda fuera de este bloque.
 
-## 7. Lo que falta para cerrar el bloque
-
-1. PR de corrección de `app/meli_ads/fuente.py`: enviar `metrics=` en
-   `campanas()` y `anuncios()` (sin `metrics`, `campaigns/search` devuelve
-   `cost` ausente y la conciliación no cuadra), con prueba que falle contra el
-   código actual y pase después.
-2. Volver a correr, en este orden, `ingest meli-ads-detalle --backfill-dias 60`,
-   `ingest meli-ads-detalle`, `meli-ads-modo --modo shadow --actor david` y
-   `meli-ads-evaluar`.
-3. Completar el `cost NULL` y el conteo de `v_meli_ads_anuncio_estado_actual`
-   (79 esperados) con datos ya escritos.
-4. Revisar las propuestas de `shadow` con el dueño antes de cualquier `live`.
-
-`live` sigue prohibido y sin encender: el modo vigente es `shadow`.
+`live` sigue prohibido y sin encender: modo vigente `shadow`, **0 filas con
+`live`**.
