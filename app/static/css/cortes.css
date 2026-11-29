@@ -343,8 +343,12 @@ body[data-pantalla="cortes"] .cortes-acciones-fila {
   gap: 6px;
 }
 
-/* Tableta: la misma fila compacta, sin las cinco columnas del escritorio. */
-@media (max-width: 64rem) {
+/* Escritorio ancho: cinco columnas con la cabecera alineada. La cuadricula
+   necesita 858 px de columnas y huecos; con la barra lateral y el relleno del
+   main y del panel el minimo ronda 1182 px. Por debajo de 75rem (1200 px) se
+   usa la fila de dos columnas: si la cuadricula no cabe, el panel recorta el
+   boton Rechazar y deja la accion principal inalcanzable. */
+@media (max-width: 75rem) {
   body[data-pantalla="cortes"] .propuestas-cabecera {
     display: none;
   }

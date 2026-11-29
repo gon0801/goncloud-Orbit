@@ -204,6 +204,20 @@ def test_cortes_filas_compactas_en_movil_sin_overflow_horizontal():
     assert ".propuesta-detalle" in bloque or "propuesta-detalle" in bloque
 
 
+def test_cortes_compacto_entra_antes_de_que_la_cuadricula_recorte_el_boton():
+    """La cuadricula de cinco columnas necesita ~858 px; con barra lateral,
+    relleno del main y del panel no cabe por debajo de ~1182 px. El corte
+    compacto debe entrar antes: a 1050 px el panel recortaba Rechazar."""
+    css = _CSS.read_text(encoding="utf-8")
+    assert "@media (max-width: 64rem)" not in css, "quedo el corte viejo que recortaba el boton"
+    bloque = _bloque_media(css, "75rem")
+    assert ".propuesta-fila" in bloque
+    assert re.search(r"grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto", bloque)
+    assert ".propuestas-cabecera" in bloque
+    # La cuadricula de escritorio sigue declarada para 1440 px.
+    assert "minmax(150px, 0.8fr)" in css
+
+
 def test_cortes_css_usa_tokens_de_tema_dia_y_noche():
     """El color sale de los tokens del sistema (dia/noche), no de hex fijos."""
     css = _CSS.read_text(encoding="utf-8")
