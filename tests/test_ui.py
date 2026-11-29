@@ -624,7 +624,8 @@ def test_ui_cambio_en_una_celda_con_moneda_y_ausencia_explicita():
     html = ui.templates.env.get_template("decisiones.html").render(**ctx)
     assert "decisiones-bid" in html
     assert ">1.00<" in html
-    assert 'class="decisiones-bid-baja">0.88</strong>' in html
+    assert "<strong>0.88</strong>" in html
+    assert "decisiones-bid-baja" not in html and "decisiones-bid-sube" not in html
     assert "USD" in html
     ctx_captura = _ctx_decisiones()
     ctx_captura["items"][0].update(
@@ -632,7 +633,7 @@ def test_ui_cambio_en_una_celda_con_moneda_y_ausencia_explicita():
     )
     html_captura = ui.templates.env.get_template("decisiones.html").render(**ctx_captura)
     assert "decisiones-bid" in html_captura
-    assert '<span class="mutado">—</span> → <strong class="mutado">2.50</strong>' in html_captura
+    assert '<span class="mutado">—</span> → <strong>2.50</strong>' in html_captura
     assert "MXN" in html_captura
     html_pause = ui.templates.env.get_template("decisiones.html").render(**_ctx_decisiones())
     assert "decisiones-bid" not in html_pause

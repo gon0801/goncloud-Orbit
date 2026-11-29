@@ -49,9 +49,14 @@
 .decisiones-fila + .decisiones-fila,
 .decisiones-grupo { border-top: 1px solid var(--line); }
 .decisiones-grupo:first-child { border-top: 0; }
-.decisiones-cuerpo,
-.decisiones-principal,
-.decisiones-lado { display: contents; }
+.decisiones-fila > .decisiones-cuerpo,
+.decisiones-fila > .decisiones-cuerpo > .decisiones-principal,
+.decisiones-fila > .decisiones-lado { display: contents; }
+/* El detalle de un grupo conserva cuerpo y lado como bloques propios: no se
+   aplana con la fila del resumen. */
+.decisiones-grupo-item .decisiones-cuerpo { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; min-width: 0; }
+.decisiones-grupo-item .decisiones-principal { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.decisiones-grupo-item .decisiones-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
 .decisiones-fila > .decisiones-cuerpo > .chip { grid-column: 1; grid-row: 1; justify-self: start; }
 .decisiones-entidad { grid-column: 2; grid-row: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .decisiones-bid { grid-column: 3; grid-row: 1; flex: none; font-size: 13px; text-align: right; }
@@ -88,8 +93,8 @@ html[data-tema="noche"] .decisiones-tabla-cab { background: #17171d; }
   .decisiones-buscar input { max-width: none; }
   .decisiones-tabla-cab { display: none; }
   .decisiones-fila { display: flex; flex-direction: column; gap: 6px; padding: 13px 14px; }
-  .decisiones-cuerpo { display: flex; flex-direction: column; gap: 3px; }
-  .decisiones-principal { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+  .decisiones-fila > .decisiones-cuerpo { display: flex; flex-direction: column; gap: 3px; }
+  .decisiones-fila > .decisiones-cuerpo > .decisiones-principal { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
   .decisiones-fila > .decisiones-cuerpo > .chip { order: 2; align-self: flex-start; }
   .decisiones-principal { order: 1; }
   .decisiones-motivo { order: 3; }
@@ -97,7 +102,7 @@ html[data-tema="noche"] .decisiones-tabla-cab { background: #17171d; }
   .decisiones-ver { order: 5; }
   .decisiones-entidad { font-size: 14px; }
   .decisiones-bid { flex: none; font-size: 13.5px; }
-  .decisiones-lado { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .decisiones-fila > .decisiones-lado { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .decisiones-target { text-align: left; }
   .decisiones-hora { text-align: right; }
   .decisiones-grupo-items { padding: 0 14px 12px; }

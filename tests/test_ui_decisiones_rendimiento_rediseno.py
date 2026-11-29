@@ -274,3 +274,31 @@ def test_contribucion_sin_js_conserva_enlaces_y_escala_movil(monkeypatch):
     escala = html.split('class="contribucion-escala-movil"', 1)[1].split("</div>", 1)[0]
     assert "contribucion-eje-max" in escala
     assert "contribucion-eje-cero" in escala
+
+
+def test_css_grupos_desplegados_no_se_aplanan_en_escritorio():
+    """Regresion ai-review: `display: contents` solo aplana la fila del grid.
+    El detalle de un grupo (cuerpo + lado) conserva sus dos bloques."""
+    css = (_RAIZ / "static" / "css" / "decisiones.css").read_text(encoding="utf-8")
+    bloque = re.search(r"([^{}]+)\{[^}]*display:\s*contents;[^}]*\}", css)
+    assert bloque is not None, "falta el bloque que aplana la fila"
+    selectores = [s.strip() for s in bloque.group(1).split(",") if s.strip()]
+    assert selectores
+    assert all(s.startswith(".decisiones-fila >") for s in selectores), selectores
+    # Ninguna regla global vuelve a aplanar cuerpo/principal/lado.
+    assert re.search(r"^\s*\.decisiones-cuerpo\s*,", css, re.M) is None
+    for regla in (
+        r"\.decisiones-grupo-item \.decisiones-cuerpo \{[^}]*display:\s*flex",
+        r"\.decisiones-grupo-item \.decisiones-principal \{[^}]*display:\s*flex",
+        r"\.decisiones-grupo-item \.decisiones-lado \{[^}]*display:\s*flex",
+    ):
+        assert re.search(regla, css), regla
+    # El corte compacto debe volver a declarar los mismos selectores acotados:
+    # si no, el `display: contents` de escritorio ganaria por especificidad.
+    compacto = re.search(
+        r"@media\s*\(\s*max-width:\s*60rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        css,
+    )
+    assert compacto is not None
+    assert ".decisiones-fila > .decisiones-cuerpo { display: flex;" in compacto.group(0)
+    assert ".decisiones-fila > .decisiones-lado { display: flex;" in compacto.group(0)
