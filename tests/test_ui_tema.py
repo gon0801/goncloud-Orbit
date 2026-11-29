@@ -205,6 +205,22 @@ def test_subnavegacion_movil_es_select_de_al_menos_44_y_sin_scroll_horizontal():
     )
 
 
+def test_menu_mas_cabe_en_pantallas_bajas_y_hace_scroll():
+    css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    bloques = re.findall(
+        r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        css,
+    )
+    menu = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.nav-mas:not\(\[hidden\]\)\s*\{([^}]+)\}", bloque))
+    ]
+    assert any(
+        "max-height: calc(100dvh" in regla and "overflow-y: auto" in regla for regla in menu
+    ), "el menu Mas debe limitar su altura y hacer scroll en pantallas bajas"
+
+
 def test_subtitulo_ink3_alcanza_aa_sobre_superficie_en_ambos_temas():
     css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     dia = re.search(r':root, html\[data-tema="dia"\]\s*\{([^}]+)\}', css)
