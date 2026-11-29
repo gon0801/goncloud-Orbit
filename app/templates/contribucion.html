@@ -5,122 +5,138 @@
 {% block titulo_pagina %}Contribución por campaña{% endblock %}
 {% block subtitulo_pagina %}antes de cargos (90 días cerrados){% endblock %}
 {% block contenido %}
-<p class="contribucion-intro">Son 90 días que terminan hace 15, cuando las ventas ya no cambian.
-   Cada campaña suma lo que dejan sus keywords y sus productos objetivo.</p>
-
-<section class="contribucion-plataformas rendimiento-resumen" aria-label="Resumen por plataforma">
-{% for p in vista.plataformas %}
-  <article class="tarjeta contribucion-tarjeta superficie" id="contribucion-card-{{ p.id }}">
-    <div class="contribucion-cab seccion-encabezado">
-      <h2>{{ p.nombre }} <span class="num mutado">{{ p.moneda }} · {{ p.campanas }}</span></h2>
-      <span class="num mutado">{{ p.rango }}</span>
-    </div>
-    {% if p.segmentos %}
-    <div class="contribucion-segmentos" role="img" aria-label="Clases de contribución de {{ p.nombre }}: {{ p.segmentos | map(attribute='etiqueta') | join(', ') }}">
-      <svg class="contribucion-segmentos-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
-        {% for s in p.segmentos %}
-        <rect class="contribucion-segmento contribucion-seg-{{ s.clase }}" x="{{ s.x }}" y="0" width="{{ s.ancho }}" height="10" />
-        {% endfor %}
-      </svg>
-    </div>
-    <ul class="contribucion-clases">
-      {% for s in p.segmentos %}
-      <li><span class="contribucion-swatch contribucion-seg-{{ s.clase }}" aria-hidden="true"></span>{{ s.etiqueta }} <span class="num">{{ s.n }}</span></li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-    <span class="leyenda">{{ p.leyenda }}</span>
-  </article>
+{% set plataformas = vista.plataformas %}
+{% set pedida = request.query_params.get("plataforma") if request is defined and request else none %}
+{% set con_datos = plataformas | selectattr("filas") | list %}
+{% set seleccion = namespace(actual=con_datos[0] if con_datos else (plataformas[0] if plataformas else none)) %}
+{% if pedida %}
+  {% for p in plataformas %}
+    {% if p.id == pedida %}{% set seleccion.actual = p %}{% endif %}
+  {% endfor %}
+{% endif %}
+{% set lista = namespace(opciones=[]) %}
+{% for p in plataformas %}
+  {% set lista.opciones = lista.opciones + [{'id': p.id, 'nombre': p.nombre, 'detalle': p.moneda ~ ' · ' ~ p.campanas, 'href': '/contribucion?plataforma=' ~ p.id}] %}
 {% endfor %}
-</section>
+{% set selector_plataformas = lista.opciones %}
+{% set selector_actual = seleccion.actual.id if seleccion.actual else "" %}
+{% set selector_titulo = "Plataformas" %}
+
+<p class="contribucion-intro"><strong>Rango sin halo → con halo.</strong> La barra va del
+   resultado más bajo al más alto. Son 90 días que terminan hace 15, cuando las ventas
+   ya no cambian; cada campaña suma lo que dejan sus keywords y sus productos objetivo.</p>
+
+{% if plataformas %}
+<div class="selector-plataforma-layout">
+  {% include "_selector_plataforma.html" %}
+
+  <section class="contribucion-plataformas rendimiento-resumen" aria-label="Contribución por plataforma">
+  {% for p in plataformas %}
+    <article class="tarjeta contribucion-tarjeta superficie" id="contribucion-card-{{ p.id }}"{% if p.id != seleccion.actual.id %} hidden{% endif %}>
+      <div class="contribucion-cab seccion-encabezado">
+        <h2>{{ p.nombre }} <span class="num mutado">{{ p.moneda }} · {{ p.campanas }}</span></h2>
+        <span class="num mutado">{{ p.rango }}</span>
+      </div>
+      {% if p.segmentos %}
+      <div class="contribucion-segmentos" role="img" aria-label="Clases de contribución de {{ p.nombre }}: {{ p.segmentos | map(attribute='etiqueta') | join(', ') }}">
+        <svg class="contribucion-segmentos-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+          {% for s in p.segmentos %}
+          <rect class="contribucion-segmento contribucion-seg-{{ s.clase }}" x="{{ s.x }}" y="0" width="{{ s.ancho }}" height="10" />
+          {% endfor %}
+        </svg>
+      </div>
+      <ul class="contribucion-clases">
+        {% for s in p.segmentos %}
+        <li><span class="contribucion-swatch contribucion-seg-{{ s.clase }}" aria-hidden="true"></span>{{ s.etiqueta }} <span class="num">{{ s.n }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <span class="leyenda">{{ p.leyenda }}</span>
+
+      {% if p.id == seleccion.actual.id %}
+      {% if p.filas %}
+      <div class="tabla-scroll" role="region" aria-label="Tabla de contribución {{ p.nombre }}" tabindex="0">
+      <table class="contribucion-tabla">
+        <colgroup>
+          <col class="contribucion-col-campana">
+          <col class="contribucion-col-valor">
+          <col class="contribucion-col-barra">
+          <col class="contribucion-col-datos">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Campaña</th>
+            <th class="num">Contribución ({{ p.moneda }})</th>
+            <th class="contribucion-col-eje">
+              <span class="contribucion-eje" aria-hidden="true">
+                {% if p.eje.mostrar_min %}<span class="num contribucion-eje-min">{{ p.eje.min_texto }}</span>{% endif %}
+                <svg class="contribucion-eje-cero-svg" width="100%" height="17">
+                  <text class="num contribucion-eje-cero" x="{{ p.eje.cero_clase }}%" y="14" text-anchor="middle">0</text>
+                </svg>
+                <span class="num contribucion-eje-max">{{ p.eje.max_texto }}</span>
+              </span>
+              <span class="contribucion-eje-titulo">Rango de contribución</span>
+            </th>
+            <th>Datos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in p.filas %}
+          <tr>
+            <td class="contribucion-campana" data-dato-libre>{{ item.nombre }}</td>
+            <td class="num contribucion-valor contribucion-{{ item.clase }}">
+              {{ item.texto }}
+              <span class="contribucion-etiqueta">{{ item.etiqueta }}</span>
+              {% if item.mostrar_parcial %}
+              <br><span class="mutado">parcial: {{ item.motivo }}</span>
+              {% endif %}
+            </td>
+            <td class="contribucion-col-barra">
+              {% if item.punto or item.ancho or item.fuera_escala %}
+              <span class="contribucion-barra" aria-hidden="true">
+                <svg class="contribucion-barra-svg" viewBox="0 0 240 22" preserveAspectRatio="none">
+                  <line class="contribucion-linea-base" x1="0" y1="11" x2="240" y2="11" />
+                  <line class="contribucion-linea-cero" x1="{{ p.eje.cero_clase * 2.4 }}" y1="0" x2="{{ p.eje.cero_clase * 2.4 }}" y2="22" />
+                  {% if item.fuera_escala %}
+                  <rect class="contribucion-fuera contribucion-barra-{{ item.clase }}" x="233" y="4" width="7" height="14" rx="3" />
+                  {% elif item.punto %}
+                  <rect class="contribucion-punto contribucion-barra-{{ item.clase }}" x="{{ [0, item.izquierda * 2.4 - 5] | max }}" y="5" width="10" height="12" rx="5" />
+                  {% else %}
+                  <rect class="contribucion-rango contribucion-barra-{{ item.clase }}" x="{{ item.izquierda * 2.4 }}" y="5" width="{{ item.ancho * 2.4 }}" height="12" rx="6" />
+                  {% endif %}
+                </svg>
+              </span>
+              {% if item.recortado %}
+              <span class="contribucion-real num">▸ valor real: {{ item.real_texto }}</span>
+              {% endif %}
+              {% endif %}
+            </td>
+            <td class="contribucion-datos">
+              {{ item.datos }}
+              {% if item.multilisting %}
+                <br><span class="chip alerta">precio min multilisting</span>
+              {% endif %}
+              {% if item.fx_texto %}
+                <br><span class="chip aviso">{{ item.fx_texto }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="mutado">Sin campañas con actividad madura en la ventana.</p>
+      {% endif %}
+      {% endif %}
+    </article>
+  {% endfor %}
+  </section>
+</div>
 
 <p class="contribucion-explica">Cada barra va del valor más bajo al más alto del rango.
    <strong>Positiva</strong>: todo el rango arriba de 0 ·
    <strong>Negativa</strong>: todo el rango abajo de 0 ·
    <strong>Cruza 0</strong>: el rango incluye ganar y perder.</p>
-
-{% for p in vista.plataformas %}
-<section class="tarjeta contribucion-tabla-tarjeta" aria-labelledby="h-contribucion-{{ p.id }}">
-  <div class="contribucion-cab seccion-encabezado">
-    <h2 id="h-contribucion-{{ p.id }}">{{ p.nombre }} <span class="num mutado">· {{ p.rango }}</span></h2>
-    {% if p.filas %}
-    <span class="leyenda">{{ p.leyenda }}</span>
-    {% endif %}
-  </div>
-  {% if p.filas %}
-  <div class="tabla-scroll" role="region" aria-label="Tabla de contribución {{ p.nombre }}" tabindex="0">
-  <table class="contribucion-tabla">
-    <colgroup>
-      <col class="contribucion-col-campana">
-      <col class="contribucion-col-valor">
-      <col class="contribucion-col-barra">
-      <col class="contribucion-col-datos">
-    </colgroup>
-    <thead>
-      <tr>
-        <th>Campaña</th>
-        <th class="num">Contribución ({{ p.moneda }})</th>
-        <th class="contribucion-col-eje">
-          <span class="contribucion-eje" aria-hidden="true">
-            {% if p.eje.mostrar_min %}<span class="num contribucion-eje-min">{{ p.eje.min_texto }}</span>{% endif %}
-            <svg class="contribucion-eje-cero-svg" width="100%" height="17">
-              <text class="num contribucion-eje-cero" x="{{ p.eje.cero_clase }}%" y="14" text-anchor="middle">0</text>
-            </svg>
-            <span class="num contribucion-eje-max">{{ p.eje.max_texto }}</span>
-          </span>
-          <span class="contribucion-eje-titulo">Rango de contribución</span>
-        </th>
-        <th>Datos</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in p.filas %}
-      <tr>
-        <td data-dato-libre>{{ item.nombre }}</td>
-        <td class="num contribucion-valor contribucion-{{ item.clase }}">
-          {{ item.texto }}
-          <span class="contribucion-etiqueta">{{ item.etiqueta }}</span>
-          {% if item.mostrar_parcial %}
-          <br><span class="mutado">parcial: {{ item.motivo }}</span>
-          {% endif %}
-        </td>
-        <td class="contribucion-col-barra">
-          {% if item.punto or item.ancho or item.fuera_escala %}
-          <span class="contribucion-barra" aria-hidden="true">
-            <svg class="contribucion-barra-svg" viewBox="0 0 240 22" preserveAspectRatio="none">
-              <line class="contribucion-linea-base" x1="0" y1="11" x2="240" y2="11" />
-              <line class="contribucion-linea-cero" x1="{{ p.eje.cero_clase * 2.4 }}" y1="0" x2="{{ p.eje.cero_clase * 2.4 }}" y2="22" />
-              {% if item.fuera_escala %}
-              <rect class="contribucion-fuera contribucion-barra-{{ item.clase }}" x="233" y="4" width="7" height="14" rx="3" />
-              {% elif item.punto %}
-              <rect class="contribucion-punto contribucion-barra-{{ item.clase }}" x="{{ [0, item.izquierda * 2.4 - 5] | max }}" y="5" width="10" height="12" rx="5" />
-              {% else %}
-              <rect class="contribucion-rango contribucion-barra-{{ item.clase }}" x="{{ item.izquierda * 2.4 }}" y="5" width="{{ item.ancho * 2.4 }}" height="12" rx="6" />
-              {% endif %}
-            </svg>
-          </span>
-          {% if item.recortado %}
-          <span class="contribucion-real num">▸ valor real: {{ item.real_texto }}</span>
-          {% endif %}
-          {% endif %}
-        </td>
-        <td>
-          {{ item.datos }}
-          {% if item.multilisting %}
-            <br><span class="chip alerta">precio min multilisting</span>
-          {% endif %}
-          {% if item.fx_texto %}
-            <br><span class="chip aviso">{{ item.fx_texto }}</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="mutado">Sin campañas con actividad madura en la ventana.</p>
-  {% endif %}
-</section>
-{% endfor %}
+{% endif %}
 {% endblock %}

@@ -5,9 +5,9 @@
 
 {% macro paginador(v, prev_href, next_href) -%}
 <nav class="paginador paginador-decisiones" aria-label="Páginas">
-  {% if prev_href %}<a rel="prev" href="{{ prev_href }}">anterior</a>{% else %}<span class="mutado">anterior</span>{% endif %}
+  {% if prev_href %}<a rel="prev" href="{{ prev_href }}"><span aria-hidden="true">‹</span> anterior</a>{% else %}<span class="mutado">anterior</span>{% endif %}
   <span aria-current="page">página {{ v.page }} de {{ v.pages }}</span>
-  {% if next_href %}<a rel="next" href="{{ next_href }}">siguiente</a>{% else %}<span class="mutado">siguiente</span>{% endif %}
+  {% if next_href %}<a rel="next" href="{{ next_href }}">siguiente <span aria-hidden="true">›</span></a>{% else %}<span class="mutado">siguiente</span>{% endif %}
   <span class="mutado">{{ v.total | numero }} decisiones</span>
 </nav>
 {%- endmacro %}
@@ -51,6 +51,11 @@
       <div class="kpi-valor">{{ vista.en_pagina.negativo | numero }}</div>
       <div class="kpi-contexto">de {{ vista.en_pagina.total | numero }} en esta página</div>
     </div>
+    <div class="kpi">
+      <div class="kpi-etiqueta"><span class="dot dot-captura" aria-hidden="true"></span>Capturas</div>
+      <div class="kpi-valor">{{ vista.en_pagina.captura | numero }}</div>
+      <div class="kpi-contexto">de {{ vista.en_pagina.total | numero }} en esta página</div>
+    </div>
   </div>
 </section>
 
@@ -80,13 +85,25 @@
       <span class="mutado">{{ dia.resumen }}</span>
     </div>
     <div class="decisiones-lista">
+      <div class="decisiones-tabla-cab" aria-hidden="true">
+        <span>Tipo</span>
+        <span>Entidad y motivo</span>
+        <span>Cambio</span>
+        <span class="num">Target</span>
+        <span class="num">Hora</span>
+      </div>
       {% for g in dia.grupos %}
         {% if g.single %}
           {% set f = g.first %}
           <div class="decisiones-fila">
-            <span class="chip {{ f.chip_clase }}">{{ f.chip_label }}</span>
             <div class="decisiones-cuerpo">
-              <span class="decisiones-entidad" data-dato-libre><strong>{{ f.entidad }}</strong>{% if f.campana and f.campana != f.entidad %} <span class="mutado">· {{ f.campana }}</span>{% endif %}</span>
+              <span class="chip {{ f.chip_clase }}">{{ f.chip_label }}</span>
+              <div class="decisiones-principal">
+                <span class="decisiones-entidad" data-dato-libre><strong>{{ f.entidad }}</strong>{% if f.campana and f.campana != f.entidad %} <span class="mutado">· {{ f.campana }}</span>{% endif %}</span>
+                {% if f.tiene_bid %}
+                <span class="decisiones-bid num"><span class="mutado">{{ f.bid_antes | dinero }}</span> → <strong>{{ f.bid_despues | dinero }}</strong> <span class="decisiones-meta">{{ f.moneda or "—" }}</span></span>
+                {% endif %}
+              </div>
               {% if f.motivo %}<span class="decisiones-motivo">{{ f.motivo }}</span>{% endif %}
               {% if f.evidencia_v2 %}<span class="decisiones-meta">Cálculo con evidencia: {{ f.evidencia_v2.motivo_es or "—" }}{% if f.evidencia_v2.fallback_v1 %} (no concluyó; decidió la regla anterior){% endif %}</span>{% endif %}
               <span class="decisiones-meta num">{{ f.meta }}</span>
@@ -100,37 +117,38 @@
               {% endif %}
             </div>
             <div class="decisiones-lado">
-              {% if f.tiene_bid %}
-              <span class="decisiones-bid num"><span class="mutado">{{ f.bid_antes | dinero }}</span> → <strong class="{{ f.tono_bid }}">{{ f.bid_despues | dinero }}</strong> <span class="decisiones-meta">{{ f.moneda or "—" }}</span></span>
-              {% endif %}
-              <span class="decisiones-meta num">Target usado {% if f.target is none %}<span class="mutado">—</span>{% else %}{{ f.target | pct }}{% endif %}</span>
+              <span class="decisiones-target num">Target usado {% if f.target is none %}<span class="mutado">—</span>{% else %}{{ f.target | pct }}{% endif %}</span>
+              <span class="decisiones-hora">{{ f.hora }}</span>
             </div>
-            <span class="decisiones-hora">{{ f.hora }}</span>
           </div>
         {% else %}
           <details class="decisiones-grupo">
             <summary class="decisiones-fila">
-              <span class="chip {{ g.chip_clase }}">{{ g.chip_label }}</span>
               <span class="decisiones-cuerpo">
-                <span class="decisiones-entidad"><strong>{{ g.count_label }}</strong> <span class="mutado">· {{ g.scope }}</span></span>
+                <span class="chip {{ g.chip_clase }}">{{ g.chip_label }}</span>
+                <span class="decisiones-principal">
+                  <span class="decisiones-entidad"><strong>{{ g.count_label }}</strong> <span class="mutado">· {{ g.scope }}</span></span>
+                </span>
                 {% if g.motivo %}<span class="decisiones-motivo">{{ g.motivo }}</span>{% endif %}
                 <span class="decisiones-ver"><svg class="decisiones-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>{{ g.ver }}</span>
               </span>
               <span class="decisiones-lado">
-                <span class="decisiones-meta num">Target usado {% if g.target is none %}<span class="mutado">—</span>{% elif g.target == "varios" %}varios{% else %}{{ g.target | pct }}{% endif %}</span>
+                <span class="decisiones-target num">Target usado {% if g.target is none %}<span class="mutado">—</span>{% elif g.target == "varios" %}varios{% else %}{{ g.target | pct }}{% endif %}</span>
+                <span class="decisiones-hora">{{ g.hora }}</span>
               </span>
-              <span class="decisiones-hora">{{ g.hora }}</span>
             </summary>
             <div class="decisiones-grupo-items">
               {% for f in g.filas %}
               <div class="decisiones-grupo-item">
                 <div class="decisiones-cuerpo">
-                  <span data-dato-libre><strong class="num">{{ f.entidad }}</strong>{% if f.campana and f.campana != f.entidad %} <span class="mutado">· {{ f.campana }}</span>{% endif %}</span>
+                  <div class="decisiones-principal">
+                    <span class="decisiones-entidad" data-dato-libre><strong class="num">{{ f.entidad }}</strong>{% if f.campana and f.campana != f.entidad %} <span class="mutado">· {{ f.campana }}</span>{% endif %}</span>
+                  </div>
                   <span class="decisiones-meta num">{{ f.meta }}{% if f.search_term %} · <span data-dato-libre>search term: {{ f.search_term }}</span>{% endif %}</span>
                   {% if f.evidencia_v2 %}<span class="decisiones-meta">Cálculo con evidencia: {{ f.evidencia_v2.motivo_es or "—" }}{% if f.evidencia_v2.fallback_v1 %} (no concluyó; decidió la regla anterior){% endif %}</span>{% endif %}
                 </div>
                 <div class="decisiones-lado">
-                  <span class="decisiones-meta num">Target usado {% if f.target is none %}<span class="mutado">—</span>{% else %}{{ f.target | pct }}{% endif %}</span>
+                  <span class="decisiones-target num">Target usado {% if f.target is none %}<span class="mutado">—</span>{% else %}{{ f.target | pct }}{% endif %}</span>
                   <span class="decisiones-hora">{{ f.hora }}</span>
                 </div>
               </div>
