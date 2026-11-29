@@ -109,7 +109,7 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # MELI ADS 01 M3: techo congelado del motor puro de propuestas (incluye la
     # reevaluacion tri-estado con precedencia del rechazo definitivo, los
     # cierres del mismo ciclo y el orden por contribucion monetaria del cupo).
-    "app/meli_ads/politica.py": 1124,
+    "app/meli_ads/politica.py": 1131,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
     "app/config_write.py": 918,

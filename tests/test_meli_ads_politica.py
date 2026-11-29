@@ -864,6 +864,92 @@ def test_rechazo_definitivo_gana_sobre_dato_faltante():
     assert [c.estado for c in detectar_cierres(sin_stock_margen_bajo)] == ["obsoleta"]
 
 
+def test_inclusion_abierta_no_caduca_con_fuentes_rancias():
+    """Catalogo o margen de mas de 48 h no cierran una inclusion abierta."""
+
+    def abierta() -> PropuestaAbierta:
+        return PropuestaAbierta(
+            id=40,
+            tipo="incluir_publicacion",
+            nivel="item",
+            entidad_id="MLM9",
+            modo="shadow",
+            abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        )
+
+    # Catalogo rancio con la ultima foto en paused y stock 3: no caduca.
+    catalogo_rancio = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="paused", stock=3),),
+        margenes={"MLM9": Decimal("30")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(abierta(),),
+        catalogo_disponible=False,
+    )
+    assert detectar_cierres(catalogo_rancio) == ()
+
+    # Margen rancio al 15 %: no caduca.
+    margen_rancio = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=20),),
+        margenes={"MLM9": Decimal("15")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(abierta(),),
+        margen_disponible=False,
+    )
+    assert detectar_cierres(margen_rancio) == ()
+
+    # Un rechazo de una fuente INDEPENDIENTE y fresca si gana: margen fresco 15 %
+    # con el catalogo rancio.
+    margen_fresco = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="paused", stock=3),),
+        margenes={"MLM9": Decimal("15")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(abierta(),),
+        catalogo_disponible=False,
+    )
+    assert [c.estado for c in detectar_cierres(margen_fresco)] == ["obsoleta"]
+
+    # Y stock bajo con catalogo fresco y margen rancio.
+    stock_fresco = _entrada(
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=3),),
+        margenes={},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(abierta(),),
+        margen_disponible=False,
+    )
+    assert [c.estado for c in detectar_cierres(stock_fresco)] == ["obsoleta"]
+
+
+def test_ordenes_ausentes_con_ledger_fresco_son_cero_pedidos():
+    """Con el ledger fresco, una clave ausente son cero pedidos, no un hueco."""
+
+    def abierta() -> PropuestaAbierta:
+        return PropuestaAbierta(
+            id=41,
+            tipo="incluir_publicacion",
+            nivel="item",
+            entidad_id="MLM9",
+            modo="shadow",
+            abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        )
+
+    base = {
+        "anuncios": (_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=20),),
+        "margenes": {"MLM9": Decimal("30")},
+        "ordenes_90d": {},
+    }
+    # Pedido fuera de la ventana de 90 dias: cero pedidos, la propuesta caduca.
+    assert [c.estado for c in detectar_cierres(_entrada(**base, abiertas=(abierta(),)))] == [
+        "obsoleta"
+    ]
+    # Tampoco se abre una nueva inclusion para ese item.
+    assert "incluir_publicacion:MLM9" not in _propuestas(_entrada(**base))
+    assert (
+        evaluar_meli_ads(_entrada(**base)).motivos["incluir_publicacion:MLM9"] == "sin_ventas_90d"
+    )
+    # Con el ledger rancio el criterio queda indeterminado y la abierta se conserva.
+    assert detectar_cierres(_entrada(**base, abiertas=(abierta(),), ledger_disponible=False)) == ()
+
+
 def test_semana_incompleta_no_caduca_una_propuesta_abierta():
     """Un dia sin datos puede ser el quinto tope que falta: no se cierra."""
     topped = [

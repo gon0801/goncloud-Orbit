@@ -697,10 +697,10 @@ def _ajustar_acos_campana(
 def _incluir_publicacion(
     entrada: Entrada, anuncio: Anuncio, abiertas_incluir: int
 ) -> tuple[PropuestaNueva | None, str | None]:
-    # Un requisito COMPROBADO como falso gana sobre un dato faltante: el
-    # motivo indeterminado se guarda y solo se devuelve si no hay ninguno
-    # definitivo (una propuesta abierta no puede quedarse por un dato ausente
-    # cuando otro requisito ya la descalifica).
+    # Un requisito COMPROBADO como falso gana sobre un dato faltante, PERO un
+    # rechazo solo es definitivo si viene de una fuente FRESCA: los lectores de
+    # catalogo y margen devuelven la ultima foto aunque tenga mas de 48 h, y
+    # una foto rancia no puede cerrar una propuesta (matriz, filas 2 y 3).
     indeterminado: str | None = None
     if not entrada.margen_disponible:
         indeterminado = "margen_no_disponible"
@@ -710,28 +710,37 @@ def _incluir_publicacion(
         indeterminado = "ledger_no_disponible"
     if anuncio.ad_status not in ("paused", "idle", None):
         return None, "anuncio_no_detenido"
-    if anuncio.catalogo_estado != "active":
-        return None, "catalogo_no_activo"
-    margen = entrada.margenes.get(anuncio.item_id)
-    if margen is not None and margen < MARGEN_MIN_INCLUIR:
-        return None, "margen_bajo"
-    if margen is None and indeterminado is None:
-        indeterminado = "margen_publicacion_no_disponible"
-    if anuncio.stock is not None and anuncio.stock < STOCK_MIN_INCLUIR:
-        return None, "stock_bajo"
-    if anuncio.stock is None and indeterminado is None:
-        indeterminado = "dato_faltante"
-    ordenes = entrada.ordenes_90d.get(anuncio.item_id)
-    if ordenes is not None and ordenes < 1:
-        return None, "sin_ventas_90d"
-    if ordenes is None and indeterminado is None:
-        indeterminado = "dato_faltante"
+    margen: Decimal | None = None
+    ordenes: int | None = None
+    if entrada.catalogo_disponible:
+        if anuncio.catalogo_estado is not None and anuncio.catalogo_estado != "active":
+            return None, "catalogo_no_activo"
+        if anuncio.catalogo_estado is None:
+            indeterminado = indeterminado or "dato_faltante"
+        if anuncio.stock is not None and anuncio.stock < STOCK_MIN_INCLUIR:
+            return None, "stock_bajo"
+        if anuncio.stock is None:
+            indeterminado = indeterminado or "dato_faltante"
+    if entrada.margen_disponible:
+        margen = entrada.margenes.get(anuncio.item_id)
+        if margen is not None and margen < MARGEN_MIN_INCLUIR:
+            return None, "margen_bajo"
+        if margen is None:
+            indeterminado = indeterminado or "margen_publicacion_no_disponible"
+    if entrada.ledger_disponible:
+        # Con el ledger fresco, una clave ausente son CERO pedidos: la ventana
+        # de 90 dias ya no trae ninguno, no es un dato faltante.
+        ordenes = entrada.ordenes_90d.get(anuncio.item_id, 0)
+        if ordenes < 1:
+            return None, "sin_ventas_90d"
     if abiertas_incluir >= TOPE_INCLUIR_ABIERTAS:
         return None, "tope_abiertas"
     if _vencida(entrada, "incluir_publicacion", anuncio.item_id):
         return None, "anti_ping_pong"
     if indeterminado is not None:
         return None, indeterminado
+    if margen is None or ordenes is None:
+        return None, "dato_faltante"
     return (
         PropuestaNueva(
             tipo="incluir_publicacion",
