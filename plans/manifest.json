@@ -203,7 +203,7 @@
     {
       "name": "decisiones-producto-01",
       "path": "plans/decisiones-producto-01.md",
-      "description": "DECISIONES PRODUCTO 01 (AUTO-03) — meta ACoS por producto en grupos exclusivos y pausa de product ads de productos sin ventas, Amazon MX y US. Plan para el motor (9 bloques, 54 filas) diseñado con pstack architect el 2026-11-04; decisiones de David del 2026-11-05 incorporadas (la pausa queda en práctica hasta que él la encienda desde la pantalla). Bloques A a I implementados: la pausa por producto queda lista para vivo y espera el encendido de David desde la pantalla de productos (sigue en práctica)."
+      "description": "DECISIONES PRODUCTO 01 (AUTO-03) — meta ACoS por producto en grupos exclusivos y pausa de product ads de productos sin ventas, Amazon MX y US. Bloques A a I implementados y desplegados; el 2026-11-29 UTC el dueño encendió la pausa por producto en live para amazon_mx (100 clics / 500 MXN) y amazon_us (100 clics / 40 USD), config_version 74 (docs/evidencia/auto-03/cierre-encendido-pausa-2026-11-29.md)."
     },
     {
       "name": "orbit-07-motor-decisiones",
