@@ -144,7 +144,7 @@ class ApiFalsa:
                         "permalink": datos["permalink"],
                         "campaign_id": datos["campaign_id"],
                         "ad_status": datos["ad_status"],
-                        "status": datos["status_raw"],
+                        "status": datos["ad_status"],
                         "status_raw": datos["status_raw"],
                         "recommended": datos["recommended"],
                         "metrics": self._suma(datos["dias"], desde, hasta),

@@ -10,7 +10,7 @@
 -- Si no hay datos live:
 --   1) `DROP VIEW` de las cuatro vistas (idempotente);
 --   2) `DROP TABLE` de las seis tablas (triggers e indices caen con ellas);
---   3) `DROP FUNCTION` de las dos funciones de sello de propuestas.
+--   3) `DROP FUNCTION` de las tres funciones de sello de propuestas.
 --
 -- NO se aplica en el despliegue normal: la corre tools/despliegue/rollback.sh
 -- en una sola transaccion (psql -1). Re-runnable (IF EXISTS / to_regclass).
