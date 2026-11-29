@@ -9,6 +9,12 @@ cliente no cubre:
   (`aggregation_type=ITEM`); una paginacion truncada aborta la corrida.
 - Backoff `max(Retry-After, 2^k)` con tope de 90 s en timeout/429/5xx.
 - `401`/`403` fail-closed: no se reintenta y no se marca nada como ausente.
+- `400` no es transitorio: fail-closed sin reintentar (un `metrics` invalido o
+  ausente jamas cambia de resultado reintentando).
+- `campaigns/search` y `ads/search` viajan SIEMPRE con `metrics=` con los
+  nombres exactos que acepta Product Ads v2 (`METRICAS_PRODUCT_ADS`), medidos
+  en produccion el 2026-11-27/26 contra el advertiser 103273: sin `metrics=`
+  `ads/search` responde 400 y `campaigns/search` omite `cost`.
 - `permalink` estricto: solo `https://` en `mercadolibre.com.mx` o un
   subdominio suyo; cualquier otro valor queda `None` (nunca se enlaza).
 
@@ -32,6 +38,29 @@ MAX_PAGINAS = 200
 MAX_INTENTOS = 5
 TOPE_ESPERA_S = 90.0
 HOST_PERMALINK = "mercadolibre.com.mx"
+
+# Conjunto EXACTO de metricas que Product Ads v2 acepta en `metrics=`. Se
+# confirmo por GET real en produccion (2026-11-27/26, advertiser 103273):
+# - `direct_units` / `indirect_units` NO existen: HTTP 400.
+# - Los nombres reales son `direct_units_quantity` / `indirect_units_quantity`.
+# - `sov` y `organic_units_quantity` se aceptan en `campaigns` y en `ads`.
+# - `ads/search` con `aggregation_type=ITEM` sin `metrics` responde 400
+#   ("The [metrics] field is required if you request aggregation") y
+#   `campaigns/search` sin `metrics` responde 200 pero omite `cost`.
+METRICAS_PRODUCT_ADS = (
+    "cost",
+    "direct_amount",
+    "indirect_amount",
+    "total_amount",
+    "clicks",
+    "prints",
+    "units_quantity",
+    "organic_units_quantity",
+    "sov",
+    "direct_units_quantity",
+    "indirect_units_quantity",
+)
+_METRICAS_PARAM = ",".join(METRICAS_PRODUCT_ADS)
 
 
 class FuenteMeliAdsError(Exception):
@@ -110,7 +139,7 @@ class FuenteMeliAds:
         self._advertiser_id: str | None = None
 
     def _get(self, path: str, params: dict) -> dict:
-        """GET con backoff acotado; 401/403 o agotamiento -> error sin parciales."""
+        """GET con backoff acotado; 400/401/403 o agotamiento -> error sin parciales."""
         for intento in range(self._max_intentos):
             try:
                 datos, _ = self._cliente.get(path, params)  # type: ignore[attr-defined]
@@ -125,6 +154,13 @@ class FuenteMeliAds:
                     raise FuenteMeliAdsError(
                         f"Product Ads: acceso rechazado ({estado}) en {path};"
                         " fail-closed sin reintentar"
+                    ) from None
+                if estado == 400:
+                    # Peticion mal formada (p. ej. `metrics` ausente): reintentar
+                    # cinco veces solo retrasa el mismo 400. Fail-closed ya.
+                    raise FuenteMeliAdsError(
+                        f"Product Ads: peticion rechazada (400) en {path};"
+                        f" fail-closed sin reintentar: {exc}"
                     ) from None
                 if intento + 1 >= self._max_intentos:
                     raise FuenteMeliAdsError(
@@ -209,18 +245,26 @@ class FuenteMeliAds:
         )
 
     def campanas(self, desde, hasta) -> list[dict]:
-        """Campanas con sus metricas del rango `desde..hasta` (ambos cerrados)."""
+        """Campanas con sus metricas del rango `desde..hasta` (ambos cerrados).
+
+        Sin `metrics=` la API responde 200 pero omite `cost`, y la conciliacion
+        `SUM(anuncio) == SUM(campana)` quedaria en rojo por un cero inventado.
+        """
         return self._pagina(
             self._ruta("campaigns"),
             {
                 "api-version": API_VERSION,
                 "date_from": desde.isoformat(),
                 "date_to": hasta.isoformat(),
+                "metrics": _METRICAS_PARAM,
             },
         )
 
     def anuncios(self, desde, hasta) -> list[dict]:
-        """Publicaciones agregadas por ITEM con sus metricas del rango."""
+        """Publicaciones agregadas por ITEM con sus metricas del rango.
+
+        `aggregation_type=ITEM` exige `metrics=`; sin el, HTTP 400.
+        """
         return self._pagina(
             self._ruta("ads"),
             {
@@ -228,5 +272,6 @@ class FuenteMeliAds:
                 "date_from": desde.isoformat(),
                 "date_to": hasta.isoformat(),
                 "aggregation_type": "ITEM",
+                "metrics": _METRICAS_PARAM,
             },
         )
