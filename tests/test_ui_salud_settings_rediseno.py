@@ -21,7 +21,12 @@ from app.ui_salud import vista_salud
 RAIZ = Path(ui.__file__).resolve().parent
 
 
-def _html_salud(plataforma: str | None = None) -> str:
+def _html_salud(
+    plataforma: str | None = None,
+    *,
+    sin_ciclo: bool = False,
+    solo_aviso_campana: bool = False,
+) -> str:
     datos = {
         "amazon_us": {
             "ultimo_ciclo": {
@@ -82,8 +87,8 @@ def _html_salud(plataforma: str | None = None) -> str:
                         "id": 7,
                         "ok": True,
                         "rows_written": 3,
-                        "rows_skipped": 1,
-                        "skip_reason": "resumen_ya_cubierto",
+                        "rows_skipped": 0,
+                        "skip_reason": None,
                         "finished_at": "2026-11-28T16:57:00+00:00",
                     },
                     "ultima_429": None,
@@ -108,6 +113,31 @@ def _html_salud(plataforma: str | None = None) -> str:
             "synced_at": "2026-11-28T16:57:00+00:00",
         },
     }
+    if sin_ciclo:
+        us = datos["amazon_us"]
+        us["ultimo_ciclo"] = {}
+        us["historico_14d"] = []
+        us["avisos_campana"] = []
+        us["skips"] = {}
+    if solo_aviso_campana:
+        us = datos["amazon_us"]
+        us["historico_14d"] = [
+            {
+                "cycle_id": 482,
+                "status": "done",
+                "decisions_count": 2,
+                "started_at": "2026-11-28T16:57:00+00:00",
+                "motivo": "cierre normal",
+            },
+            {
+                "cycle_id": 481,
+                "status": "done",
+                "decisions_count": 1,
+                "started_at": "2026-11-27T16:57:00+00:00",
+                "motivo": "cierre normal",
+            },
+        ]
+        us["avisos_campana"] = ["Campana A: se queda sin presupuesto"]
     vista = vista_salud(datos, None, plataforma)
     return ui.templates.env.get_template("salud.html").render(pantalla="salud", vista=vista)
 
@@ -234,6 +264,26 @@ def test_salud_jerarquia_v2_y_contratos_de_diagnostico():
     assert "Últimos 14 ciclos" in html
     assert "Cambios permitidos hoy" in html
     assert "— (sin tope)" in html
+
+
+def test_salud_sin_ciclos_no_dice_operando():
+    """Dato faltante: sin ningun ciclo la tarjeta dice «sin ciclos», no
+    «Operando» (regla 3: faltante es None/raya, no un estado inventado)."""
+    html = _html_salud(sin_ciclo=True)
+    assert "Amazon US sin ciclos registrados" in html
+    assert "Operando" not in html
+    assert "Sin datos" in html
+
+
+def test_salud_incidente_apunta_a_la_seccion_del_aviso():
+    html = _html_salud()
+    incidente = re.search(r'<aside class="salud-incidente">.*?</aside>', html, re.DOTALL)
+    assert incidente is not None
+    assert 'href="#ciclos-amazon_us"' in incidente.group(0)
+    campana = _html_salud(solo_aviso_campana=True)
+    incidente = re.search(r'<aside class="salud-incidente">.*?</aside>', campana, re.DOTALL)
+    assert incidente is not None
+    assert 'href="#bloque-avisos-campana-amazon_us"' in incidente.group(0)
 
 
 def test_salud_detalle_activo_visible_y_el_otro_oculto():

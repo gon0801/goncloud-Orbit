@@ -17,14 +17,25 @@
   <div class="salud-contenido">
   {% for p in plataformas if p.id == vista.activa %}
   {% set avisos_dx = p.checks | selectattr("tono", "equalto", "aviso") | list %}
+  {% set sin_ciclo = p.ultimo is none %}
+  {% set primer_aviso = avisos_dx[0] if avisos_dx else none %}
+  {% set objetivo = "#ingesta-" ~ p.id %}
+  {% if primer_aviso and primer_aviso.label == "Últimos 14 ciclos" %}{% set objetivo = "#ciclos-" ~ p.id %}
+  {% elif primer_aviso and primer_aviso.label == "Avisos de campaña" %}{% set objetivo = "#bloque-avisos-campana-" ~ p.id %}
+  {% elif primer_aviso and primer_aviso.label in ("Avisos de propuesta", "Último ciclo") %}{% set objetivo = "#cuotas-" ~ p.id %}
+  {% endif %}
   <article class="salud-tarjeta">
-    <section class="salud-estado{% if avisos_dx %} salud-estado-aviso{% endif %}" aria-labelledby="h-salud-estado-{{ p.id }}">
+    <section class="salud-estado{% if avisos_dx %} salud-estado-aviso{% elif sin_ciclo %} salud-estado-vacio{% endif %}" aria-labelledby="h-salud-estado-{{ p.id }}">
       <div class="salud-estado-texto">
+        {% if sin_ciclo and not avisos_dx %}
+        <h2 id="h-salud-estado-{{ p.id }}">{{ p.nombre }} sin ciclos registrados</h2>
+        {% else %}
         <h2 id="h-salud-estado-{{ p.id }}">{{ p.nombre }} opera con {{ avisos_dx | length }} aviso{% if avisos_dx | length != 1 %}s{% endif %}</h2>
+        {% endif %}
         <p>Última actualización {{ p.ciclos.ultima_fecha or "—" }} · Modo {{ p.modo_label or "—" }}</p>
         <p class="salud-datos num">{{ p.datos }}</p>
       </div>
-      <span class="chip-dx {% if avisos_dx %}chip-dx-aviso{% else %}chip-dx-ok{% endif %}">{{ "Revisar" if avisos_dx else "Operando" }}</span>
+      <span class="chip-dx {% if avisos_dx %}chip-dx-aviso{% elif sin_ciclo %}chip-dx{% else %}chip-dx-ok{% endif %}">{% if avisos_dx %}Revisar{% elif sin_ciclo %}Sin datos{% else %}Operando{% endif %}</span>
     </section>
     <ul class="salud-checks" aria-label="Chequeos de {{ p.nombre }}">
       {% for c in p.checks %}
@@ -40,7 +51,7 @@
         <strong>{{ avisos_dx[0].label }} necesita revisión</strong>
         <span>{{ avisos_dx[0].valor }}</span>
       </div>
-      <a href="#ingesta-{{ p.id }}">Ver ingesta</a>
+      <a href="{{ objetivo }}">{% if objetivo.startswith("#ingesta-") %}Ver ingesta{% else %}Ver detalle{% endif %}</a>
     </aside>
     {% endif %}
   </article>

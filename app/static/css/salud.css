@@ -31,6 +31,7 @@
   border-color: var(--warn-soft);
   border-left-color: var(--warn);
 }
+.salud-estado-vacio { border-left-color: var(--muted); }
 .salud-estado-texto { min-width: 0; }
 .salud-estado h2 { margin: 0 0 4px; font-size: 17px; line-height: 1.25; }
 .salud-estado p { margin: 0; color: var(--muted); font-size: 12px; }
