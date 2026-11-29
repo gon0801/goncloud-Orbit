@@ -31,7 +31,7 @@ from test_fabrica_f2 import _skip_db
 from test_schema import _test_dsn
 
 from app.meli.client import PaseVencidoError, ReputacionError
-from app.meli_ads.fuente import FuenteMeliAdsError, permalink_valido
+from app.meli_ads.fuente import FuenteMeliAds, FuenteMeliAdsError, permalink_valido
 from app.meli_ads.ingesta import ingestar_meli_ads
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
@@ -49,7 +49,41 @@ def _metricas(cost="0", total="0", *, clicks=0):
         "indirect_amount": "0",
         "total_amount": total,
         "units_quantity": 0,
+        # Nombres REALES de Product Ads v2 (`direct_units` no existe: 400).
+        "direct_units_quantity": 0,
+        "indirect_units_quantity": 0,
+        "organic_units_quantity": 0,
+        "sov": "0",
     }
+
+
+# Conjunto exacto de metricas que MeLi Product Ads v2 acepta en `metrics=`
+# (sonda GET real 2026-11-27/26, advertiser 103273). `direct_units` e
+# `indirect_units` NO existen: pedirlos devuelve HTTP 400 BAD_REQUEST.
+METRICAS_QUE_ACEPTA_MELI = frozenset(
+    {
+        "cost",
+        "direct_amount",
+        "indirect_amount",
+        "total_amount",
+        "clicks",
+        "prints",
+        "units_quantity",
+        "organic_units_quantity",
+        "sov",
+        "direct_units_quantity",
+        "indirect_units_quantity",
+    }
+)
+
+# Metricas enteras (el resto son montos y viajan como texto decimal).
+_ENTERAS = METRICAS_QUE_ACEPTA_MELI - {
+    "cost",
+    "direct_amount",
+    "indirect_amount",
+    "total_amount",
+    "sov",
+}
 
 
 class ApiFalsa:
@@ -609,6 +643,190 @@ def test_ingesta_paginacion_truncada_es_rollback(monkeypatch):
         with pytest.raises(FuenteMeliAdsError, match="truncada"):
             ingestar_meli_ads(conn, api, ahora=AHORA, dias=7, max_paginas=0)
         assert _cuenta(conn, "meli_ads_campana_obs") == 0
+        assert (
+            conn.execute("SELECT ok FROM ingest_run ORDER BY id DESC LIMIT 1").fetchone()[0]
+            is False
+        )
+
+
+class ApiContratoReal:
+    """Contrato medido en produccion (`2026-11-27`/`2026-11-26`, advertiser 103273).
+
+    - `ads/search` con `aggregation_type=ITEM` y sin `metrics` -> HTTP 400
+      `BAD_REQUEST` ("The [metrics] field is required if you request
+      aggregation"). Es el bloqueo real de PR #835.
+    - `campaigns/search` sin `metrics` -> HTTP 200 pero SIN `metrics`, por lo
+      que `cost` queda ausente (`0` contra `875.09` en anuncios).
+    - `direct_units`/`indirect_units` no existen (400); las reales son
+      `direct_units_quantity`/`indirect_units_quantity`.
+    """
+
+    def __init__(self) -> None:
+        self.campanas: dict[str, dict] = {}
+        self.anuncios: dict[str, dict] = {}
+        self.llamadas: list[tuple[str, dict]] = []
+        self.ultimo_estado: int | None = 200
+        self.ultimo_retry_after: float | None = None
+
+    def campana(self, campaign_id: str) -> ApiContratoReal:
+        self.campanas[campaign_id] = {"nombre": f"Campana {campaign_id}", "dias": {}}
+        return self
+
+    def anuncio(self, item_id: str, *, campaign_id="C1") -> ApiContratoReal:
+        self.anuncios[item_id] = {
+            "titulo": f"Publicacion {item_id}",
+            "permalink": PERMALINK,
+            "campaign_id": campaign_id,
+            "dias": {},
+        }
+        return self
+
+    def dia(self, entidad: str, fecha: dt.date, metricas: dict) -> ApiContratoReal:
+        tabla = self.campanas if entidad in self.campanas else self.anuncios
+        tabla[entidad]["dias"][fecha] = metricas
+        return self
+
+    def _suma(self, dias: dict, desde: str, hasta: str) -> dict:
+        inicio, fin = dt.date.fromisoformat(desde), dt.date.fromisoformat(hasta)
+        salida = {nombre: Decimal(0) for nombre in METRICAS_QUE_ACEPTA_MELI}
+        for fecha, metricas in dias.items():
+            if inicio <= fecha <= fin:
+                for nombre in METRICAS_QUE_ACEPTA_MELI:
+                    salida[nombre] += Decimal(str(metricas.get(nombre, 0)))
+        return {
+            nombre: (int(valor) if nombre in _ENTERAS else str(valor))
+            for nombre, valor in salida.items()
+        }
+
+    @staticmethod
+    def _nombres(params: dict) -> set[str]:
+        return {n.strip() for n in (params.get("metrics") or "").split(",") if n.strip()}
+
+    def get(self, path: str, params: dict | None = None):
+        params = dict(params or {})
+        self.llamadas.append((path, params))
+        self.ultimo_estado = 200
+        self.ultimo_retry_after = None
+        if path.endswith("/advertisers"):
+            return {"advertisers": [{"advertiser_id": 103273, "site_id": "MLM"}]}, AHORA
+        nombres = self._nombres(params)
+        desde, hasta = params["date_from"], params["date_to"]
+        if path.endswith("/ads/search"):
+            if params.get("aggregation_type") != "ITEM":
+                raise AssertionError("ads/search debe pedir aggregation_type=ITEM")
+            if not nombres:
+                # Reproduce el cuerpo real del 400 de la API.
+                self.ultimo_estado = 400
+                raise ReputacionError(
+                    "MeLi GET .../ads/search -> 400: The [metrics] field is required"
+                    " if you request aggregation"
+                )
+        # `direct_units`/`indirect_units` no existen en Product Ads v2.
+        if nombres & {"direct_units", "indirect_units"}:
+            self.ultimo_estado = 400
+            raise ReputacionError("MeLi GET -> 400: metrica inexistente")
+        if path.endswith("/campaigns/search"):
+            # Sin `metrics=` la API responde 200 pero no incluye metricas.
+            return {
+                "paging": {"total": len(self.campanas)},
+                "results": [
+                    {
+                        "id": campaign_id,
+                        "name": datos["nombre"],
+                        "status": "active",
+                        "metrics": self._suma(datos["dias"], desde, hasta) if nombres else None,
+                    }
+                    for campaign_id, datos in self.campanas.items()
+                ],
+            }, AHORA
+        if path.endswith("/ads/search"):
+            return {
+                "paging": {"total": len(self.anuncios)},
+                "results": [
+                    {
+                        "item_id": item_id,
+                        "title": datos["titulo"],
+                        "permalink": datos["permalink"],
+                        "campaign_id": datos["campaign_id"],
+                        "ad_status": "active",
+                        "metrics": self._suma(datos["dias"], desde, hasta) if nombres else None,
+                    }
+                    for item_id, datos in self.anuncios.items()
+                ],
+            }, AHORA
+        raise AssertionError(f"ruta inesperada: {path}")
+
+
+class ClienteSiempreMismo400:
+    """Todo GET responde 400: no es transitorio, jamas debe reintentarse."""
+
+    def __init__(self) -> None:
+        self.llamadas = 0
+        self.ultimo_estado: int | None = None
+        self.ultimo_retry_after: float | None = None
+
+    def get(self, path: str, params: dict | None = None):
+        self.llamadas += 1
+        self.ultimo_estado = 400
+        raise ReputacionError(f"MeLi GET {path} -> 400")
+
+
+@_skip_db
+def test_ingesta_envia_metrics_exactos_que_acepta_meli_y_cuadra():
+    """El contrato real de MeLi: sin `metrics=` no hay datos (400 u omision)."""
+    api = ApiContratoReal().campana("C1").anuncio("MLM1")
+    api.dia("C1", AYER, _metricas(cost="875.09", total="2468.11", clicks=245))
+    api.dia("MLM1", AYER, _metricas(cost="875.09", total="2468.11", clicks=245))
+    with db_desde_template("orbit_meli_ads_contrato", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _,
+    ):
+        resumen = ingestar_meli_ads(conn, api, ahora=AHORA, dias=7)
+        assert resumen["ok"] is True
+        # Cost real de campana, no el cero que devuelve sin `metrics=`.
+        assert conn.execute(
+            "SELECT cost FROM meli_ads_campana_obs WHERE metric_date = %s", (AYER,)
+        ).fetchone()[0] == Decimal("875.0900")
+        # `direct_units` (columna) se lee de `direct_units_quantity` (API).
+        assert conn.execute(
+            "SELECT direct_units, indirect_units FROM meli_ads_anuncio_obs WHERE metric_date = %s",
+            (AYER,),
+        ).fetchone() == (0, 0)
+
+    # Toda peticion de busqueda lleva el conjunto exacto, sin nombres invalidos.
+    for ruta, params in api.llamadas:
+        if not ruta.endswith("/search"):
+            continue
+        nombres = ApiContratoReal._nombres(params)
+        assert nombres >= METRICAS_QUE_ACEPTA_MELI, (ruta, nombres)
+        assert not nombres & {"direct_units", "indirect_units"}, ruta
+
+
+def test_fuente_envia_las_metricas_reales_en_ambas_rutas():
+    """`campanas()` y `anuncios()` piden `metrics=` con los nombres reales."""
+    api = ApiContratoReal().campana("C1").anuncio("MLM1")
+    fuente = FuenteMeliAds(api)
+    fuente.campanas(AYER, AYER)
+    fuente.anuncios(AYER, AYER)
+    rutas = {ruta: params for ruta, params in api.llamadas if ruta.endswith("/search")}
+    assert any(ruta.endswith("/campaigns/search") for ruta in rutas)
+    assert any(ruta.endswith("/ads/search") for ruta in rutas)
+    for ruta, params in rutas.items():
+        assert ApiContratoReal._nombres(params) == METRICAS_QUE_ACEPTA_MELI, ruta
+
+
+@_skip_db
+def test_un_400_no_se_reintenta_y_no_escribe_nada():
+    """400 es no transitorio: un solo intento, cero esperas, rollback."""
+    cliente = ClienteSiempreMismo400()
+    with db_desde_template("orbit_meli_ads_400", base=_test_dsn(), autocommit=True) as (conn, _):
+        dormido: list[float] = []
+        with pytest.raises(FuenteMeliAdsError, match="400"):
+            ingestar_meli_ads(conn, cliente, ahora=AHORA, dias=7, dormir=dormido.append)
+        assert cliente.llamadas == 1
+        assert dormido == []
+        assert _cuenta(conn, "meli_ads_campana_obs") == 0
+        assert _cuenta(conn, "meli_ads_anuncio_obs") == 0
         assert (
             conn.execute("SELECT ok FROM ingest_run ORDER BY id DESC LIMIT 1").fetchone()[0]
             is False
