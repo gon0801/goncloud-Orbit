@@ -1,151 +1,215 @@
-<h2>Precios — cobertura, decisiones y divergencias del dia</h2>
 {% if error %}
 <p class="alerta" role="alert">Precios ilegibles: {{ error }}</p>
 {% else %}
-<p class="mutado">Dia {{ hoy }} (reloj de la base) · siembra goals con javascript · las frases con margen y precio viven solo aqui</p>
-<div class="salud-grid">
-{% for plataforma, datos in plataformas.items() %}
+<p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del dia · siembra goals con javascript · las frases con margen y precio viven solo aqui</p>
+{% for plataforma, datos in plataformas_vista.items() %}
 {% set rec = datos.recuadro %}
-<div class="tarjeta superficie">
-  <div class="seccion-encabezado">
-    <h2>{{ plataforma | etiqueta("plataforma") }}</h2>
-    <span class="chip">{{ datos.hoy }}</span>
-  </div>
-
-  <section id="bloque-goals-{{ plataforma }}" aria-label="Objetivos de {{ plataforma | etiqueta('plataforma') }}">
-  <h3>Goals — siembra y cambio</h3>
-  {% if datos.tacos %}
-  <p data-tacos>TACoS {{ datos.tacos.plataforma }}, {{ datos.tacos.mes_es }}: {{ datos.tacos.pct | pct }}</p>
-  {% endif %}
-  {% if datos.unidades %}
-  <div class="tabla-scroll" role="region" aria-label="Unidades de {{ plataforma | etiqueta('plataforma') }}" tabindex="0">
-  <table>
-    <thead><tr><th>Sel</th><th>SKU</th><th>Canal</th><th class="num">Margen hoy</th><th class="num">Goal</th><th>Modo</th><th class="num">Precio objetivo</th><th>Origen envío</th></tr></thead>
-    <tbody>
-      {% for u in datos.unidades %}
-      <tr><td><input type="checkbox" class="precios-check" value="{{ u.listing_id }}" data-sku="{{ u.sku }}" aria-label="Elegir {{ u.sku }}"></td><td class="mono" data-dato-libre>{{ u.sku }}</td><td>{{ u.canal or "—" }}</td><td class="num">{{ u.margen_hoy | porcentaje_ui or "—" }}</td><td class="num">{{ u.goal | porcentaje_ui or "—" }}</td><td>{{ u.goal_mode | etiqueta("modo") }}</td><td class="num">{{ u.precio_objetivo | dinero }}</td><td>{% if u.envio_origen in ("familia", "marketplace") %}<span class="chip alerta">{{ u.envio_origen }}</span>{% else %}{{ u.envio_origen or "—" }}{% endif %}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <form data-precios-bar data-platform="{{ plataforma }}">
-    <label>Pedido
-      <select name="pedido">
-        <option value="margen_de_hoy">margen de hoy</option>
-        <option value="valor">valor</option>
-        <option value="modo">modo</option>
-      </select>
-    </label>
-    <label>Goal %
-      <input type="text" name="goal_pct" placeholder="30.00" autocomplete="off">
-    </label>
-    <label>Modo
-      <select name="mode">
-        <option value="shadow">{{ "shadow" | etiqueta("modo") }}</option>
-        <option value="live">{{ "live" | etiqueta("modo") }}</option>
-      </select>
-    </label>
-    <label>Go literal
-      <input type="text" name="go_literal" placeholder="solo en vivo" autocomplete="off">
-    </label>
-    <label>Actor
-      <input type="text" name="actor" placeholder="quien aplica" autocomplete="off">
-    </label>
-    <label>Token
-      <input type="password" name="token" autocomplete="off">
-    </label>
-    <label>
-      <input type="checkbox" name="sin_goal" value="true">
-      todos los sin goal
-    </label>
-    <button type="submit" class="accion-primaria" data-plan>Planear</button>
-    <button type="button" data-aplicar disabled>Aplicar</button>
-    <span data-estado class="mutado"></span>
-  </form>
-  <div data-vista aria-live="polite"></div>
-  {% else %}
-  <p class="mutado">Sin unidades en esta plataforma.</p>
-  {% endif %}
+<div class="precios-bloques">
+  <section id="bloque-goals-{{ plataforma }}" class="precios-panel precios-panel-goals" aria-label="Objetivos de {{ plataforma | etiqueta('plataforma') }}">
+    <div class="precios-panel-cabeza">
+      <h3>Objetivos de precio</h3>
+      {% if datos.tacos %}
+      <p class="precios-tacos" data-tacos>TACoS {{ datos.tacos.plataforma }}, {{ datos.tacos.mes_es }}: {{ datos.tacos.pct | pct }}</p>
+      {% endif %}
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if datos.unidades %}
+      <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Unidades de {{ plataforma | etiqueta('plataforma') }}" tabindex="0">
+      <table class="precios-tabla precios-tabla-unidades">
+        <thead><tr><th>Sel</th><th>SKU</th><th>Canal</th><th class="num">Margen hoy</th><th class="num">Goal</th><th>Modo</th><th class="num">Precio objetivo</th><th>Origen envío</th></tr></thead>
+        <tbody>
+          {% for u in datos.unidades %}
+          <tr class="precios-fila-compacta" data-listing-id="{{ u.listing_id }}">
+            <td class="precios-sel"><input type="checkbox" class="precios-check" value="{{ u.listing_id }}" data-sku="{{ u.sku }}" aria-label="Elegir {{ u.sku }}"></td>
+            <td class="mono precios-sku" data-dato-libre>{{ u.sku }}</td>
+            <td class="precios-canal">{{ u.canal or "—" }}</td>
+            <td class="num">{{ u.margen_hoy | porcentaje_ui or "—" }}</td>
+            <td class="num">{{ u.goal | porcentaje_ui or "—" }}</td>
+            <td>{% set modo = u.goal_mode | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if u.goal_mode == "live" else "" }}">{{ modo }}</span></td>
+            <td class="num">{{ u.precio_objetivo | dinero }}</td>
+            <td>{% if u.envio_origen in ("familia", "marketplace") %}<span class="chip-dx chip-dx-aviso">{{ u.envio_origen }}</span>{% else %}{{ u.envio_origen or "—" }}{% endif %}</td>
+            <td class="precios-celda-compacta">
+              <div class="precios-compacta">
+                <div class="precios-compacta-linea">
+                  <strong class="precios-compacta-entidad">{{ u.sku }}</strong>
+                  <span class="precios-compacta-importe">{{ u.precio_objetivo | dinero }}</span>
+                </div>
+                <div class="precios-compacta-contexto">{{ u.canal or "—" }} · Margen {{ u.margen_hoy | porcentaje_ui or "—" }} · Goal {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
+                <div class="precios-compacta-contexto">Envío: {{ u.envio_origen or "—" }}</div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <details class="detalle-progresivo precios-editor">
+        <summary>Cambiar metas y planear</summary>
+        <form data-precios-bar data-platform="{{ plataforma }}" method="post" action="/precios">
+          <div class="precios-form">
+            <label class="form-campo">Pedido
+              <select name="pedido">
+                <option value="margen_de_hoy">margen de hoy</option>
+                <option value="valor">valor</option>
+                <option value="modo">modo</option>
+              </select>
+            </label>
+            <label class="form-campo">Goal %
+              <input type="text" name="goal_pct" placeholder="30.00" autocomplete="off">
+            </label>
+            <label class="form-campo">Modo
+              <select name="mode">
+                <option value="shadow">{{ "shadow" | etiqueta("modo") }}</option>
+                <option value="live">{{ "live" | etiqueta("modo") }}</option>
+              </select>
+            </label>
+            <label class="form-campo">Go literal
+              <input type="text" name="go_literal" placeholder="solo en vivo" autocomplete="off">
+            </label>
+            <label class="form-campo">Actor
+              <input type="text" name="actor" placeholder="quien aplica" autocomplete="off">
+            </label>
+            <label class="form-campo">Token
+              <input type="password" name="token" autocomplete="off">
+            </label>
+            <label class="precios-campo-check">
+              <input type="checkbox" name="sin_goal" value="true">
+              todos los sin goal
+            </label>
+          </div>
+          <div class="form-acciones">
+            <button type="submit" class="accion-primaria" data-plan>Planear</button>
+            <button type="button" data-aplicar disabled>Aplicar</button>
+            <span data-estado class="mutado"></span>
+          </div>
+        </form>
+        <div data-vista aria-live="polite"></div>
+      </details>
+      {% else %}
+      <p class="mutado">Sin unidades en esta plataforma.</p>
+      {% endif %}
+    </div>
   </section>
 
-  <section id="bloque-con-goal-{{ plataforma }}" aria-label="Con goal">
-  <h3>Con goal</h3>
-  {% if datos.con_goal %}
-  <p>{{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} con objetivo hoy</p>
-  <div class="tabla-scroll" role="region" aria-label="Productos con goal" tabindex="0">
-  <table>
-    <thead><tr><th>SKU</th><th class="num">Margen hoy</th><th class="num">Objetivo</th><th class="num">Precio actual</th><th class="num">Precio objetivo</th><th>Canal</th><th>Modo</th><th>Último cambio</th><th>Estado</th></tr></thead>
-    <tbody>
-      {% for f in datos.con_goal %}
-      <tr><td class="mono" data-dato-libre>{{ f.sku }}</td><td class="num">{{ f.m_actual | porcentaje_ui or "—" }}</td><td class="num">{{ f.goal | porcentaje_ui or "—" }}</td><td class="num">{{ f.p_actual | dinero }}</td><td class="num">{{ f.p_objetivo | dinero }}</td><td>{{ f.canal or "—" }}</td><td>{{ f.modo | etiqueta("modo") }}</td><td>{% if f.ultimo_cambio %}{{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }}{% else %}sin cambio registrado{% endif %}</td><td>{% if f.ultimo_cambio %}{{ f.ultimo_cambio.estado_es }}{% elif f.decision_hoy %}{{ f.decision_hoy | etiqueta("estado_precio") }}{% else %}sin decisión hoy{% endif %}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="mutado">Sin productos con goal vigente.</p>
-  {% endif %}
+  <section id="bloque-con-goal-{{ plataforma }}" class="precios-panel" aria-label="Con goal">
+    <div class="precios-panel-cabeza">
+      <h3>Con goal</h3>
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if datos.con_goal %}
+      {% set tono_estado = {"confirmado": "chip-dx-ok", "pendiente": "chip-dx-aviso", "enviado": "chip-dx-aviso", "error": "chip-dx-alerta", "no_confirmado": "chip-dx-alerta"} %}
+      <p class="precios-resumen-linea">{{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} con objetivo hoy</p>
+      <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Productos con goal" tabindex="0">
+      <table class="precios-tabla precios-tabla-con-goal">
+        <thead><tr><th>SKU</th><th class="num">Margen hoy</th><th class="num">Objetivo</th><th class="num">Precio actual</th><th class="num">Precio objetivo</th><th>Canal</th><th>Modo</th><th>Último cambio</th><th>Estado</th></tr></thead>
+        <tbody>
+          {% for f in datos.con_goal %}
+          {% set estado = (f.ultimo_cambio.estado_es if f.ultimo_cambio else ((f.decision_hoy | etiqueta("estado_precio")) if f.decision_hoy else "sin decisión hoy")) %}
+          <tr class="precios-fila-compacta precios-fila-compacta-sin-sel">
+            <td class="mono precios-sku" data-dato-libre>{{ f.sku }}</td>
+            <td class="num">{{ f.m_actual | porcentaje_ui or "—" }}</td>
+            <td class="num">{{ f.goal | porcentaje_ui or "—" }}</td>
+            <td class="num">{{ f.p_actual | dinero }}<small class="precios-moneda">{{ f.moneda or "—" }}</small></td>
+            <td class="num">{{ f.p_objetivo | dinero }}<small class="precios-moneda">{{ f.moneda or "—" }}</small></td>
+            <td>{{ f.canal or "—" }}</td>
+            <td>{% set modo = f.modo | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if f.modo == "live" else "" }}">{{ modo }}</span></td>
+            <td>{% if f.ultimo_cambio %}{{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }}{% else %}sin cambio registrado{% endif %}</td>
+            <td><span class="chip-dx{{ " " ~ tono_estado.get(f.ultimo_cambio.estado, "chip-dx-aviso") if f.ultimo_cambio else "" }}">{{ estado }}</span></td>
+            <td class="precios-celda-compacta">
+              <div class="precios-compacta">
+                <div class="precios-compacta-linea">
+                  <strong class="precios-compacta-entidad">{{ f.sku }}</strong>
+                  <span class="precios-compacta-importe">{{ f.p_objetivo | dinero }} <small>{{ f.moneda or "—" }}</small></span>
+                </div>
+                <div class="precios-compacta-contexto">Margen {{ f.m_actual | porcentaje_ui or "—" }} · Goal {{ f.goal | porcentaje_ui or "—" }} · Actual {{ f.p_actual | dinero }} {{ f.moneda or "" }}</div>
+                <div class="precios-compacta-contexto">{{ f.canal or "—" }} · {{ modo }} · {{ estado }}</div>
+                {% if f.ultimo_cambio %}
+                <div class="precios-compacta-contexto">Último cambio: {{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }} {{ f.moneda or "" }}</div>
+                {% else %}
+                <div class="precios-compacta-contexto">Sin cambio registrado</div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="mutado">Sin productos con goal vigente.</p>
+      {% endif %}
+    </div>
   </section>
 
-  <section id="bloque-hecho-{{ plataforma }}" aria-label="Hecho y habria hecho">
-  <h3>Hecho y habria hecho</h3>
-  {% if datos.acciones %}
-  <ul>
-    {% for a in datos.acciones %}
-    <li>{{ a.frase }}</li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="mutado">Sin decisiones hoy.</p>
-  {% endif %}
-  {% if datos.huerfanas > 0 %}
-  <p class="alerta">{{ datos.huerfanas }} cambio{{ "s" if datos.huerfanas != 1 }} hecho{{ "s" if datos.huerfanas != 1 }} pendiente{{ "s" if datos.huerfanas != 1 }} de confirmacion: revisar el log y revertir si el precio se movio</p>
-  {% else %}
-  <p class="mutado">Sin cambios pendientes de confirmacion.</p>
-  {% endif %}
+  <section id="bloque-hecho-{{ plataforma }}" class="precios-panel" aria-label="Hecho y habria hecho">
+    <div class="precios-panel-cabeza">
+      <h3>Hecho y habría hecho</h3>
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if datos.acciones %}
+      <ul class="precios-frases">
+        {% for a in datos.acciones %}
+        <li>{{ a.frase }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="mutado">Sin decisiones hoy.</p>
+      {% endif %}
+      {% if datos.huerfanas > 0 %}
+      <p class="alerta">{{ datos.huerfanas }} cambio{{ "s" if datos.huerfanas != 1 }} hecho{{ "s" if datos.huerfanas != 1 }} pendiente{{ "s" if datos.huerfanas != 1 }} de confirmacion: revisar el log y revertir si el precio se movio</p>
+      {% else %}
+      <p class="mutado">Sin cambios pendientes de confirmacion.</p>
+      {% endif %}
+    </div>
   </section>
 
-  <section id="bloque-no-evaluados-{{ plataforma }}" aria-label="No evaluados">
-  <h3>No evaluados</h3>
-  {% if datos.no_a_la_venta %}
-  <p data-no-a-la-venta>Con objetivo pero sin estar a la venta: {{ datos.no_a_la_venta | numero }}. El motor no evalúa ni cambia el precio de estas publicaciones.</p>
-  {% endif %}
-  {% if datos.no_evaluados_filas %}
-  <div class="tabla-scroll" role="region" aria-label="No evaluados del dia" tabindex="0">
-  <table>
-    <thead><tr><th>SKU</th><th>Motivo</th></tr></thead>
-    <tbody>
-      {% for f in datos.no_evaluados_filas %}
-      <tr><td class="mono" data-dato-libre>{{ f.sku }}</td><td>{{ f.motivo_es }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="mutado">Todas las evaluables con goal se evaluaron.</p>
-  {% endif %}
+  <section id="bloque-no-evaluados-{{ plataforma }}" class="precios-panel" aria-label="No evaluados">
+    <div class="precios-panel-cabeza">
+      <h3>No evaluados</h3>
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if datos.no_a_la_venta %}
+      <p data-no-a-la-venta>Con objetivo pero sin estar a la venta: {{ datos.no_a_la_venta | numero }}. El motor no evalúa ni cambia el precio de estas publicaciones.</p>
+      {% endif %}
+      {% if datos.no_evaluados_filas %}
+      <div class="tabla-scroll" role="region" aria-label="No evaluados del dia" tabindex="0">
+      <table class="precios-tabla precios-tabla-no-evaluados">
+        <thead><tr><th>SKU</th><th>Motivo</th></tr></thead>
+        <tbody>
+          {% for f in datos.no_evaluados_filas %}
+          <tr><td class="mono" data-dato-libre>{{ f.sku }}</td><td data-etiqueta="Motivo">{{ f.motivo_es }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="mutado">Todas las evaluables con goal se evaluaron.</p>
+      {% endif %}
+    </div>
   </section>
 
-  <section id="bloque-divergente-{{ plataforma }}" aria-label="Precio divergente">
-  <h3>Precio divergente</h3>
-  {% if datos.divergentes %}
-  <p>Precio observado distinto del publicado {{ datos.divergentes_umbral }} días seguidos o más:</p>
-  <div class="tabla-scroll" role="region" aria-label="Precio divergente" tabindex="0">
-  <table>
-    <thead><tr><th>SKU</th><th class="num">Días seguidos</th><th class="num">Precio actual</th></tr></thead>
-    <tbody>
-      {% for d in datos.divergentes %}
-      <tr><td class="mono" data-dato-libre>{{ d.sku }}</td><td class="num">{{ d.dias | numero }}</td><td class="num">{{ d.p_actual | dinero }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="mutado">Sin divergencias hoy.</p>
-  {% endif %}
+  <section id="bloque-divergente-{{ plataforma }}" class="precios-panel" aria-label="Precio divergente">
+    <div class="precios-panel-cabeza">
+      <h3>Precio divergente</h3>
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if datos.divergentes %}
+      <p>Precio observado distinto del publicado {{ datos.divergentes_umbral }} días seguidos o más:</p>
+      <div class="tabla-scroll" role="region" aria-label="Precio divergente" tabindex="0">
+      <table class="precios-tabla precios-tabla-divergente">
+        <thead><tr><th>SKU</th><th class="num">Días seguidos</th><th class="num">Precio actual</th></tr></thead>
+        <tbody>
+          {% for d in datos.divergentes %}
+          <tr><td class="mono" data-dato-libre>{{ d.sku }}</td><td class="num" data-etiqueta="Días seguidos">{{ d.dias | numero }}</td><td class="num" data-etiqueta="Precio actual">{{ d.p_actual | dinero }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="mutado">Sin divergencias hoy.</p>
+      {% endif %}
+    </div>
   </section>
-
 </div>
 {% endfor %}
-</div>
 {% endif %}

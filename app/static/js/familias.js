@@ -1,15 +1,26 @@
 (function () {
 "use strict";
 // JS de /familias (A2). Vive en /static por la CSP default-src 'self'.
-// Token SOLO en header x-orbit-token (mismo patron que settings.js).
+// Token SOLO en header x-orbit-token (mismo patron que settings.js): cada
+// formulario de escritura lo pide en su campo `token`; `#familias-token`
+// queda como respaldo historico.
+// Bloque 6A: alterna las vistas Productos / Arbol y conserva la plataforma
+// elegida en el selector compartido.
 
-function tokenFamilias() {
+function tokenFamilias(form) {
+  var local = form ? form.querySelector("[name=token]") : null;
+  if (local) return local.value;
   var campo = document.getElementById("familias-token");
   return campo ? campo.value : "";
 }
 
-function postFamilias(url, cuerpo) {
-  return Orbit.postJson(url, cuerpo, tokenFamilias());
+function plataformaActual() {
+  var campo = document.querySelector("#familias-filtros [name=plataforma]");
+  return campo && campo.value ? campo.value : "amazon_mx";
+}
+
+function postFamilias(form, url, cuerpo) {
+  return Orbit.postJson(url, cuerpo, tokenFamilias(form));
 }
 
 function crearFamilia(form, plataforma) {
@@ -23,7 +34,7 @@ function crearFamilia(form, plataforma) {
   var cuerpo = { platform: plataforma, nombre: nombre };
   if (padre) cuerpo.padre_id = Number(padre);
   estado.textContent = "Enviando…";
-  postFamilias("/api/familias", cuerpo)
+  postFamilias(form, "/api/familias", cuerpo)
     .then(function (r) {
       if (r.ok) {
         estado.textContent = "Familia creada: " + r.data.nombre;
@@ -53,7 +64,7 @@ function asignarSeleccionados(form) {
     return;
   }
   estado.textContent = "Enviando…";
-  postFamilias("/api/familias/asignar", { familia_id: Number(familiaId), product_ids: ids })
+  postFamilias(form, "/api/familias/asignar", { familia_id: Number(familiaId), product_ids: ids })
     .then(function (r) {
       if (r.ok) {
         estado.textContent = "Asignados: " + r.data.asignados;
@@ -67,13 +78,25 @@ function asignarSeleccionados(form) {
     });
 }
 
+function cambiarVista(vista) {
+  document.querySelectorAll("[data-vista-panel]").forEach(function (panel) {
+    panel.hidden = panel.getAttribute("data-vista-panel") !== vista;
+  });
+  document.querySelectorAll("[data-vista-familias]").forEach(function (boton) {
+    var activo = boton.getAttribute("data-vista-familias") === vista;
+    boton.classList.toggle("activa", activo);
+    boton.setAttribute("aria-pressed", activo ? "true" : "false");
+  });
+  var selector = document.querySelector("[data-vista-movil]");
+  if (selector) selector.value = vista;
+}
+
 document.addEventListener("DOMContentLoaded", function () {
-  var plataforma = document.querySelector("#familias-filtros select[name=plataforma]");
   var crear = document.getElementById("familias-crear");
   if (crear) {
     crear.addEventListener("submit", function (evento) {
       evento.preventDefault();
-      crearFamilia(crear, plataforma ? plataforma.value : "amazon_mx");
+      crearFamilia(crear, plataformaActual());
     });
   }
   var asignar = document.getElementById("familias-asignar");
@@ -83,5 +106,16 @@ document.addEventListener("DOMContentLoaded", function () {
       asignarSeleccionados(asignar);
     });
   }
+  var selector = document.querySelector("[data-vista-movil]");
+  if (selector) {
+    selector.addEventListener("change", function () {
+      cambiarVista(selector.value);
+    });
+  }
+  document.querySelectorAll("[data-vista-familias]").forEach(function (boton) {
+    boton.addEventListener("click", function () {
+      cambiarVista(boton.getAttribute("data-vista-familias"));
+    });
+  });
 });
 })();
