@@ -2147,7 +2147,9 @@ def cmd_drive_cortes(args: argparse.Namespace) -> None:
         "h2_cortes": "Propuestas pendientes de decisión" in texto,
         "bloque_crecen": "Crecen" in texto,
         "bloque_recortan": "Recortan" in texto,
-        "columna_por_que": "Por que" in texto,
+        # Rediseno v3 (bloque 4): la columna se llama «Evidencia»; el fixture
+        # historico de la skill sigue diciendo «Por que».
+        "columna_evidencia": "Evidencia" in texto or "Por que" in texto,
         "confirmar_rechazo": "Confirmar rechazo" in texto,
         "zapato_blanco": "zapato blanco" in texto,
         "entidad_campana_a": "Campana A" in texto,
