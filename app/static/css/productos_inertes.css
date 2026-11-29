@@ -1,0 +1,145 @@
+/* Productos sin clics e Inertes (bloque 8B).
+   Rediseno sobre el sistema compartido del bloque 1: una plataforma por vista,
+   divulgacion progresiva y filas compactas en movil. Solo tokens del tema,
+   cero colores fijos, cero estilos o scripts inline (CSP default-src 'self').
+   Las cifras no se colorean: el color semantico vive en los chips de
+   diagnostico (.chip-dx). */
+
+.pi-pantalla,
+.selector-plataforma-contenido { min-width: 0; max-width: 100%; }
+.selector-plataforma-contenido { display: flex; flex-direction: column; }
+.pi-pantalla > .selector-plataforma { align-self: start; }
+
+/* Resumen del mercado. */
+.pi-resumen { padding: 20px; margin-bottom: 16px; }
+.pi-resumen-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pi-resumen-cabecera p { margin: 0; max-width: 76ch; }
+.pi-resumen-cabecera .chip-dx { flex: none; }
+.pi-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin-top: 14px; }
+.pi-cifra { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.pi-cifra-etiqueta { display: block; color: var(--muted); font-size: 11px; }
+.pi-cifra strong { display: block; margin-top: 2px; color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+/* Navegacion interna por anclas (sin JavaScript). */
+.pi-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 14px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.pi-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.pi-tabs a:hover { background: var(--neutral-soft); color: var(--ink); }
+
+/* Tarjetas de la pantalla. */
+.pi-tarjeta { padding: 16px 18px; }
+.pi-tarjeta-cabecera h3 { margin: 0 0 4px; }
+.pi-tarjeta-cabecera > p { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.pi-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pi-filtro { display: inline-flex; max-width: 100%; min-width: 0; flex-direction: column; gap: 4px; margin: 0 0 12px; color: var(--muted); font-size: 11.5px; }
+.pi-filtro select { width: min(100%, 320px); min-width: 0; max-width: 100%; min-height: 38px; }
+.pi-pantalla [id] { scroll-margin-top: 16px; }
+.pi-impulso { margin: 12px 0 0; padding: 14px 16px; background: var(--canvas); box-shadow: none; }
+.pi-impulso h4 { margin: 0 0 6px; }
+.pi-panel-edicion { margin-top: 12px; }
+.pi-pausa-vivo { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* Listas de motivos y propuestas dentro de las filas. */
+.pi-motivos,
+.pi-propuestas { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.pi-motivos li,
+.pi-propuestas li { font-size: 11.5px; }
+
+/* Filas compactas de Inertes: entidad e importe arriba, contexto abajo. */
+.pi-filas { margin-top: 4px; border-top: 1px solid var(--line); }
+.pi-fila-inerte { padding-left: 0; padding-right: 0; }
+.pi-fila-inerte .fila-compacta-contexto { margin-top: 4px; }
+.pi-sep { color: var(--muted); }
+.pi-detalle-fila { margin-top: 4px; }
+.pi-detalle-fila > summary { min-height: 40px; }
+.pi-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 8px 0 0; }
+.pi-datos dt { color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.pi-datos dd { margin: 2px 0 0; color: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pi-resumen-clases { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pi-resumen-clases li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.pi-resumen-clases strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Etiquetas de dato solo en movil. */
+.pi-dato-etiqueta { display: none; }
+
+@media (max-width: 40rem) {
+  .pi-pantalla .selector-plataforma-contenido { min-width: 0; }
+  .pi-resumen { padding: 14px; }
+  .pi-resumen-cabecera { flex-direction: column; gap: 8px; }
+  .pi-resumen-cabecera .chip-dx { align-self: flex-start; }
+  .pi-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pi-cifra strong { font-size: 18px; }
+  .pi-tabs { flex-wrap: wrap; overflow: visible; }
+  .pi-tabs a { min-height: 44px; }
+  .pi-filtro { display: flex; width: 100%; }
+  .pi-filtro select { width: 100%; max-width: 100%; }
+  .pi-tarjeta { padding: 14px; }
+
+  /* Tabla como lista: la entidad y su importe en la primera linea, el
+     contexto y la etiqueta de diagnostico en la segunda. */
+  .pi-tabla { overflow-x: visible; }
+  .pi-tabla > table { min-width: 0; }
+  .pi-lista thead { display: none; }
+  .pi-lista,
+  .pi-lista tbody { display: block; }
+  .pi-lista tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pi-lista tr:last-child { border-bottom: 0; }
+  .pi-lista td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; text-align: left; }
+  .pi-lista .num { text-align: left; }
+  .pi-dato-etiqueta { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .pi-lista td .mutado { font-size: 11.5px; }
+
+  /* Candidatos y sin pedido: casilla y entidad arriba, campos abajo. */
+  .pi-lista-candidatos td:nth-child(1),
+  .pi-lista-sin-pedido td:nth-child(1) { grid-area: 1 / 2; justify-self: end; }
+  .pi-lista-candidatos td:nth-child(2),
+  .pi-lista-sin-pedido td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-candidatos td:nth-child(3) { grid-area: 2 / 1; }
+  .pi-lista-candidatos td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-candidatos td:nth-child(5),
+  .pi-lista-sin-pedido td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-sin-pedido td:nth-child(1) { grid-area: 1 / 2; }
+  .pi-lista-sin-pedido td:nth-child(2) { grid-area: 1 / 1; }
+  .pi-lista-sin-pedido td:nth-child(3) { grid-area: 2 / 1 / 3 / 3; }
+
+  /* Retiros: anuncio y fecha arriba, motivo y SKU despues, accion al final. */
+  .pi-lista-retiros td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-retiros td:nth-child(4) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-retiros td:nth-child(1) { grid-area: 2 / 1; justify-self: start; padding: 2px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 600; }
+  .pi-lista-retiros td:nth-child(3) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-retiros td:nth-child(5) { grid-area: 3 / 1 / 4 / 3; }
+
+  /* Meta por producto: producto y meta arriba; margen y motivo abajo. */
+  .pi-lista-decisiones td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-decisiones td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-decisiones td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
+  .pi-lista-decisiones td:nth-child(5) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-decisiones td:nth-child(5) .pi-motivos { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
+  .pi-lista-decisiones td:nth-child(5) .pi-motivos li { padding: 2px 7px; border-radius: 6px; background: var(--neutral-soft); color: var(--muted); font-weight: 600; }
+  .pi-lista-decisiones td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+
+  /* Pausa por producto: producto y gasto observado arriba; actuable y
+     confirmados despues; el detalle queda debajo. */
+  .pi-lista-pausas td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-pausas td:nth-child(2) { grid-area: 1 / 2; text-align: right; font-variant-numeric: tabular-nums; }
+  .pi-lista-pausas td:nth-child(3) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
+  .pi-lista-pausas td:nth-child(6) { grid-area: 2 / 2; text-align: right; font-size: 11.5px; }
+  .pi-lista-pausas td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-pausas td:nth-child(5) { grid-area: 4 / 1 / 5 / 3; }
+  .pi-lista-pausas td:nth-child(7) { grid-area: 5 / 1 / 6 / 3; }
+
+  /* Lotes de archivado: dos columnas de cifras por linea. */
+  .pi-lista-lotes td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-lotes td:nth-child(2) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-lotes td:nth-child(3) { grid-area: 2 / 1; }
+  .pi-lista-lotes td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-lotes td:nth-child(5) { grid-area: 3 / 1; }
+  .pi-lista-lotes td:nth-child(6) { grid-area: 3 / 2; text-align: right; }
+  .pi-lista-lotes td:nth-child(3)::before { content: "Planeado "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes td:nth-child(4)::before { content: "Archivadas "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes td:nth-child(5)::before { content: "Fallidas "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes td:nth-child(6)::before { content: "Repuesto "; color: var(--muted); font-weight: 400; }
+
+  .pi-fila-inerte { padding: 12px 0; }
+  .pi-fila-inerte .fila-compacta-entidad { font-size: 14px; }
+  .pi-fila-inerte .fila-compacta-importe { font-size: 13px; }
+}
