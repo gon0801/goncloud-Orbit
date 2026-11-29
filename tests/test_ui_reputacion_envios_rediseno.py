@@ -235,6 +235,17 @@ def test_reputacion_selector_preserva_filtros_y_marca_la_actual():
     assert todas is not None and "seleccionada" not in todas.group(0)
 
 
+def test_reputacion_movil_muestra_la_fecha_del_dato():
+    """La tabla (unica con `metric_date`) se oculta en movil: la fila compacta
+    debe decir de cuando son los datos para que no parezcan actuales."""
+    html = _render_reputacion()
+    filas = re.findall(
+        r'<article class="fila-compacta rep-fila-movil"[^>]*>(.*?)</article>', html, re.S
+    )
+    assert filas, "faltan las filas compactas de movil"
+    assert "dato del 6 sep" in filas[0]
+
+
 # ---------------------------------------------------------------------------
 # Envios renderizados con la semilla real de la API
 # ---------------------------------------------------------------------------
@@ -300,3 +311,76 @@ def test_envios_selector_filtra_por_plataforma_conservando_la_vista(monkeypatch)
 
         vacio = cliente.get("/envios?q=no-existe-9q2x").text
         assert "Sin envíos con esta vista y estos filtros." in vacio
+
+
+def _tarjeta_html(html: str, ref: str) -> str:
+    hallado = re.search(
+        rf'<article class="envio-tarjeta" data-envio="{ref}".*?</article>', html, re.S
+    )
+    assert hallado, f"falta la tarjeta de {ref}"
+    return hallado.group(0)
+
+
+def _texto(fragmento: str) -> str:
+    return " ".join(re.sub(r"<[^>]+>", " ", fragmento).split())
+
+
+def _plazo(html: str, ref: str) -> str:
+    hallado = re.search(
+        r'<div class="envio-plazo[^"]*"[^>]*>(.*?)</div>', _tarjeta_html(html, ref), re.S
+    )
+    assert hallado, f"falta el plazo de {ref}"
+    return _texto(hallado.group(1))
+
+
+def _detalle(html: str, ref: str) -> str:
+    hallado = re.search(
+        r'<details class="envio-detalle">(.*?)</details>', _tarjeta_html(html, ref), re.S
+    )
+    assert hallado, f"falta el detalle de {ref}"
+    return _texto(hallado.group(1))
+
+
+def test_envios_plazo_destaca_el_que_corre_en_el_estado(monkeypatch):
+    """`fecha_limite` usa despacho solo antes de salir y entrega en ruta. La
+    tarjeta elegia por presencia de fecha y destacaba un despacho viejo junto
+    a una alerta de entrega; el historico debe quedar solo en el detalle."""
+    from test_api_envios import AHORA, D, H, _base, _corrida, _meli  # noqa: PLC0415
+
+    from app.envios.store import guardar  # noqa: PLC0415
+
+    with _base(monkeypatch) as (conn, cliente):
+        run = _corrida(conn, "envios_meli", "meli", 1 * H)
+        en_ruta = _meli(
+            "900",
+            "1900",
+            "shipped",
+            despachar_antes_de=AHORA - 7 * D,
+            entrega_limite_el=AHORA - 1 * D,
+            entrega_prometida_el=AHORA - 2 * D,
+            pedido_creado_el=AHORA - 5 * D,
+        )
+        sin_plazo = _meli(
+            "901",
+            "1901",
+            "shipped",
+            "waiting_for_withdrawal",
+            despachar_antes_de=AHORA - 7 * D,
+            entrega_limite_el=AHORA - 1 * D,
+            pedido_creado_el=AHORA - 5 * D,
+        )
+        guardar(conn, [en_ruta, sin_plazo], observed_at=AHORA - H, run_id=run)
+        conn.execute("SET ROLE app_read")
+        html = cliente.get("/envios?vista=todos").text
+
+        plazo = _plazo(html, "900")
+        assert "Entrega límite" in plazo
+        assert "Despachar antes de" not in plazo
+        # El historico sigue disponible en el detalle.
+        assert "Despachar antes de" in _detalle(html, "900")
+
+        # Estado sin plazo corriendo: ninguna fecha historica se destaca.
+        plazo_sin = _plazo(html, "901")
+        assert "Sin plazo activo" in plazo_sin
+        assert "Entrega límite" not in plazo_sin
+        assert "Despachar antes de" not in plazo_sin

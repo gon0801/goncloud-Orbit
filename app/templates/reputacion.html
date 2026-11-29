@@ -142,7 +142,7 @@
         <span class="fila-compacta-importe">{% if li.rating is none %}<span class="mutado">—</span>{% else %}<span class="rep-rating">{{ li.rating }}</span> <span class="mutado">/ 5</span>{% endif %}</span>
       </div>
       <div class="fila-compacta-contexto">
-        {{ li.platform | etiqueta("plataforma") }} ·
+        {{ li.platform | etiqueta("plataforma") }} · dato del {{ li.metric_date | fecha_corta }} ·
         {% if li.review_count is none %}—{% else %}{{ li.review_count | numero }} reviews{% endif %} ·
         {% if li.tendencia == "sube" %}<span class="chip ok">sube</span>
         {% elif li.tendencia == "baja" %}<span class="chip alerta">baja</span>

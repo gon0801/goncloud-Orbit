@@ -12,6 +12,9 @@
   'problema': 'alerta', 'en_devolucion': 'alerta', 'devuelto': 'alerta',
   'cancelado': '', 'cerrado_sin_confirmar': '', 'sin_clasificar': ''
 } %}
+{# Plazos que corren por estado, espejo de app/envios/estado.py::fecha_limite. #}
+{% set estados_despacho = ('pendiente', 'por_despachar') %}
+{% set estados_entrega = ('en_camino', 'en_reparto', 'problema', 'en_devolucion') %}
 {# Una plataforma por vista (bloque 1). «Todas» conserva la vista completa
    que la pantalla traia por defecto; elegir una plataforma reusa el filtro
    GET existente y conserva vista, tipo, estado y busqueda. #}
@@ -128,10 +131,14 @@
           <span class="chip envio-chip{% if tonos_estado.get(e.estado) %} envio-chip-{{ tonos_estado.get(e.estado) }}{% endif %}">{{ e.estado | etiqueta("estado_envio") }}</span>
         </div>
         <div class="envio-plazo{% if e.motivo %} envio-plazo-alerta{% endif %}">
-          {% if e.despachar_antes_de %}<span>Despachar antes de: {{ e.despachar_antes_de | fecha_hora }}</span>
-          {% elif e.entrega_limite_el %}<span>Entrega límite: {{ e.entrega_limite_el | fecha_hora }}</span>
-          {% elif e.entrega_prometida_el %}<span>Entrega prometida: {{ e.entrega_prometida_el | fecha_hora }}</span>
-          {% else %}<span class="mutado">Sin plazo reportado</span>{% endif %}
+          {# Mismo plazo que `estado.fecha_limite`: despachar antes de salir;
+             entregar en ruta, con problema o en devolucion. En estados sin
+             plazo activo no se destaca una fecha historica. #}
+          {% if e.estado in estados_despacho and e.despachar_antes_de %}<span>Despachar antes de: {{ e.despachar_antes_de | fecha_hora }}</span>
+          {% elif e.estado in estados_entrega and (e.entrega_limite_el or e.entrega_prometida_el) %}
+            {% if e.entrega_limite_el %}<span>Entrega límite: {{ e.entrega_limite_el | fecha_hora }}</span>
+            {% else %}<span>Entrega prometida: {{ e.entrega_prometida_el | fecha_hora }}</span>{% endif %}
+          {% else %}<span class="mutado">Sin plazo activo</span>{% endif %}
         </div>
       </div>
       <div class="envio-paquete">
