@@ -15,9 +15,9 @@ Los tokens `--o-bg`, `--o-card`, `--o-ac`, `--o-ac2`, `--o-sombra` y
 `.grupo-metricas` y `.accion-primaria` comparten la jerarquía visual sin
 reemplazar ids, names, `data-*`, formularios, APIs ni handlers funcionales.
 
-El sidebar presenta Resumen, Campañas y los grupos Oportunidades, Decisiones,
+El sidebar presenta Resumen, Campañas, los grupos Oportunidades, Decisiones,
 Rendimiento, Catálogo y Configuración (Plataformas, Temporadas de venta y Goals
-de campaña), seguidos de Salud. Cada grupo usa
+de campaña), y cierra con Salud. Cada grupo usa
 `nav.subnavegacion`: el padre lleva `aria-current="true"` y el destino exacto
 `aria-current="page"`. La tab bar móvil tiene cinco controles —Resumen,
 Campañas, Oportunidades, Decisiones y Más—. `button#nav-mas-toggle` abre
@@ -38,9 +38,10 @@ una acción de Campañas, no una sección adicional.
 - **Catálogo:** `/precios`, `/reputacion` y `/familias`. Compuerta, cobertura,
   reputación y clasificación de productos usan `.catalogo-resumen` sin tarjetas
   vacías cuando la configuración es ilegible.
-- **Sistema:** `/salud` y `/settings`. Las tarjetas por plataforma y la sesión
-  de configuración usan `.sistema-resumen`; goals, caps, tabs, gráficas y
-  autenticación permanecen intactos.
+- **Sistema:** `/salud` y las tres vistas de Configuración (`/settings`,
+  `/settings/temporadas` y `/settings/goals`). Las tarjetas por plataforma y la
+  sesión de configuración usan `.sistema-resumen`; goals, caps, calendario,
+  tabs, gráficas y autenticación permanecen intactos.
 
 ## Reglas de datos y operaciones
 

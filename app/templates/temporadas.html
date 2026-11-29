@@ -136,6 +136,7 @@
     {% for p in plataformas %}
     <section class="tarjeta settings-plataforma temporadas-plataforma"
       id="plataforma-{{ p.plataforma }}" data-plataforma="{{ p.plataforma }}"
+      data-temporada-plataforma="{{ p.plataforma }}"
       {% if p.plataforma != inicial %}hidden{% endif %}>
       <div class="temporadas-plataforma-cab">
         <h2>Aplicación en {{ p.plataforma | etiqueta("plataforma") }}</h2>
