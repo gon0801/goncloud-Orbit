@@ -65,6 +65,9 @@ def test_subnavegacion_movil_usa_select_nativo_y_conserva_enlaces():
     )
     assert select is not None, "falta el selector nativo de subnavegacion"
     assert 'aria-label="Secciones de Oportunidades"' in select.group(0)
+    ir = re.search(r'<button[^>]*id="subnavegacion-ir"[^>]*>Ir</button>', bloque)
+    assert ir is not None, "falta el boton Ir que confirma la seccion elegida"
+    assert 'type="button"' in ir.group(0)
     opciones = re.findall(r'<option value="([^"]+)"([^>]*)>', select.group(0))
     enlaces = re.findall(r'<a href="([^"]+)"', bloque)
     assert [valor for valor, _ in opciones] == enlaces
@@ -137,7 +140,7 @@ def test_selector_plataforma_escala_a_cualquier_numero_de_canales():
 
 def test_shell_cablea_select_movil_y_hoja_de_plataforma():
     """El JS abre y cierra la hoja inferior con boton, clic fuera, Escape y
-    devuelve el foco; el select movil navega al destino elegido."""
+    devuelve el foco; el select movil solo navega al confirmar con «Ir»."""
     node = shutil.which("node")
     if not node:
         if "CI" in os.environ:
@@ -183,6 +186,7 @@ const boton = new Nodo("disparador");
 const hoja = new Nodo("hoja");
 const selector = new Nodo("selector");
 const select = new Nodo("subnavegacion-select");
+const ir = new Nodo("subnavegacion-ir");
 selector.trigger = boton;
 selector.hoja = hoja;
 hoja.primerEnlace = enlace;
@@ -195,7 +199,11 @@ global.document = {
   despachar(tipo, evento) {
     for (const fn of this.escuchas[tipo] || []) fn(evento);
   },
-  getElementById(id) { return id === "subnavegacion-select" ? select : null; },
+  getElementById(id) {
+    if (id === "subnavegacion-select") return select;
+    if (id === "subnavegacion-ir") return ir;
+    return null;
+  },
   querySelectorAll(sel) { return sel === "[data-selector-plataforma]" ? [selector] : []; },
 };
 global.Orbit = { getJson() { return Promise.reject(new Error("API caida")); } };
@@ -204,7 +212,9 @@ document.escuchas.DOMContentLoaded[0]();
 
 select.value = "/campanas";
 select.despachar("change");
-assert.deepEqual(navegado, ["/campanas"], "el select movil navega al value elegido");
+assert.deepEqual(navegado, [], "el select no navega al cambiar: las flechas no deben cargar");
+ir.despachar("click");
+assert.deepEqual(navegado, ["/campanas"], "el boton Ir navega al value elegido");
 
 boton.despachar("click");
 assert.equal(hoja.hidden, false, "el disparador abre la hoja inferior");

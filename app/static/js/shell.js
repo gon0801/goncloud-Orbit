@@ -29,11 +29,14 @@ document.addEventListener("DOMContentLoaded", function () {
   configurarMas();
 
   // Subnavegacion movil: en escritorio mandan los enlaces del nav; en movil el
-  // mismo grupo se elige con un select nativo y se navega a su value.
+  // mismo grupo se elige con un select nativo. No se navega al cambiar el
+  // value: en Chrome las flechas sobre el select cerrado lo cambian y
+  // disparan change sin que el usuario confirme. Se navega solo con «Ir».
   function configurarSubnavegacion() {
     const select = document.getElementById("subnavegacion-select");
-    if (!select) return;
-    select.addEventListener("change", function () {
+    const ir = document.getElementById("subnavegacion-ir");
+    if (!select || !ir) return;
+    ir.addEventListener("click", function () {
       if (select.value) window.location.assign(select.value);
     });
   }

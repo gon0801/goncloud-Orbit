@@ -408,6 +408,7 @@ body[data-pantalla="productos-sin-clics"] td ul { margin: 0; padding-left: 16px;
   .subnavegacion-movil { display: flex; align-items: center; gap: 10px; }
   .subnavegacion-movil label { flex: none; color: var(--muted); font-size: 12px; }
   .subnavegacion-select { display: block; flex: 1; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; }
+  .subnavegacion-ir { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
   main { padding: 16px 14px calc(84px + env(safe-area-inset-bottom, 0px)); }
   .header-acciones { flex-wrap: nowrap; gap: 8px; }
   .tarjeta, .grafica { padding: 14px 12px; }

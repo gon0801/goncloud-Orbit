@@ -179,6 +179,14 @@ def test_subnavegacion_movil_es_select_de_al_menos_44_y_sin_scroll_horizontal():
     assert any("display: block" in regla and "min-height: 44px" in regla for regla in select), (
         "el select nativo movil debe medir al menos 44 px"
     )
+    ir = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.subnavegacion-ir\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("min-height: 44px" in regla for regla in ir), (
+        "el boton Ir que confirma la seccion movil debe medir al menos 44 px"
+    )
     subnav = [
         regla.group(1)
         for bloque in bloques

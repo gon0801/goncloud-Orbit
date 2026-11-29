@@ -1143,5 +1143,17 @@
   "1141": "Activas canonicas. UNA definicion por plataforma, usada por la cobertura y por…",
   "1142": "La cuenta del dia y la historia de CADA unidad, por `listing_id`. Una llamada…",
   "1143": "La observacion propia mas reciente en `(despues_de, hasta]`: es lo que cierra…",
-  "1144": "orbit"
+  "1144": "orbit",
+  "1145": "Cleanup.md",
+  "1146": "Doctor.md",
+  "1147": "Drive.md",
+  "1148": "Launch.md",
+  "1149": "Hechos observables del ledger de UNA operacion de una fila.",
+  "1150": "ui.js",
+  "1151": "Cara de lectura. No abre credenciales ni red: sirve en la pantalla.",
+  "1152": "Cara de LECTURA de una plataforma: solo base, sin red ni credenciales. Sirve…",
+  "1153": "Activas canonicas. UNA definicion por plataforma, usada por la cobertura y por…",
+  "1154": "La cuenta del dia y la historia de CADA unidad, por `listing_id`. Una llamada…",
+  "1155": "La observacion propia mas reciente en `(despues_de, hasta]`: es lo que cierra…",
+  "1156": "orbit"
 }

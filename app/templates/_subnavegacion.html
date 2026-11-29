@@ -4,7 +4,8 @@
   <a href="{{ href }}"{% if pantalla == id %} aria-current="page"{% endif %}>{{ nombre }}</a>
   {% endfor %}
   {# En movil las pestanas con scroll se ocultan y el mismo grupo se elige con
-     un select nativo; shell.js navega al value elegido. #}
+     un select nativo. No se navega al cambiar el value (las flechas del
+     teclado lo cambiarian sin confirmar): shell.js navega solo con «Ir». #}
   <div class="subnavegacion-movil">
     <label for="subnavegacion-select">Sección</label>
     <select id="subnavegacion-select" class="subnavegacion-select" aria-label="Secciones de {{ grupo[0] }}">
@@ -12,6 +13,7 @@
       <option value="{{ href }}"{% if pantalla == id %} selected{% endif %}>{{ nombre }}</option>
       {% endfor %}
     </select>
+    <button type="button" id="subnavegacion-ir" class="subnavegacion-ir" aria-label="Ir a la sección elegida">Ir</button>
   </div>
 </nav>
 {% endif %}
