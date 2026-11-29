@@ -1,0 +1,21 @@
+# D-I — Resultado recuperado del servidor (2026-11-19 08:45 UTC)
+
+Origen: `/mnt/data/appdata/orbit/recordatorios/ventas-usd.out` y `ventas-usd.txt` en `goncloud` (timestamp `Nov 19 08:45 UTC`).
+
+## ventas-usd.out
+```text
+BEGIN
+t
+ROLLBACK
+```
+
+## ventas-usd.txt
+```text
+<b>[Orbit] Ya hay ventas de Estados Unidos con su importe en dólares</b>
+El libro de las 08:15 UTC ya guardó al menos una venta de Amazon Estados Unidos con su importe en dólares. Desde ahora cada venta nueva de US lo guarda.
+<pre>
+BEGIN
+t
+ROLLBACK
+</pre>
+```

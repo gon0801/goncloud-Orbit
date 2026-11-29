@@ -1,0 +1,21 @@
+# D-F.5 — Resultado recuperado del servidor (2026-11-19 08:45 UTC)
+
+Origen: `/mnt/data/appdata/orbit/recordatorios/dia-en-curso.out` y `dia-en-curso.txt` en `goncloud` (timestamp `Nov 19 08:45 UTC`).
+
+## dia-en-curso.out
+```text
+BEGIN
+t
+ROLLBACK
+```
+
+## dia-en-curso.txt
+```text
+<b>[Orbit] Mercado Libre Ads ya no guarda el día en curso</b>
+La copia de Mercado Libre Ads de las 08:15 UTC guardó solo días que ya terminaron en México. El día que va en curso se descarta y entra completo en la copia del día siguiente.
+<pre>
+BEGIN
+t
+ROLLBACK
+</pre>
+```
