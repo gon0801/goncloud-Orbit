@@ -195,6 +195,10 @@ body[data-pantalla="cortes"] .propuesta-evidencia .fila-compacta-importe {
   overflow-wrap: anywhere;
 }
 
+body[data-pantalla="cortes"] .propuesta-evidencia-detalle {
+  margin-top: 3px;
+}
+
 body[data-pantalla="cortes"] .propuesta-evidencia small {
   display: block;
   margin-top: 3px;
@@ -372,14 +376,33 @@ body[data-pantalla="cortes"] .cortes-acciones-fila {
   }
 
   body[data-pantalla="cortes"] .propuesta-evidencia {
+    display: contents;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-evidencia .fila-compacta-importe {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
     text-align: right;
   }
 
-  body[data-pantalla="cortes"] .propuesta-evidencia small {
-    display: none;
+  body[data-pantalla="cortes"] .propuesta-evidencia-detalle {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 0;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-evidencia-detalle small {
+    display: inline;
+    margin-top: 0;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-evidencia .chip-dx {
+    margin-top: 0;
   }
 
   body[data-pantalla="cortes"] .propuesta-entidad small {
@@ -404,17 +427,17 @@ body[data-pantalla="cortes"] .cortes-acciones-fila {
 
   body[data-pantalla="cortes"] .propuesta-hermanas {
     grid-column: 1 / -1;
-    grid-row: 6;
+    grid-row: 5;
   }
 
   body[data-pantalla="cortes"] .propuesta-aplicacion {
     grid-column: 1 / -1;
-    grid-row: 5;
+    grid-row: 6;
   }
 
   body[data-pantalla="cortes"] .propuesta-acciones {
     grid-column: 1 / -1;
-    grid-row: 6;
+    grid-row: 7;
     justify-self: stretch;
     padding-top: 8px;
     border-top: 1px solid var(--line);

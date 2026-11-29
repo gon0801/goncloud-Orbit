@@ -49,12 +49,18 @@
   <div class="propuesta-evidencia">
     {% if item.indicador %}
     <span class="fila-compacta-importe">{{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }}</span>
-    <small>{{ item.indicador.ordenes | numero }} ordenes{% if item.indicador.clics is defined and item.indicador.clics is not none %} · {{ item.indicador.clics | numero }} clics{% endif %}</small>
     {% else %}
     <span class="fila-compacta-importe mutado">—</span>
-    <small>sin ventas en la ventana</small>
     {% endif %}
-    {% if item.destino and item.destino.motivo %}<small class="chip-dx chip-dx-info">{{ item.destino.motivo_es }}</small>{% endif %}
+    <div class="propuesta-evidencia-detalle">
+      {% if item.indicador %}
+      <small>{{ item.indicador.ordenes | numero }} ordenes{% if item.indicador.clics is defined and item.indicador.clics is not none %} · {{ item.indicador.clics | numero }} clics{% endif %}</small>
+      {% else %}
+      {# El lector no entrega metricas para toda pausa: no se deduce cero. #}
+      <small>sin evidencia disponible</small>
+      {% endif %}
+      {% if item.destino and item.destino.motivo %}<span class="chip-dx chip-dx-info">{{ item.destino.motivo_es }}</span>{% endif %}
+    </div>
   </div>
   <div class="propuesta-aplicacion">
     {% if item.modo == "shadow" %}

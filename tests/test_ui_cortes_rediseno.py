@@ -194,6 +194,7 @@ def test_cortes_filas_compactas_en_movil_sin_overflow_horizontal():
     html = _render(_ctx())
     assert 'class="fila-compacta-entidad"' in html
     assert 'class="fila-compacta-importe"' in html or 'class="propuesta-importe' in html
+    assert 'class="propuesta-evidencia-detalle"' in html
     assert "chip-dx" in html
 
     css = _CSS.read_text(encoding="utf-8")
@@ -202,6 +203,37 @@ def test_cortes_filas_compactas_en_movil_sin_overflow_horizontal():
     assert "grid-template-columns" in bloque
     assert re.search(r"minmax\(0,\s*1fr\)", bloque), "la fila movil no acota el ancho"
     assert ".propuesta-detalle" in bloque or "propuesta-detalle" in bloque
+
+
+def test_cortes_sin_indicador_no_afirma_cero_ventas():
+    """El lector no entrega metricas para toda pausa: un indicador ausente es
+    «sin evidencia disponible», nunca «sin ventas»."""
+    html = _render(_ctx())
+    assert "sin ventas en la ventana" not in html
+    assert "sin evidencia disponible" in html
+
+
+def test_cortes_compacto_muestra_evidencia_y_no_superpone_hermanas():
+    """En compacto los pedidos, clics y motivo del destino no se ocultan, y el
+    aviso de hermanas no comparte fila con el boton Rechazar."""
+    css = _CSS.read_text(encoding="utf-8")
+    bloque = _bloque_media(css, "75rem")
+    assert ".propuesta-evidencia-detalle" in bloque
+    assert re.search(r"\.propuesta-evidencia-detalle\s*\{[^}]*grid-column:\s*1\s*/\s*-1", bloque), (
+        "la evidencia detallada debe ocupar el ancho completo"
+    )
+    assert not re.search(r"\.propuesta-evidencia small\s*\{[^}]*display:\s*none", bloque), (
+        "no se oculta la evidencia en compacto"
+    )
+
+    hermanas = re.search(r"\.propuesta-hermanas\s*\{([^}]+)\}", bloque)
+    acciones = re.search(r"\.propuesta-acciones\s*\{([^}]+)\}", bloque)
+    assert hermanas and acciones
+
+    def fila(reglas: str) -> str:
+        return re.search(r"grid-row:\s*(\d+)", reglas).group(1)
+
+    assert fila(hermanas.group(1)) != fila(acciones.group(1)), "hermanas tapa Rechazar"
 
 
 def test_cortes_compacto_entra_antes_de_que_la_cuadricula_recorte_el_boton():
