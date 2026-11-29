@@ -76,13 +76,12 @@ html[data-tema="noche"] .chip-tipo-negativo { background: #431407; color: #FDBA7
 html[data-tema="noche"] .chip-tipo-captura { background: #1E3A8A; color: #BFDBFE; }
 html[data-tema="noche"] .decisiones-tabla-cab { background: #17171d; }
 
-/* Movil: entidad e importe en la primera linea; contexto y etiqueta en la
-   segunda. Sin tabla ni columnas heredadas. */
-@media (max-width: 40rem) {
-  .decisiones-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Tableta y movil: la fila se apila segun el ancho disponible de la lista, no
+   segun el ancho de la ventana. Con la barra lateral visible a 768 px la
+   entidad perderia su columna, asi que el corte entra antes de 60rem. */
+@media (max-width: 60rem) {
+  .decisiones-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .decisiones-kpis .kpi { border-right: 0; border-bottom: 1px solid var(--line); }
-  .decisiones-kpis .kpi:nth-child(2n) { border-right: 0; }
-  .decisiones-kpis .kpi:last-child { grid-column: 1 / -1; border-bottom: 0; }
   .decisiones-filtros { display: block; }
   .decisiones-filtros .seg { display: flex; flex-wrap: nowrap; margin-bottom: 10px; }
   .decisiones-buscar { display: flex; }
@@ -102,6 +101,11 @@ html[data-tema="noche"] .decisiones-tabla-cab { background: #17171d; }
   .decisiones-target { text-align: left; }
   .decisiones-hora { text-align: right; }
   .decisiones-grupo-items { padding: 0 14px 12px; }
+}
+
+@media (max-width: 40rem) {
+  .decisiones-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .decisiones-kpis .kpi:last-child { grid-column: 1 / -1; border-bottom: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -245,12 +245,15 @@ def test_css_movil_compacto_y_tema_noche_en_ambas_pantallas():
     assert 'html[data-tema="noche"]' in decisiones
     assert 'html[data-tema="noche"]' in contribucion
 
+    # La fila compacta entra desde 60rem: a 768 px la barra lateral sigue
+    # visible y la entidad perderia su columna con el grid de escritorio.
     bloque_dec = re.search(
-        r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        r"@media\s*\(\s*max-width:\s*60rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
         decisiones,
     )
-    assert bloque_dec is not None, "Decisiones necesita el corte movil de 40rem"
+    assert bloque_dec is not None, "Decisiones necesita el corte de 60rem"
     assert "display: flex" in bloque_dec.group(0)
+    assert ".decisiones-tabla-cab { display: none; }" in bloque_dec.group(0)
 
     bloque_contrib = re.search(
         r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
@@ -259,3 +262,15 @@ def test_css_movil_compacto_y_tema_noche_en_ambas_pantallas():
     assert bloque_contrib is not None, "Contribucion necesita el corte movil de 40rem"
     assert "display: grid" in bloque_contrib.group(0)
     assert "min-width: 0" in bloque_contrib.group(0)
+
+
+def test_contribucion_sin_js_conserva_enlaces_y_escala_movil(monkeypatch):
+    html = _contribucion_html(monkeypatch)
+    noscript = html.split('class="contribucion-noscript"', 1)[1].split("</nav>", 1)[0]
+    assert "?plataforma=amazon_mx" in noscript
+    assert "?plataforma=amazon_us" in noscript
+    assert 'aria-current="page"' in noscript
+    assert 'class="contribucion-escala-movil"' in html
+    escala = html.split('class="contribucion-escala-movil"', 1)[1].split("</div>", 1)[0]
+    assert "contribucion-eje-max" in escala
+    assert "contribucion-eje-cero" in escala

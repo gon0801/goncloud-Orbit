@@ -31,6 +31,14 @@
   {% include "_selector_plataforma.html" %}
 
   <section class="contribucion-plataformas rendimiento-resumen" aria-label="Contribución por plataforma">
+  <noscript>
+    <nav class="contribucion-noscript" aria-label="Elegir plataforma">
+      <strong>Elegir plataforma</strong>
+      {% for op in selector_plataformas %}
+      <a href="{{ op.href }}"{% if op.id == seleccion.actual.id %} class="seleccionada" aria-current="page"{% endif %}>{{ op.nombre }}{% if op.detalle %} · {{ op.detalle }}{% endif %}</a>
+      {% endfor %}
+    </nav>
+  </noscript>
   {% for p in plataformas %}
     <article class="tarjeta contribucion-tarjeta superficie" id="contribucion-card-{{ p.id }}"{% if p.id != seleccion.actual.id %} hidden{% endif %}>
       <div class="contribucion-cab seccion-encabezado">
@@ -55,6 +63,16 @@
 
       {% if p.id == seleccion.actual.id %}
       {% if p.filas %}
+      <div class="contribucion-escala-movil">
+        <span class="contribucion-eje" aria-hidden="true">
+          {% if p.eje.mostrar_min %}<span class="num contribucion-eje-min">{{ p.eje.min_texto }}</span>{% endif %}
+          <svg class="contribucion-eje-cero-svg" width="100%" height="17">
+            <text class="num contribucion-eje-cero" x="{{ p.eje.cero_clase }}%" y="14" text-anchor="middle">0</text>
+          </svg>
+          <span class="num contribucion-eje-max">{{ p.eje.max_texto }}</span>
+        </span>
+        <span class="contribucion-eje-titulo">Rango de contribución · {{ p.moneda }}</span>
+      </div>
       <div class="tabla-scroll" role="region" aria-label="Tabla de contribución {{ p.nombre }}" tabindex="0">
       <table class="contribucion-tabla">
         <colgroup>

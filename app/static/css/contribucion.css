@@ -20,6 +20,8 @@
 .contribucion-clases strong { color: var(--ink); }
 .contribucion-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .contribucion-tarjeta .leyenda { font-size: 11.5px; color: var(--muted); }
+.contribucion-escala-movil { display: none; }
+.contribucion-noscript { display: none; }
 .contribucion-explica { margin: 0 0 18px; max-width: 760px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
 /* Tabla real: la barra de rango conserva los hooks SVG del diseno anterior. */
@@ -76,6 +78,13 @@ html[data-tema="noche"] .contribucion-linea-cero { stroke: #6B7280; }
 
 @media (max-width: 40rem) {
   .contribucion-plataformas.rendimiento-resumen { margin-bottom: 12px; }
+  /* Sin JS el disparador no abre la hoja: los enlaces GET quedan visibles. */
+  .contribucion-noscript { display: block; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .contribucion-noscript strong { display: block; padding: 4px 6px 8px; color: var(--muted); font-size: 12px; }
+  .contribucion-noscript a { display: block; min-height: 44px; padding: 10px 8px; border-radius: 8px; color: var(--ink); }
+  .contribucion-noscript a.seleccionada { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  /* El eje comun no cabe en la cabecera oculta: se repite arriba de las filas. */
+  .contribucion-escala-movil { display: block; margin: 0 14px 6px; }
   .contribucion-cab { align-items: flex-start; }
   .contribucion-cab > .num { flex: 1 1 100%; }
   /* La tabla se vuelve fila compacta: campana e importe arriba, rango y

@@ -8,7 +8,7 @@ Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
 ## Sub-features
 
 - `contribucion-nav` abre `/contribucion` desde el nav y marca `aria-current="page"`.
-- `contribucion-selector` `div.selector-plataforma-layout` envuelve el rail compartido (`_selector_plataforma.html`) y el contenido. El rail de 190 px lista todas las plataformas con `?plataforma=<id>`; en movil el rail se oculta y el disparador abre la hoja inferior con opciones de al menos 48 px. Una plataforma por vista: la pedida queda visible y las demas llevan el atributo `hidden` con su resumen (segmentos y leyenda), sin tabla. La tabla solo se renderiza para la plataforma visible. Sin `?plataforma=`, manda la primera con filas; si ninguna tiene, la primera del payload. Un id desconocido cae en esa misma.
+- `contribucion-selector` `div.selector-plataforma-layout` envuelve el rail compartido (`_selector_plataforma.html`) y el contenido. El rail de 190 px lista todas las plataformas con `?plataforma=<id>`; en movil el rail se oculta y el disparador abre la hoja inferior con opciones de al menos 48 px. Sin JavaScript, `noscript nav.contribucion-noscript` deja los mismos enlaces GET visibles en movil. Una plataforma por vista: la pedida queda visible y las demas llevan el atributo `hidden` con su resumen (segmentos y leyenda), sin tabla. La tabla solo se renderiza para la plataforma visible. Sin `?plataforma=`, manda la primera con filas; si ninguna tiene, la primera del payload. Un id desconocido cae en esa misma.
 - `contribucion-resumen` una sola `section.contribucion-plataformas.rendimiento-resumen` agrupa una tarjeta por plataforma (`article.contribucion-tarjeta.superficie#contribucion-card-amazon_us` / `-amazon_mx`) con
   moneda, numero de campanas, rango de fechas, barra segmentada
   (`div.contribucion-segmentos`), conteo por clase (`ul.contribucion-clases`) y
@@ -24,7 +24,9 @@ Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
   barra de rango y Datos; solo se dibuja en la plataforma visible. En escritorio
   vive dentro de `.tabla-scroll`; a 40rem
   la tabla se reflota como fila compacta (campana e importe en la primera linea,
-  rango y datos debajo) sin scroll horizontal.
+  rango y datos debajo) sin scroll horizontal. La cabecera se oculta, asi que
+  `div.contribucion-escala-movil` repite el eje (minimo, cero, maximo) arriba de
+  las filas con los mismos valores de `p.eje`.
 - `contribucion-barra` `td.contribucion-col-barra` dibuja `span.contribucion-barra`
   con `<svg class="contribucion-barra-svg">` que contiene `rect.contribucion-rango`
   o `rect.contribucion-punto` cuando minimo = maximo; una fila sin dato no dibuja
