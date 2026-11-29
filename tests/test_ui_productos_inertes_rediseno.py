@@ -313,6 +313,69 @@ def test_dato_ausente_es_raya_y_las_monedas_no_se_mezclan():
     assert re.search(r'fila-compacta-importe">\s*<span class="mutado">—</span>', cero)
 
 
+def test_tabla_anidada_de_grupos_conserva_thead_y_orden_de_columnas():
+    """F1: la tabla de hojas dentro de «Grupos donde aplicaría» no es una
+    `.pi-lista`; conserva su thead y el orden Keyword/Target/Veredicto y vive
+    en su propio contenedor con scroll y etiqueta accesible."""
+    dp = _dp()
+    dp["productos"] = [
+        {
+            "product_id": 1,
+            "nombre": "Collar demo",
+            "sku": "PV-COLLAR",
+            "meta_pct": "4.00",
+            "margen_pct": "8.00",
+            "margen_desde": "2026-01-01",
+            "margen_hasta": "2026-09-01",
+            "motivos": [],
+            "grupos": [
+                {
+                    "grupo_id": 9,
+                    "grupo": "Grupo collar",
+                    "campana": "Campana P",
+                    "domina_goal": False,
+                    "hojas": [
+                        {
+                            "hoja_id": 101,
+                            "texto": "collar plata",
+                            "target_vigente": "10.00",
+                            "procedencia_vigente": "margen_plataforma",
+                            "veredicto_actual": "Mantener · Dentro de banda",
+                            "target_con_meta": "8.80",
+                            "veredicto_con_meta": "Mover · Acos sobre target",
+                            "cambia": True,
+                        },
+                        {
+                            "hoja_id": 102,
+                            "texto": "collar oro",
+                            "target_vigente": None,
+                            "procedencia_vigente": None,
+                            "veredicto_actual": "—",
+                            "target_con_meta": "9.10",
+                            "veredicto_con_meta": "Mantener · Dentro de banda",
+                            "cambia": False,
+                        },
+                    ],
+                }
+            ],
+        }
+    ]
+    html = _render("productos_sin_clics.html", **_ctx_productos(decisiones_producto=dp))
+    assert '<details data-grupo="9">' in html
+    grupo = html.split('<details data-grupo="9">', 1)[1].split("</details>", 1)[0]
+    assert (
+        "<thead><tr><th>Keyword o target</th><th>Target hoy</th><th>Veredicto hoy</th>"
+        "<th>Target con meta</th><th>Veredicto con meta</th></tr></thead>" in grupo
+    )
+    assert '<tr data-entidad="101">' in grupo and '<tr data-entidad="102">' in grupo
+    assert "collar plata" in grupo and "collar oro" in grupo
+    assert 'class="tabla-scroll pi-tabla-anidada"' in grupo
+    assert 'aria-label="Keywords y targets del grupo"' in grupo
+    # Solo la tabla exterior es lista movil; la anidada no hereda esa clase.
+    assert 'class="pi-lista pi-lista-decisiones"' in html
+    assert 'class="pi-lista' not in grupo
+
+
 def test_css_del_rediseno_es_movil_sin_overflow():
     css = (RAIZ / "app" / "static" / "css" / "productos_inertes.css").read_text(encoding="utf-8")
     assert "@media (max-width: 40rem)" in css
@@ -320,6 +383,13 @@ def test_css_del_rediseno_es_movil_sin_overflow():
     assert ".pi-tabla > table { min-width: 0; }" in css
     assert ".fila-compacta-entidad" in css
     assert "white-space: nowrap" not in css
+    # F1: las reglas moviles solo tocan los hijos directos de la lista; la
+    # tabla anidada conserva thead y celdas.
+    assert ".pi-lista > tbody > tr > td" in css
+    assert ".pi-lista-decisiones > tbody > tr > td" in css
+    assert ".pi-lista > tbody > tr > td .pi-tabla-anidada" in css
+    assert ".pi-lista thead" not in css
+    assert ".pi-lista-decisiones td" not in css
 
 
 def test_estados_vacios_se_conservan():

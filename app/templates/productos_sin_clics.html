@@ -240,7 +240,7 @@
           <details data-grupo="{{ gr.grupo_id }}">
             <summary><span data-dato-libre>{{ gr.grupo }}</span> <span class="mutado"><span data-dato-libre>{{ gr.campana }}</span> · {{ gr.hojas | length }} keywords y targets</span>{% if gr.domina_goal %} <span class="chip">manda la meta de campaña</span>{% endif %}</summary>
             {% if gr.hojas %}
-            <div class="tabla-scroll">
+            <div class="tabla-scroll pi-tabla-anidada" role="region" aria-label="Keywords y targets del grupo" tabindex="0">
             <table>
               <thead><tr><th>Keyword o target</th><th>Target hoy</th><th>Veredicto hoy</th><th>Target con meta</th><th>Veredicto con meta</th></tr></thead>
               <tbody>

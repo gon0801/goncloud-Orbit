@@ -78,66 +78,73 @@
      contexto y la etiqueta de diagnostico en la segunda. */
   .pi-tabla { overflow-x: visible; }
   .pi-tabla > table { min-width: 0; }
-  .pi-lista thead { display: none; }
+  /* Solo los hijos directos de la tabla-lista: la tabla anidada del grupo
+     (#decisiones-tabla details table) conserva su thead y su orden. */
+  .pi-lista > thead { display: none; }
   .pi-lista,
-  .pi-lista tbody { display: block; }
-  .pi-lista tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
-  .pi-lista tr:last-child { border-bottom: 0; }
-  .pi-lista td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; text-align: left; }
-  .pi-lista .num { text-align: left; }
+  .pi-lista > tbody { display: block; }
+  .pi-lista > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pi-lista > tbody > tr:last-child { border-bottom: 0; }
+  .pi-lista > tbody > tr > td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; text-align: left; }
+  .pi-lista > tbody > tr > td.num { text-align: left; }
   .pi-dato-etiqueta { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-  .pi-lista td .mutado { font-size: 11.5px; }
+  .pi-lista > tbody > tr > td .mutado { font-size: 11.5px; }
 
   /* Candidatos y sin pedido: casilla y entidad arriba, campos abajo. */
-  .pi-lista-candidatos td:nth-child(1),
-  .pi-lista-sin-pedido td:nth-child(1) { grid-area: 1 / 2; justify-self: end; }
-  .pi-lista-candidatos td:nth-child(2),
-  .pi-lista-sin-pedido td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
-  .pi-lista-candidatos td:nth-child(3) { grid-area: 2 / 1; }
-  .pi-lista-candidatos td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
-  .pi-lista-candidatos td:nth-child(5),
-  .pi-lista-sin-pedido td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; }
-  .pi-lista-sin-pedido td:nth-child(1) { grid-area: 1 / 2; }
-  .pi-lista-sin-pedido td:nth-child(2) { grid-area: 1 / 1; }
-  .pi-lista-sin-pedido td:nth-child(3) { grid-area: 2 / 1 / 3 / 3; }
+  .pi-lista-candidatos > tbody > tr > td:nth-child(1),
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(1) { grid-area: 1 / 2; justify-self: end; }
+  .pi-lista-candidatos > tbody > tr > td:nth-child(2),
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-candidatos > tbody > tr > td:nth-child(3) { grid-area: 2 / 1; }
+  .pi-lista-candidatos > tbody > tr > td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-candidatos > tbody > tr > td:nth-child(5),
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(1) { grid-area: 1 / 2; }
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(2) { grid-area: 1 / 1; }
+  .pi-lista-sin-pedido > tbody > tr > td:nth-child(3) { grid-area: 2 / 1 / 3 / 3; }
 
   /* Retiros: anuncio y fecha arriba, motivo y SKU despues, accion al final. */
-  .pi-lista-retiros td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
-  .pi-lista-retiros td:nth-child(4) { grid-area: 1 / 2; text-align: right; }
-  .pi-lista-retiros td:nth-child(1) { grid-area: 2 / 1; justify-self: start; padding: 2px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 600; }
-  .pi-lista-retiros td:nth-child(3) { grid-area: 2 / 2; text-align: right; }
-  .pi-lista-retiros td:nth-child(5) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-retiros > tbody > tr > td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-retiros > tbody > tr > td:nth-child(4) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-retiros > tbody > tr > td:nth-child(1) { grid-area: 2 / 1; justify-self: start; padding: 2px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 600; }
+  .pi-lista-retiros > tbody > tr > td:nth-child(3) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-retiros > tbody > tr > td:nth-child(5) { grid-area: 3 / 1 / 4 / 3; }
 
   /* Meta por producto: producto y meta arriba; margen y motivo abajo. */
-  .pi-lista-decisiones td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
-  .pi-lista-decisiones td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
-  .pi-lista-decisiones td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
-  .pi-lista-decisiones td:nth-child(5) { grid-area: 2 / 2; text-align: right; }
-  .pi-lista-decisiones td:nth-child(5) .pi-motivos { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
-  .pi-lista-decisiones td:nth-child(5) .pi-motivos li { padding: 2px 7px; border-radius: 6px; background: var(--neutral-soft); color: var(--muted); font-weight: 600; }
-  .pi-lista-decisiones td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(5) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(5) .pi-motivos { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(5) .pi-motivos li { padding: 2px 7px; border-radius: 6px; background: var(--neutral-soft); color: var(--muted); font-weight: 600; }
+  .pi-lista-decisiones > tbody > tr > td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
 
   /* Pausa por producto: producto y gasto observado arriba; actuable y
      confirmados despues; el detalle queda debajo. */
-  .pi-lista-pausas td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
-  .pi-lista-pausas td:nth-child(2) { grid-area: 1 / 2; text-align: right; font-variant-numeric: tabular-nums; }
-  .pi-lista-pausas td:nth-child(3) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
-  .pi-lista-pausas td:nth-child(6) { grid-area: 2 / 2; text-align: right; font-size: 11.5px; }
-  .pi-lista-pausas td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
-  .pi-lista-pausas td:nth-child(5) { grid-area: 4 / 1 / 5 / 3; }
-  .pi-lista-pausas td:nth-child(7) { grid-area: 5 / 1 / 6 / 3; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(2) { grid-area: 1 / 2; text-align: right; font-variant-numeric: tabular-nums; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(3) { grid-area: 2 / 1; color: var(--muted); font-size: 11.5px; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(6) { grid-area: 2 / 2; text-align: right; font-size: 11.5px; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(5) { grid-area: 4 / 1 / 5 / 3; }
+  .pi-lista-pausas > tbody > tr > td:nth-child(7) { grid-area: 5 / 1 / 6 / 3; }
 
   /* Lotes de archivado: dos columnas de cifras por linea. */
-  .pi-lista-lotes td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
-  .pi-lista-lotes td:nth-child(2) { grid-area: 1 / 2; text-align: right; }
-  .pi-lista-lotes td:nth-child(3) { grid-area: 2 / 1; }
-  .pi-lista-lotes td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
-  .pi-lista-lotes td:nth-child(5) { grid-area: 3 / 1; }
-  .pi-lista-lotes td:nth-child(6) { grid-area: 3 / 2; text-align: right; }
-  .pi-lista-lotes td:nth-child(3)::before { content: "Planeado "; color: var(--muted); font-weight: 400; }
-  .pi-lista-lotes td:nth-child(4)::before { content: "Archivadas "; color: var(--muted); font-weight: 400; }
-  .pi-lista-lotes td:nth-child(5)::before { content: "Fallidas "; color: var(--muted); font-weight: 400; }
-  .pi-lista-lotes td:nth-child(6)::before { content: "Repuesto "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(2) { grid-area: 1 / 2; text-align: right; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(3) { grid-area: 2 / 1; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(5) { grid-area: 3 / 1; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(6) { grid-area: 3 / 2; text-align: right; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(3)::before { content: "Planeado "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(4)::before { content: "Archivadas "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(5)::before { content: "Fallidas "; color: var(--muted); font-weight: 400; }
+  .pi-lista-lotes > tbody > tr > td:nth-child(6)::before { content: "Repuesto "; color: var(--muted); font-weight: 400; }
+
+  /* Tabla anidada de «Grupos donde aplicaría»: conserva thead y columnas y
+     hace su propio scroll, sin desbordar el documento. */
+  .pi-lista > tbody > tr > td .pi-tabla-anidada { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .pi-lista > tbody > tr > td .pi-tabla-anidada > table { min-width: 560px; }
 
   .pi-fila-inerte { padding: 12px 0; }
   .pi-fila-inerte .fila-compacta-entidad { font-size: 14px; }
