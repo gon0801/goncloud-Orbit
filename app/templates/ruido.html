@@ -79,7 +79,7 @@
       {% endfor %}
     </section>
 
-    <details class="analisis-panel superficie">
+    <details class="analisis-panel superficie" open>
       <summary class="analisis-panel-cab">
         <h3 class="analisis-panel-titulo">Cuánto bajó cada puja</h3>
         <span class="mutado">Últimos 90 días</span>
@@ -89,9 +89,9 @@
         <div class="analisis-fila">
           <span class="analisis-entidad">
             <span data-dato-libre>{{ item.nombre or "Keyword o producto sin nombre" }}</span>
-            {%- if item.campana %}<small>{{ item.campana }}</small>{% endif %}
+            {%- if item.campana %}<small data-dato-libre>{{ item.campana }}</small>{% endif %}
           </span>
-          <span class="analisis-importe">{{ item.razon | porcentaje_ui }}</span>
+          <span class="analisis-importe">Quedó en {{ item.razon | porcentaje_ui }}</span>
           <span class="analisis-contexto">Puja: {{ item.bid_base | dinero }} antes, {{ item.bid_hoy | dinero }} hoy ({{ item.moneda }}).</span>
         </div>
         {% else %}

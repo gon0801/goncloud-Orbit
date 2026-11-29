@@ -141,7 +141,13 @@ def test_ruido_usa_resumen_y_filas_compactas_con_etiqueta_semantica():
     assert 'class="chip-dx' in html
     assert "De práctica, no aplicadas: 3." in html
     assert "arras para boda" in html
-    assert "48.57 %" in html
+    assert "<small data-dato-libre>Campana A</small>" in html
+    assert "Quedó en 48.57 %" in html
+    # La reduccion no se oculta: el panel de encogimiento nace abierto.
+    assert html.count('<details class="analisis-panel superficie" open>') == 1
+    assert html.index('<details class="analisis-panel superficie" open>') < html.index(
+        "Cuánto bajó cada puja"
+    )
     assert "/donde-poner-el-dinero" not in html
 
 
@@ -180,7 +186,11 @@ def test_dinero_deja_las_tablas_para_escritorio_y_marca_las_etiquetas_moviles():
     )
     assert "<table" in html
     assert 'data-etiqueta="Uso"' in html
+    assert 'data-etiqueta="Estrategia"' in html
     assert 'data-etiqueta="Gasto"' in html
+    assert 'tabindex="0"' in html
+    assert 'role="region"' in html
+    assert 'aria-label="Presupuesto por campaña"' in html
     assert "Cambiar presupuesto" in html
 
 
