@@ -1,0 +1,463 @@
+/* Propuestas (`/cortes` y `/propuestas`): rediseno v3.
+   Solo tokens del sistema visual compartido (dia y noche). La pantalla no
+   fija canales ni plataformas: los nombres llegan por datos y el color
+   semantico vive en los chips de diagnostico, nunca en los importes. */
+
+body[data-pantalla="cortes"] {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+body[data-pantalla="cortes"] .cortes-resumen {
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+}
+
+body[data-pantalla="cortes"] .cortes-resumen p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+body[data-pantalla="cortes"] .cortes-resumen .chip-dx {
+  margin-top: 10px;
+}
+
+/* Panel de la cola: cabecera con conteo, grupos y filas. */
+body[data-pantalla="cortes"] .propuestas-panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+body[data-pantalla="cortes"] .propuestas-cabeza > div {
+  min-width: 0;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabeza h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabeza h3 .chip {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+body[data-pantalla="cortes"] .propuestas-conteo {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuestas-nota {
+  margin: 0;
+  flex: none;
+  max-width: 15rem;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  text-wrap: pretty;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabecera,
+body[data-pantalla="cortes"] .propuesta-fila {
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 0.8fr) minmax(220px, 1.25fr) minmax(180px, 1fr)
+    minmax(160px, 0.9fr) 92px;
+  gap: 14px;
+  align-items: start;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabecera {
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+body[data-pantalla="cortes"] .propuestas-cabecera span:last-child {
+  text-align: right;
+}
+
+body[data-pantalla="cortes"] .propuestas-grupo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+body[data-pantalla="cortes"] .propuestas-grupo-punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--warn);
+}
+
+body[data-pantalla="cortes"] .propuestas-grupo-crece .propuestas-grupo-punto {
+  background: var(--good);
+}
+
+body[data-pantalla="cortes"] .propuestas-grupo-cuenta {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+body[data-pantalla="cortes"] .propuestas-grupo-vacio {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+body[data-pantalla="cortes"] .propuesta-fila {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+body[data-pantalla="cortes"] .propuesta-fila:last-of-type {
+  border-bottom: 0;
+}
+
+body[data-pantalla="cortes"] .propuesta-accion strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+body[data-pantalla="cortes"] .propuesta-hermanas {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-entidad,
+body[data-pantalla="cortes"] .propuesta-evidencia,
+body[data-pantalla="cortes"] .propuesta-aplicacion {
+  min-width: 0;
+}
+
+body[data-pantalla="cortes"] .propuesta-entidad .fila-compacta-entidad {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-entidad small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-evidencia .fila-compacta-importe {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-evidencia small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-evidencia .chip-dx {
+  margin-top: 6px;
+}
+
+body[data-pantalla="cortes"] .propuesta-aplicacion strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+body[data-pantalla="cortes"] .propuesta-aplicacion small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+body[data-pantalla="cortes"] .propuesta-acciones {
+  justify-self: end;
+}
+
+body[data-pantalla="cortes"] .propuesta-acciones button[data-vetar] {
+  touch-action: manipulation;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* Divulgacion progresiva: el panel del veto nace oculto ([hidden] global). */
+body[data-pantalla="cortes"] .propuesta-detalle {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+body[data-pantalla="cortes"] .propuesta-detalle form > p:first-child {
+  color: var(--bad);
+  font-size: 12.5px;
+}
+
+body[data-pantalla="cortes"] .propuesta-detalle p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+
+body[data-pantalla="cortes"] .cortes-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+body[data-pantalla="cortes"] .cortes-campos .form-campo {
+  font-size: 11.5px;
+}
+
+body[data-pantalla="cortes"] .senal-jev {
+  padding: 0 18px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+body[data-pantalla="cortes"] .senal-jev .action-row {
+  padding: 10px 0;
+}
+
+/* Estado vacio y paneles secundarios (campanas y bloqueos). */
+body[data-pantalla="cortes"] .cortes-vacio {
+  padding: 18px;
+}
+
+body[data-pantalla="cortes"] .cortes-vacio p,
+body[data-pantalla="cortes"] .cortes-panel-vacio {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-vacio {
+  padding: 14px 18px;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario {
+  margin-top: 16px;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario .tabla-scroll {
+  border-radius: 0 0 12px 12px;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario th,
+body[data-pantalla="cortes"] .cortes-panel-secundario td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body[data-pantalla="cortes"] .cortes-panel-secundario td {
+  font-size: 12.5px;
+}
+
+body[data-pantalla="cortes"] .cortes-pausa {
+  padding: 14px 18px;
+}
+
+body[data-pantalla="cortes"] .cortes-pausa p {
+  margin: 0 0 10px;
+}
+
+body[data-pantalla="cortes"] .cortes-acciones-fila button {
+  touch-action: manipulation;
+}
+
+body[data-pantalla="cortes"] .cortes-acciones-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Tableta: la misma fila compacta, sin las cinco columnas del escritorio. */
+@media (max-width: 64rem) {
+  body[data-pantalla="cortes"] .propuestas-cabecera {
+    display: none;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: start;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-entidad,
+  body[data-pantalla="cortes"] .propuesta-accion {
+    display: contents;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-entidad .fila-compacta-entidad {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 15px;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-evidencia {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    text-align: right;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-evidencia small {
+    display: none;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-entidad small {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-chips {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-accion strong {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-hermanas {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-aplicacion {
+    grid-column: 1 / -1;
+    grid-row: 5;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-acciones {
+    grid-column: 1 / -1;
+    grid-row: 6;
+    justify-self: stretch;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  body[data-pantalla="cortes"] .propuesta-acciones button[data-vetar] {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  body[data-pantalla="cortes"] .senal-jev {
+    padding: 0 14px 12px;
+  }
+}
+
+/* Telefono (390 px): fila mas apretada, sin scroll horizontal de pagina. */
+@media (max-width: 40rem) {
+  body[data-pantalla="cortes"] .cortes-resumen {
+    padding: 14px;
+  }
+
+  body[data-pantalla="cortes"] .propuestas-cabeza {
+    padding: 12px 14px;
+  }
+
+  body[data-pantalla="cortes"] .propuestas-nota {
+    display: none;
+  }
+
+  body[data-pantalla="cortes"] .propuestas-grupo {
+    padding: 8px 14px;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 14px;
+  }
+
+  body[data-pantalla="cortes"] .propuesta-detalle {
+    padding: 12px;
+  }
+
+  body[data-pantalla="cortes"] .cortes-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body[data-pantalla="cortes"] .cortes-campos .form-campo input {
+    min-height: 44px;
+  }
+}

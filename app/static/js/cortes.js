@@ -122,6 +122,19 @@ function postBloqueo(form) {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+  // Divulgacion progresiva: el boton abre y cierra su panel. El panel nace
+  // con `hidden` en el servidor (nada de formularios ni tokens a la vista) y
+  // aqui solo se alterna; `aria-expanded` mantiene el estado anunciado.
+  function alternar(boton, panel) {
+    var abrir = panel.hidden;
+    panel.hidden = !abrir;
+    boton.setAttribute("aria-expanded", abrir ? "true" : "false");
+    if (abrir) {
+      var campo = panel.querySelector("input, select, textarea, button");
+      if (campo) campo.focus({ preventScroll: true });
+    }
+  }
+
   [
     ["data-vetar", "form-"],
     ["data-descartar", "descarte-"],
@@ -131,9 +144,10 @@ document.addEventListener("DOMContentLoaded", function () {
     ["data-reanudar", "reanudar-"],
   ].forEach(function (par) {
     document.querySelectorAll("button[" + par[0] + "]").forEach(function (boton) {
+      boton.setAttribute("aria-expanded", "false");
       boton.addEventListener("click", function () {
-        var fila = document.getElementById(par[1] + boton.getAttribute(par[0]));
-        if (fila) fila.hidden = !fila.hidden;
+        var panel = document.getElementById(par[1] + boton.getAttribute(par[0]));
+        if (panel) alternar(boton, panel);
       });
     });
   });
