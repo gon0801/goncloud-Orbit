@@ -488,3 +488,162 @@ body[data-pantalla="cortes"] .cortes-acciones-fila {
     min-height: 44px;
   }
 }
+
+/* MELI ADS 01 (M5): seccion de Mercado Libre en Propuestas. Reutiliza el panel
+   y los componentes de fila compacta, con prefijo propio .meli-ads-* para no
+   tocar la cola de Amazon ni sus selectores (cortes-fila). */
+body[data-pantalla="cortes"] .meli-ads {
+  margin-top: 24px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-panel > .chip-dx {
+  margin: 0 18px 12px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-lista {
+  display: flex;
+  flex-direction: column;
+}
+
+body[data-pantalla="cortes"] .meli-ads-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
+  gap: 8px 16px;
+  align-items: start;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+
+body[data-pantalla="cortes"] .meli-ads-entidad {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-resumen {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-dinero {
+  text-align: right;
+}
+
+body[data-pantalla="cortes"] .meli-ads-acciones {
+  justify-self: end;
+}
+
+body[data-pantalla="cortes"] .meli-ads-detalle {
+  grid-column: 1 / -1;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-bloqueos,
+body[data-pantalla="cortes"] .meli-ads-historial {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px 6px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-bloqueos h4,
+body[data-pantalla="cortes"] .meli-ads-historial h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-bloqueos table,
+body[data-pantalla="cortes"] .meli-ads-historial table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+body[data-pantalla="cortes"] .meli-ads-bloqueos th,
+body[data-pantalla="cortes"] .meli-ads-bloqueos td,
+body[data-pantalla="cortes"] .meli-ads-historial th,
+body[data-pantalla="cortes"] .meli-ads-historial td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+body[data-pantalla="cortes"] .meli-ads-bloqueos th,
+body[data-pantalla="cortes"] .meli-ads-historial th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Movil y tabletas: la fila de MeLi apila accion y entidad y deja el importe
+   junto al boton, sin scroll horizontal. */
+@media (max-width: 60rem) {
+  body[data-pantalla="cortes"] .meli-ads-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-accion,
+  body[data-pantalla="cortes"] .meli-ads-entidad {
+    grid-column: 1 / -1;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-dinero {
+    grid-column: 1;
+    text-align: left;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-acciones {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-detalle {
+    padding: 10px 0 0;
+  }
+
+  /* Las dos tablas informativas se apilan en movil: la causa y el resultado
+     largos no caben en tres columnas a 390 px y el lector no debe arrastrar
+     para leer una ganadora. */
+  body[data-pantalla="cortes"] .meli-ads-bloqueos thead,
+  body[data-pantalla="cortes"] .meli-ads-historial thead {
+    display: none;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-bloqueos table,
+  body[data-pantalla="cortes"] .meli-ads-historial table,
+  body[data-pantalla="cortes"] .meli-ads-bloqueos tbody,
+  body[data-pantalla="cortes"] .meli-ads-historial tbody,
+  body[data-pantalla="cortes"] .meli-ads-bloqueos tr,
+  body[data-pantalla="cortes"] .meli-ads-historial tr,
+  body[data-pantalla="cortes"] .meli-ads-bloqueos td,
+  body[data-pantalla="cortes"] .meli-ads-historial td {
+    display: block;
+    width: auto;
+  }
+
+  /* `dashboard.css` fija min-width: 640px a toda tabla dentro de
+     `.tabla-scroll`; apilada a 390 px esa medida obliga a arrastrar. */
+  body[data-pantalla="cortes"] .meli-ads-bloqueos table,
+  body[data-pantalla="cortes"] .meli-ads-historial table {
+    min-width: 0;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-bloqueos tr,
+  body[data-pantalla="cortes"] .meli-ads-historial tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-bloqueos td,
+  body[data-pantalla="cortes"] .meli-ads-historial td {
+    border: 0;
+    padding: 2px 0;
+  }
+
+  body[data-pantalla="cortes"] .meli-ads-bloqueos td[data-campo]::before,
+  body[data-pantalla="cortes"] .meli-ads-historial td[data-campo]::before {
+    content: attr(data-campo) ": ";
+    color: var(--muted);
+  }
+}

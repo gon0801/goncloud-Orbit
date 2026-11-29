@@ -226,6 +226,150 @@
 {% endif %}
 </section>
 
+{# MELI ADS 01 (M5): propuestas de Mercado Libre, SOLO lectura. La seccion solo
+   existe con el modo `live`: fuera de el la proyeccion ni consulta las tablas
+   de MeLi Ads. Nada de esta seccion escribe en Mercado Libre ni notifica. #}
+{% if meli_ads and meli_ads.visible %}
+<section class="meli-ads" data-meli-ads aria-label="Mercado Libre Ads">
+  <div class="propuestas-panel meli-ads-panel" data-meli-ads-panel>
+    <div class="propuestas-cabeza">
+      <div>
+        <h3>Mercado Libre Ads <span class="chip">{{ "meli" | etiqueta("plataforma") }}</span></h3>
+        {% if meli_ads.fecha_corte %}
+        <p class="propuestas-conteo" data-meli-ads-fecha>Datos al {{ meli_ads.fecha_corte | fecha_corta }}</p>
+        {% else %}
+        <p class="propuestas-conteo" data-meli-ads-fecha>Sin corrida de propuestas en vivo todavía</p>
+        {% endif %}
+      </div>
+      <p class="propuestas-nota">Solo lectura: aquí no se aplica nada en Mercado Libre.</p>
+    </div>
+    {% if meli_ads.aviso_atraso %}
+    <p class="chip-dx chip-dx-aviso" data-meli-ads-atraso>Los datos de Mercado Libre llevan más de dos días de atraso.</p>
+    {% endif %}
+    {% if not meli_ads.disponible %}
+    <p class="chip-dx chip-dx-aviso" data-meli-ads-disponible="false">Las propuestas de Mercado Libre no se pudieron leer por ahora: el resto de la pantalla sigue igual.</p>
+    {% endif %}
+
+    {% if meli_ads.abiertas %}
+    <div class="meli-ads-lista">
+      {% for prop in meli_ads.abiertas %}
+      <article class="meli-ads-fila" data-meli-propuesta="{{ prop.id }}" data-tipo="{{ prop.tipo }}">
+        <div class="meli-ads-accion">
+          <strong>{{ prop.tipo_texto }}</strong>
+          <small class="mutado" data-dato-libre>{{ prop.accion_humana }}</small>
+        </div>
+        <div class="meli-ads-entidad">
+          <strong class="fila-compacta-entidad" data-dato-libre>{{ prop.titulo }}</strong>
+          <small class="fila-compacta-contexto">
+            <span class="mono" translate="no">#{{ prop.entidad_id }} · propuesta #{{ prop.id }}</span>
+            · Mercado Libre · {{ prop.estado_texto }}
+            {% if prop.permalink %} · <a href="{{ prop.permalink }}" target="_blank" rel="noopener noreferrer">Ver publicación</a>{% endif %}
+          </small>
+          <p class="meli-ads-resumen" data-dato-libre>{{ prop.resumen }}</p>
+        </div>
+        <div class="meli-ads-dinero">
+          {% if prop.dinero %}
+          <span class="fila-compacta-importe">{{ prop.dinero | dinero }} {{ prop.moneda }}</span>
+          {% else %}
+          <span class="fila-compacta-importe mutado">—</span>
+          {% endif %}
+        </div>
+        <div class="meli-ads-acciones">
+          <button type="button" data-descartar-meli="{{ prop.id }}" aria-expanded="false" aria-controls="descarte-meli-{{ prop.id }}">Descartar</button>
+        </div>
+        <div class="meli-ads-detalle" id="descarte-meli-{{ prop.id }}" hidden>
+          <form data-descarte-meli="{{ prop.id }}">
+            <p class="mutado">Descartar cierra esta propuesta en Orbit y no toca Mercado Libre: la campaña o el anuncio siguen como están. El descarte no se puede deshacer y bloquea la propuesta durante los días que pongas abajo.</p>
+            <div class="cortes-campos">
+              <label class="form-campo">Días <input type="number" name="dias" min="1" max="365" value="30"></label>
+              <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
+              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit">Confirmar descarte</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% elif meli_ads.disponible %}
+    <p class="cortes-panel-vacio">Sin propuestas de Mercado Libre pendientes.</p>
+    {% endif %}
+
+    {# Bloque informativo: ganadoras detenidas en MeLi. Nunca abre una accion de
+       Ads; solo explica por que no se anuncian. #}
+    {% if meli_ads.bloqueos %}
+    <div class="meli-ads-bloqueos" data-meli-ads-bloqueos>
+      <h4>Ganadoras detenidas en Mercado Libre</h4>
+      <p class="propuestas-conteo">Vendieron en los últimos 30 días y hoy no se anuncian. Es informativo: Orbit no las activa.</p>
+      <div class="tabla-scroll" role="region" aria-label="Ganadoras detenidas en Mercado Libre" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th>Publicación</th>
+            <th>Causa</th>
+            <th>Ventas 30d</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ganadora in meli_ads.bloqueos %}
+          <tr>
+            <td data-campo="Publicación" data-dato-libre>
+              {{ ganadora.titulo or ganadora.item_id }}
+              <span class="detalle-celda">Stock: {% if ganadora.stock is not none %}{{ ganadora.stock | numero }}{% else %}sin dato{% endif %}</span>
+              {% if ganadora.permalink %} · <a href="{{ ganadora.permalink }}" target="_blank" rel="noopener noreferrer">Ver publicación</a>{% endif %}
+            </td>
+            <td data-campo="Causa">{{ ganadora.causa_texto }}</td>
+            <td data-campo="Ventas 30d">{% if ganadora.ventas_30d %}{{ ganadora.ventas_30d | dinero }} MXN{% else %}<span class="mutado">—</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if meli_ads.historial %}
+    <div class="meli-ads-historial" data-meli-ads-historial>
+      <h4>Historial reciente</h4>
+      <p class="propuestas-conteo">Propuestas de Mercado Libre ya cerradas y, cuando maduró, su resultado a 14 días.</p>
+      <div class="tabla-scroll" role="region" aria-label="Historial de Mercado Libre" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th>Propuesta</th>
+            <th>Estado</th>
+            <th>Resultado a 14 días</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cierre in meli_ads.historial %}
+          <tr>
+            <td data-campo="Propuesta">
+              <span data-dato-libre>{{ cierre.titulo }}</span>
+              <span class="detalle-celda">{{ cierre.tipo_texto }}{% if cierre.cerrada_el %} · cerrada el {{ cierre.cerrada_el | fecha_corta }}{% endif %}</span>
+            </td>
+            <td data-campo="Estado"><span class="chip">{{ cierre.estado_texto }}</span></td>
+            <td data-campo="Resultado a 14 días">
+              {% if cierre.medicion %}
+              <small>14 días antes: {{ cierre.medicion.antes.cost | dinero }} MXN de gasto · después: {{ cierre.medicion.despues.cost | dinero }} MXN</small>
+              {% else %}
+              <span class="mutado">Sin medición todavía</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <section class="oportunidad-detalle" aria-label="Propuestas">
 {% if bloqueos_disponibles is defined and not bloqueos_disponibles %}
 <p class="chip-dx chip-dx-aviso" data-bloqueos-disponibles="false">Bloqueos Jev no disponibles por ahora.</p>

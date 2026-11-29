@@ -103,7 +103,11 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # cortacircuito y descarte), una linea cada una: +8 exacto sobre 1059.
     # P09 (ORBIT 19): vocabulario estado_oferta_destacada (5 estados + registro
     # + DOMINIOS_JS): +10 exacto sobre 1067.
-    "app/etiquetas.py": 1077,
+    # MELI ADS 01 M5: tres vocabularios humanos de la pantalla /cortes
+    # (tipo_propuesta_meli, estado_propuesta_meli, causa_retencion_meli) y las
+    # dos fuentes `meli_ads_detalle`/`meli_ads_backfill` en FUENTE_INGESTA:
+    # +35 exacto sobre 1077.
+    "app/etiquetas.py": 1112,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo congelado del motor puro de propuestas (incluye la

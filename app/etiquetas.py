@@ -34,6 +34,9 @@ Dominio = Literal[
     "estado_cola",
     "estado_campana",
     "estado_propuesta",
+    "tipo_propuesta_meli",
+    "estado_propuesta_meli",
+    "causa_retencion_meli",
     "estado_aviso",
     "motivo_propuesta_campana",
     "paso_bloqueo",
@@ -365,6 +368,33 @@ ESTADO_PROPUESTA: dict[str, str] = {
 
 ESTADO_AVISO: dict[str, str] = {"pending": "Por enviar", "sent": "Enviado"}
 
+# MELI ADS 01 (M5): propuestas de Mercado Libre Ads. Los tipos y estados son el
+# vocabulario sellado por los CHECK de `migrations/0106_meli_ads_01.sql`.
+TIPO_PROPUESTA_MELI: dict[str, str] = {
+    "subir_presupuesto": "Subir presupuesto",
+    "pausar_fuga_30d": "Pausar anuncio sin ventas",
+    "ajustar_acos_margen": "Revisar ACoS sobre margen",
+    "incluir_publicacion": "Activar publicación",
+}
+
+ESTADO_PROPUESTA_MELI: dict[str, str] = {
+    "abierta": "Abierta",
+    "aplicada_observada": "Aplicada en MeLi",
+    "obsoleta": "Ya no aplica",
+    "descartada": "Descartada",
+}
+
+# Causa de una ganadora detenida en MeLi (`politica._causa_detenida`). Sin la
+# palabra tecnica `hold`: la pantalla habla de publicaciones y de stock.
+CAUSA_RETENCION_MELI: dict[str, str] = {
+    "sin_stock": "Sin stock",
+    "publicacion_pausada": "Publicación pausada",
+    "publicacion_cerrada": "Publicación cerrada",
+    "moderacion": "En revisión de MeLi",
+    "hold_revisar_stock": "Detenida en MeLi (revisar stock o publicación)",
+}
+
+
 MOTIVO_PROPUESTA_CAMPANA: dict[str, str] = {
     "exceso_economico": "Gasta mucho más de lo que permite su meta",
     "bajo_limite": "Dentro de su límite",
@@ -659,6 +689,8 @@ FUENTE_INGESTA: dict[str, str] = {
     "spapi_fees": "Comisiones de Amazon",
     "spapi_inventario": "Inventario de Amazon",
     "envios_meli": "Envíos de Mercado Libre",
+    "meli_ads_detalle": "Publicidad de Mercado Libre",
+    "meli_ads_backfill": "Publicidad de Mercado Libre (histórico)",
 }
 
 REPORTE_ADS: dict[str, str] = {
@@ -964,6 +996,9 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "estado_cola": ESTADO_COLA,
     "estado_campana": ESTADO_CAMPANA,
     "estado_propuesta": ESTADO_PROPUESTA,
+    "tipo_propuesta_meli": TIPO_PROPUESTA_MELI,
+    "estado_propuesta_meli": ESTADO_PROPUESTA_MELI,
+    "causa_retencion_meli": CAUSA_RETENCION_MELI,
     "estado_aviso": ESTADO_AVISO,
     "motivo_propuesta_campana": MOTIVO_PROPUESTA_CAMPANA,
     "paso_bloqueo": PASO_BLOQUEO,

@@ -516,6 +516,8 @@ def pagina_cortes(request: Request, conn: ConexionLectura) -> HTMLResponse:
             "senal_disponible": datos.get("senal_disponible", True),
             "bloqueos_jev": datos["bloqueos_jev"],
             "bloqueos_disponibles": datos["bloqueos_disponibles"],
+            # MELI ADS 01 (M5): bloque de Mercado Libre (visible solo en live).
+            "meli_ads": datos.get("meli_ads"),
         },
     )
 

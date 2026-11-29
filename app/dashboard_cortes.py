@@ -327,12 +327,19 @@ def leer_cortes(conn) -> dict:
         logger.warning("cortes: bloqueos Jev ilegibles: %s", scrub(str(exc)))
         bloqueos_jev = {"interruptor": False, "plataformas": [], "bloqueos": []}
         bloqueos_disponibles = False
+    # MELI ADS 01 (M5): bloque aislado de Mercado Libre. `leer_propuestas_meli`
+    # cortocircuita fuera de `live` y atrapa cualquier fallo en su savepoint:
+    # esta pantalla jamas se rompe por las tablas de MeLi Ads.
+    from app.meli_ads.lectura import leer_propuestas_meli
+
+    meli_ads = leer_propuestas_meli(conn)
     return {
         "items": items,
         "propuestas_campana": propuestas,
         "senal_disponible": senal_disponible,
         "bloqueos_jev": bloqueos_jev,
         "bloqueos_disponibles": bloqueos_disponibles,
+        "meli_ads": meli_ads,
     }
 
 

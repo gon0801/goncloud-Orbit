@@ -111,7 +111,10 @@ document.addEventListener("DOMContentLoaded", function () {
   // Endpoint liviano (/chrome): evita disparar /cortes + /salud completos en cada pagina.
   leer("/api/dashboard/chrome").then(datos => {
     const prop = datos.propuestas || {};
-    const n = Number(prop.live) || 0;
+    // MELI ADS 01 (M5): el contador de Oportunidades suma las propuestas de
+    // Mercado Libre. `null` es "no visible / no se pudo leer", nunca un cero.
+    const meli = prop.meli == null ? 0 : Number(prop.meli) || 0;
+    const n = (Number(prop.live) || 0) + meli;
     const practica = Number(prop.shadow) || 0;
     const etiqueta = n + " pendientes (" + practica + " de práctica)";
     pintarBadge(contador, n, etiqueta);
