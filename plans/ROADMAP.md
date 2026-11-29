@@ -66,7 +66,7 @@ Esta tabla no es una cola de ejecución ni autorización. BIDS 02 ya entregó he
 
 ## Entregas integradas, cerradas o sustituidas
 
-**AUTO-03 entregado:** [DECISIONES PRODUCTO 01](decisiones-producto-01.md), A-I, `f86ed7dc`; [ORBIT 07](orbit-07-motor-decisiones.md), `7cf7c9ab`. La pausa por producto queda lista para vivo y en práctica por decisión documentada; el encendido del dueño no es implementación pendiente. [Spec](../docs/superpowers/specs/2026-10-24-decisiones-producto-design.md), [síntesis](../docs/evidencia/auto-03/plan/sintesis.md). No se autoriza por arrastre pausa económica de productos con ventas en grupos compartidos.
+**AUTO-03 entregado y encendido:** [DECISIONES PRODUCTO 01](decisiones-producto-01.md), A-I, `f86ed7dc`; [ORBIT 07](orbit-07-motor-decisiones.md), `7cf7c9ab`. La pausa por producto fue encendida en `live` por el dueño el **29-nov-2026 UTC** (`config_version 74`) en Amazon MX (`100` clics / `$500 MXN`) y Amazon US (`100` clics / `$40 USD`). [Acta](../docs/evidencia/auto-03/cierre-encendido-pausa-2026-11-29.md), [Spec](../docs/superpowers/specs/2026-10-24-decisiones-producto-design.md), [síntesis](../docs/evidencia/auto-03/plan/sintesis.md). No se autoriza por arrastre pausa económica de productos con ventas en grupos compartidos.
 
 **Base de noviembre integrada:** ARREGLOS 01 A-Z, ARREGLOS 02 A/D/B/C, ARREGLOS 03, CLARIDAD 01 y DISEÑOS 01 A/B/C, además de ORBIT 07. Runtime coincidente según huellas; los recibos específicos de migraciones/operación se consolidan sin reimplementar. SHA y límites en [la base integrada](ORDEN-IMPLEMENTACION.md#base-integrada-no-reejecutar).
 
