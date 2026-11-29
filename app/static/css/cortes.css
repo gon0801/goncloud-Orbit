@@ -526,6 +526,12 @@ body[data-pantalla="cortes"] .meli-ads-resumen {
   font-size: 12.5px;
 }
 
+body[data-pantalla="cortes"] .meli-ads-sugerencia {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
 body[data-pantalla="cortes"] .meli-ads-dinero {
   text-align: right;
 }

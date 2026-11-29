@@ -56,7 +56,8 @@ SELECT fecha_corte
 """
 _SQL_ABIERTAS = """
 SELECT id, tipo, nivel, entidad_id, titulo, accion_humana, resumen,
-       dinero_en_juego, moneda::text AS moneda, contexto, abierta_el
+       dinero_en_juego, moneda::text AS moneda, valores_sugeridos, contexto,
+       abierta_el
   FROM meli_ads_propuesta
  WHERE estado = 'abierta' AND modo = 'live'
  ORDER BY abierta_el DESC, id DESC
@@ -127,6 +128,24 @@ def _texto(valor: Any) -> str | None:
     return str(valor)
 
 
+def _sugeridos(fila: dict) -> dict:
+    sugeridos = fila.get("valores_sugeridos")
+    return sugeridos if isinstance(sugeridos, dict) else {}
+
+
+def _acos_sugerido(fila: dict) -> str | None:
+    """ACoS objetivo que el operador debe configurar, si la propuesta lo trae.
+
+    Solo la propuesta de campana lo guarda (`politica._ajustar_acos_campana`);
+    la variante sin ventas pide revisar una pausa y deja `acos_target` en
+    `None`, asi que aqui tambien queda `None` y la pantalla no inventa un
+    porcentaje que no existe (regla 3).
+    """
+    if fila["tipo"] != "ajustar_acos_margen" or fila["nivel"] != "campaign":
+        return None
+    return _texto(_sugeridos(fila).get("acos_target"))
+
+
 def _contexto(fila: dict) -> dict:
     contexto = fila.get("contexto")
     return contexto if isinstance(contexto, dict) else {}
@@ -144,6 +163,7 @@ def _propuesta_abierta(fila: dict) -> dict:
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
+        "acos_objetivo_pct": _acos_sugerido(fila),
         "permalink": _permalink_seguro(_contexto(fila).get("permalink")),
         "abierta_el": fila["abierta_el"].isoformat() if fila["abierta_el"] else None,
         "estado": "abierta",

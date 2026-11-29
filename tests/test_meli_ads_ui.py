@@ -99,6 +99,7 @@ def _propuesta(
     estado: str = "abierta",
     titulo: str = "Subir presupuesto de Campana",
     contexto: dict | None = None,
+    valores: dict | None = None,
     dinero: str | None = "288.0000",
     cerrada_el: dt.datetime | None = None,
     cierre_motivo: str | None = None,
@@ -110,8 +111,8 @@ def _propuesta(
         " contexto, evaluacion_id, abierta_el, cerrada_el, cierre_motivo, medicion_14d,"
         " medida_el)"
         " VALUES (%s, %s, %s, %s, %s, %s, 'Sube el presupuesto en Mercado Libre Ads',"
-        " 'La campana topa su presupuesto.', %s, 'MXN', '{}'::jsonb, '{}'::jsonb, %s, %s, %s,"
-        " %s, %s, %s, %s) RETURNING id",
+        " 'La campana topa su presupuesto.', %s, 'MXN', '{}'::jsonb, %s, %s, %s, %s, %s, %s,"
+        " %s, %s) RETURNING id",
         (
             tipo,
             nivel,
@@ -120,6 +121,7 @@ def _propuesta(
             estado,
             titulo,
             dinero,
+            Json(valores or {}),
             Json(contexto or {}),
             evaluacion_id,
             AHORA - dt.timedelta(days=3),
@@ -370,6 +372,65 @@ def test_live_pinta_la_seccion_mercado_libre_con_etiquetas_humanas(monkeypatch):
         # El enlace externo lleva rel seguro.
         assert f'href="{PERMALINK_SEGURO}"' in html
         assert 'rel="noopener noreferrer"' in html
+
+
+@_skip_db
+def test_live_muestra_el_acos_objetivo_sugerido_de_la_campana(monkeypatch):
+    """Devin (PR #834): el ajuste de campana guarda el ACoS recomendado en
+    `valores_sugeridos`; la tarjeta debe mostrarlo. La variante sin ventas
+    propone revisar una pausa y deja `acos_target` en None: no inventa un
+    porcentaje (regla 3)."""
+    with db_desde_template("orbit_meli_ui_acos", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _dsn,
+    ):
+        _config(conn, "live")
+        evaluacion = _evaluacion(conn)
+        con_objetivo = _propuesta(
+            conn,
+            evaluacion,
+            tipo="ajustar_acos_margen",
+            nivel="campaign",
+            entidad_id="CML1",
+            titulo="Revisar ACoS sobre margen: Campana MK",
+            valores={"acos_target": "21.25"},
+            dinero="2100.0000",
+        )
+        sin_objetivo = _propuesta(
+            conn,
+            evaluacion,
+            tipo="ajustar_acos_margen",
+            nivel="campaign",
+            entidad_id="CML2",
+            titulo="Revisar ACoS sobre margen: Campana sin ventas",
+            valores={"acos_target": None, "pausar": True},
+            dinero="2500.0000",
+        )
+        # La variante de anuncio guarda su propio campo (`acos_objetivo_pct`),
+        # no `acos_target`: la proyeccion de campana no debe exponerlo.
+        de_anuncio = _propuesta(
+            conn,
+            evaluacion,
+            tipo="ajustar_acos_margen",
+            nivel="item",
+            entidad_id="MLM77",
+            titulo="Revisar ACoS sobre margen: Camisa",
+            valores={"acos_objetivo_pct": "30"},
+            dinero="600.0000",
+        )
+
+        cliente = _cliente(conn, monkeypatch)
+        api = cliente.get("/api/dashboard/cortes").json()
+        por_id = {prop["id"]: prop for prop in _datos_meli(api)["abiertas"]}
+        assert por_id[con_objetivo]["acos_objetivo_pct"] == "21.25"
+        assert por_id[sin_objetivo]["acos_objetivo_pct"] is None
+        # Un nivel item jamas expone el campo: el ACoS objetivo es de campana.
+        assert por_id[de_anuncio]["acos_objetivo_pct"] is None
+
+        html = cliente.get("/cortes").text
+        seccion = html[html.index("data-meli-ads") : html.index('class="oportunidad-detalle"')]
+        assert "ACoS objetivo sugerido: 21.25 %" in seccion
+        assert seccion.count("ACoS objetivo sugerido") == 1
 
 
 @_skip_db

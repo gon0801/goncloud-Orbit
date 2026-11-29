@@ -266,6 +266,9 @@
             {% if prop.permalink %} · <a href="{{ prop.permalink }}" target="_blank" rel="noopener noreferrer">Ver publicación</a>{% endif %}
           </small>
           <p class="meli-ads-resumen" data-dato-libre>{{ prop.resumen }}</p>
+          {% if prop.acos_objetivo_pct %}
+          <p class="meli-ads-sugerencia" data-meli-acos-sugerido><strong>ACoS objetivo sugerido: {{ prop.acos_objetivo_pct }} %</strong></p>
+          {% endif %}
         </div>
         <div class="meli-ads-dinero">
           {% if prop.dinero %}
