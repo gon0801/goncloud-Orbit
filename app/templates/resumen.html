@@ -112,18 +112,40 @@
 </div>
 
 <div class="resumen-alto">
+<section class="resumen-kpis" aria-label="Cifras del periodo">
+  {% for nombre, bloque in contrato.canales.items() %}
+  {% set t = vista.tarjetas[nombre] %}
+  <div class="cifras-tiles" data-panel-kpi="{{ nombre }}" role="group" aria-label="Cifras de {{ nombre | etiqueta('plataforma') }} para la gráfica"{% if not loop.first %} hidden{% endif %}>
+    {{ tile(nombre, bloque, t, 'ad_revenue', 'Ventas atribuidas', 'dinero', t.ventas_delta_texto, t.ventas_delta_clase) }}
+    {{ tile(nombre, bloque, t, 'cost', 'Gasto', 'dinero', t.gasto_delta_texto, 'flat') }}
+    {{ tile(nombre, bloque, t, 'acos', 'ACoS', 'acos', t.acos_delta_texto, clase_acos(t)) }}
+    {{ tile(nombre, bloque, t, 'roas', 'ROAS', 'roas', t.roas_delta_texto, t.roas_delta_clase) }}
+    {{ tile(nombre, bloque, t, 'clicks', 'Clics', 'entero', t.clicks_delta_texto, t.clicks_delta_clase) }}
+    {{ tile(nombre, bloque, t, 'orders', 'Órdenes atribuidas', 'entero', t.orders_delta_texto, 'flat') }}
+  </div>
+  {% else %}
+  <p class="mutado">El contrato no trae canales.</p>
+  {% endfor %}
+</section>
+
 <section class="resumen-pendientes superficie" aria-labelledby="sec-revisar">
-  <div class="seccion-encabezado"><h2 id="sec-revisar">Pendientes de revisión</h2></div>
+  <div class="pendientes-head">
+    <div>
+      <span class="pendientes-kicker">Qué revisar</span>
+      <h2 id="sec-revisar">Pendientes de revisión</h2>
+    </div>
+    <span class="pendientes-count" aria-label="{{ vista.que_revisar | length }} pendientes">{{ vista.que_revisar | length }}</span>
+  </div>
   <div class="actions-card">
     {% for item in vista.que_revisar %}
-    <div class="action-row">
+    <div class="action-row pendientes-fila">
       <span class="action-rank">{{ loop.index }}</span>
       <div class="action-body">
         <div class="action-title">{{ item.titulo }}</div>
         {% call ux.texto_extensible('action-desc') %}{{ item.evidencia }}{% endcall %}
         {% if item.caveat %}<div class="action-caveat">{{ item.caveat }}</div>{% endif %}
       </div>
-      <div class="action-links">
+      <div class="action-links pendientes-enlaces">
         {% for texto_link, href_link in item.enlaces %}
         <a class="action-link" href="{{ href_link }}">{{ texto_link }}</a>
         {% endfor %}
@@ -133,11 +155,25 @@
     <p class="mutado">Sin alertas en la ventana seleccionada.</p>
     {% endfor %}
   </div>
+  <p class="pendientes-foot">Ordenado por impacto y madurez del dato.</p>
 </section>
 
 <section class="resumen-seccion resumen-tendencia" aria-labelledby="sec-tendencia">
-  <h3 id="sec-tendencia" class="sr-only">Tendencia por canal</h3>
+  <h2 id="sec-tendencia" class="sr-only">Tendencia por canal</h2>
   <div class="chart-card">
+    {% set primera = contrato.canales.items() | list | first %}
+    <div class="card-head">
+      <div>
+        <h3 class="chart-titulo" data-titulo-grafica>Ventas atribuidas</h3>
+        {% if primera %}
+        <p class="chart-sub" data-subtitulo-grafica>{{ primera[0] | etiqueta('plataforma') }} · {{ primera[1].moneda }} · cobertura {{ primera[1].coverage.dias_con_dato }}/{{ primera[1].dias }} días</p>
+        {% endif %}
+      </div>
+      <div class="chart-legend" aria-hidden="true">
+        <span class="leg-item"><span class="leg-swatch serie-ma7"></span><span data-leyenda-ma7>Ventas atribuidas media 7 días</span></span>
+        <span class="leg-item"><span class="leg-swatch serie-dia"></span><span data-leyenda-dia>Ventas atribuidas día</span></span>
+      </div>
+    </div>
     <div class="chart-toolbar">
       <div class="chart-tabs" role="tablist" aria-label="Canal de la gráfica de tendencia">
         {% for nombre, bloque in contrato.canales.items() %}
@@ -147,33 +183,21 @@
         </button>
         {% endfor %}
       </div>
-      <div class="chart-legend" aria-hidden="true">
-        <span class="leg-item"><span class="leg-swatch serie-ma7"></span><span data-leyenda-ma7>Ventas atribuidas media 7 días</span></span>
-        <span class="leg-item"><span class="leg-swatch serie-dia"></span><span data-leyenda-dia>Ventas atribuidas día</span></span>
-      </div>
     </div>
 
     {% for nombre, bloque in contrato.canales.items() %}
-    {% set t = vista.tarjetas[nombre] %}
-    <div class="chart-panel" data-panel-canal="{{ nombre }}"{% if not loop.first %} hidden{% endif %}>
-      <div class="cifras-tiles" role="group" aria-label="Cifra de la gráfica de {{ nombre | etiqueta('plataforma') }}">
-        {{ tile(nombre, bloque, t, 'ad_revenue', 'Ventas atribuidas', 'dinero', t.ventas_delta_texto, t.ventas_delta_clase) }}
-        {{ tile(nombre, bloque, t, 'cost', 'Gasto', 'dinero', t.gasto_delta_texto, 'flat') }}
-        {{ tile(nombre, bloque, t, 'acos', 'ACoS', 'acos', t.acos_delta_texto, clase_acos(t)) }}
-        {{ tile(nombre, bloque, t, 'roas', 'ROAS', 'roas', t.roas_delta_texto, t.roas_delta_clase) }}
-        {{ tile(nombre, bloque, t, 'clicks', 'Clics', 'entero', t.clicks_delta_texto, t.clicks_delta_clase) }}
-        {{ tile(nombre, bloque, t, 'orders', 'Órdenes atribuidas', 'entero', t.orders_delta_texto, 'flat') }}
-      </div>
+    <div class="chart-panel" data-panel-canal="{{ nombre }}" data-etiqueta="{{ nombre | etiqueta('plataforma') }}" data-moneda="{{ bloque.moneda }}" data-cobertura="{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }}"{% if not loop.first %} hidden{% endif %}>
       <div class="lienzo">
         <canvas id="tendencia-{{ nombre }}" data-canal="{{ nombre }}" role="img" aria-describedby="serie-{{ nombre }}" aria-label="Tendencia de {{ nombre | etiqueta('plataforma') }} en {{ bloque.moneda }}"></canvas>
       </div>
       <div class="chart-note">
         {% if bloque.maduracion.aplica %}
-        <span><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }}. La atribución de ventas y el cierre de gasto siguen ajustándose en esa ventana.</span>
+        <span class="chart-note-madurez"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }}. La atribución de ventas y el cierre de gasto siguen ajustándose en esa ventana.</span>
         {% elif bloque.maduracion.motivo %}
-        <span><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }}</span>
+        <span class="chart-note-madurez"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }}</span>
         {% endif %}
-        <span>Moneda: <strong>{{ bloque.moneda }}</strong> · Cobertura: <strong>{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días</strong></span>
+        <span class="chart-note-huecos">La media suaviza la lectura diaria; los huecos nunca se convierten en cero.</span>
+        <span class="chart-note-alcance">Moneda: <strong>{{ bloque.moneda }}</strong> · Cobertura: <strong>{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días</strong></span>
       </div>
     </div>
     {% endfor %}
@@ -194,10 +218,10 @@
         <tr>
           <th>Canal</th>
           <th>Estado</th>
-          <th class="num">ACoS</th>
-          <th class="num">Meta ACoS</th>
           <th class="num">Ventas</th>
           <th class="num">Gasto</th>
+          <th class="num">ACoS</th>
+          <th class="num">Meta ACoS</th>
           <th class="num">ROAS</th>
         </tr>
       </thead>
@@ -210,12 +234,12 @@
             <div class="canales-frase">{{ t.frase }}</div>
           </td>
           <td><span class="status-pill {{ t.estado_clase }}"><span class="dot"></span>{{ t.estado_texto }}</span></td>
+          <td class="num">{{ cifra(bloque.totals.ad_revenue, 'dinero') }}<span class="v-delta {{ t.ventas_delta_clase }}">{{ t.ventas_delta_texto }}</span></td>
+          <td class="num">{{ cifra(bloque.totals.cost, 'dinero') }}<span class="v-delta flat">{{ t.gasto_delta_texto }}</span></td>
           <td class="num">{{ cifra(bloque.totals.acos, 'acos') }}<span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span></td>
           <td class="num">
             {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}sin configurar<br><a href="/settings">Configurar</a>{% endif %}
           </td>
-          <td class="num">{{ cifra(bloque.totals.ad_revenue, 'dinero') }}<span class="v-delta {{ t.ventas_delta_clase }}">{{ t.ventas_delta_texto }}</span></td>
-          <td class="num">{{ cifra(bloque.totals.cost, 'dinero') }}<span class="v-delta flat">{{ t.gasto_delta_texto }}</span></td>
           <td class="num">{{ cifra(bloque.totals.roas, 'roas') }}</td>
         </tr>
         {% else %}
