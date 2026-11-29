@@ -605,3 +605,241 @@ def test_candado_meli_ads_modo_es_exclusivo_entre_conexiones():
             otra.close()
 
         assert ejecutar_ciclo_meli_ads(conn, ahora=AHORA)["modo"] == "shadow"
+
+
+def _siembra_margen_disponible_meli(
+    conn: psycopg.Connection,
+    item_id: str,
+    *,
+    formula_version: str = "S4",
+    contribucion_pct: str = "45.0000",
+    contribucion: str = "500.0000",
+    observed_at: dt.datetime = AHORA,
+    miembro_sku: str | None = None,
+    sufijo: str = "disp",
+) -> tuple[int, int]:
+    """Inserta una fila real `disponible` en `estimacion_escenario` para MeLi."""
+    sku = miembro_sku or f"SKU-{item_id}"
+    product_id = conn.execute(
+        "INSERT INTO product (odoo_sku, name) VALUES (%s, %s)"
+        " ON CONFLICT (odoo_sku) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        (sku, sku),
+    ).fetchone()[0]
+    listing_id = conn.execute(
+        "INSERT INTO listing (product_id, platform, external_id, seller_sku)"
+        " VALUES (%s, 'meli', %s, %s) ON CONFLICT (platform, external_id)"
+        " DO UPDATE SET seller_sku = EXCLUDED.seller_sku RETURNING id",
+        (product_id, item_id, f"SKU-{item_id}"),
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO listing_miembro (listing_id, platform, variante_ext, seller_sku,"
+        " product_id, activo, visto_at) VALUES (%s, 'meli', %s, %s, %s, true, %s)"
+        " ON CONFLICT (listing_id, variante_ext) DO NOTHING",
+        (listing_id, sufijo, sku, product_id, observed_at),
+    )
+    run_costos = conn.execute(
+        "INSERT INTO ingest_run (source, started_at, finished_at, rows_written, ok)"
+        " VALUES ('accounting_sku_costs', %s, %s, 1, true) RETURNING id",
+        (observed_at, observed_at),
+    ).fetchone()[0]
+    sku_cost_id = conn.execute(
+        "INSERT INTO sku_cost (product_id, cost_amount, cost_currency, includes_tax,"
+        " valid_from, ingest_run_id) VALUES (%s, 200.0000, 'MXN', false, DATE '2026-01-01', %s)"
+        " RETURNING id",
+        (product_id, run_costos),
+    ).fetchone()[0]
+    muestra_id = conn.execute(
+        "INSERT INTO precio_envio_muestra (product_id, platform, canal, ventana_desde,"
+        " ventana_hasta, envios, percentil, valor, valor_currency, mediana, mediana_currency,"
+        " p90, p90_currency, maximo, maximo_currency, origen, familia_id, donantes, regla_version)"
+        " VALUES (%s, 'meli', 'meli', DATE '2026-10-01', DATE '2026-11-28', 10, 'mediana',"
+        " 90.0000, 'MXN', 90.0000, 'MXN', 90.0000, 'MXN', 90.0000, 'MXN', 'propio',"
+        " NULL, NULL, 'f2.1') RETURNING id",
+        (product_id,),
+    ).fetchone()[0]
+    pol_id = conn.execute(
+        "SELECT id FROM estimacion_politica_version"
+        " WHERE universo = 'meli/meli' AND formula_version = %s"
+        "   AND valid_from <= %s AND (valid_to IS NULL OR valid_to > %s)"
+        " ORDER BY id DESC LIMIT 1",
+        (formula_version, AYER, AYER),
+    ).fetchone()
+    if pol_id is None:
+        pol_version_id = conn.execute(
+            "INSERT INTO estimacion_politica_version"
+            " (label, universo, formula_version, valid_from, settings, created_at)"
+            " VALUES (%s, 'meli/meli', %s, DATE '2026-01-01', '{}'::jsonb, %s) RETURNING id",
+            (
+                f"meli-test-{formula_version.lower()}",
+                formula_version,
+                observed_at - dt.timedelta(days=30),
+            ),
+        ).fetchone()[0]
+    else:
+        pol_version_id = pol_id[0]
+    fp = f"fp-{item_id}-{sufijo}"
+    oferta_id = conn.execute(
+        "INSERT INTO estimacion_oferta_observation (listing_id, platform, seller_sku, asin, canal,"
+        " price_amount, price_currency, fetched_at, observed_at, source_event_id,"
+        " canonical_input, context_fingerprint)"
+        " VALUES (%s, 'meli', %s, %s, 'meli', 1200.0000, 'MXN', %s, %s, %s, '{}'::jsonb, %s)"
+        " RETURNING id",
+        (
+            listing_id,
+            f"SKU-{item_id}",
+            item_id,
+            observed_at,
+            observed_at,
+            f"of-{item_id}-{sufijo}",
+            fp,
+        ),
+    ).fetchone()[0]
+    fee_id = conn.execute(
+        "INSERT INTO estimacion_fee_observation (oferta_observation_id, listing_id, platform,"
+        " seller_sku, asin, canal, quoted_price_amount, quoted_price_currency, total_fees,"
+        " fee_details, fees_estimated_at, fetched_at, observed_at, estado, source_event_id,"
+        " canonical_input, context_fingerprint)"
+        " VALUES (%s, %s, 'meli', %s, %s, 'meli', 1200.0000, 'MXN', 180.0000, '[]'::jsonb,"
+        " %s, %s, %s, 'success', %s, '{}'::jsonb, %s) RETURNING id",
+        (
+            oferta_id,
+            listing_id,
+            f"SKU-{item_id}",
+            item_id,
+            observed_at,
+            observed_at,
+            observed_at,
+            f"fe-{item_id}-{sufijo}",
+            fp,
+        ),
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO estimacion_escenario (listing_id, platform, seller_sku, asin, canal,"
+        " valoracion_date, observed_at, politica_version_id, formula_version,"
+        " oferta_observation_id, fee_observation_id, sku_cost_id, costo_validation_run_id,"
+        " costo_validated_at, estado, motivos, componentes, exclusiones, canonical_input,"
+        " context_fingerprint, source_event_id, moneda, contribucion, contribucion_pct,"
+        " logistica_origen, envio_muestra_id, miembro_product_id, fee_variable, fee_fijo,"
+        " fee_cotizable)"
+        " VALUES (%s, 'meli', %s, %s, 'meli', %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+        " 'disponible', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, %s, %s,"
+        " 'MXN', %s, %s, 'propio', %s, %s, 180.0000, 0.0000, true)",
+        (
+            listing_id,
+            f"SKU-{item_id}",
+            item_id,
+            observed_at.date(),
+            observed_at,
+            pol_version_id,
+            formula_version,
+            oferta_id,
+            fee_id,
+            sku_cost_id,
+            run_costos,
+            observed_at,
+            fp,
+            f"esc-{item_id}-{sufijo}",
+            Decimal(contribucion),
+            Decimal(contribucion_pct),
+            muestra_id,
+            product_id,
+        ),
+    )
+    return listing_id, product_id
+
+
+@_skip_db
+def test_ciclo_margen_s4_ignora_legado_s3_y_rechaza_ultima_s4_incompleta():
+    """Regresion produccion 2026-11-29: filas legadas S3 (miembro NULL o viejo)
+    y S4 viejas no deben anular la ultima fila S4 disponible de la publicacion,
+    pero una ultima fila S4 incompleta/desactualizada si debe devolver None."""
+    with db_desde_template("orbit_meli_c_s4_legado", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _,
+    ):
+        _config(conn)
+        run_id = _ingesta(conn)
+        # Campana topada rentable (ACoS 20% < meta 22.22% y < margen 45%):
+        _campana(conn, run_id, campaign_id="C1", cost="240", ventas="1200", budget="240")
+        _anuncio(
+            conn,
+            run_id,
+            item_id="MLM_OK",
+            campaign_id="C1",
+            cost="240",
+            ventas="1200",
+            api_cost="240",
+            api_ventas="1200",
+        )
+        # 1) Fila S4 disponible vigente:
+        listing_ok, _ = _siembra_margen_disponible_meli(
+            conn,
+            "MLM_OK",
+            formula_version="S4",
+            contribucion_pct="45.0000",
+            contribucion="500.0000",
+            observed_at=AHORA,
+            sufijo="s4-ok",
+        )
+        # 2) Fila legada S3 mas reciente con miembro_product_id NULL (refresh_estimacion.sh):
+        conn.execute(
+            "INSERT INTO estimacion_escenario (listing_id, platform, seller_sku, asin, canal,"
+            " valoracion_date, observed_at, formula_version, estado, canonical_input,"
+            " context_fingerprint, source_event_id)"
+            " VALUES (%s, 'meli', 'SKU-MLM_OK', 'MLM_OK', 'meli', %s, %s, 'S3',"
+            " 'desactualizada', '{}', 'fp-s3-legado', 'ev-s3-legado')",
+            (listing_ok, AYER, AHORA + dt.timedelta(hours=1)),
+        )
+        # 3) Fila S3 vieja en un miembro retirado distinto:
+        _siembra_margen_disponible_meli(
+            conn,
+            "MLM_OK",
+            formula_version="S3",
+            contribucion_pct="30.0000",
+            contribucion="300.0000",
+            observed_at=AHORA - dt.timedelta(days=14),
+            miembro_sku="SKU-MLM_OK-VIEJO",
+            sufijo="s3-viejo",
+        )
+        # 4) Fila S4 vieja desactualizada con miembro NULL (como las del 22-nov):
+        _margen_incompleta(
+            conn,
+            "MLM_OK",
+            observed_at=AHORA - dt.timedelta(days=7),
+            estado="desactualizada",
+        )
+
+        # Segunda campana cuya ULTIMA fila S4 si es incompleta -> debe quedar sin margen:
+        _campana(conn, run_id, campaign_id="C2", cost="240", ventas="1200", budget="240")
+        _anuncio(
+            conn,
+            run_id,
+            item_id="MLM_MAL",
+            campaign_id="C2",
+            cost="240",
+            ventas="1200",
+            api_cost="240",
+            api_ventas="1200",
+        )
+        _siembra_margen_disponible_meli(
+            conn,
+            "MLM_MAL",
+            formula_version="S4",
+            contribucion_pct="45.0000",
+            contribucion="500.0000",
+            observed_at=AHORA - dt.timedelta(hours=6),
+            sufijo="s4-antes",
+        )
+        _margen_incompleta(conn, "MLM_MAL", observed_at=AHORA, estado="incompleta")
+
+        resultado = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+        abiertas = conn.execute(
+            "SELECT tipo, entidad_id FROM meli_ads_propuesta WHERE estado = 'abierta'"
+        ).fetchall()
+        assert ("subir_presupuesto", "C1") in abiertas
+        assert ("subir_presupuesto", "C2") not in abiertas
+        motivos = conn.execute(
+            "SELECT resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]["motivos"]
+        assert motivos["subir_presupuesto:C2"] == "margen_campana_no_disponible"
+        assert resultado["propuestas"] == 1

@@ -79,23 +79,26 @@ SELECT campaign_id, (observed_at AT TIME ZONE 'America/Mexico_City')::date AS di
  WHERE (observed_at AT TIME ZONE 'America/Mexico_City')::date BETWEEN %s AND %s
  ORDER BY campaign_id, dia, observed_at
 """
-# Ultima fila por (listing, miembro) de la estimacion de MeLi. La decision de
-# aceptar o no el margen vive en `margen_publicacion` (pura y probada): aqui
-# solo se lee lo que el motor ya publico.
+# Ultima fila S4 por publicacion en `estimacion_escenario` (mismo contrato que
+# `app/estimacion_siembra.py` y `app/estimacion_reader.py`: S4 ya consolida el
+# miembro mas conservador en una fila por `listing_id`, mientras el cron legado
+# S3 sigue escribiendo filas con `miembro_product_id IS NULL` que no deben
+# contaminar S4). Si la ultima fila S4 es `desactualizada`/`incompleta`,
+# `margen_publicacion` devuelve `None` sin caer a una `disponible` S4 vieja.
 _SQL_MARGENES = """
 WITH ultima AS (
-    SELECT DISTINCT ON (e.listing_id, COALESCE(e.miembro_product_id, 0))
+    SELECT DISTINCT ON (e.listing_id)
            e.listing_id,
-           COALESCE(e.miembro_product_id, 0) AS miembro,
            e.estado,
            e.formula_version,
            e.contribucion_pct,
            e.contribucion,
            e.observed_at
       FROM estimacion_escenario e
-     WHERE e.platform = 'meli' AND e.canal = 'meli'
-     ORDER BY e.listing_id, COALESCE(e.miembro_product_id, 0),
-              e.observed_at DESC, e.id DESC
+     WHERE e.platform = 'meli'
+       AND e.canal = 'meli'
+       AND e.formula_version = 'S4'
+     ORDER BY e.listing_id, e.observed_at DESC, e.id DESC
 )
 SELECT l.external_id, u.estado, u.formula_version, u.contribucion_pct,
        u.contribucion, u.observed_at
@@ -245,7 +248,11 @@ def _lee_margenes(
     # conservador, igual que el porcentaje); el orden del cupo de inclusion usa
     # pesos, no porcentajes.
     mxn = {
-        item_id: min((valor for valor in valores if valor is not None), default=None)
+        item_id: (
+            min((valor for valor in valores if valor is not None), default=None)
+            if margenes.get(item_id) is not None
+            else None
+        )
         for item_id, valores in contribuciones.items()
     }
     disponible = ultimo is not None and ultimo >= ahora - dt.timedelta(hours=HORAS_MARGEN)
