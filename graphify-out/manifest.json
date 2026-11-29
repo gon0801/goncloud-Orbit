@@ -13,9 +13,9 @@
     "ast_empty": true
   },
   ".cursor/skills/verify-orbit/helpers/orbit-verify": {
-    "mtime": 1795923017.292517,
-    "seen": 1795923528.880595,
-    "ast_hash": "df9fb5c2d692d8acd2053c13dd576077",
+    "mtime": 1795928327.1255338,
+    "seen": 1795928396.8320398,
+    "ast_hash": "0378f777d4c081128b478bdff8a46b25",
     "semantic_hash": ""
   },
   ".cursor/start.sh": {
@@ -5877,9 +5877,9 @@
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/resumen.md": {
-    "mtime": 1795924293.8252766,
-    "seen": 1795924359.952161,
-    "ast_hash": "f9aa855b62edd36dd3b6875790b5790c",
+    "mtime": 1795928333.5584774,
+    "seen": 1795928396.854228,
+    "ast_hash": "0c39f3e7ecfa2f9819b36ae358a884f6",
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/salud.md": {
@@ -20775,9 +20775,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_resumen_rediseno.py": {
-    "mtime": 1795924293.9037673,
-    "seen": 1795924359.95119,
-    "ast_hash": "b75903385110ba69cfe4fce3310ba558",
+    "mtime": 1795928330.2549157,
+    "seen": 1795928396.853268,
+    "ast_hash": "af06b7327f35ae5eb90c0b5005671f5a",
     "semantic_hash": ""
   }
 }

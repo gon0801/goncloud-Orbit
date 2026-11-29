@@ -159,6 +159,9 @@ def test_movil_prioriza_pendientes_y_conserva_el_orden_de_escritorio():
     movil = _bloque_media(css, "@media (max-width: 40rem)")
     assert ".resumen-alto .resumen-pendientes { order: -1; }" in movil
     assert ".resumen-alto .resumen-tendencia { order: 1; }" in movil
+    # El padding de 14 px se come con el snap si no se declara: la primera
+    # tarjeta KPI quedaba pegada al borde izquierdo (left 0) a 390 px.
+    assert "scroll-padding-inline: 14px" in movil
     # Sin stretch, la grafica conserva el ancho intrinseco del canvas y se
     # sale del documento a 390 px aunque el body lo recorte.
     assert "align-items: stretch" in movil

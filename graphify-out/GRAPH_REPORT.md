@@ -1,7 +1,7 @@
 # Graph Report - goncloud-orbit-10  (2026-11-28)
 
 ## Corpus Check
-- 2461 files · ~5,438,748 words
+- 2461 files · ~5,438,844 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 147 file(s) not represented in the graph (top: .err 45, .log 26, .diff 19)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `09e02028`
+- Built from commit: `dfced9b2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -4793,6 +4793,6 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `test_impulso_io.py` be split into smaller, more focused modules?**
   _Cohesion score 0.01624543419347237 - nodes in this community are weakly interconnected._
 - **Why does `_test_dsn()` connect `test_fabrica_campanas.py` to `_dsn`, `datetime`, `dataclasses`, `httpx`, `_producto`, `test_cycle.py`, `test_meli_ads_ingest.py`, `test_aplica_ajuste.py`, `pg`, `edita_goal`, `collections`, `db_f2`, `test_api_dashboard.py`, `fabrica_motor.py`, `libera_vencidos`, `test_api_fabrica.py`, `os`, `apply_ajustes.py`, `test_harvest_destino.py`, `test_notifica.py`, `test_optimizer_goals.py`, `test_spapi_salud.py`, `pytest`, `test_apply_harvest.py`, `Importe`, `test_reputacion_alertas.py`, `test_api_write.py`, `test_fabrica_migracion.py`, `test_familias.py`, `test_orbit07_m5m6.py`, `componer`, `test_estimacion_insumos.py`, `test_estimacion_fees.py`, `test_jev_pantallas.py`, `test_evaluacion_catalogo.py`, `test_cycle_apply.py`, `test_jev_cli.py`, `test_apply.py`, `J5b: pantallas (TDD rojo -> verde, mutantes, panel)`, `test_spapi_vigilante.py`, `test_estimacion_venta.py`, `test_apply_producto.py`, `api_precios_write.py`, `S.2: comandos, salidas y SHA`, `spapi/pricing.py`, `pglast`, `test_bloqueo_dueno_efecto.py`, `subprocess`, `test_harvest_excepcion.py`, `test_fabrica_0038.py`, `test_ads_descarga.py`, `fx.py`, `test_lecturas_caso.py`, `DetalleFee`, `skipif`, `test_pantalla_danadas.py`, `test_apply_schema.py`, `test_jev_catalogo.py`, `test_jev_senales.py`, `test_schema.py`, `inventario.py`, `_ClienteFalso`, `test_reputacion.py`, `test_envios_meli_ingesta.py`, `test_pantalla_ruido.py`, `test_disponibilidad.py`, `test_api_envios.py`, `spapi/listings.py`, `test_estimacion_venta_schema.py`, `test_precio_d0.py`, `test_metricas_listas.py`, `test_ui_contribucion_integracion_rollup_campana`, `test_optimizer_windows.py`, `test_ledger_sync.py`, `test_costo_historico_0011.py`, `test_placements.py`, `test_api.py`, `_fila_ui`, `main.py`, `test_economia_observada.py`, `test_envios_schema.py`, `test_pantalla_busquedas.py`, `historico/writes.py`, `test_ui_contribucion.py`, `_fila`, `psycopg`, `test_migracion_0062.py`, `test_contribucion_entidad.py`, `J2_ciclo_falla_sin_aviso.py`, `DEPLOY — Orbit en goncloud (Postgres 16 + app)`, `test_costs_sync.py`, `test_bids02_vistas.py`, `test_arreglos02_cargos.py`, `test_migracion_0061.py`, `test_migracion_0067.py`, `test_temporada01_i.py`, `test_cli_bids.py`, `test_envios_ventana.py`, `test_0003_goal_sin_piso_techo_revierte_y_con_bounds_pasa`, `test_entidad_inerte.py`, `test_contribucion_multilisting.py`, `test_precio_write.py`, `tomar_lock_con_advisory`, `_snapshot`, `_db_temporal`, `db_58`, `test_grupos_legado_0101.py`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Should `dataclasses` be split into smaller, more focused modules?**
   _Cohesion score 0.021246658224285914 - nodes in this community are weakly interconnected._

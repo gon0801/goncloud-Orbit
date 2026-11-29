@@ -1046,6 +1046,11 @@ def _foco_y_ancho(
                       const nav = document.querySelector('.subnavegacion');
                       return nav ? nav.scrollWidth > nav.clientWidth + 1 : false;
                     })(),
+                    primeraCifra: (() => {
+                      const tira = document.querySelector('[data-panel-kpi]:not([hidden])');
+                      const primera = tira ? tira.querySelector('.cifra-tile') : null;
+                      return primera ? primera.getBoundingClientRect().left : null;
+                    })(),
                     senal: [...document.querySelectorAll('.senal-bloque .action-row')].map(fila => {
                       const cuerpo = fila.querySelector('.action-body');
                       if (!cuerpo) return {contenido: 0, disponible: 0, ok: false};
@@ -1838,6 +1843,9 @@ def cmd_drive_resumen(args: argparse.Namespace) -> None:
         ancho_datos.get("ancho") == 390
         and ancho_datos.get("bodyScroll") is False
         and ancho_datos.get("tablaScroll") is True
+    )
+    checks["cifras_390_visibles"] = (
+        ancho_datos.get("primeraCifra") is not None and ancho_datos.get("primeraCifra") >= 8
     )
 
     prueba = {

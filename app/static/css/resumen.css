@@ -702,6 +702,7 @@ details.detail-box[open] > summary {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: 14px;
     background: transparent;
     border: 0;
     box-shadow: none;
