@@ -46,5 +46,6 @@ DROP TABLE IF EXISTS meli_ads_campana_estado_obs;
 DROP TABLE IF EXISTS meli_ads_anuncio_obs;
 DROP TABLE IF EXISTS meli_ads_campana_obs;
 
+DROP FUNCTION IF EXISTS meli_ads_propuesta_alta_descarte();
 DROP FUNCTION IF EXISTS meli_ads_propuesta_prohibir_borrado();
 DROP FUNCTION IF EXISTS meli_ads_propuesta_transicion();

@@ -433,6 +433,17 @@ def test_0106_solo_admin_descarta_propuestas():
                 " descartada_por = 'falso', descartada_hasta = %s WHERE id = %s",
                 (T1, AYER, propuesta_id),
             )
+        # El INSERT tampoco puede nacer descartado con un actor falso.
+        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="app_admin"):
+            conn.execute(
+                "INSERT INTO meli_ads_propuesta (tipo, nivel, entidad_id, modo, estado,"
+                " titulo, accion_humana, resumen, moneda, snapshot_antes, valores_sugeridos,"
+                " contexto, evaluacion_id, abierta_el, cerrada_el, descartada_por,"
+                " descartada_hasta)"
+                " VALUES ('incluir_publicacion', 'item', 'MLM9', 'live', 'descartada', 't',"
+                " 'a', 'r', 'MXN', '{}', '{}', '{}', %s, %s, %s, 'falso', %s)",
+                (evaluacion_id, T0, T1, AYER),
+            )
         # El cierre que SI le toca al evaluador sigue permitido.
         conn.execute(
             "UPDATE meli_ads_propuesta SET estado = 'obsoleta', cerrada_el = %s,"

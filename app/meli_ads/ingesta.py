@@ -388,7 +388,7 @@ def _estado_anuncios(
                 _texto(item.get("title")),
                 permalink_valido(item.get("permalink")),
                 _texto(item.get("ad_status")) or _texto(item.get("status")),
-                _texto(item.get("status")),
+                _texto(item.get("status_raw")),
                 item.get("recommended") if isinstance(item.get("recommended"), bool) else None,
                 total_30d,
                 cost_30d,

@@ -73,13 +73,13 @@ class ApiFalsa:
         }
         return self
 
-    def anuncio(self, item_id: str, *, campaign_id="C1", ad_status="active"):
+    def anuncio(self, item_id: str, *, campaign_id="C1", ad_status="active", status_raw=None):
         self.anuncios[item_id] = {
             "titulo": f"Publicacion {item_id}",
             "permalink": PERMALINK,
             "campaign_id": campaign_id,
             "ad_status": ad_status,
-            "status_raw": ad_status,
+            "status_raw": status_raw if status_raw is not None else ad_status,
             "recommended": True,
             "dias": {},
         }
@@ -145,6 +145,7 @@ class ApiFalsa:
                         "campaign_id": datos["campaign_id"],
                         "ad_status": datos["ad_status"],
                         "status": datos["status_raw"],
+                        "status_raw": datos["status_raw"],
                         "recommended": datos["recommended"],
                         "metrics": self._suma(datos["dias"], desde, hasta),
                     }
@@ -540,6 +541,63 @@ def test_ingesta_rechaza_paginacion_con_total_inconsistente_o_identidad_repetida
                 conn, ClientePaginasInconsistentes(repetida=True), ahora=AHORA, dias=7
             )
         assert _cuenta(conn, "meli_ads_anuncio_obs") == 0
+
+
+class ClientePaginaSinTotal:
+    """La segunda pagina no ratifica el total: la foto no se puede completar."""
+
+    def __init__(self) -> None:
+        self.ultimo_estado: int | None = 200
+        self.ultimo_retry_after: float | None = None
+
+    def get(self, path: str, params: dict | None = None):
+        params = dict(params or {})
+        if path.endswith("/advertisers"):
+            return {"advertisers": [{"advertiser_id": 1, "site_id": "MLM"}]}, AHORA
+        if path.endswith("/campaigns/search"):
+            return {
+                "paging": {"total": 1},
+                "results": [{"id": "C1", "metrics": _metricas(cost="0", total="0")}],
+            }, AHORA
+        offset = params.get("offset")
+        if offset == 0:
+            return {
+                "paging": {"total": 2},
+                "results": [{"item_id": "MLM1", "metrics": _metricas()}],
+            }, AHORA
+        if offset == 1:
+            return {"results": [{"item_id": "MLM2", "metrics": _metricas()}]}, AHORA
+        return {
+            "paging": {"total": 2},
+            "results": [{"item_id": "MLM3", "metrics": _metricas()}],
+        }, AHORA
+
+
+@_skip_db
+def test_ingesta_exige_total_en_cada_pagina():
+    """Una pagina sin `paging.total` no puede completar la foto."""
+    with db_desde_template("orbit_meli_ads_sintot", base=_test_dsn(), autocommit=True) as (conn, _):
+        with pytest.raises(FuenteMeliAdsError, match="sin total"):
+            ingestar_meli_ads(conn, ClientePaginaSinTotal(), ahora=AHORA, dias=7)
+        assert _cuenta(conn, "meli_ads_anuncio_obs") == 0
+        assert (
+            conn.execute("SELECT ok FROM ingest_run ORDER BY id DESC LIMIT 1").fetchone()[0]
+            is False
+        )
+
+
+@_skip_db
+def test_ingesta_guarda_el_status_raw_del_api():
+    """`status_raw` es la causa cruda de MeLi, no una copia de `ad_status`."""
+    api = ApiFalsa().campana("C1").anuncio("MLM1", ad_status="hold", status_raw="paused_by_user")
+    api.dia("C1", AYER, _metricas(cost="10", total="100"))
+    api.dia("MLM1", AYER, _metricas(cost="10", total="100"))
+    with db_desde_template("orbit_meli_ads_raw", base=_test_dsn(), autocommit=True) as (conn, _):
+        ingestar_meli_ads(conn, api, ahora=AHORA, dias=7)
+        fila = conn.execute(
+            "SELECT ad_status, status_raw FROM v_meli_ads_anuncio_estado_actual"
+        ).fetchone()
+        assert fila == ("hold", "paused_by_user")
 
 
 @_skip_db

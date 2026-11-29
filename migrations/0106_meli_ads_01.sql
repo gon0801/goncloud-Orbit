@@ -312,6 +312,29 @@ CREATE TRIGGER meli_ads_propuesta_transicion
     BEFORE UPDATE ON meli_ads_propuesta
     FOR EACH ROW EXECUTE FUNCTION meli_ads_propuesta_transicion();
 
+-- El mismo candado al INSERT: el evaluador (`app_decide`) inserta propuestas
+-- abiertas, jamas una ya descartada con un actor falso (el descarte nace del
+-- humano por el endpoint admin).
+CREATE FUNCTION meli_ads_propuesta_alta_descarte() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+    IF NEW.estado = 'descartada'
+       AND NOT pg_has_role(current_user, 'app_admin', 'MEMBER') THEN
+        RAISE EXCEPTION
+            'meli_ads_propuesta %.% (%): solo el dueno (app_admin) descarta',
+            NEW.tipo, NEW.entidad_id, NEW.id
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER meli_ads_propuesta_alta_descarte
+    BEFORE INSERT ON meli_ads_propuesta
+    FOR EACH ROW EXECUTE FUNCTION meli_ads_propuesta_alta_descarte();
+
 -- Una propuesta NUNCA se borra: se cierra con estado y motivo (la historia de
 -- lo propuesto es el rastro de la decision).
 CREATE FUNCTION meli_ads_propuesta_prohibir_borrado() RETURNS trigger

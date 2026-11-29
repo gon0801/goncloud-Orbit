@@ -170,14 +170,17 @@ class FuenteMeliAds:
                     )
                 vistos.add(texto)
             paginas_total = _total_pagina(datos)
-            if paginas_total is not None:
-                if total is None:
-                    total = paginas_total
-                elif paginas_total != total:
-                    raise FuenteMeliAdsError(
-                        f"paginacion inconsistente en {path}: el total paso de {total}"
-                        f" a {paginas_total}"
-                    )
+            if paginas_total is None:
+                raise FuenteMeliAdsError(
+                    f"paginacion inconsistente en {path}: pagina sin total valido"
+                )
+            if total is None:
+                total = paginas_total
+            elif paginas_total != total:
+                raise FuenteMeliAdsError(
+                    f"paginacion inconsistente en {path}: el total paso de {total}"
+                    f" a {paginas_total}"
+                )
             resultados.extend(crudos)
             if total is not None:
                 if len(resultados) > total:
