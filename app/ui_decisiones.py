@@ -97,14 +97,6 @@ def _fila(item: dict) -> dict:
     anterior = _decimal(item.get("old_value"))
     moneda = item.get("value_currency")
     tiene_bid = nuevo is not None or anterior is not None or moneda not in (None, "", "—")
-    if not tiene_bid or nuevo is None or anterior is None:
-        tono = "mutado"
-    elif nuevo > anterior:
-        tono = "decisiones-bid-sube"
-    elif nuevo < anterior:
-        tono = "decisiones-bid-baja"
-    else:
-        tono = "mutado"
     search_term = item.get("search_term")
     if search_term in (None, "", "—"):
         search_term = None
@@ -129,7 +121,6 @@ def _fila(item: dict) -> dict:
         "bid_antes": item.get("old_value"),
         "bid_despues": item.get("new_value"),
         "moneda": item.get("value_currency"),
-        "tono_bid": tono,
         "fecha": formato.fecha_dia(item.get("decided_at")),
         "fecha_key": fecha_key,
         "hora": formato.hora(item.get("decided_at")),

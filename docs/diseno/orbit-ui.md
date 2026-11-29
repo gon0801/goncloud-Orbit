@@ -3,7 +3,7 @@
 Referencia visual: `Orbit app UI mockups.zip`, handoff del dueño del 2026-09-06.
 La dirección aprobada está en la
 [especificación del rediseño](../superpowers/specs/2026-11-25-rediseno-ui-orbit-design.md);
-el mapa funcional y verificable de las 18 rutas vive en
+el mapa funcional y verificable de las 20 rutas vive en
 [`.cursor/skills/verify-orbit/features/README.md`](../../.cursor/skills/verify-orbit/features/README.md).
 La implementación usa Jinja2, CSS local y Chart.js vendoreado; no incorpora el
 runtime `support.js` del prototipo.
@@ -15,8 +15,9 @@ Los tokens `--o-bg`, `--o-card`, `--o-ac`, `--o-ac2`, `--o-sombra` y
 `.grupo-metricas` y `.accion-primaria` comparten la jerarquía visual sin
 reemplazar ids, names, `data-*`, formularios, APIs ni handlers funcionales.
 
-El sidebar presenta Resumen, Campañas y los grupos Oportunidades, Decisiones,
-Rendimiento y Catálogo, seguidos de Salud y Configuración. Cada grupo usa
+El sidebar presenta Resumen, Campañas, los grupos Oportunidades, Decisiones,
+Rendimiento, Catálogo y Configuración (Plataformas, Temporadas de venta y Goals
+de campaña), y cierra con Salud. Cada grupo usa
 `nav.subnavegacion`: el padre lleva `aria-current="true"` y el destino exacto
 `aria-current="page"`. La tab bar móvil tiene cinco controles —Resumen,
 Campañas, Oportunidades, Decisiones y Más—. `button#nav-mas-toggle` abre
@@ -37,9 +38,10 @@ una acción de Campañas, no una sección adicional.
 - **Catálogo:** `/precios`, `/reputacion` y `/familias`. Compuerta, cobertura,
   reputación y clasificación de productos usan `.catalogo-resumen` sin tarjetas
   vacías cuando la configuración es ilegible.
-- **Sistema:** `/salud` y `/settings`. Las tarjetas por plataforma y la sesión
-  de configuración usan `.sistema-resumen`; goals, caps, tabs, gráficas y
-  autenticación permanecen intactos.
+- **Sistema:** `/salud` y las tres vistas de Configuración (`/settings`,
+  `/settings/temporadas` y `/settings/goals`). Las tarjetas por plataforma y la
+  sesión de configuración usan `.sistema-resumen`; goals, caps, calendario,
+  tabs, gráficas y autenticación permanecen intactos.
 
 ## Reglas de datos y operaciones
 
@@ -67,7 +69,7 @@ una acción de Campañas, no una sección adicional.
 ## Validación integral
 
 `orbit-verify launch`, `doctor`, los drives específicos y `drive-secundarias`
-recorren las 18 rutas sobre PostgreSQL desechable. Cada ruta debe responder 200,
+recorren las 20 rutas sobre PostgreSQL desechable. Cada ruta debe responder 200,
 mostrar su `data-pantalla` y navegación activa, conservar sus datos y no ejecutar
 POST. Un 503 fail-closed no cuenta como verificación exitosa. La semilla de
 Precios replica la configuración válida de `test_precio_pantalla.py` y deja la

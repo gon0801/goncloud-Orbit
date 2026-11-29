@@ -173,7 +173,91 @@ function guardarGoal(form) {
     });
 }
 
+// Una plataforma por vista (bloque 7): el rail y la hoja del selector movil
+// muestran solo el panel elegido. Todo vive en el DOM para que cada formulario
+// conserve sus contratos; el hash permite volver a la misma plataforma.
+function configurarPlataformas() {
+  var selector = document.querySelector("[data-selector-plataforma]");
+  var paneles = document.querySelectorAll("[data-settings-plataforma-panel], .settings-plataforma");
+  if (!selector || !paneles.length) return;
+
+  function textoOpcion(enlace) {
+    return enlace ? enlace.querySelector("span:nth-child(2)") : null;
+  }
+
+  function pintarTrigger(enlace, id) {
+    var trigger = selector.querySelector("[data-selector-trigger]");
+    if (!trigger) return;
+    var icono = trigger.querySelector(".selector-plataforma-icono");
+    var origenIcono = enlace ? enlace.querySelector(".selector-plataforma-icono") : null;
+    if (icono) icono.textContent = origenIcono ? origenIcono.textContent : id.charAt(0).toUpperCase();
+    var texto = trigger.querySelector(".selector-plataforma-trigger-texto");
+    if (!texto) return;
+    var origen = textoOpcion(enlace);
+    var primerNodo = origen && origen.childNodes.length ? origen.childNodes[0] : null;
+    var nombre = primerNodo ? String(primerNodo.textContent || "").trim() : id;
+    var fuerte = document.createElement("strong");
+    fuerte.textContent = nombre || id;
+    texto.replaceChildren(fuerte);
+    var detalle = origen ? origen.querySelector("small") : null;
+    if (detalle) texto.appendChild(detalle.cloneNode(true));
+  }
+
+  function pintarSeleccion(id) {
+    selector.querySelectorAll("a[href^='#plataforma-']").forEach(function (enlace) {
+      var activa = enlace.getAttribute("href") === "#plataforma-" + id;
+      enlace.classList.toggle("seleccionada", activa);
+      if (activa) enlace.setAttribute("aria-current", "page");
+      else enlace.removeAttribute("aria-current");
+    });
+    var enlace = selector.querySelector(".selector-plataforma-rail a[href='#plataforma-" + id + "']");
+    pintarTrigger(enlace, id);
+  }
+
+  function mostrar(id, cambiarHash) {
+    var existe = false;
+    paneles.forEach(function (panel) {
+      var propio = panel.getAttribute("data-plataforma") === id;
+      panel.hidden = !propio;
+      if (propio) existe = true;
+    });
+    if (!existe) return false;
+    pintarSeleccion(id);
+    if (cambiarHash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", "#plataforma-" + id);
+    }
+    return true;
+  }
+
+  function idDelHash() {
+    var coincide = (window.location.hash || "").match(/^#plataforma-(.+)$/);
+    return coincide ? coincide[1] : null;
+  }
+
+  selector.querySelectorAll("a[href^='#plataforma-']").forEach(function (enlace) {
+    enlace.addEventListener("click", function (evento) {
+      evento.preventDefault();
+      var id = enlace.getAttribute("href").replace("#plataforma-", "");
+      if (!mostrar(id, true)) return;
+      var hoja = selector.querySelector("[data-selector-hoja]");
+      var trigger = selector.querySelector("[data-selector-trigger]");
+      if (hoja) hoja.hidden = true;
+      if (trigger) trigger.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  var inicial = idDelHash() || paneles[0].getAttribute("data-plataforma");
+  if (!mostrar(inicial, false)) {
+    mostrar(paneles[0].getAttribute("data-plataforma"), false);
+  }
+  window.addEventListener("hashchange", function () {
+    var id = idDelHash();
+    if (id) mostrar(id, false);
+  });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
+  configurarPlataformas();
   document.querySelectorAll("form[data-settings-config]").forEach(function (form) {
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
@@ -382,6 +466,11 @@ function terminarBaja() {
     });
 }
 
+function pintarMesAlta(sel) {
+  var mes = sel.closest(".temporadas-mes");
+  if (mes) mes.classList.toggle("mes-alta", sel.value === "alta");
+}
+
 function prepararTemporada() {
   tarjetaTemporada = document.querySelector("[data-temporada]");
   if (!tarjetaTemporada) return;
@@ -397,6 +486,12 @@ function prepararTemporada() {
     .forEach(function (el) {
       el.addEventListener("change", consultaVistaPrevia);
     });
+  tarjetaTemporada.querySelectorAll("select[data-mes]").forEach(function (sel) {
+    pintarMesAlta(sel);
+    sel.addEventListener("change", function () {
+      pintarMesAlta(sel);
+    });
+  });
   tarjetaTemporada.querySelectorAll("input[name^='modo_']").forEach(function (radio) {
     radio.addEventListener("change", consultaVistaPrevia);
   });

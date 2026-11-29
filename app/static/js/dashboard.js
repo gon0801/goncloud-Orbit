@@ -297,34 +297,61 @@ function dibujarCanal(nombre, clave) {
   });
 }
 
-function claveElegida(panel) {
-  var boton = panel ? panel.querySelector("button[data-cifra].sel") : null;
+function claveElegida(nombre) {
+  var boton = document.querySelector(
+    'button[data-cifra][data-cifra-canal="' + nombre + '"].sel'
+  );
   return boton ? boton.getAttribute("data-cifra") : "ad_revenue";
+}
+
+// La cifra elegida titula la grafica y el canal dueño de la tira de KPIs
+// completa el subtitulo. Todo sale del contrato y del DOM, sin cifras nuevas.
+function actualizarTituloGrafica(nombre, clave) {
+  var titulo = document.querySelector("[data-titulo-grafica]");
+  if (titulo) titulo.textContent = ETIQUETAS[clave] || ETIQUETAS.ad_revenue;
+  var subtitulo = document.querySelector("[data-subtitulo-grafica]");
+  var panel = document.querySelector('[data-panel-canal="' + nombre + '"]');
+  if (!subtitulo || !panel) return;
+  var partes = [];
+  if (panel.getAttribute("data-etiqueta")) partes.push(panel.getAttribute("data-etiqueta"));
+  if (panel.getAttribute("data-moneda")) partes.push(panel.getAttribute("data-moneda"));
+  if (panel.getAttribute("data-cobertura")) {
+    partes.push("cobertura " + panel.getAttribute("data-cobertura") + " días");
+  }
+  subtitulo.textContent = partes.join(" · ");
 }
 
 function graficarResumen() {
   var contrato = datosDe("datos-resumen");
   if (!contrato || !contrato.canales) return;
-  Object.keys(contrato.canales).forEach(function (nombre) {
+  var nombres = Object.keys(contrato.canales);
+  nombres.forEach(function (nombre) {
     dibujarCanal(nombre, "ad_revenue");
   });
   actualizarLeyenda("ad_revenue");
+  if (nombres.length) actualizarTituloGrafica(nombres[0], claveElegida(nombres[0]));
 }
 
 function activarCifras() {
   var botones = document.querySelectorAll("button[data-cifra]");
   botones.forEach(function (boton) {
     boton.addEventListener("click", function () {
-      var panel = boton.closest("[data-panel-canal]");
-      if (!panel) return;
-      var nombre = panel.getAttribute("data-panel-canal");
-      panel.querySelectorAll("button[data-cifra]").forEach(function (b) {
-        var activo = b === boton;
-        b.classList.toggle("sel", activo);
-        b.setAttribute("aria-pressed", activo ? "true" : "false");
-      });
+      var nombre = boton.getAttribute("data-cifra-canal");
+      if (!nombre) {
+        var panel = boton.closest("[data-panel-canal]");
+        nombre = panel ? panel.getAttribute("data-panel-canal") : null;
+      }
+      if (!nombre) return;
+      document
+        .querySelectorAll('button[data-cifra][data-cifra-canal="' + nombre + '"]')
+        .forEach(function (b) {
+          var activo = b === boton;
+          b.classList.toggle("sel", activo);
+          b.setAttribute("aria-pressed", activo ? "true" : "false");
+        });
       var clave = boton.getAttribute("data-cifra");
       actualizarLeyenda(clave);
+      actualizarTituloGrafica(nombre, clave);
       dibujarCanal(nombre, clave);
     });
   });
@@ -342,14 +369,16 @@ function activarPestanasResumen() {
         b.setAttribute("aria-selected", activo ? "true" : "false");
       });
       document.querySelectorAll("[data-panel-canal]").forEach(function (panel) {
-        var mostrar = panel.getAttribute("data-panel-canal") === elegido;
-        panel.hidden = !mostrar;
-        if (!mostrar) return;
-        var clave = claveElegida(panel);
-        actualizarLeyenda(clave);
-        var grafica = dibujarCanal(elegido, clave);
-        if (grafica) grafica.resize();
+        panel.hidden = panel.getAttribute("data-panel-canal") !== elegido;
       });
+      document.querySelectorAll("[data-panel-kpi]").forEach(function (tira) {
+        tira.hidden = tira.getAttribute("data-panel-kpi") !== elegido;
+      });
+      var clave = claveElegida(elegido);
+      actualizarLeyenda(clave);
+      actualizarTituloGrafica(elegido, clave);
+      var grafica = dibujarCanal(elegido, clave);
+      if (grafica) grafica.resize();
     });
   });
 }

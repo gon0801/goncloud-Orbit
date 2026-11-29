@@ -3,42 +3,68 @@
 {% macro estrellas(valor) -%}
 {% if valor is none %}<span class="mutado">—</span>{% else %}<span class="rep-estrellas" role="img" aria-label="{{ valor }} de 5">{% for i in range(1, 6) %}<span class="{{ "llena" if i <= valor|round|int else "vacia" }}" aria-hidden="true">★</span>{% endfor %}</span>{% endif %}
 {%- endmacro %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/reputacion.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
 {% set kpi_rating = resumen.kpi_rating_meli %}
 {% set sev = resumen.alertas_por_severidad %}
-<section class="catalogo-resumen superficie" aria-label="Resumen de reputación">
-  <div class="seccion-encabezado">
-    <h2>Reputación</h2>
-    <span class="mutado">{{ resumen.total_alertas | numero }} alertas abiertas</span>
+{# Una plataforma por vista (bloque 1): el rail de escritorio y la hoja
+   inferior movil salen del parcial compartido. Las opciones son el
+   vocabulario cerrado de la pantalla; «Todas» conserva la vista completa. #}
+{% set plataformas_selector = [("", "Todas"), ("meli", "Mercado Libre"), ("amazon_mx", "Amazon MX"), ("amazon_us", "Amazon US")] %}
+{% set detalles_selector = {"": "las tres plataformas", "meli": "rating, reviews y cuenta", "amazon_mx": "sin verificar en v1", "amazon_us": "sin verificar en v1"} %}
+{% set plataforma_actual = filtros.plataforma or "" %}
+{% set params_comunes = [] %}
+{% if filtros.q %}{% set _ = params_comunes.append("q=" ~ (filtros.q | urlencode)) %}{% endif %}
+{% if filtros.tendencia %}{% set _ = params_comunes.append("tendencia=" ~ (filtros.tendencia | urlencode)) %}{% endif %}
+{% set sufijo_comun = ("&" ~ (params_comunes | join("&"))) if params_comunes else "" %}
+{% set selector_plataformas = [] %}
+{% for clave, nombre in plataformas_selector %}
+{% set href_plataforma = ("/reputacion?plataforma=" ~ (clave | urlencode) ~ sufijo_comun) if clave else ("/reputacion?" ~ (params_comunes | join("&")) if params_comunes else "/reputacion") %}
+{% set _ = selector_plataformas.append({
+  "id": clave,
+  "nombre": nombre,
+  "detalle": detalles_selector[clave],
+  "href": href_plataforma,
+}) %}
+{% endfor %}
+{% set selector_actual = plataforma_actual %}
+{% set selector_titulo = "Plataformas" %}
+{% set selector_id = "reputacion" %}
+<div class="selector-plataforma-layout">
+{% include "_selector_plataforma.html" with context %}
+<div class="reputacion-vista">
+
+<section class="catalogo-resumen superficie rep-resumen" aria-label="Resumen de reputación">
+  <div class="rep-resumen-principal">
+    <p class="rep-resumen-et">Rating MeLi</p>
+    <p class="rep-rating-grande">{% if kpi_rating.promedio is none %}<span class="mutado">—</span>{% else %}{{ kpi_rating.promedio }}<span class="rep-rating-de">/ 5</span>{% endif %}</p>
+    <p class="rep-resumen-contexto">{% if kpi_rating.n %}promedio de {{ kpi_rating.n | numero }} listing{{ "s" if kpi_rating.n != 1 }} con dato{% else %}sin listings MeLi con dato{% endif %}</p>
   </div>
-<div class="kpis">
-  <section class="kpi" aria-label="Rating MeLi">
-    <p class="kpi-etiqueta">Rating MeLi</p>
-    <div class="kpi-valor ok">{% if kpi_rating.promedio is none %}—{% else %}{{ kpi_rating.promedio }}{% endif %}</div>
-    <div class="kpi-contexto">{% if kpi_rating.n %}promedio de {{ kpi_rating.n | numero }} listing{{ "s" if kpi_rating.n != 1 }} con dato{% else %}sin listings MeLi con dato{% endif %}</div>
-  </section>
-  <section class="kpi" aria-label="Reviews verificadas">
-    <p class="kpi-etiqueta">Reviews verificadas</p>
-    <div class="kpi-valor">{{ resumen.kpi_reviews_meli.total | numero }}</div>
-    <div class="kpi-contexto">MeLi · Amazon sin verificar</div>
-  </section>
-  <section class="kpi" aria-label="Preguntas pendientes">
-    <p class="kpi-etiqueta">Preguntas pendientes</p>
-    <div class="kpi-valor acento">{{ resumen.total_pendientes | numero }}</div>
-    <div class="kpi-contexto">sin responder · tope de lista 50</div>
-  </section>
-  <section class="kpi" aria-label="Alertas abiertas">
-    <p class="kpi-etiqueta">Alertas abiertas</p>
-    <div class="kpi-valor alerta">{{ resumen.total_alertas | numero }}</div>
-    <div class="kpi-contexto">{{ sev.critica }} crítica{{ "s" if sev.critica != 1 }} · {{ sev.aviso }} aviso{{ "s" if sev.aviso != 1 }}{% if sev.info %} · {{ sev.info }} info{% endif %}</div>
-  </section>
-</div>
+  <dl class="rep-resumen-metricas">
+    <div>
+      <dt>Reviews verificadas</dt>
+      <dd>{{ resumen.kpi_reviews_meli.total | numero }}</dd>
+      <dd class="rep-metrica-nota">MeLi · Amazon sin verificar</dd>
+    </div>
+    <div>
+      <dt>Preguntas pendientes</dt>
+      <dd class="rep-metrica-acento">{{ resumen.total_pendientes | numero }}</dd>
+      <dd class="rep-metrica-nota">sin responder · tope de lista 50</dd>
+    </div>
+    <div>
+      <dt>Alertas abiertas</dt>
+      <dd class="rep-metrica-alerta">{{ resumen.total_alertas | numero }}</dd>
+      <dd class="rep-metrica-nota">{{ sev.critica }} crítica{{ "s" if sev.critica != 1 }} · {{ sev.aviso }} aviso{{ "s" if sev.aviso != 1 }}{% if sev.info %} · {{ sev.info }} info{% endif %}</dd>
+    </div>
+  </dl>
 </section>
 
-<section class="tarjeta-lista" aria-label="Alertas abiertas">
+<section class="tarjeta-lista rep-panel rep-alertas" aria-label="Alertas abiertas">
   <div class="rep-cab">
     <span class="dot dot-mal" aria-hidden="true"></span>
-    <h3>Alertas abiertas</h3>
+    <h2>Alertas abiertas</h2>
     <span class="mutado">· críticas primero</span>
   </div>
   {% for al in resumen.alertas_abiertas %}
@@ -58,17 +84,12 @@
   {% endfor %}
 </section>
 
-<section class="tarjeta-lista" aria-label="Listings">
+<section class="tarjeta-lista rep-panel" aria-label="Listings">
   <div class="rep-cab">
-    <h3>Listings</h3>
+    <h2>Listings</h2>
     <form class="rep-toolbar" method="get" action="/reputacion" role="search">
-      <input type="search" name="q" value="{{ filtros.q or "" }}" placeholder="Buscar ID de publicación" aria-label="Buscar ID de publicación">
-      <select name="plataforma" aria-label="Plataforma">
-        <option value="">Plataforma · todas</option>
-        {% for p in ("meli", "amazon_mx", "amazon_us") %}
-        <option value="{{ p }}"{% if filtros.plataforma == p %} selected{% endif %}>{{ p | etiqueta("plataforma") }}</option>
-        {% endfor %}
-      </select>
+      <input type="hidden" name="plataforma" value="{{ filtros.plataforma or '' }}">
+      <input type="search" name="q" value="{{ filtros.q or "" }}" placeholder="Buscar ID de publicación" aria-label="Buscar ID de publicación" autocomplete="off">
       <select name="tendencia" aria-label="Tendencia">
         <option value="">Tendencia · todas</option>
         {% for t in (("sube", "sube"), ("baja", "baja"), ("estable", "estable"), ("sin-dato", "sin dato")) %}
@@ -113,6 +134,28 @@
     </tbody>
   </table>
   </div>
+  <div class="rep-lista-movil" role="list" aria-label="Listings en móvil">
+    {% for li in resumen.listings %}
+    <article class="fila-compacta rep-fila-movil" role="listitem">
+      <div class="fila-compacta-linea">
+        <span class="fila-compacta-entidad mono" data-dato-libre>{{ li.external_id }}</span>
+        <span class="fila-compacta-importe">{% if li.rating is none %}<span class="mutado">—</span>{% else %}<span class="rep-rating">{{ li.rating }}</span> <span class="mutado">/ 5</span>{% endif %}</span>
+      </div>
+      <div class="fila-compacta-contexto">
+        {{ li.platform | etiqueta("plataforma") }} · dato del {{ li.metric_date | fecha_corta }} ·
+        {% if li.review_count is none %}—{% else %}{{ li.review_count | numero }} reviews{% endif %} ·
+        {% if li.tendencia == "sube" %}<span class="chip ok">sube</span>
+        {% elif li.tendencia == "baja" %}<span class="chip alerta">baja</span>
+        {% elif li.tendencia == "estable" %}<span class="chip">estable</span>
+        {% else %}<span class="chip">sin dato</span>{% endif %}
+        {% if li.texto == "verificado" %}<span class="chip ok">Verificado</span>
+        {% elif li.texto == "sin-reviews" %}<span class="chip">Sin reviews</span>
+        {% else %}<span class="chip aviso">Sin verificar</span>{% endif %}
+        {% if li.url %}<a href="{{ li.url }}" rel="noopener">Abrir</a>{% else %}<span>— sin URL</span>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
   {% else %}
   <p class="rep-vacio"><span class="mutado">Sin datos</span></p>
   {% endif %}
@@ -120,9 +163,9 @@
 </section>
 
 <div class="rep-grid">
-<section class="tarjeta-lista" aria-label="Reviews recientes">
+<section class="tarjeta-lista rep-panel" aria-label="Reviews recientes">
   <div class="rep-cab">
-    <h3>Reviews recientes</h3>
+    <h2>Reviews recientes</h2>
     <span class="mutado">· MeLi, solo publicadas · 20 más recientes</span>
   </div>
   {% for rv in resumen.reviews_recientes %}
@@ -142,10 +185,10 @@
   {% endfor %}
 </section>
 
-<section class="tarjeta-lista" aria-label="Preguntas pendientes">
+<section class="tarjeta-lista rep-panel" aria-label="Preguntas pendientes">
   <div class="rep-cab">
     <span class="dot dot-ac" aria-hidden="true"></span>
-    <h3>Preguntas pendientes</h3>
+    <h2>Preguntas pendientes</h2>
     <span class="mutado">· {{ resumen.total_pendientes | numero }} sin responder</span>
   </div>
   {% for pg in resumen.preguntas_pendientes %}
@@ -163,8 +206,8 @@
 </section>
 </div>
 
-<section class="tarjeta" aria-label="Cuenta MeLi">
-  <h3>Cuenta MeLi{% if resumen.cuenta_meli %} <span class="mutado">· dato del {{ resumen.cuenta_meli.metric_date|fecha_corta }}</span>{% endif %}</h3>
+<section class="tarjeta rep-panel rep-cuenta-panel" aria-label="Cuenta MeLi">
+  <h2>Cuenta MeLi{% if resumen.cuenta_meli %} <span class="mutado">· dato del {{ resumen.cuenta_meli.metric_date|fecha_corta }}</span>{% endif %}</h2>
   {% if resumen.cuenta_meli %}
   {% set cuenta = resumen.cuenta_meli %}
   <div class="rep-cuenta">
@@ -177,4 +220,7 @@
   <p><span class="mutado">Sin datos</span></p>
   {% endif %}
 </section>
+
+</div>
+</div>
 {% endblock %}

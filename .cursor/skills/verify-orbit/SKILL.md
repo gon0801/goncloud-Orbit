@@ -1,6 +1,6 @@
 ---
 name: verify-orbit
-description: Verifica las 18 rutas del dashboard web Jinja2 de Orbit como las toca un usuario, incluidos Resumen, Campanas, Oportunidades, Decisiones, Rendimiento, Catalogo, Salud y Configuracion. Usala para probar UI, regresiones o el camino real del dashboard, nunca el bind de produccion 10.13.13.1:8010.
+description: Verifica las 20 rutas del dashboard web Jinja2 de Orbit como las toca un usuario, incluidos Resumen, Campanas, Oportunidades, Decisiones, Rendimiento, Catalogo, Salud y Configuracion. Usala para probar UI, regresiones o el camino real del dashboard, nunca el bind de produccion 10.13.13.1:8010.
 ---
 
 # Verificar Orbit
@@ -13,7 +13,7 @@ Mantenimiento del mapa: `/maintain-verification-skill`.
 
 ## Entrevista (lo que hay en este repo)
 
-- **Surface.** Dashboard HTML server-rendered (Jinja2), con 18 rutas documentadas en `features/README.md`. El sidebar (`aside.sidebar` + `nav#nav-secciones`) tiene Resumen `/`, Campanas `/campanas`, Oportunidades `/cortes`, Decisiones `/decisiones`, Rendimiento `/contribucion`, Catalogo `/precios`, Salud `/salud` y Configuracion `/settings`. Los cuatro destinos agrupados abren `nav.subnavegacion`, donde el enlace exacto lleva `aria-current="page"`; Crear campanas `/campanas/nuevas` es una accion de Campanas. En movil, `nav.tab-bar` tiene cinco controles: Resumen, Campanas, Oportunidades, Decisiones y `button#nav-mas-toggle`; este controla `nav#nav-mas` (Rendimiento, Catalogo, Salud y Configuracion), con apertura, cierre, Escape y retorno de foco. El `<body>` lleva `data-pantalla`, el `<h1>` nombra la pantalla y `<title>` sigue `Orbit — Dashboard`. Chrome: `#btn-tema`, `html[data-tema]`, `#ciclo-resumen`. Secundario: JSON en `/api/dashboard/*`, `/api/reputacion/*` y `/api/fabrica/*`; el CLI no es la superficie de esta skill.
+- **Surface.** Dashboard HTML server-rendered (Jinja2), con 20 rutas documentadas en `features/README.md`. El sidebar (`aside.sidebar` + `nav#nav-secciones`) tiene Resumen `/`, Campanas `/campanas`, Oportunidades `/cortes`, Decisiones `/decisiones`, Rendimiento `/contribucion`, Catalogo `/precios`, Salud `/salud` y Configuracion `/settings` (Plataformas), `/settings/temporadas` y `/settings/goals`. Los cinco destinos agrupados abren `nav.subnavegacion`, donde el enlace exacto lleva `aria-current="page"`; Crear campanas `/campanas/nuevas` es una accion de Campanas. En movil, `nav.tab-bar` tiene cinco controles: Resumen, Campanas, Oportunidades, Decisiones y `button#nav-mas-toggle`; este controla `nav#nav-mas` (Rendimiento, Catalogo, Salud y Configuracion), con apertura, cierre, Escape y retorno de foco. El `<body>` lleva `data-pantalla`, el `<h1>` nombra la pantalla y `<title>` sigue `Orbit — Dashboard`. Chrome: `#btn-tema`, `html[data-tema]`, `#ciclo-resumen`. Secundario: JSON en `/api/dashboard/*`, `/api/reputacion/*` y `/api/fabrica/*`; el CLI no es la superficie de esta skill.
 - **Run.** No hay `npm run dev`. El entorno Cursor deja Postgres 16 en `127.0.0.1:5432` con `orbit`/`orbit` via `.cursor/start.sh`. La app es `uvicorn app.main:app --host 127.0.0.1 --port <libre>`. Las pantallas HTML exigen `ORBIT_DSN_READ` (sin DSN → 503). `/health` no necesita DB. No hay seed de producto: esta skill crea una base desechable y siembra el fixture. Auth de lectura: ninguna (en prod el candado es VPN). Escritura (`POST /api/ads-optimizer/veto`) pide header `x-orbit-token`; **no la conduzcas** en el baseline de lectura.
 - **Drive.** No hay Playwright/Cypress. El harness existente es curl (y TestClient en pytest). Receta: curl a las rutas HTML reales. Chrome headless captura canvases de Chart.js y comprueba por CDP geometria 390, foco y el menu Mas (con tope de 30s por captura en este entorno).
 - **Observe.** HTML (`data-pantalla`, `aria-current="page"`, h2, chips, celdas), JSON gemelo `/api/dashboard/...` o `/api/reputacion/resumen`, headers CSP/`no-store`, screenshot, log de uvicorn en `/tmp/orbit-verify/<run_id>/`.
@@ -72,7 +72,7 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 
 | Handle | Donde |
 |---|---|
-| `body[data-pantalla]` | identificador de cada una de las 18 rutas en `app/templates/base.html` |
+| `body[data-pantalla]` | identificador de cada una de las 20 rutas en `app/templates/base.html` |
 | `aside.sidebar nav#nav-secciones`, `nav.subnavegacion`, `nav.tab-bar` | navegacion de escritorio, grupo activo y movil |
 | `button#nav-mas-toggle[aria-controls="nav-mas"]`, `nav#nav-mas` | menu Mas en movil; Escape cierra y devuelve foco |
 | `details.texto-extensible`, `.texto-extensible-contenido`, `summary` | texto secundario limitado a tres lineas en movil, expansion nativa sin JavaScript |
@@ -88,14 +88,14 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 | `section.oportunidad-resumen`, `section.oportunidad-contenido`, `section.oportunidad-detalle` | Oportunidades A2; selectores funcionales por ficha |
 | `section.historial-resumen`, `section.rendimiento-resumen`, `section.catalogo-resumen`, `section.sistema-resumen` | superficies A2 por tarea |
 | `form#fabrica-plan`, `#fabrica-plataforma`, `#fabrica-token` | Crear campanas; no POST crear/plan |
-| `#settings-token`, `[data-settings-config]`, `[data-settings-goal]` | Configuracion |
+| `#settings-token`, `[data-settings-config]`, `[data-settings-goal]`, `[data-temporada]`, `[data-mes]` | Configuracion (Plataformas, Temporadas, Goals) |
 | `#decisiones-producto`, `#pausa-producto`, `#productos-limites`, `#pausa-vivo` | Productos; el drive no POSTea las operaciones HTTP |
 | `form.rep-toolbar`, `.tabla-reputacion`, `.rep-estrellas` | Reputacion |
 | `#familias-arbol`, `#familias-productos`, `#familias-crear`, `#familias-asignar` | Familias; no POST en baseline |
 | `#bloque-seguridad-<plataforma>`, `#bloque-cobertura-<plataforma>`, `#bloque-goals-<plataforma>` | Precios |
 | `GET /api/dashboard/*`, `GET /api/reputacion/resumen`, `GET /api/fabrica/{catalogo,lotes}` | JSON gemelo cuando existe; no son endpoints de test |
 
-La lista completa de selectores y estados vacios vive en `features/README.md` y sus 18 fichas. `drive-secundarias` verifica `/gasto-sin-venta`, `/busquedas-sin-venta`, `/keywords-danadas`, `/ruido`, `/donde-poner-el-dinero`, `/reputacion`, `/familias` y `/precios` con HTTP 200, `data-pantalla` y el enlace activo correcto; guarda un HTML por ruta y `secundarias/PROOF.json`.
+La lista completa de selectores y estados vacios vive en `features/README.md` y sus 21 fichas. `drive-secundarias` verifica `/gasto-sin-venta`, `/busquedas-sin-venta`, `/keywords-danadas`, `/ruido`, `/donde-poner-el-dinero`, `/reputacion`, `/familias` y `/precios` con HTTP 200, `data-pantalla` y el enlace activo correcto; guarda un HTML por ruta y `secundarias/PROOF.json`.
 
 Receta minima (tras doctor OK):
 
@@ -192,6 +192,8 @@ Directorio nombrado (sobrevive cleanup):
     01-resumen.html
     02-settings.html
     03-settings.json
+    04-temporadas.html
+    05-goals.html
     PROOF.json
   productos/
     01-productos-mx.html

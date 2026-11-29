@@ -32,7 +32,9 @@
     'donde-poner-el-dinero': ('Dónde poner el dinero', 'Gasto y ACoS por tipo de campaña, solo lo encendido'),
     'productos-sin-clics': ('Productos sin clics', 'Venden y casi no reciben clics · impulsos'),
     'inertes': ('Inertes', 'Keywords y productos activos sin visitas desde hace 14 días o más'),
-    'settings': ('Configuración', 'Metas de ACoS, topes diarios y metas por campaña'),
+    'settings': ('Configuración', 'Metas de ACoS, topes diarios y goal de plataforma'),
+    'temporadas': ('Configuración', 'Calendario, reglas y modo de temporadas por plataforma'),
+    'goals': ('Configuración', 'Metas por campaña, su precedencia y su edición'),
     'fabrica': ('Crear campañas', 'Un grupo de cinco campañas de Sponsored Products'),
     'reputacion': ('Reputación', 'Calificación, reseñas, preguntas y alertas por publicación'),
     'envios': ('Envíos', 'Pedidos y dónde va cada envío'),
@@ -61,6 +63,11 @@
       ('reputacion', '/reputacion', 'Reputación'),
       ('envios', '/envios', 'Envíos'),
       ('familias', '/familias', 'Familias')
+    ]),
+    'configuracion': ('Configuración', [
+      ('settings', '/settings', 'Plataformas'),
+      ('temporadas', '/settings/temporadas', 'Temporadas de venta'),
+      ('goals', '/settings/goals', 'Goals de campaña')
     ])
   } %}
   {% set seccion = {
@@ -70,7 +77,8 @@
     'decisiones': 'decisiones', 'ruido': 'decisiones',
     'contribucion': 'rendimiento', 'donde-poner-el-dinero': 'rendimiento',
     'precios': 'catalogo', 'reputacion': 'catalogo', 'familias': 'catalogo',
-    'envios': 'catalogo'
+    'envios': 'catalogo',
+    'settings': 'configuracion', 'temporadas': 'configuracion', 'goals': 'configuracion'
   }.get(pantalla) %}
   <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
   <aside class="sidebar" aria-label="Navegacion principal">
@@ -78,7 +86,6 @@
       <span class="marca-icono" aria-hidden="true">O</span>
       <span><strong>ORBIT</strong><small>Ads y marketplaces</small></span>
     </a>
-    <div class="canal-actual">Ads · Amazon y Mercado Libre</div>
     <nav id="nav-secciones" class="navegacion" aria-label="Secciones">
       <a href="/"{% if pantalla == 'resumen' %} class="nav-activo" aria-current="page"{% endif %}>Resumen</a>
       <a href="/campanas"{% if pantalla == 'campanas' %} class="nav-activo" aria-current="page"{% elif pantalla == 'fabrica' %} class="nav-activo" aria-current="true"{% endif %}>Campañas</a>
@@ -87,7 +94,7 @@
       <a href="/contribucion"{% if seccion == 'rendimiento' %} class="nav-activo" aria-current="true"{% endif %}>Rendimiento</a>
       <a href="/precios"{% if seccion == 'catalogo' %} class="nav-activo" aria-current="true"{% endif %}>Catálogo<span id="reputacion-contador" class="contador" hidden></span><span id="envios-contador" class="contador" hidden></span></a>
       <a href="/salud"{% if pantalla == 'salud' %} class="nav-activo" aria-current="page"{% endif %}>Salud</a>
-      <a href="/settings"{% if pantalla == 'settings' %} class="nav-activo" aria-current="page"{% endif %}>Configuración</a>
+      <a href="/settings"{% if seccion == 'configuracion' %} class="nav-activo" aria-current="{{ 'page' if pantalla == 'settings' else 'true' }}"{% endif %}>Configuración</a>
     </nav>
     <div class="ultimo-ciclo">
       <p class="nav-etiqueta">Ultimo ciclo</p>
@@ -120,7 +127,7 @@
     'decisiones': 'decisiones', 'ruido': 'decisiones',
     'contribucion': 'mas', 'donde-poner-el-dinero': 'mas',
     'precios': 'mas', 'reputacion': 'mas', 'familias': 'mas', 'envios': 'mas',
-    'salud': 'mas', 'settings': 'mas'
+    'salud': 'mas', 'settings': 'mas', 'temporadas': 'mas', 'goals': 'mas'
   } %}
   {% set tab_activo = tab_por_pantalla.get(pantalla) %}
   <nav class="tab-bar" aria-label="Navegacion movil">
@@ -209,7 +216,7 @@
       <a href="/contribucion"{% if seccion == 'rendimiento' %} aria-current="page"{% endif %}>Rendimiento</a>
       <a href="/precios"{% if seccion == 'catalogo' %} aria-current="page"{% endif %}>Catálogo<span class="contador" data-rol="reputacion" hidden></span><span class="contador" data-rol="envios" hidden></span></a>
       <a href="/salud"{% if pantalla == 'salud' %} aria-current="page"{% endif %}>Salud</a>
-      <a href="/settings"{% if pantalla == 'settings' %} aria-current="page"{% endif %}>Configuración</a>
+      <a href="/settings"{% if seccion == 'configuracion' %} aria-current="page"{% endif %}>Configuración</a>
     </nav>
   </nav>
   <script type="application/json" id="orbit-etiquetas">{{ registro_etiquetas }}</script>

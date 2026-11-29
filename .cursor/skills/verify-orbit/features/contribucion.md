@@ -8,6 +8,7 @@ Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
 ## Sub-features
 
 - `contribucion-nav` abre `/contribucion` desde el nav y marca `aria-current="page"`.
+- `contribucion-selector` `div.selector-plataforma-layout` envuelve el rail compartido (`_selector_plataforma.html`) y el contenido. El rail de 190 px lista todas las plataformas con `?plataforma=<id>`; en movil el rail se oculta y el disparador abre la hoja inferior con opciones de al menos 48 px. Sin JavaScript, `noscript nav.contribucion-noscript` deja los mismos enlaces GET visibles en movil. Una plataforma por vista: la pedida queda visible y las demas llevan el atributo `hidden` con su resumen (segmentos y leyenda), sin tabla. La tabla solo se renderiza para la plataforma visible. Sin `?plataforma=`, manda la primera con filas; si ninguna tiene, la primera del payload. Un id desconocido cae en esa misma.
 - `contribucion-resumen` una sola `section.contribucion-plataformas.rendimiento-resumen` agrupa una tarjeta por plataforma (`article.contribucion-tarjeta.superficie#contribucion-card-amazon_us` / `-amazon_mx`) con
   moneda, numero de campanas, rango de fechas, barra segmentada
   (`div.contribucion-segmentos`), conteo por clase (`ul.contribucion-clases`) y
@@ -20,7 +21,12 @@ Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
   `contribucion-seg-<clase>`.
 - `contribucion-tabla` una tabla real por plataforma
   (`table.contribucion-tabla`) con columnas Campana, Contribucion (MONEDA),
-  barra de rango y Datos.
+  barra de rango y Datos; solo se dibuja en la plataforma visible. En escritorio
+  vive dentro de `.tabla-scroll`; a 40rem
+  la tabla se reflota como fila compacta (campana e importe en la primera linea,
+  rango y datos debajo) sin scroll horizontal. La cabecera se oculta, asi que
+  `div.contribucion-escala-movil` repite el eje (minimo, cero, maximo) arriba de
+  las filas con los mismos valores de `p.eje`.
 - `contribucion-barra` `td.contribucion-col-barra` dibuja `span.contribucion-barra`
   con `<svg class="contribucion-barra-svg">` que contiene `rect.contribucion-rango`
   o `rect.contribucion-punto` cuando minimo = maximo; una fila sin dato no dibuja
@@ -58,6 +64,10 @@ Preconditions:
   cuando hay filas.
 - **Leer el vacio de la semilla.** El HTML contiene `Sin campañas con actividad
   madura en la ventana.` No afirma un rango numerico contra esta semilla.
+- **Cambiar de plataforma.** Corre `curl -sS "$BASE/contribucion?plataforma=amazon_us"`.
+  La tarjeta `#contribucion-card-amazon_us` queda visible (sin `hidden`) y
+  `#contribucion-card-amazon_mx` lleva `hidden`. En el rail, el enlace de Amazon US
+  trae `aria-current="page"`. Sin parametro manda la primera plataforma del payload.
 - **Confirmar lado JSON.** Corre `curl -sS "$BASE/api/dashboard/contribucion"`. Status 200.
   `plataformas.amazon_us.filas` y `plataformas.amazon_mx.filas` son listas vacias.
   `plataformas.amazon_us.ventana.desde` / `.hasta` estan presentes (D-15-89 y D-15 UTC).

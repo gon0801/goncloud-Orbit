@@ -1,68 +1,116 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/productos_inertes.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
+{% set mercado_actual = plataforma | default("amazon_mx", true) %}
+{% set lista_candidatos = candidatos | default([], true) %}
+{% set lista_impulsos = impulsos | default([], true) %}
+{% set lista_retiros = retiros_abiertos | default([], true) %}
+{% set lista_sin_pedido = sin_pedido | default([], true) %}
+{% set lista_subfamilias = subfamilias | default([], true) %}
+{% set dp = decisiones_producto | default(none, true) %}
+{# Una plataforma por vista: el parcial compartido pinta el rail de escritorio
+   y la hoja inferior movil. Mercado real por enlaces GET. #}
+{% set selector_plataformas = [
+  {"id": "amazon_mx", "nombre": "Amazon MX", "href": "/productos-sin-clics?plataforma=amazon_mx", "detalle": "Pesos mexicanos"},
+  {"id": "amazon_us", "nombre": "Amazon US", "href": "/productos-sin-clics?plataforma=amazon_us", "detalle": "Dólares"}
+] %}
+{% set selector_actual = mercado_actual %}
+{% set selector_titulo = "Mercados" %}
 <h2>Productos sin clics</h2>
-<section class="oportunidad-resumen superficie" aria-label="Productos sin clics">
-<p class="mutado">
-  Venden y casi no reciben clics de anuncios. Márcalos, escribe la subfamilia
-  de búsqueda de cada uno y lanza su impulso: dos campañas por producto que
-  aprenden con tope y plazo.
-</p>
-{# Mercado con enlaces GET (guia S.5.5): no existe componente de pestanas. #}
-<p>
-  <a href="/productos-sin-clics?plataforma=amazon_mx" {% if plataforma == "amazon_mx" %}aria-current="page"{% endif %}>Amazon MX</a>
-  <a href="/productos-sin-clics?plataforma=amazon_us" {% if plataforma == "amazon_us" %}aria-current="page"{% endif %}>Amazon US</a>
-</p>
+<div class="pi-pantalla selector-plataforma-layout" data-pantalla-rediseno="productos">
+{% include '_selector_plataforma.html' with context %}
+<div class="selector-plataforma-contenido">
 
-{# Subfamilias que ya tienen keywords, negativos o grupo en este mercado.
-   Una nueva se acepta: Orbit la guarda normalizada y avisa en la vista previa. #}
-<datalist id="subfamilias-conocidas">
-  {% for sf in subfamilias %}<option value="{{ sf }}"></option>{% endfor %}
-</datalist>
-{% set ejemplo_subfamilia = "ej. " ~ (subfamilias[0] if subfamilias else "kit_arras") %}
+<section class="oportunidad-resumen superficie pi-resumen" aria-label="Productos sin clics">
+  <div class="pi-resumen-cabecera">
+    <p class="mutado">
+      Venden y casi no reciben clics de anuncios. Márcalos, escribe la subfamilia
+      de búsqueda de cada uno y lanza su impulso: dos campañas por producto que
+      aprenden con tope y plazo.
+    </p>
+    <span class="chip-dx chip-dx-info">{{ mercado_actual | etiqueta("plataforma") }}</span>
+  </div>
+  <div class="pi-cifras" aria-label="Resumen del mercado">
+    <div class="pi-cifra"><span class="pi-cifra-etiqueta">Candidatos</span><strong>{{ lista_candidatos | length | numero }}</strong></div>
+    <div class="pi-cifra"><span class="pi-cifra-etiqueta">Impulsos</span><strong>{{ lista_impulsos | length | numero }}</strong></div>
+    <div class="pi-cifra"><span class="pi-cifra-etiqueta">Retiros abiertos</span><strong>{{ lista_retiros | length | numero }}</strong></div>
+    <div class="pi-cifra"><span class="pi-cifra-etiqueta">Sin pedido 11 meses</span><strong>{{ lista_sin_pedido | length | numero }}</strong></div>
+    {% if dp and dp.cycle_id %}
+    <div class="pi-cifra"><span class="pi-cifra-etiqueta">Con meta</span><strong>{{ dp.con_meta | numero }} de {{ dp.productos | length | numero }}</strong></div>
+    {% endif %}
+  </div>
+  {# Subfamilias que ya tienen keywords, negativos o grupo en este mercado.
+     Una nueva se acepta: Orbit la guarda normalizada y avisa en la vista previa. #}
+  <datalist id="subfamilias-conocidas">
+    {% for sf in lista_subfamilias %}<option value="{{ sf }}"></option>{% endfor %}
+  </datalist>
+  {% set ejemplo_subfamilia = "ej. " ~ (lista_subfamilias[0] if lista_subfamilias else "kit_arras") %}
 </section>
 
+<nav class="pi-tabs" aria-label="Secciones de Productos sin clics">
+  <a href="#bloque-candidatos">Candidatos</a>
+  <a href="#bloque-impulsos">Impulsos</a>
+  <a href="#decisiones-producto">Meta por producto</a>
+  <a href="#pausa-producto">Pausa por producto</a>
+  <a href="#productos-limites">Límites</a>
+</nav>
+
 <section class="oportunidad-contenido" aria-label="Productos sin clics">
-<div class="tarjeta">
-  <h3>Candidatos a impulsar <span class="chip">{{ candidatos | length }}</span></h3>
-  <p class="mutado">2 pedidos o más en 3 meses y menos de 20 clics de anuncios en 60 días.</p>
-  {% if candidatos %}
-  <table>
+<div class="tarjeta pi-tarjeta" id="bloque-candidatos">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Candidatos a impulsar <span class="chip">{{ lista_candidatos | length }}</span></h3>
+    <p class="mutado">2 pedidos o más en 3 meses y menos de 20 clics de anuncios en 60 días.</p>
+  </div>
+  {% if lista_candidatos %}
+  <div class="tabla-scroll pi-tabla">
+  <table class="pi-lista pi-lista-candidatos">
     <thead><tr><th></th><th>Producto</th><th>Pedidos 90d</th><th>Clics ads 60d</th><th>Subfamilia</th></tr></thead>
     <tbody>
-      {% for c in candidatos %}
+      {% for c in lista_candidatos %}
       <tr>
-        <td><input type="checkbox" data-marcar-candidato data-producto="{{ c.product_id }}" data-listings="{{ c.listing_ids | join(',') }}" aria-label="marcar {{ c.sku }}"></td>
+        <td class="pi-marca"><input type="checkbox" data-marcar-candidato data-producto="{{ c.product_id }}" data-listings="{{ c.listing_ids | join(',') }}" aria-label="marcar {{ c.sku }}"></td>
         {# El nombre es texto libre del producto: AUTOESCAPE lo escapa #}
-        <td data-dato-libre>{{ c.nombre or "—" }} <span class="mutado">{{ c.sku }}</span></td>
-        <td>{{ c.unidades_90d | numero }}</td>
-        <td>{{ c.clics_ads_60d | numero }}</td>
-        <td><input type="text" data-subfamilia="{{ c.product_id }}" data-dato-libre list="subfamilias-conocidas" maxlength="60" placeholder="{{ ejemplo_subfamilia }}" aria-label="subfamilia de {{ c.sku }}"></td>
+        <td data-dato-libre class="pi-entidad">{{ c.nombre or "—" }} <span class="mutado">{{ c.sku }}</span></td>
+        <td class="pi-dato"><span class="pi-dato-etiqueta">Pedidos 90d</span>{{ c.unidades_90d | numero }}</td>
+        <td class="pi-dato"><span class="pi-dato-etiqueta">Clics ads 60d</span>{{ c.clics_ads_60d | numero }}</td>
+        <td class="pi-campo"><input type="text" name="subfamilia" data-subfamilia="{{ c.product_id }}" data-dato-libre list="subfamilias-conocidas" maxlength="60" placeholder="{{ ejemplo_subfamilia }}" aria-label="subfamilia de {{ c.sku }}" autocomplete="off" spellcheck="false"></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  <button type="button" id="productos-ver-candidatos">Ver lanzamiento</button>
+  </div>
+  <div class="pi-acciones">
+    <button type="button" id="productos-ver-candidatos">Ver lanzamiento</button>
+  </div>
   {% else %}
   <p>Sin candidatos en este mercado.</p>
   {% endif %}
 </div>
 
-<div class="tarjeta">
-  <h3>Impulsos <span class="chip">{{ impulsos | length }}</span></h3>
-  {% for i in impulsos %}
-  <div class="tarjeta">
+<div class="tarjeta pi-tarjeta" id="bloque-impulsos">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Impulsos <span class="chip">{{ lista_impulsos | length }}</span></h3>
+    <p class="mutado">Cada impulso corre con tope y plazo; la frase del vigía dice cómo va.</p>
+  </div>
+  {% for i in lista_impulsos %}
+  <div class="tarjeta pi-impulso">
     <h4 data-dato-libre>{{ i.nombre or "—" }} <span class="mutado">{{ i.sku }} · {{ i.subfamilia }}</span></h4>
     <p>{{ i.frase }}</p>
     <p class="mutado">{{ i.frase_fuera_de_amazon or "—" }}</p>
     {% if i.retiro_ids %}
-    <form data-reponer data-retiros="{{ i.retiro_ids | join(',') }}" data-esperada="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS">
-      <p>Escribe <code>REGRESAR {{ i.retiro_ids | length }} ANUNCIOS</code> para confirmar.</p>
-      <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS" required></label>
-      <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" required></label>
-      <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-      <button type="submit">Regresarlo a sus grupos de antes</button>
-      <span data-estado class="mutado"></span>
-    </form>
+    <details class="detalle-progresivo pi-panel-edicion">
+      <summary>Regresar sus anuncios</summary>
+      <form data-reponer data-retiros="{{ i.retiro_ids | join(',') }}" data-esperada="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS">
+        <p>Escribe <code>REGRESAR {{ i.retiro_ids | length }} ANUNCIOS</code> para confirmar.</p>
+        <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS" autocomplete="off" spellcheck="false" required></label>
+        <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
+        <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        <button type="submit">Regresarlo a sus grupos de antes</button>
+        <span data-estado class="mutado"></span>
+      </form>
+    </details>
     {% endif %}
   </div>
   {% else %}
@@ -70,70 +118,85 @@
   {% endfor %}
 </div>
 
-<div class="tarjeta">
-  <h3>Retiros abiertos <span class="chip">{{ retiros_abiertos | length }}</span></h3>
-  <p class="mutado">Anuncios retirados sin impulso (por no tener pedidos o por su subfamilia) que aún no regresan.</p>
-  {% if retiros_abiertos %}
-  <table>
+<div class="tarjeta pi-tarjeta" id="bloque-retiros">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Retiros abiertos <span class="chip">{{ lista_retiros | length }}</span></h3>
+    <p class="mutado">Anuncios retirados sin impulso (por no tener pedidos o por su subfamilia) que aún no regresan.</p>
+  </div>
+  {% if lista_retiros %}
+  <div class="tabla-scroll pi-tabla">
+  <table class="pi-lista pi-lista-retiros">
     <thead><tr><th>Motivo</th><th>Anuncio</th><th>SKU</th><th>Retirado</th><th></th></tr></thead>
     <tbody>
-      {% for r in retiros_abiertos %}
+      {% for r in lista_retiros %}
       <tr>
         <td>{{ r.motivo | etiqueta("motivo_retiro") }}</td>
-        <td data-dato-libre>{{ r.ad_id_externo }}</td>
-        <td data-dato-libre>{{ r.sku }}</td>
-        <td>{{ r.retirado_el | fecha_hora }}</td>
-        <td>
-    <form data-reponer data-retiros="{{ r.retiro_id }}" data-esperada="REGRESAR 1 ANUNCIOS">
-      <p>Escribe <code>REGRESAR 1 ANUNCIOS</code> para confirmar.</p>
-      <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR 1 ANUNCIOS" required></label>
-      <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" required></label>
-      <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-      <button type="submit">Regresarlo a sus grupos de antes</button>
-      <span data-estado class="mutado"></span>
-    </form>
+        <td data-dato-libre class="pi-entidad">{{ r.ad_id_externo }}</td>
+        <td data-dato-libre class="pi-contexto">{{ r.sku }}</td>
+        <td class="pi-contexto">{{ r.retirado_el | fecha_hora }}</td>
+        <td class="pi-accion">
+    <details class="detalle-progresivo pi-panel-edicion">
+      <summary>Regresar este anuncio</summary>
+      <form data-reponer data-retiros="{{ r.retiro_id }}" data-esperada="REGRESAR 1 ANUNCIOS">
+        <p>Escribe <code>REGRESAR 1 ANUNCIOS</code> para confirmar.</p>
+        <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR 1 ANUNCIOS" autocomplete="off" spellcheck="false" required></label>
+        <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
+        <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        <button type="submit">Regresarlo a sus grupos de antes</button>
+        <span data-estado class="mutado"></span>
+      </form>
+    </details>
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p>Sin retiros abiertos.</p>
   {% endif %}
 </div>
 
-<div class="tarjeta">
-  <h3>Sin un pedido en 11 meses <span class="chip">{{ sin_pedido | length }}</span></h3>
-  {% if sin_pedido %}
-  <table>
+<div class="tarjeta pi-tarjeta" id="bloque-sin-pedido">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Sin un pedido en 11 meses <span class="chip">{{ lista_sin_pedido | length }}</span></h3>
+    <p class="mutado">Sin pedidos en 11 meses: el impulso o el retiro se deciden aquí.</p>
+  </div>
+  {% if lista_sin_pedido %}
+  <div class="tabla-scroll pi-tabla">
+  <table class="pi-lista pi-lista-sin-pedido">
     <thead><tr><th></th><th>Producto</th><th>Subfamilia</th></tr></thead>
     <tbody>
-      {% for s in sin_pedido %}
+      {% for s in lista_sin_pedido %}
       <tr>
-        <td><input type="checkbox" data-marcar-sin-pedido data-producto="{{ s.product_id }}" data-listings="{{ s.listing_ids | join(',') }}" aria-label="marcar {{ s.sku }}"></td>
-        <td data-dato-libre>{{ s.nombre or "—" }} <span class="mutado">{{ s.sku }}</span></td>
-        <td><input type="text" data-subfamilia="{{ s.product_id }}" data-dato-libre list="subfamilias-conocidas" maxlength="60" placeholder="{{ ejemplo_subfamilia }}" aria-label="subfamilia de {{ s.sku }}"></td>
+        <td class="pi-marca"><input type="checkbox" data-marcar-sin-pedido data-producto="{{ s.product_id }}" data-listings="{{ s.listing_ids | join(',') }}" aria-label="marcar {{ s.sku }}"></td>
+        <td data-dato-libre class="pi-entidad">{{ s.nombre or "—" }} <span class="mutado">{{ s.sku }}</span></td>
+        <td class="pi-campo"><input type="text" name="subfamilia" data-subfamilia="{{ s.product_id }}" data-dato-libre list="subfamilias-conocidas" maxlength="60" placeholder="{{ ejemplo_subfamilia }}" aria-label="subfamilia de {{ s.sku }}" autocomplete="off" spellcheck="false"></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  <button type="button" id="productos-impulsar-aparte">Impulsar aparte</button>
-  <button type="button" id="productos-sacar">Sacar de las bolsas compartidas</button>
+  </div>
+  <div class="pi-acciones">
+    <button type="button" id="productos-impulsar-aparte">Impulsar aparte</button>
+    <button type="button" id="productos-sacar">Sacar de las bolsas compartidas</button>
+  </div>
   {% else %}
   <p>Todo vendió en los últimos 11 meses.</p>
   {% endif %}
   <p class="mutado">Hay {{ anuncios_sin_producto | numero }} anuncios sin producto ligado que no puedo juzgar.</p>
 </div>
 
-{% set dp = decisiones_producto | default(none) %}
-<div class="tarjeta" id="decisiones-producto">
-  <h3>Meta por producto
-    {% if dp and dp.cycle_id %}<span class="chip">{{ dp.con_meta | numero }} de {{ dp.productos | length | numero }} con meta</span>{% endif %}
-  </h3>
-  <p class="mutado">
-    La meta de ACoS que Orbit calcula para cada producto con su margen, solo en los grupos que anuncian
-    ese producto y nada más. Un goal de campaña con target manda sobre ella.
-  </p>
+<div class="tarjeta pi-tarjeta" id="decisiones-producto">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Meta por producto
+      {% if dp and dp.cycle_id %}<span class="chip">{{ dp.con_meta | numero }} de {{ dp.productos | length | numero }} con meta</span>{% endif %}
+    </h3>
+    <p class="mutado">
+      La meta de ACoS que Orbit calcula para cada producto con su margen, solo en los grupos que anuncian
+      ese producto y nada más. Un goal de campaña con target manda sobre ella.
+    </p>
+  </div>
   {% if not dp or not dp.cycle_id %}
   <p data-decisiones-vacio>Todavía no hay un ciclo terminado en este mercado.</p>
   {% else %}
@@ -152,7 +215,7 @@
     {{ dp.resumen.hojas_efectivas | numero }} recibirían la meta ·
     {{ dp.resumen.hojas_pisadas_por_goal_con_target | numero }} las manda una meta de campaña.
   </p>
-  <label>Mostrar
+  <label class="pi-filtro">Mostrar
     <select id="decisiones-filtro" aria-controls="decisiones-tabla">
       <option value="">todos ({{ dp.productos | length }})</option>
       <option value="con-meta">con meta ({{ dp.con_meta | numero }})</option>
@@ -162,8 +225,8 @@
       {% endfor %}
     </select>
   </label>
-  <div class="tabla-scroll" role="region" aria-label="Meta por producto" tabindex="0">
-  <table id="decisiones-tabla">
+  <div class="tabla-scroll pi-tabla" role="region" aria-label="Meta por producto" tabindex="0">
+  <table id="decisiones-tabla" class="pi-lista pi-lista-decisiones">
     <thead><tr><th>Producto</th><th>Margen</th><th>Meta</th><th>Grupos donde aplicaría</th><th>Por qué</th></tr></thead>
     <tbody>
       {% for pr in dp.productos %}
@@ -177,6 +240,7 @@
           <details data-grupo="{{ gr.grupo_id }}">
             <summary><span data-dato-libre>{{ gr.grupo }}</span> <span class="mutado"><span data-dato-libre>{{ gr.campana }}</span> · {{ gr.hojas | length }} keywords y targets</span>{% if gr.domina_goal %} <span class="chip">manda la meta de campaña</span>{% endif %}</summary>
             {% if gr.hojas %}
+            <div class="tabla-scroll pi-tabla-anidada" role="region" aria-label="Keywords y targets del grupo" tabindex="0">
             <table>
               <thead><tr><th>Keyword o target</th><th>Target hoy</th><th>Veredicto hoy</th><th>Target con meta</th><th>Veredicto con meta</th></tr></thead>
               <tbody>
@@ -191,6 +255,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            </div>
             {% else %}
             <p class="mutado">Sin keywords ni targets activos.</p>
             {% endif %}
@@ -202,7 +267,7 @@
         </td>
         <td>
           {% if pr.motivos %}
-          <ul>{% for m in pr.motivos %}<li data-motivo="{{ m.codigo }}">{{ m.etiqueta }}</li>{% endfor %}</ul>
+          <ul class="pi-motivos">{% for m in pr.motivos %}<li data-motivo="{{ m.codigo }}">{{ m.etiqueta }}</li>{% endfor %}</ul>
           {% else %}—{% endif %}
         </td>
       </tr>
@@ -213,25 +278,27 @@
   {% endif %}
   {% endif %}
 </div>
-
 </section>
+
 <section class="oportunidad-detalle" aria-label="Productos sin clics">
 {% if dp and dp.cycle_id and dp.productos %}
 {% set pz = dp.pausa %}
-<div class="tarjeta" id="pausa-producto" data-modo-pausa="{{ pz.modo or 'off' }}">
-  <h3>Pausa por producto <span class="chip">{{ pz.con_propuestas | numero }} de {{ pz.productos | length }} con propuesta</span></h3>
-  <p class="mutado">
-    Un producto que gastó sin vender en la ventana de 30 días que terminó hace 30 días, con los
-    clics y el gasto mínimos, propone pausar sus anuncios al alcance de Orbit. El gasto observado
-    es todo el del producto en esa ventana; el gasto sobre el que Orbit puede actuar es solo el de
-    las filas cuyos anuncios son todos pausables.
-  </p>
+<div class="tarjeta pi-tarjeta" id="pausa-producto" data-modo-pausa="{{ pz.modo or 'off' }}">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Pausa por producto <span class="chip">{{ pz.con_propuestas | numero }} de {{ pz.productos | length }} con propuesta</span></h3>
+    <p class="mutado">
+      Un producto que gastó sin vender en la ventana de 30 días que terminó hace 30 días, con los
+      clics y el gasto mínimos, propone pausar sus anuncios al alcance de Orbit. El gasto observado
+      es todo el del producto en esa ventana; el gasto sobre el que Orbit puede actuar es solo el de
+      las filas cuyos anuncios son todos pausables.
+    </p>
+  </div>
   <p data-pausa-modo>
     Ciclo {{ dp.cycle_id }} · la pausa está <strong>{{ pz.modo_texto }}</strong>{% if pz.modo != "live" %}: las propuestas quedan registradas y no pausan ningún anuncio{% endif %}.
     {{ pz.propuestas | numero }} anuncios propuestos · {{ pz.confirmados | numero }} confirmados.
   </p>
-  <div class="tabla-scroll" role="region" aria-label="Pausa por producto" tabindex="0">
-  <table id="pausas-tabla">
+  <div class="tabla-scroll pi-tabla" role="region" aria-label="Pausa por producto" tabindex="0">
+  <table id="pausas-tabla" class="pi-lista pi-lista-pausas">
     <thead><tr><th>Producto</th><th>Gasto observado</th><th>Gasto sobre el que Orbit puede actuar</th><th>Anuncios</th><th>Propuestas</th><th>Confirmados</th><th>Por qué</th></tr></thead>
     <tbody>
       {% for pr in pz.productos %}
@@ -244,11 +311,11 @@
         <td data-gasto-actuable>{{ (pr.gasto_actuable | dinero ~ " " ~ pr.moneda) if pr.gasto_actuable is not none else "—" }}</td>
         <td>
           {{ pr.elegibles | numero }} al alcance
-          {% if pr.excluidos %}<ul>{% for x in pr.excluidos %}<li data-excluido="{{ x.codigo }}">{{ x.n | numero }} fuera: {{ x.etiqueta }}</li>{% endfor %}</ul>{% endif %}
+          {% if pr.excluidos %}<ul class="pi-motivos">{% for x in pr.excluidos %}<li data-excluido="{{ x.codigo }}">{{ x.n | numero }} fuera: {{ x.etiqueta }}</li>{% endfor %}</ul>{% endif %}
         </td>
         <td>
           {% if pr.propuestas %}
-          <ul>
+          <ul class="pi-propuestas">
             {% for a in pr.propuestas %}
             <li data-propuesta="{{ a.ad_entity_id }}">
               Pausar anuncio <span data-dato-libre>{{ a.anuncio }}{% if a.externo and a.externo != a.anuncio %} <span class="mutado">{{ a.externo }}</span>{% endif %}</span>
@@ -263,7 +330,7 @@
         <td data-confirmados>{{ pr.confirmados | numero }} de {{ pr.total | numero }}</td>
         <td>
           {% if pr.motivos %}
-          <ul>{% for m in pr.motivos %}<li data-motivo-pausa="{{ m.codigo }}">{{ m.etiqueta }}</li>{% endfor %}</ul>
+          <ul class="pi-motivos">{% for m in pr.motivos %}<li data-motivo-pausa="{{ m.codigo }}">{{ m.etiqueta }}</li>{% endfor %}</ul>
           {% else %}—{% endif %}
         </td>
       </tr>
@@ -276,37 +343,47 @@
 
 {% set lim = dp.limites_pausa if dp else none %}
 {% if lim %}
-<div class="tarjeta" id="productos-limites">
-  <h3>Límites de la pausa · {{ plataforma | etiqueta("plataforma") }}</h3>
-  <p class="mutado">
-    Para proponer la pausa, el producto tiene que llegar a los dos sin vender, en la ventana de
-    30 días que terminó hace 30 días.
-  </p>
+<div class="tarjeta pi-tarjeta" id="productos-limites">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Límites de la pausa · {{ mercado_actual | etiqueta("plataforma") }}</h3>
+    <p class="mutado">
+      Para proponer la pausa, el producto tiene que llegar a los dos sin vender, en la ventana de
+      30 días que terminó hace 30 días.
+    </p>
+  </div>
   {% if lim.error %}
   <p class="aviso" data-limites-error>No se pueden leer los límites vigentes: {{ lim.error }}</p>
   {% else %}
   <p data-limites-vigentes>Vigentes: <strong>{{ lim.clics | numero }} clics</strong> y <strong>{{ lim.gasto_texto }} {{ lim.moneda }}</strong> de gasto{% if not lim.guardados %} (por omisión, todavía sin guardar){% endif %}.</p>
   {% endif %}
-  <form id="limites-simular" class="filtros" data-plataforma="{{ plataforma }}" data-moneda="{{ lim.moneda }}">
-    <label for="limites-clics">Clics mínimos
-      <input type="text" id="limites-clics" name="clics" inputmode="numeric" maxlength="9" value="{{ lim.clics if lim.clics is not none else '' }}" aria-describedby="limites-ayuda" required>
-    </label>
-    <label for="limites-gasto">Gasto mínimo ({{ lim.moneda }})
-      <input type="text" id="limites-gasto" name="gasto" inputmode="decimal" maxlength="14" value="{{ lim.gasto or '' }}" aria-describedby="limites-ayuda" required>
-    </label>
-    <button type="submit">Simular sin guardar</button>
-  </form>
-  <p id="limites-ayuda" class="mutado">Al cambiar un límite la pantalla simula qué pausaría con él, sin guardar nada.</p>
-  <p id="limites-sim-estado" class="mutado" role="status"></p>
-  <div id="limites-simulacion"></div>
+  {# Divulgacion progresiva: los campos y la simulacion solo aparecen al abrir
+     el panel. Los hooks e inputs siguen en el DOM para el JS de la pantalla. #}
+  <details class="detalle-progresivo pi-panel-edicion" id="limites-ajustar">
+    <summary>Ajustar y simular límites</summary>
+    <form id="limites-simular" class="filtros" data-plataforma="{{ mercado_actual }}" data-moneda="{{ lim.moneda }}">
+      <label for="limites-clics">Clics mínimos
+        <input type="text" id="limites-clics" name="clics" inputmode="numeric" maxlength="9" value="{{ lim.clics if lim.clics is not none else '' }}" aria-describedby="limites-ayuda" required>
+      </label>
+      <label for="limites-gasto">Gasto mínimo ({{ lim.moneda }})
+        <input type="text" id="limites-gasto" name="gasto" inputmode="decimal" maxlength="14" value="{{ lim.gasto or '' }}" aria-describedby="limites-ayuda" required>
+      </label>
+      <button type="submit">Simular sin guardar</button>
+    </form>
+    <p id="limites-ayuda" class="mutado">Al cambiar un límite la pantalla simula qué pausaría con él, sin guardar nada.</p>
+    <p id="limites-sim-estado" class="mutado" role="status"></p>
+    <div id="limites-simulacion"></div>
+  </details>
   {% if lim.config_version_id %}
-  <form id="limites-guardar" class="filtros" data-plataforma="{{ plataforma }}" data-config-id="{{ lim.config_version_id }}" data-guardados="{{ 'true' if lim.guardados else 'false' }}">
-    <label for="limites-token">Token
-      <input type="password" id="limites-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
-    </label>
-    <button type="submit">Guardar límites</button>
-    <span data-estado role="status"></span>
-  </form>
+  <details class="detalle-progresivo pi-panel-edicion" id="limites-guardar-panel">
+    <summary>Guardar límites con token</summary>
+    <form id="limites-guardar" class="filtros" data-plataforma="{{ mercado_actual }}" data-config-id="{{ lim.config_version_id }}" data-guardados="{{ 'true' if lim.guardados else 'false' }}">
+      <label for="limites-token">Token
+        <input type="password" id="limites-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+      </label>
+      <button type="submit">Guardar límites</button>
+      <span data-estado role="status"></span>
+    </form>
+  </details>
   {% else %}
   <p class="aviso" data-limites-sin-config>Todavía no hay una config guardada sobre la cual editar los límites.</p>
   {% endif %}
@@ -315,7 +392,7 @@
   {% if lim.modo_error %}
   <p class="aviso" data-pausa-modo-error>No se puede leer el modo de la pausa: {{ lim.modo_error }}</p>
   {% elif lim.modo and lim.config_version_id %}
-  <div id="pausa-vivo" class="pausa-vivo" data-plataforma="{{ plataforma }}" data-config-id="{{ lim.config_version_id }}" data-modo="{{ lim.modo }}">
+  <div id="pausa-vivo" class="pausa-vivo pi-pausa-vivo" data-plataforma="{{ mercado_actual }}" data-config-id="{{ lim.config_version_id }}" data-modo="{{ lim.modo }}">
     <h4>Encendido de la pausa</h4>
     <p data-pausa-estado>Estado: <span class="chip{{ ' ok' if lim.modo == 'live' else '' }}" data-modo-vigente="{{ lim.modo }}">{{ lim.modo_texto }}</span></p>
     {% if lim.modo == "live" %}
@@ -347,27 +424,27 @@
 </div>
 {% endif %}
 
-<div class="tarjeta" id="productos-retiro" hidden>
+<div class="tarjeta pi-tarjeta" id="productos-retiro" hidden>
   <h3>Retiro de las bolsas compartidas</h3>
   <div id="productos-retiro-vista"></div>
-  <form id="productos-retiro-ejecutar" data-plataforma="{{ plataforma }}" hidden>
+  <form id="productos-retiro-ejecutar" data-plataforma="{{ mercado_actual }}" hidden>
     <p>Escribe <code id="productos-retiro-esperada"></code> para confirmar.</p>
-    <label>Confirmación <input type="text" name="confirmacion" maxlength="60" required></label>
-    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien saca" required></label>
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+    <label>Confirmación <input type="text" name="confirmacion" maxlength="60" autocomplete="off" spellcheck="false" required></label>
+    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien saca" autocomplete="off" required></label>
+    <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
     <button type="submit">Sacar de las bolsas compartidas</button>
     <span data-estado class="mutado"></span>
   </form>
 </div>
 
-<div class="tarjeta" id="productos-lanzamiento" hidden>
+<div class="tarjeta pi-tarjeta" id="productos-lanzamiento" hidden>
   <h3>Lanzamiento</h3>
   <div id="productos-vista"></div>
-  <form id="productos-lanzar" data-plataforma="{{ plataforma }}" hidden>
+  <form id="productos-lanzar" data-plataforma="{{ mercado_actual }}" hidden>
     <p>Escribe <code id="productos-esperada"></code> para confirmar.</p>
-    <label>Confirmación <input type="text" name="confirmacion" maxlength="60" required></label>
-    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien lanza" required></label>
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+    <label>Confirmación <input type="text" name="confirmacion" maxlength="60" autocomplete="off" spellcheck="false" required></label>
+    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien lanza" autocomplete="off" required></label>
+    <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
     <label id="productos-casilla-presupuesto" hidden>
       <input type="checkbox" id="productos-acepto-presupuesto-alto" data-acepto-presupuesto-alto>
       Sí, quiero ese presupuesto
@@ -377,6 +454,9 @@
   </form>
 </div>
 </section>
+
+</div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/productos.js?v={{ asset_version }}"></script>

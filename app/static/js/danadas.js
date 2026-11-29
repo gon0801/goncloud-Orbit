@@ -73,10 +73,24 @@ function regresarTodas(form) {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+  // Divulgacion progresiva: el boton abre el formulario de confirmacion en el
+  // mismo lugar, anuncia el estado con aria-expanded/aria-controls y devuelve
+  // el foco al boton al cerrar. Sin handlers inline (los bloquea la CSP).
   document.querySelectorAll("button[data-regresar]").forEach(function (boton) {
+    var fila = document.getElementById("regreso-" + boton.dataset.regresar);
+    if (!fila) return;
+    boton.setAttribute("aria-controls", fila.id);
+    boton.setAttribute("aria-expanded", fila.hidden ? "false" : "true");
     boton.addEventListener("click", function () {
-      var fila = document.getElementById("regreso-" + boton.dataset.regresar);
-      if (fila) fila.hidden = !fila.hidden;
+      var abrir = fila.hidden;
+      fila.hidden = !abrir;
+      boton.setAttribute("aria-expanded", abrir ? "true" : "false");
+      if (abrir) {
+        var campo = fila.querySelector("input");
+        if (campo) campo.focus();
+      } else {
+        boton.focus();
+      }
     });
   });
   document.querySelectorAll("form[data-regreso]").forEach(function (form) {

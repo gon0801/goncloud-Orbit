@@ -6,144 +6,228 @@
 <a class="btn-crear accion-primaria" href="/campanas/nuevas">Crear campañas</a>
 {% endblock %}
 {% block contenido %}
+{# Una plataforma por vista (bloque 1): el rail de escritorio y la hoja
+   inferior movil salen del parcial compartido. Las opciones son datos de la
+   vista, no una lista fija de canales. #}
+{% set plataforma_actual = vista.filtros.plataforma or (presentacion.tarjetas[0].clave if presentacion.tarjetas else (vista.plataformas[0] if vista.plataformas else "")) %}
+{% set params_comunes = [] %}
+{% for clave in ("estado", "nombre", "procedencia", "cost", "revenue", "clicks", "acos", "target") %}
+{% if vista.filtros[clave] %}{% set _ = params_comunes.append(clave ~ "=" ~ (vista.filtros[clave] | urlencode)) %}{% endif %}
+{% endfor %}
+{% if vista.ordenar %}{% set _ = params_comunes.append("ordenar=" ~ vista.ordenar) %}{% endif %}
+{% if vista.dir %}{% set _ = params_comunes.append("dir=" ~ vista.dir) %}{% endif %}
+{% if vista.vista_rapida != "todas" %}{% set _ = params_comunes.append("vista=" ~ vista.vista_rapida) %}{% endif %}
+{% set sufijo_comun = ("&" ~ (params_comunes | join("&"))) if params_comunes else "" %}
+{# Con un filtro de filas activo la consulta solo trae la plataforma elegida:
+   el resto no se puede contar y su opcion no anuncia un conteo inventado. #}
+{% set filas_filtradas = vista.filtros.plataforma or vista.filtros.estado or vista.filtros.nombre or vista.filtros.procedencia or vista.filtros.cost or vista.filtros.revenue or vista.filtros.clicks or vista.filtros.acos or vista.filtros.target %}
+
 <p class="aviso-inmaduro">Los últimos 8 días todavía pueden cambiar: Amazon sigue sumando ventas a esos días.{% if presentacion.hay_meli %} Mercado Libre cierra sus cifras uno o dos días después.{% endif %}</p>
 
-<section class="rejilla-plataformas" aria-label="Resumen por plataforma">
-  {% for tarjeta in presentacion.tarjetas %}
-  <article class="tarjeta-plataforma" data-tarjeta="{{ tarjeta.clave }}">
-    <div class="tarjeta-cabeza">
-      <h2>{{ tarjeta.etiqueta }} <span class="tarjeta-meta">· {{ tarjeta.moneda }} · {{ tarjeta.n | numero }} {{ 'campaña' if tarjeta.n == 1 else 'campañas' }}</span></h2>
-      <span class="tarjeta-objetivo">Meta de ACoS <b>{{ tarjeta.meta }}</b></span>
-    </div>
-    <dl class="metricas-plataforma">
-      <div><dt>ACoS</dt><dd class="num acos-tarjeta acos-tarjeta-{{ tarjeta.acos_tono }}">{{ tarjeta.acos }}</dd></div>
-      <div><dt>Gasto</dt><dd class="num">{{ tarjeta.cost }}</dd></div>
-      <div><dt>Ventas</dt><dd class="num">{{ tarjeta.revenue }}</dd></div>
-      <div><dt>Clics</dt><dd class="num">{{ tarjeta.clicks }}</dd></div>
-    </dl>
-    <div class="barra-bloque">
-      <div class="barra" aria-hidden="true">
-        {% for unidad in tarjeta.unidades %}<span class="barra-u barra-{{ unidad }}"></span>{% endfor %}
-      </div>
-      <ul class="leyenda-estados">
-        {% for segmento in tarjeta.segmentos %}
-        <li><span class="punto punto-{{ segmento.clave }}" aria-hidden="true"></span>{{ segmento.etiqueta }} <span class="num">{{ segmento.n | numero }}</span></li>
-        {% endfor %}
-      </ul>
-    </div>
-    <p class="linea-pujas">{{ tarjeta.pujas }}</p>
-  </article>
+<div class="selector-plataforma-layout">
+  {% set selector_plataformas = [] %}
+  {% for clave in vista.plataformas %}
+  {% set coincidencias = presentacion.tarjetas | selectattr("clave", "equalto", clave) | list %}
+  {% set tarjeta = coincidencias[0] if coincidencias else none %}
+  {% set detalle = (tarjeta.moneda ~ " · " ~ (tarjeta.n | numero) ~ (" campaña" if tarjeta.n == 1 else " campañas")) if tarjeta else ("sin campañas" if not filas_filtradas else "") %}
+  {% set _ = selector_plataformas.append({
+    "id": clave,
+    "nombre": clave | etiqueta("plataforma"),
+    "detalle": detalle,
+    "href": "/campanas?plataforma=" ~ clave ~ sufijo_comun,
+  }) %}
   {% endfor %}
-</section>
+  {% set selector_actual = plataforma_actual %}
+  {% set selector_titulo = "Plataformas" %}
+  {% set selector_id = "campanas" %}
+  {% include "_selector_plataforma.html" with context %}
 
-<section class="campanas-lista superficie" aria-labelledby="h-lista">
-  <div class="lista-cabeza">
-    <h2 id="h-lista">Campañas <span class="conteo-total">· {{ presentacion.total | numero }}</span></h2>
-    <div class="lista-herramientas">
-      <form class="buscador-campanas" method="get" action="/campanas">
-        {% for nombre_param, valor in vista.ocultos_busqueda %}<input type="hidden" name="{{ nombre_param }}" value="{{ valor }}">{% endfor %}
-        <label class="solo-lectores" for="buscar-campana">Buscar campaña</label>
-        <input id="buscar-campana" type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="Buscar campaña">
-      </form>
-      <details class="filtros-campanas"{% if vista.hay_filtros %} open{% endif %}>
-        <summary class="boton-secundario">Filtros</summary>
-        <form class="filtros" method="get" action="/campanas">
-          {% if vista.vista_rapida != "todas" %}<input type="hidden" name="vista" value="{{ vista.vista_rapida }}">{% endif %}
-          <label>Plataforma
-            <select name="plataforma">
-              <option value="">todas</option>
-              {% for p in vista.plataformas %}
-              <option value="{{ p }}"{% if vista.filtros.plataforma == p %} selected{% endif %}>{{ p | etiqueta("plataforma") }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Estado
-            <select name="estado">
-              <option value="">todos</option>
-              <option value="ENABLED"{% if vista.filtros.estado == "ENABLED" %} selected{% endif %}>activa</option>
-              <option value="PAUSED"{% if vista.filtros.estado == "PAUSED" %} selected{% endif %}>pausada</option>
-              <option value="ARCHIVED"{% if vista.filtros.estado == "ARCHIVED" %} selected{% endif %}>archivada</option>
-            </select>
-          </label>
-          <label>Campaña
-            <input type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="nombre">
-          </label>
-          <label>De dónde sale la meta
-            <select name="procedencia">
-              <option value="">todas</option>
-              {% for p in vista.peldanos %}
-              <option value="{{ p }}"{% if vista.filtros.procedencia == p %} selected{% endif %}>{{ p | etiqueta("procedencia") }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Gasto
-            <input type="search" name="cost" value="{{ vista.filtros.cost or "" }}" placeholder="30d">
-          </label>
-          <label>Ventas
-            <input type="search" name="revenue" value="{{ vista.filtros.revenue or "" }}" placeholder="30d">
-          </label>
-          <label>Clics
-            <input type="search" name="clicks" value="{{ vista.filtros.clicks or "" }}">
-          </label>
-          <label>ACoS
-            <input type="search" name="acos" value="{{ vista.filtros.acos or "" }}" placeholder="% o sin ventas">
-          </label>
-          <label>Meta de ACoS
-            <input type="search" name="target" value="{{ vista.filtros.target or "" }}">
-          </label>
-          <label>Ordenar por
-            <select name="ordenar">
-              <option value="">Orden original</option>
-              {% for clave, texto in vista.columnas %}
-              <option value="{{ clave }}"{% if vista.ordenar == clave %} selected{% endif %}>{{ texto }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Dirección
-            <select name="dir">
-              <option value="asc"{% if vista.dir != "desc" %} selected{% endif %}>Ascendente</option>
-              <option value="desc"{% if vista.dir == "desc" %} selected{% endif %}>Descendente</option>
-            </select>
-          </label>
-          <button type="submit">Filtrar</button>
-          {% if vista.activo %}<a class="limpiar-filtros" href="{{ vista.href_limpiar }}">Limpiar</a>{% endif %}
-        </form>
-      </details>
-    </div>
-  </div>
-
-  <p class="contador-campanas"><span class="num">{{ presentacion.mostradas | numero }}</span> de <span class="num">{{ presentacion.total | numero }}</span> campañas</p>
-
-  {% for grupo in presentacion.grupos %}
-  <details class="grupo-campanas grupo-{{ grupo.clave }}" data-grupo="{{ grupo.clave }}"{% if grupo.abierto %} open{% endif %}>
-    <summary>
-      <span class="punto punto-{{ grupo.clave }}" aria-hidden="true"></span>
-      <b>{{ grupo.etiqueta }}</b>
-      <span class="pildora-conteo num">{{ grupo.n | numero }}</span>
-      <span class="flecha" aria-hidden="true"></span>
-    </summary>
-    <ul class="filas-campana">
-      {% for fila in grupo.filas %}
-      {% set item = fila.item %}
-      <li class="fila-campana {{ fila.clase }}">
-        <div class="fila-texto"><b>{{ item.nombre or "—" }}</b><span>{{ fila.subtitulo }}</span></div>
-        <div class="fila-cifra"><b>{{ fila.cost_txt }}</b><span>Gasto</span></div>
-        <div class="fila-cifra"><b>{{ fila.revenue_txt }}</b><span>Ventas</span></div>
-        <div class="fila-cifra"><b class="num">{{ fila.clicks_txt }}</b><span>Clics</span></div>
-        <div class="fila-cifra fila-acos"><b class="num acos-{{ grupo.clave }}">{{ fila.acos_txt }}</b><span>ACoS</span></div>
-        <div class="fila-pildora">{% if grupo.clave == "sobre" %}<span class="pildora pildora-sobre">{{ fila.estado.etiqueta }}</span>{% endif %}</div>
-        <div class="fila-movil">
-          <div class="fila-movil-texto"><b>{{ item.nombre or "—" }}</b><span>{{ fila.movil_linea }}</span></div>
-          <div class="fila-movil-valor"><b class="num acos-{{ grupo.clave }}">{{ fila.movil_valor }}</b>{% if fila.movil_etiqueta %}<span class="tenue-{{ grupo.clave }}">{{ fila.movil_etiqueta }}</span>{% endif %}</div>
+  <div class="campanas-vista">
+    {% set tarjeta_actual = namespace(valor=none) %}
+    {% for t in presentacion.tarjetas %}{% if t.clave == plataforma_actual %}{% set tarjeta_actual.valor = t %}{% endif %}{% endfor %}
+    {% if tarjeta_actual.valor %}
+    {% set tarjeta = tarjeta_actual.valor %}
+    <section class="rejilla-plataformas" aria-label="Resumen de {{ tarjeta.etiqueta }}">
+      <article class="tarjeta-plataforma" data-tarjeta="{{ tarjeta.clave }}">
+        <div class="tarjeta-cabeza">
+          <h2>{{ tarjeta.etiqueta }} <span class="tarjeta-meta">· {{ tarjeta.moneda }}</span></h2>
+          <span class="tarjeta-conteo">{{ tarjeta.n | numero }} {{ 'campaña' if tarjeta.n == 1 else 'campañas' }}</span>
         </div>
-      </li>
-      {% endfor %}
-    </ul>
-  </details>
-  {% endfor %}
+        <div class="tarjeta-principal">
+          <div class="tarjeta-acos-bloque">
+            <b class="num acos-tarjeta acos-tarjeta-{{ tarjeta.acos_tono }}">{{ tarjeta.acos }}</b>
+            <span class="tarjeta-objetivo">Meta de ACoS · <b>{{ tarjeta.meta }}</b></span>
+          </div>
+          <dl class="metricas-plataforma">
+            <div><dt>Gasto</dt><dd class="num">{{ tarjeta.cost }}</dd></div>
+            <div><dt>Ventas</dt><dd class="num">{{ tarjeta.revenue }}</dd></div>
+            <div><dt>Clics</dt><dd class="num">{{ tarjeta.clicks }}</dd></div>
+          </dl>
+        </div>
+        <div class="barra-bloque">
+          <div class="barra" aria-hidden="true">
+            {% for unidad in tarjeta.unidades %}<span class="barra-u barra-{{ unidad }}"></span>{% endfor %}
+          </div>
+          <ul class="leyenda-estados">
+            {% for segmento in tarjeta.segmentos %}
+            <li><span class="punto punto-{{ segmento.clave }}" aria-hidden="true"></span>{{ segmento.etiqueta }} <span class="num">{{ segmento.n | numero }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <p class="linea-pujas">{{ tarjeta.pujas }}</p>
+      </article>
+    </section>
+    {% endif %}
 
-  {% if vista.activo and not presentacion.filas %}
-  <p class="mutado sin-resultados">Ninguna campaña coincide con el filtro.</p>
-  {% endif %}
-</section>
+    <section class="campanas-lista superficie" aria-labelledby="h-lista">
+      <div class="lista-cabeza">
+        <h2 id="h-lista">Campañas <span class="conteo-total">· {{ presentacion.total | numero }}</span></h2>
+        <div class="lista-herramientas">
+          <form class="buscador-campanas" method="get" action="/campanas">
+            {% for nombre_param, valor in vista.ocultos_busqueda %}<input type="hidden" name="{{ nombre_param }}" value="{{ valor }}">{% endfor %}
+            <label class="solo-lectores" for="buscar-campana">Buscar campaña</label>
+            <input id="buscar-campana" type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="Buscar campaña">
+          </form>
+          <details class="filtros-campanas"{% if vista.filtros.estado or vista.filtros.clicks or vista.filtros.acos or vista.filtros.cost or vista.filtros.revenue or vista.filtros.target or vista.filtros.procedencia or vista.ordenar %} open{% endif %}>
+            <summary class="boton-secundario">Filtros</summary>
+            <form class="filtros" method="get" action="/campanas">
+              {% if vista.vista_rapida != "todas" %}<input type="hidden" name="vista" value="{{ vista.vista_rapida }}">{% endif %}
+              <label>Plataforma
+                <select name="plataforma">
+                  <option value="">todas</option>
+                  {% for p in vista.plataformas %}
+                  <option value="{{ p }}"{% if vista.filtros.plataforma == p %} selected{% endif %}>{{ p | etiqueta("plataforma") }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>Estado
+                <select name="estado">
+                  <option value="">todas</option>
+                  <option value="ENABLED"{% if vista.filtros.estado == "ENABLED" %} selected{% endif %}>activa</option>
+                  <option value="PAUSED"{% if vista.filtros.estado == "PAUSED" %} selected{% endif %}>pausada</option>
+                  <option value="ARCHIVED"{% if vista.filtros.estado == "ARCHIVED" %} selected{% endif %}>archivada</option>
+                </select>
+              </label>
+              <label>Campaña
+                <input type="search" name="nombre" value="{{ vista.filtros.nombre or "" }}" placeholder="nombre">
+              </label>
+              <label>De dónde sale la meta
+                <select name="procedencia">
+                  <option value="">todas</option>
+                  {% for p in vista.peldanos %}
+                  <option value="{{ p }}"{% if vista.filtros.procedencia == p %} selected{% endif %}>{{ p | etiqueta("procedencia") }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>Gasto
+                <input type="search" name="cost" value="{{ vista.filtros.cost or "" }}" placeholder="30d">
+              </label>
+              <label>Ventas
+                <input type="search" name="revenue" value="{{ vista.filtros.revenue or "" }}" placeholder="30d">
+              </label>
+              <label>Clics
+                <input type="search" name="clicks" value="{{ vista.filtros.clicks or "" }}">
+              </label>
+              <label>ACoS
+                <input type="search" name="acos" value="{{ vista.filtros.acos or "" }}" placeholder="% o sin ventas">
+              </label>
+              <label>Meta de ACoS
+                <input type="search" name="target" value="{{ vista.filtros.target or "" }}">
+              </label>
+              <label>Ordenar por
+                <select name="ordenar">
+                  <option value="">Orden original</option>
+                  {% for clave, texto in vista.columnas %}
+                  <option value="{{ clave }}"{% if vista.ordenar == clave %} selected{% endif %}>{{ texto }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>Dirección
+                <select name="dir">
+                  <option value="asc"{% if vista.dir != "desc" %} selected{% endif %}>Ascendente</option>
+                  <option value="desc"{% if vista.dir == "desc" %} selected{% endif %}>Descendente</option>
+                </select>
+              </label>
+              <button type="submit">Filtrar</button>
+              {% if vista.activo %}<a class="limpiar-filtros" href="{{ vista.href_limpiar }}">Limpiar</a>{% endif %}
+            </form>
+          </details>
+        </div>
+      </div>
+
+      {# Vistas rapidas: enlaces GET que conservan plataforma, filtros y orden. #}
+      {% set conteos = {} %}
+      {% for t in presentacion.tarjetas %}
+      {% for segmento in t.segmentos %}
+      {% set _ = conteos.update({segmento.clave: conteos.get(segmento.clave, 0) + segmento.n}) %}
+      {% endfor %}
+      {% endfor %}
+      {% set params_vista = [] %}
+      {% if vista.filtros.plataforma %}{% set _ = params_vista.append("plataforma=" ~ (vista.filtros.plataforma | urlencode)) %}{% endif %}
+      {% for clave in ("estado", "nombre", "procedencia", "cost", "revenue", "clicks", "acos", "target") %}
+      {% if vista.filtros[clave] %}{% set _ = params_vista.append(clave ~ "=" ~ (vista.filtros[clave] | urlencode)) %}{% endif %}
+      {% endfor %}
+      {% if vista.ordenar %}{% set _ = params_vista.append("ordenar=" ~ vista.ordenar) %}{% endif %}
+      {% if vista.dir %}{% set _ = params_vista.append("dir=" ~ vista.dir) %}{% endif %}
+      {% set prefijo_vista = "/campanas?" ~ ((params_vista | join("&")) ~ "&" if params_vista else "") %}
+      <nav class="vistas-rapidas" aria-label="Vistas rápidas">
+        {% for clave, etiqueta in vista.vistas %}
+        {% set n = presentacion.total if clave == "todas" else conteos.get(clave, 0) %}
+        <a class="vista-rapida{% if vista.vista_rapida == clave %} activa{% endif %}" href="{{ prefijo_vista }}vista={{ clave }}"{% if vista.vista_rapida == clave %} aria-current="true"{% endif %}>{{ etiqueta }} <span class="num">{{ n | numero }}</span></a>
+        {% endfor %}
+      </nav>
+
+      <p class="contador-campanas"><span class="num">{{ presentacion.mostradas | numero }}</span> de <span class="num">{{ presentacion.total | numero }}</span> campañas</p>
+
+      {% for grupo in presentacion.grupos %}
+      <details class="grupo-campanas grupo-{{ grupo.clave }}" data-grupo="{{ grupo.clave }}"{% if grupo.abierto %} open{% endif %}>
+        <summary>
+          <span class="punto punto-{{ grupo.clave }}" aria-hidden="true"></span>
+          <b>{{ grupo.etiqueta }}</b>
+          <span class="pildora-conteo num">{{ grupo.n | numero }}</span>
+          <span class="flecha" aria-hidden="true"></span>
+        </summary>
+        <div class="tabla-cabecera" aria-hidden="true">
+          <span>Campaña</span><span>Gasto</span><span>Ventas</span><span>Clics</span><span>Meta</span><span>ACoS</span>
+        </div>
+        <ul class="filas-campana">
+          {% for fila in grupo.filas %}
+          {% set item = fila.item %}
+          <li class="fila-campana {{ fila.clase }}">
+            <div class="fila-identidad">
+              <b class="fila-nombre">{{ item.nombre or "—" }}</b>
+              <span class="fila-subtitulo">{{ fila.subtitulo }}</span>
+            </div>
+            <div class="fila-cifra fila-gasto"><b class="num">{{ fila.cost_txt }}</b><span>Gasto</span></div>
+            <div class="fila-cifra fila-ventas"><b class="num">{{ fila.revenue_txt }}</b><span>Ventas</span></div>
+            <div class="fila-cifra fila-clics"><b class="num">{{ fila.clicks_txt }}</b><span>Clics</span></div>
+            <div class="fila-cifra fila-meta"><b class="num">{{ fila.meta_valor_txt }}</b><span>Meta</span></div>
+            <div class="fila-cifra fila-acos">
+              <b class="num">{{ fila.acos_txt }}</b>
+              <span>ACoS</span>
+              {% if fila.diagnostico %}<span class="chip-dx{% if fila.diagnostico_tono != 'neutro' %} chip-dx-{{ fila.diagnostico_tono }}{% endif %}">{{ fila.diagnostico }}</span>{% endif %}
+            </div>
+            <div class="fila-compacta-movil">
+              <div class="fila-compacta-linea">
+                <b class="fila-compacta-entidad">{{ item.nombre or "—" }}</b>
+                <span class="fila-compacta-importe num">{{ fila.movil_valor }}</span>
+              </div>
+              <p class="fila-compacta-contexto">
+                {{ fila.movil_linea }}
+                {% if fila.diagnostico %}<span class="chip-dx{% if fila.diagnostico_tono != 'neutro' %} chip-dx-{{ fila.diagnostico_tono }}{% endif %}">{{ fila.diagnostico }}</span>{% endif %}
+              </p>
+              <p class="fila-compacta-detalle">{{ fila.detalle_compacto }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endfor %}
+
+      {% if vista.activo and not presentacion.filas %}
+      <p class="mutado sin-resultados">Ninguna campaña coincide con el filtro.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
 {% endblock %}

@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/settings.css?v={{ asset_version }}">
+{% endblock %}
+{% block contenido %}
+{% set plataformas = datos.plataformas %}
+{% set meses = datos.temporada_form.meses %}
+{% set nombres = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] %}
+{% set estaciones = {"alta": "Temporada alta", "normal": "Temporada normal", "baja": "Temporada baja"} %}
+{% set mes_actual = (hoy.month - 1) if hoy else none %}
+{% set modo_mes = meses[mes_actual] if mes_actual is not none else none %}
+{% set opciones = [] %}
+{% for p in plataformas %}
+  {% set detalle = p.moneda ~ " · " ~ (p.modo_temporada | etiqueta("modo")) %}
+  {% set _ = opciones.append({"id": p.plataforma, "nombre": p.plataforma | etiqueta("plataforma"), "detalle": detalle, "href": "#plataforma-" ~ p.plataforma}) %}
+{% endfor %}
+{% set inicial = plataformas[0].plataforma if plataformas else none %}
+
+<section class="sistema-resumen superficie settings-sesion" aria-label="Temporadas de venta">
+  <div class="settings-sesion-cab">
+    <div>
+      <h2>Temporadas de venta</h2>
+      <p>
+        Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
+        · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
+        · hora UTC
+      </p>
+    </div>
+    <details class="detalle-progresivo settings-token">
+      <summary>Token de escritura</summary>
+      <label class="form-campo">Token
+        <input type="password" id="settings-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+        <small>Obligatorio para guardar. No se muestra ni viaja en la URL.</small>
+      </label>
+    </details>
+  </div>
+  <p class="mutado">
+    Tus productos venden más en unos meses que en otros. Marca cada mes y Orbit
+    ajusta la inversión: gasta menos en los bajos, deja todo listo antes de los
+    altos y compite más fuerte en los altos. El calendario es global; la meta de
+    temporada alta y el modo se configuran por plataforma.
+  </p>
+</section>
+
+<div class="settings-layout selector-plataforma-layout temporadas-layout"
+  data-temporada
+  data-config-id="{{ datos.config_version_id }}"
+  data-guardada="{{ 'true' if datos.temporada_form.guardada else 'false' }}"
+  data-fin-anticipado="{{ datos.temporada_form.fin_anticipado or '' }}"
+  data-mantener-pausadas="{{ datos.temporada_form.mantener_pausadas | tojson }}">
+  {% with selector_plataformas=opciones, selector_actual=inicial, selector_titulo="Plataformas", selector_id="temporadas" %}
+    {% include "_selector_plataforma.html" %}
+  {% endwith %}
+  <div class="settings-contenido temporadas-contenido">
+    <p class="temporadas-sesion">
+      Las reglas de inversión se aplican con el calendario. La hora que manda es UTC, la del motor.
+    </p>
+
+    <section class="temporadas-hero" aria-label="Temporada actual">
+      <div class="temporadas-hero-metrica">
+        <strong>{{ estaciones.get(modo_mes, "Sin calendario") }}</strong>
+        <span>
+          {% if hoy %}{{ nombres[mes_actual] }} · {% endif %}
+          {% if datos.temporada_form.guardada %}calendario guardado{% else %}calendario sugerido, todavía sin guardar{% endif %}
+        </span>
+      </div>
+      <div class="temporadas-hero-estados">
+        <span>Config #{{ datos.config_version_id or "—" }}</span>
+        <span>Modo global: {{ datos.modo_global | etiqueta("modo") }}</span>
+      </div>
+    </section>
+
+    {% if datos.temporada_estado and datos.temporada_estado.fase == "baja" %}
+    <div class="aviso settings-baja" data-temporada-baja>
+      <p><strong>Temporada baja desde el <span data-temporada-desde>{{ datos.temporada_estado.desde }}</span>.</strong></p>
+      <details class="detalle-progresivo settings-baja-accion">
+        <summary>Terminar la baja hoy</summary>
+        <p class="mutado">Orbit regresa los bids en el siguiente ciclo. Tu calendario no cambia para el año que viene.</p>
+        <button type="button" data-terminar-baja>Terminar la baja hoy</button>
+        <span data-estado-baja class="mutado" aria-live="polite"></span>
+      </details>
+    </div>
+    {% endif %}
+
+    <section class="tarjeta temporadas-card" aria-labelledby="h-calendario">
+      <div class="temporadas-card-cab">
+        <h2 id="h-calendario">Calendario anual</h2>
+        <span>Compartido por todas las plataformas</span>
+      </div>
+      <p class="mutado">Marca cada mes. El calendario vale para todos tus productos y se repite cada año.</p>
+      <div class="temporadas-calendario">
+        {% for nombre in nombres %}
+        {% set valor = meses[loop.index0] %}
+        <label class="temporadas-mes{% if valor == 'alta' %} mes-alta{% endif %}{% if mes_actual is not none and loop.index0 == mes_actual %} mes-actual{% endif %}">
+          <span>{{ nombre }}{% if mes_actual is not none and loop.index0 == mes_actual %} · hoy{% endif %}</span>
+          <select data-mes="{{ loop.index }}" aria-label="Temporada de {{ nombre }}">
+            <option value="baja" {% if valor == 'baja' %}selected{% endif %}>Baja</option>
+            <option value="normal" {% if valor == 'normal' %}selected{% endif %}>Normal</option>
+            <option value="alta" {% if valor == 'alta' %}selected{% endif %}>Alta</option>
+          </select>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="temporadas-leyenda"><span>Baja o normal</span><span class="alta">Alta</span></p>
+    </section>
+
+    <section class="tarjeta temporadas-card" aria-labelledby="h-reglas">
+      <div class="temporadas-card-cab">
+        <h2 id="h-reglas">Reglas de inversión</h2>
+        <span>Se aplican con el calendario</span>
+      </div>
+      <div class="temporadas-campos">
+        <label class="form-campo">Bajar bids al empezar la baja (%)
+          <input type="number" data-temporada-campo="reduccion_baja_pct" min="5" max="30" step="1"
+            value="{{ datos.temporada_form.reduccion_baja_pct }}">
+          <small>Entre 5 y 30 %. Orbit los restaura al terminar.</small>
+        </label>
+        <label class="form-campo">Preparar la temporada alta
+          <input type="number" data-temporada-campo="dias_preparacion" min="7" max="42" step="1"
+            value="{{ datos.temporada_form.dias_preparacion }}">
+          <small>Días antes, entre 7 y 42.</small>
+        </label>
+        <label class="form-campo">Exigir más evidencia en la baja
+          <input type="number" data-temporada-campo="mult_cortes_baja" min="1" max="3" step="1"
+            value="{{ datos.temporada_form.mult_cortes_baja }}">
+          <small>Veces más clics y gasto antes de cortar, entre 1 y 3.</small>
+        </label>
+        <label class="form-campo">Sugerir más presupuesto en la alta (%)
+          <input type="number" data-temporada-campo="aumento_presupuesto_alta_pct" min="0" max="100" step="1"
+            value="{{ datos.temporada_form.aumento_presupuesto_alta_pct }}">
+          <small>Entre 0 y 100 %. Cero significa no sugerir.</small>
+        </label>
+      </div>
+    </section>
+
+    {% for p in plataformas %}
+    <section class="tarjeta settings-plataforma temporadas-plataforma"
+      id="plataforma-{{ p.plataforma }}" data-plataforma="{{ p.plataforma }}"
+      data-temporada-plataforma="{{ p.plataforma }}"
+      {% if p.plataforma != inicial %}hidden{% endif %}>
+      <div class="temporadas-plataforma-cab">
+        <h2>Aplicación en {{ p.plataforma | etiqueta("plataforma") }}</h2>
+        <span>Configuración por plataforma · {{ p.moneda }}</span>
+      </div>
+
+      {% if p.temporada_estado %}
+      <div class="aviso" data-temporada-estado="{{ p.plataforma }}">
+        <p><strong>Temporada baja desde el <span data-estado-desde>{{ p.temporada_estado.desde }}</span>.</strong></p>
+        <p data-estado-conteo>
+          Bids bajados y confirmados en Amazon: {{ p.temporada_estado.confirmados }}
+          · Pendientes: {{ p.temporada_estado.pendientes }}
+          · {{ p.temporada_estado.frase_sin_tocar }}
+        </p>
+        {% if p.temporada_estado.pausadas %}
+        <p>Keywords que Orbit pausó en la baja y va a reactivar al terminar:</p>
+        <ul data-pausadas>
+          {% for kw in p.temporada_estado.pausadas %}
+          <li>
+            {{ kw.nombre }}
+            <button type="button" data-mantener-pausada="{{ kw.ad_entity_id }}">Mantener pausada</button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <p class="temporadas-frase" data-frase-meta="{{ p.plataforma }}">
+        {% if p.temporada.frase_meta_hoy %}{{ p.temporada.frase_meta_hoy }} {% endif %}
+        {% if p.temporada.meta_alta_frase %}{{ p.temporada.meta_alta_frase }}{% endif %}
+      </p>
+      <p data-linea-equilibrio="{{ p.plataforma }}"{% if not p.temporada.linea %} hidden{% endif %}>{{ p.temporada.linea or '' }}</p>
+      <p class="mutado" data-razon-equilibrio="{{ p.plataforma }}"{% if not p.temporada.razon %} hidden{% endif %}>{{ p.temporada.razon or '' }}</p>
+      <p class="alerta" data-aviso-rojo="{{ p.plataforma }}"{% if not p.temporada.aviso %} hidden{% endif %}>{{ p.temporada.aviso or '' }}</p>
+      <p class="mutado">{{ p.campanas_con_meta_propia }} campañas con meta propia no cambian.</p>
+
+      <div class="temporadas-campos">
+        <label class="form-campo">Meta de ACoS en temporada alta (%)
+          <input type="number" data-meta-alta="{{ p.plataforma }}" min="10" max="45" step="1"
+            value="{{ p.meta_alta if p.meta_alta is not none else '' }}">
+          <small>Entre 10 y 45 %. Esta meta no cambia en temporada alta.</small>
+        </label>
+        <div class="temporadas-modo">
+          <span class="temporadas-etiqueta">Modo de temporadas</span>
+          {% set modo_inicial = p.modo_temporada or 'off' %}
+          <div class="settings-radios">
+            <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}" data-modo-inicial="{{ modo_inicial }}"
+              value="off" {% if modo_inicial == 'off' %}checked{% endif %}> Apagado</label>
+            <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}"
+              value="shadow" {% if modo_inicial == 'shadow' %}checked{% endif %}> Práctica</label>
+            <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}"
+              value="live" {% if modo_inicial == 'live' %}checked{% endif %}> En vivo</label>
+          </div>
+          <small>Práctica calcula y muestra cambios sin tocar Amazon.</small>
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+
+    <details class="tarjeta temporadas-card temporadas-fold" aria-labelledby="h-topada">
+      <summary>
+        <span>
+          <strong id="h-topada">Criterio de presupuesto agotado</strong>
+          <small>90 % del presupuesto en 5 de los últimos 7 días</small>
+        </span>
+      </summary>
+      <div class="temporadas-fold-cuerpo">
+        <div class="temporadas-campos">
+          <label class="form-campo">Gasto mínimo del presupuesto (%)
+            <input type="number" data-topada-campo="pct" min="50" max="100" step="1"
+              value="{{ datos.campana_topada.pct }}">
+            <small>Entre 50 y 100 %.</small>
+          </label>
+          <label class="form-campo">Días dentro de los últimos 7
+            <input type="number" data-topada-campo="dias" min="1" max="7" step="1"
+              value="{{ datos.campana_topada.dias }}">
+            <small>Entre 1 y 7. También lo usan Telegram y Dónde poner el dinero.</small>
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <details class="tarjeta temporadas-card temporadas-fold" data-vista-previa>
+      <summary>
+        <span>
+          <strong>Así queda tu año</strong>
+          <small>Próximo cambio y los que siguen, con el calendario y las reglas de hoy</small>
+        </span>
+      </summary>
+      <div class="temporadas-fold-cuerpo">
+        <p data-frase-hoy hidden></p>
+        <p class="aviso" data-aviso-cambio hidden></p>
+        <ul class="temporadas-linea" data-proximos></ul>
+        <p class="mutado" data-error-previa aria-live="polite" hidden></p>
+      </div>
+    </details>
+
+    <details class="tarjeta temporadas-card temporadas-fold temporadas-guardar">
+      <summary>
+        <span>
+          <strong>Guardar temporadas</strong>
+          <small>Calendario y parámetros de ambas plataformas</small>
+        </span>
+      </summary>
+      <div class="temporadas-fold-cuerpo">
+        <div class="form-acciones">
+          <button type="button" class="accion-primaria" data-guardar-temporada>Guardar temporadas</button>
+          <span data-estado-temporada class="mutado" aria-live="polite"></span>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/settings.js?v={{ asset_version }}"></script>{% endblock %}

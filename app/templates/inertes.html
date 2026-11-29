@@ -1,26 +1,76 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/productos_inertes.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
-{% set kpis = items | kpis_inertes %}
+{% set lista_items = items | default([], true) %}
+{% set lista_lotes = lotes | default([], true) %}
+{% set canales = ["amazon_mx", "amazon_us", "meli"] %}
+{% set plataforma_query = request.query_params.get("plataforma") if request is defined else none %}
+{# Una plataforma por vista: el canal elegido sale de ?plataforma= (o del
+   primer canal con datos), y el rail/hoja escalan a cualquier numero de
+   canales porque la lista se construye por datos. #}
+{% set elegida = namespace(id=none) %}
+{% if plataforma is defined and plataforma in canales %}
+{% set elegida.id = plataforma %}
+{% elif plataforma_query in canales %}
+{% set elegida.id = plataforma_query %}
+{% elif lista_items %}
+{% set elegida.id = lista_items[0].plataforma %}
+{% else %}
+{% set elegida.id = "amazon_mx" %}
+{% endif %}
+{% set selector_plataformas = [] %}
+{% for canal in canales %}
+{% set filas_canal = lista_items | selectattr("plataforma", "equalto", canal) | list %}
+{% set _ = selector_plataformas.append({
+  "id": canal,
+  "nombre": canal | etiqueta("plataforma"),
+  "href": "/inertes?plataforma=" ~ canal,
+  "detalle": (filas_canal | length | numero) ~ " sin visitas"
+}) %}
+{% endfor %}
+{% set selector_actual = elegida.id %}
+{% set selector_titulo = "Plataformas" %}
+{% set visibles = lista_items | selectattr("plataforma", "equalto", elegida.id) | list %}
+{% set kpis = visibles | kpis_inertes %}
 <h2>Keywords y productos sin visitas</h2>
-<section class="oportunidad-resumen superficie" aria-label="Keywords y productos sin visitas">
-<p class="mutado">
-  Keywords y productos objetivo activos que Amazon no muestra desde hace 14 días
-  o más, contados desde el último día con datos de cada plataforma. Revivirlos
-  lo decides tú desde esta pantalla: el motor ya no les mueve la puja.
-</p>
-<div class="kpis">
-  <section class="kpi"><p class="kpi-etiqueta">Sin visitas</p><div class="kpi-valor">{{ kpis.hojas | numero }}</div><div class="kpi-contexto">Activas sin impresiones recientes</div></section>
-  <section class="kpi"><p class="kpi-etiqueta">Antigüedad cumplida</p><div class="kpi-valor acento">{{ items | selectattr('en_espera', 'sameas', false) | list | length | numero }}</div><div class="kpi-contexto">Revisa la clasificación antes de archivar</div></section>
-  <section class="kpi"><p class="kpi-etiqueta">En espera</p><div class="kpi-valor">{{ kpis.en_espera | numero }}</div><div class="kpi-contexto">{{ kpis.sin_antiguedad | numero }} sin dato de antigüedad</div></section>
-  <section class="kpi"><p class="kpi-etiqueta">Gasto de 90 días sin visitas</p>{% for moneda, total in kpis.gasto.items() %}<div class="kpi-valor">{{ total | dinero }} <small>{{ moneda }}</small></div>{% else %}<div class="kpi-valor">—</div>{% endfor %}<div class="kpi-contexto">Suma observada por moneda</div></section>
-</div>
+<div class="pi-pantalla selector-plataforma-layout" data-pantalla-rediseno="inertes">
+{% include '_selector_plataforma.html' with context %}
+<div class="selector-plataforma-contenido">
+
+<section class="oportunidad-resumen superficie pi-resumen" aria-label="Keywords y productos sin visitas">
+  <div class="pi-resumen-cabecera">
+    <p class="mutado">
+      Keywords y productos objetivo activos que Amazon no muestra desde hace 14 días
+      o más, contados desde el último día con datos de cada plataforma. Revivirlos
+      lo decides tú desde esta pantalla: el motor ya no les mueve la puja.
+    </p>
+    <span class="chip-dx chip-dx-info">{{ elegida.id | etiqueta("plataforma") }}</span>
+  </div>
+  <div class="kpis">
+    <section class="kpi"><p class="kpi-etiqueta">Sin visitas</p><div class="kpi-valor">{{ kpis.hojas | numero }}</div><div class="kpi-contexto">Activas sin impresiones recientes</div></section>
+    <section class="kpi"><p class="kpi-etiqueta">Antigüedad cumplida</p><div class="kpi-valor acento">{{ visibles | selectattr('en_espera', 'sameas', false) | list | length | numero }}</div><div class="kpi-contexto">Revisa la clasificación antes de archivar</div></section>
+    <section class="kpi"><p class="kpi-etiqueta">En espera</p><div class="kpi-valor">{{ kpis.en_espera | numero }}</div><div class="kpi-contexto">{{ kpis.sin_antiguedad | numero }} sin dato de antigüedad</div></section>
+    <section class="kpi"><p class="kpi-etiqueta">Gasto de 90 días sin visitas</p>{% for moneda, total in kpis.gasto.items() %}<div class="kpi-valor">{{ total | dinero }} <small>{{ moneda }}</small></div>{% else %}<div class="kpi-valor">—</div>{% endfor %}<div class="kpi-contexto">Suma observada por moneda</div></section>
+  </div>
 </section>
+
+<nav class="pi-tabs" aria-label="Secciones de Inertes">
+  <a href="#inertes-detalle">Sin visitas</a>
+  <a href="#inertes-resumen">Por clasificación</a>
+  <a href="#inertes-lotes">Lotes de archivado</a>
+</nav>
+
 <section class="oportunidad-contenido" aria-label="Keywords y productos sin visitas">
-<div class="tarjeta">
-  <h3>Lotes de archivado</h3>
-  {% if lotes %}
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
+<div class="tarjeta pi-tarjeta" id="inertes-lotes">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Lotes de archivado</h3>
+    <p class="mutado">Planeadas, archivadas, fallidas y repuestas por lote.</p>
+  </div>
+  {% if lista_lotes %}
+  <div class="tabla-scroll pi-tabla">
+  <table class="pi-lista pi-lista-lotes">
     <thead>
       <tr>
         <th>Lote</th>
@@ -32,7 +82,7 @@
       </tr>
     </thead>
     <tbody>
-      {% for lote in lotes %}
+      {% for lote in lista_lotes %}
       <tr>
         <td data-dato-libre>{{ lote.lote }}</td>
         <td class="mutado">{{ lote.fecha }}</td>
@@ -50,81 +100,81 @@
   {% endif %}
 </div>
 </section>
+
 <section class="oportunidad-detalle" aria-label="Keywords y productos sin visitas">
-<div class="tarjeta">
-  {% if items %}
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th>Plataforma</th>
-        <th>Campaña</th>
-        <th>Grupo de anuncios</th>
-        <th>Keyword o producto</th>
-        <th>Clasificación</th>
-        <th class="num">Días sin impresiones</th>
-        <th class="num">Gasto 90 días</th>
-        <th class="num">Órdenes 90 días</th>
-        <th>Última impresión</th>
-        <th>Archivable desde</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in items %}
-      <tr>
-        <td>{{ item.plataforma | etiqueta("plataforma") }}</td>
-        <td data-dato-libre>{{ item.campana or "—" }}</td>
-        <td data-dato-libre>{{ item.ad_group or "—" }}</td>
+<div class="tarjeta pi-tarjeta" id="inertes-detalle">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Keywords y productos sin visitas <span class="chip">{{ visibles | length | numero }}</span></h3>
+    <p class="mutado">Amazon no los muestra hace 14 días o más. La antigüedad no equivale a archivable.</p>
+  </div>
+  {% if visibles %}
+  <div class="pi-filas">
+    {% for item in visibles %}
+    <article class="fila-compacta pi-fila-inerte">
+      <div class="fila-compacta-linea">
         {# El texto es libre (keyword_text del anunciante): AUTOESCAPE lo escapa #}
-        <td data-dato-libre>{{ item.texto or "—" }}</td>
-        <td>
-          <span class="chip">{{ item.clasificacion | etiqueta("clasificacion_inerte") }}</span>
-          {% if item.en_espera %}
-          <span class="chip" title="Recién vista por Orbit; se puede archivar 30 días después de su primera vista">en espera</span>
-          {% endif %}
-        </td>
-        <td class="num">{% if item.dias_sin_impresiones is none %}<span class="mutado">—</span>{% else %}{{ item.dias_sin_impresiones | numero }}{% endif %}</td>
-        <td class="num">{% if item.gasto_90d is none %}<span class="mutado">—</span>{% else %}{{ item.gasto_90d | dinero }}{% if item.moneda %} {{ item.moneda }}{% endif %}{% endif %}</td>
-        <td class="num">{{ item.ordenes_90d | numero }}</td>
-        <td class="mutado">{{ item.ultima_impresion or "—" }}</td>
-        <td class="mutado">{{ item.archivable_desde or "—" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+        <span class="fila-compacta-entidad" data-dato-libre>{{ item.texto or "—" }}</span>
+        <span class="fila-compacta-importe">
+          {% if item.gasto_90d is none or not item.moneda %}<span class="mutado">—</span>{% else %}{{ item.gasto_90d | dinero }} {{ item.moneda }}{% endif %}
+        </span>
+      </div>
+      <p class="fila-compacta-contexto">
+        {% if item.clasificacion == "con_ventas_previas" %}
+        <span class="chip-dx chip-dx-ok">{{ item.clasificacion | etiqueta("clasificacion_inerte") }}</span>
+        {% elif item.clasificacion == "gasto_sin_ventas" %}
+        <span class="chip-dx chip-dx-aviso">{{ item.clasificacion | etiqueta("clasificacion_inerte") }}</span>
+        {% else %}
+        <span class="chip-dx">{{ item.clasificacion | etiqueta("clasificacion_inerte") }}</span>
+        {% endif %}
+        {% if item.en_espera %}
+        <span class="chip-dx chip-dx-info" title="Recién vista por Orbit; se puede archivar 30 días después de su primera vista">en espera</span>
+        {% endif %}
+        <span class="pi-sep">·</span> {{ item.plataforma | etiqueta("plataforma") }}
+        <span class="pi-sep">·</span> <span data-dato-libre>{{ item.campana or "—" }}</span>
+        <span class="pi-sep">·</span> <span data-dato-libre>{{ item.ad_group or "—" }}</span>
+      </p>
+      <details class="detalle-progresivo pi-detalle-fila">
+        <summary>Detalle</summary>
+        <dl class="pi-datos">
+          <div><dt>Días sin impresiones</dt><dd>{% if item.dias_sin_impresiones is none %}<span class="mutado">—</span>{% else %}{{ item.dias_sin_impresiones | numero }}{% endif %}</dd></div>
+          <div><dt>Órdenes 90 días</dt><dd>{{ item.ordenes_90d | numero }}</dd></div>
+          <div><dt>Gasto 90 días</dt><dd>{% if item.gasto_90d is none or not item.moneda %}<span class="mutado">—</span>{% else %}{{ item.gasto_90d | dinero }} {{ item.moneda }}{% endif %}</dd></div>
+          <div><dt>Última impresión</dt><dd class="mutado">{{ item.ultima_impresion or "—" }}</dd></div>
+          <div><dt>Archivable desde</dt><dd class="mutado">{{ item.archivable_desde or "—" }}</dd></div>
+        </dl>
+      </details>
+    </article>
+    {% endfor %}
   </div>
   {% else %}
   <p>Sin keywords ni productos inertes: todo lo activo tiene visitas recientes.</p>
   {% endif %}
 </div>
-<div class="tarjeta">
-  <h3>Resumen por plataforma y clasificación</h3>
-  {% if totales %}
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th>Plataforma</th>
-        <th>Clasificación</th>
-        <th class="num">Keywords y productos</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for plataforma, por_clase in totales.items() %}
-      {% for clasificacion, n in por_clase.items() %}
-      <tr>
-        <td>{{ plataforma | etiqueta("plataforma") }}</td>
-        <td><span class="chip">{{ clasificacion | etiqueta("clasificacion_inerte") }}</span></td>
-        <td class="num">{{ n | numero }}</td>
-      </tr>
-      {% endfor %}
-      {% endfor %}
-    </tbody>
-  </table>
+
+<div class="tarjeta pi-tarjeta" id="inertes-resumen">
+  <div class="pi-tarjeta-cabecera">
+    <h3>Resumen por clasificación</h3>
+    <p class="mutado">{{ elegida.id | etiqueta("plataforma") }} · antigüedad no equivale a archivable.</p>
   </div>
+  {% if visibles %}
+  <ul class="pi-resumen-clases">
+    {% for clasificacion, filas in visibles | groupby("clasificacion") %}
+    <li>
+      <span class="chip">{{ clasificacion | etiqueta("clasificacion_inerte") }}</span>
+      <strong>{{ filas | length | numero }}</strong>
+    </li>
+    {% endfor %}
+    <li>
+      <span class="chip-dx chip-dx-info">en espera</span>
+      <strong>{{ kpis.en_espera | numero }}</strong>
+    </li>
+  </ul>
   {% else %}
   <p>Sin keywords ni productos inertes: todo lo activo tiene visitas recientes.</p>
   {% endif %}
 </div>
 </section>
+
+</div>
+</div>
 {% endblock %}

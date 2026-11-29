@@ -1,0 +1,467 @@
+/* Familias (bloque 6A): resumen, dos vistas conmutables (Productos y Arbol),
+   formularios de escritura bajo divulgacion progresiva y filas compactas a
+   390 px. Solo tokens del sistema (dia y noche); el color semantico vive en
+   los chips de clasificacion, no en los importes. */
+
+.familias-contenido {
+  min-width: 0;
+}
+
+body[data-pantalla="familias"] .familias-resumen {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.familias-resumen-cabeza {
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+.familias-resumen-cabeza h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.familias-resumen-datos {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.familias-resumen-cifra {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.familias-resumen-cifra strong {
+  display: block;
+  color: var(--ink);
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.familias-resumen-meta {
+  margin: 0;
+  text-align: right;
+  font-size: 11px;
+}
+
+.familias-resumen-ayuda {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+/* --- Panel y vistas ----------------------------------------------------- */
+
+.familias-panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.familias-vistas {
+  display: flex;
+  gap: 4px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.familias-vista-boton {
+  flex: none;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.familias-vista-boton:hover {
+  background: var(--neutral-soft);
+  color: var(--ink);
+}
+
+.familias-vista-boton.activa {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.familias-vista-movil {
+  display: none;
+}
+
+.familias-panel-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.familias-panel-cabeza h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.familias-panel-cabeza .mutado {
+  font-size: 11.5px;
+}
+
+/* --- Filtros y editores ------------------------------------------------ */
+
+.familias-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.familias-buscar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.familias-buscar input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.familias-check-filtro {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.familias-editor {
+  border-bottom: 1px solid var(--line);
+}
+
+.familias-editor > summary {
+  min-height: 44px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+}
+
+.familias-editor-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px 18px 0;
+}
+
+.familias-crece {
+  flex: 1;
+  min-width: 170px;
+}
+
+.familias-editor .form-acciones {
+  padding: 10px 18px 16px;
+  margin-top: 0;
+}
+
+/* --- Tablas ------------------------------------------------------------ */
+
+body[data-pantalla="familias"] .familias-tabla-arbol {
+  min-width: 680px;
+}
+
+body[data-pantalla="familias"] .familias-tabla-productos {
+  min-width: 620px;
+}
+
+.familias-tabla td {
+  vertical-align: middle;
+}
+
+.familias-nombre strong {
+  display: block;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.familias-nombre small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.familias-tabla td.familias-nombre-hija {
+  padding-left: 34px;
+}
+
+.familias-nivel,
+.familias-origen {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.familias-unidad {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.familias-ayuda {
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.familias-vacio {
+  margin: 0;
+  padding: 12px 18px;
+}
+
+@media (max-width: 40rem) {
+  body[data-pantalla="familias"] .familias-resumen {
+    padding: 6px 0 12px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .familias-resumen-cabeza h2 {
+    font-size: 18px;
+  }
+
+  .familias-resumen-datos {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .familias-resumen-cifra strong {
+    font-size: 20px;
+  }
+
+  .familias-resumen-meta {
+    text-align: left;
+    font-size: 10px;
+  }
+
+  .familias-panel {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .familias-vistas {
+    display: none;
+  }
+
+  .familias-vista-movil {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .familias-vista-movil label {
+    flex: none;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .familias-vista-movil select {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .familias-panel-cabeza {
+    padding: 10px 0 6px;
+    border-bottom: 0;
+  }
+
+  .familias-filtros {
+    padding: 10px 0;
+    border-bottom: 0;
+  }
+
+  .familias-buscar {
+    flex-basis: 100%;
+  }
+
+  .familias-editor {
+    border-bottom: 0;
+  }
+
+  .familias-editor > summary {
+    padding: 0;
+  }
+
+  .familias-editor-form {
+    flex-direction: column;
+    padding: 0 0 6px;
+  }
+
+  .familias-crece {
+    min-width: 0;
+  }
+
+  .familias-editor .form-acciones {
+    padding: 0 0 12px;
+  }
+
+  .familias-ayuda {
+    padding: 10px 0;
+    border-top: 0;
+  }
+
+  .familias-vacio {
+    padding: 8px 0;
+  }
+
+  body[data-pantalla="familias"] .familias-tabla {
+    display: block;
+    min-width: 0;
+  }
+
+  body[data-pantalla="familias"] .familias-tabla-arbol,
+  body[data-pantalla="familias"] .familias-tabla-productos {
+    min-width: 0;
+  }
+
+  .familias-tabla thead {
+    display: none;
+  }
+
+  .familias-tabla tbody {
+    display: block;
+  }
+
+  .familias-tabla tr {
+    display: grid;
+    gap: 2px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .familias-tabla tr:last-child {
+    border-bottom: 0;
+  }
+
+  .familias-tabla td {
+    display: block;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  .familias-tabla-productos tr {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+
+  .familias-tabla-productos td.familias-sel {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .familias-tabla-productos td.familias-nombre {
+    grid-column: 2;
+    grid-row: 1;
+    font-weight: 600;
+  }
+
+  .familias-tabla-productos td.familias-ventas {
+    grid-column: 3;
+    grid-row: 1;
+    white-space: nowrap;
+  }
+
+  .familias-tabla-productos td.familias-sku {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .familias-tabla-productos td.familias-etiqueta {
+    grid-column: 3;
+    grid-row: 2;
+    text-align: right;
+  }
+
+  .familias-tabla-arbol tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .familias-tabla-arbol td.familias-nombre {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .familias-tabla-arbol td.familias-productos {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .familias-tabla-arbol td.familias-ventas {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .familias-tabla-arbol td.familias-meta {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+
+  .familias-tabla-arbol td.familias-origen {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .familias-tabla-arbol td.familias-nivel {
+    display: none;
+  }
+
+  .familias-tabla td.familias-nombre-hija {
+    padding-left: 16px;
+  }
+}

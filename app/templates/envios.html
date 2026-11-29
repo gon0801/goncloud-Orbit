@@ -1,103 +1,184 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/envios.css?v={{ asset_version }}">
+{% endblock %}
 {% block subtitulo_pagina %}Pedidos de los últimos {{ datos.ventana_dias }} días y dónde va cada envío · solo consulta{% endblock %}
 {% block contenido %}
 {% set nombres_vista = {'atencion': 'Requieren atención', 'en_curso': 'En curso', 'cerrados': 'Cerrados', 'todos': 'Todos'} %}
 {% set atrasadas = datos.lecturas.items() | selectattr("1.atrasada") | map(attribute="0") | map("etiqueta", "plataforma") | join(", ") %}
-<section class="catalogo-resumen superficie" aria-label="Resumen de envíos">
+{% set tonos_estado = {
+  'pendiente': 'aviso', 'por_despachar': 'aviso', 'en_camino': 'ok', 'en_reparto': 'aviso',
+  'esperando_recoleccion': 'aviso', 'entregado': 'ok', 'enviado_sin_confirmacion': 'aviso',
+  'problema': 'alerta', 'en_devolucion': 'alerta', 'devuelto': 'alerta',
+  'cancelado': '', 'cerrado_sin_confirmar': '', 'sin_clasificar': ''
+} %}
+{# Plazos que corren por estado, espejo de app/envios/estado.py::fecha_limite. #}
+{% set estados_despacho = ('pendiente', 'por_despachar') %}
+{% set estados_entrega = ('en_camino', 'en_reparto', 'problema', 'en_devolucion') %}
+{# Una plataforma por vista (bloque 1). «Todas» conserva la vista completa
+   que la pantalla traia por defecto; elegir una plataforma reusa el filtro
+   GET existente y conserva vista, tipo, estado y busqueda. #}
+{% set params_extra = [] %}
+{% if filtros.tipo %}{% set _ = params_extra.append("tipo=" ~ (filtros.tipo | urlencode)) %}{% endif %}
+{% if filtros.estado %}{% set _ = params_extra.append("estado=" ~ (filtros.estado | urlencode)) %}{% endif %}
+{% if filtros.q %}{% set _ = params_extra.append("q=" ~ (filtros.q | urlencode)) %}{% endif %}
+{% set sufijo_filtros = ("&" ~ (params_extra | join("&"))) if params_extra else "" %}
+{% set selector_plataformas = [{
+  "id": "",
+  "nombre": "Todas",
+  "detalle": (datos.lecturas | length) ~ " mercados",
+  "href": "/envios?vista=" ~ (filtros.vista | urlencode) ~ sufijo_filtros,
+}] %}
+{% for plataforma, lectura in datos.lecturas.items() %}
+{% set detalle_lectura = ("sin lectura correcta" if not lectura.ultima_ok else ("lectura atrasada" if lectura.atrasada else "lectura " ~ (lectura.ultima_ok | fecha_hora))) %}
+{% set _ = selector_plataformas.append({
+  "id": plataforma,
+  "nombre": plataforma | etiqueta("plataforma"),
+  "detalle": detalle_lectura,
+  "href": "/envios?vista=" ~ (filtros.vista | urlencode) ~ "&plataforma=" ~ (plataforma | urlencode) ~ sufijo_filtros,
+}) %}
+{% endfor %}
+{% set selector_actual = filtros.plataforma or "" %}
+{% set selector_titulo = "Plataformas" %}
+{% set selector_id = "envios" %}
+<div class="selector-plataforma-layout">
+{% include "_selector_plataforma.html" with context %}
+<div class="envios-vista">
+
+<section class="catalogo-resumen superficie envios-resumen" aria-label="Resumen de envíos">
 {% if atrasadas %}
 <p class="aviso" id="envios-atraso">Lectura atrasada: {{ atrasadas }}. Lo que ves de ahí puede estar viejo, y las demoras se calculan solo hasta lo último que se leyó.</p>
 {% endif %}
-<p class="leyenda" id="envios-lecturas">Última lectura correcta ·
-  {% for plataforma, lectura in datos.lecturas.items() %}
-  <span>{{ plataforma | etiqueta("plataforma") }}: {{ lectura.ultima_ok | fecha_hora if lectura.ultima_ok else "sin lectura correcta" }}{% if lectura.atrasada %} <span class="chip aviso">Atrasada</span>{% endif %}</span>{% if not loop.last %} · {% endif %}
-  {% endfor %}
-</p>
-<p class="leyenda" id="envios-vencimiento">Mercado Libre, en toda la historia: <strong>{{ datos.vencimiento.cerrados | numero }}</strong> en {{ 'cerrado_sin_confirmar' | etiqueta("estado_envio") }} (pasaron más de {{ datos.vencimiento.dias_cierre }} días desde la compra sin un estado final).</p>
+<div class="envios-resumen-cuerpo">
+  <div class="envios-resumen-cifra">
+    <p class="envios-resumen-et">Requieren atención</p>
+    <p class="envios-resumen-valor{% if datos.resumen['atencion'] %} alerta{% endif %}">{{ datos.resumen['atencion'] | numero }}</p>
+    <p class="envios-resumen-contexto">{{ datos.resumen['en_curso'] | numero }} en curso · {{ datos.resumen['cerrados'] | numero }} cerrados</p>
+  </div>
+  <div class="envios-resumen-lecturas">
+    <p class="leyenda" id="envios-lecturas">Última lectura correcta ·
+      {% for plataforma, lectura in datos.lecturas.items() %}
+      <span>{{ plataforma | etiqueta("plataforma") }}: {{ lectura.ultima_ok | fecha_hora if lectura.ultima_ok else "sin lectura correcta" }}{% if lectura.atrasada %} <span class="chip aviso">Atrasada</span>{% endif %}</span>{% if not loop.last %} · {% endif %}
+      {% endfor %}
+    </p>
+    <p class="leyenda" id="envios-vencimiento">Mercado Libre, en toda la historia: <strong>{{ datos.vencimiento.cerrados | numero }}</strong> en {{ 'cerrado_sin_confirmar' | etiqueta("estado_envio") }} (pasaron más de {{ datos.vencimiento.dias_cierre }} días desde la compra sin un estado final).</p>
+  </div>
+</div>
 </section>
 
-<nav class="paginador" aria-label="Vistas">
+<nav class="paginador envios-vistas" aria-label="Vistas">
   {% for v in vistas %}
   {% set rotulo = nombres_vista[v.id] ~ " (" ~ (datos.resumen[v.id] | numero) ~ ")" %}
   <a href="{{ v.href }}"{% if v.id == filtros.vista %} aria-current="page"{% endif %}>{% if v.id == filtros.vista %}<strong>{{ rotulo }}</strong>{% else %}{{ rotulo }}{% endif %}</a>
   {% endfor %}
 </nav>
 
-<form class="filtros" method="get" action="/envios" role="search">
+<form class="filtros envios-filtros" method="get" action="/envios" role="search">
   <input type="hidden" name="vista" value="{{ filtros.vista }}">
-  <label>Buscar
-    <input type="search" name="q" value="{{ filtros.q or "" }}" placeholder="Pedido, guía o SKU">
+  <input type="hidden" name="plataforma" value="{{ filtros.plataforma or '' }}">
+  <label class="envios-filtros-buscar">Buscar
+    <input type="search" name="q" value="{{ filtros.q or "" }}" placeholder="Pedido, guía o SKU" autocomplete="off">
   </label>
-  {% for nombre, rotulo, dominio, actual, opciones in [
-    ('plataforma', 'Plataforma', 'plataforma', filtros.plataforma, vocabularios.plataforma),
-    ('tipo', 'Tipo de envío', 'tipo_envio', filtros.tipo, vocabularios.tipo),
-    ('estado', 'Estado', 'estado_envio', filtros.estado, vocabularios.estado)
-  ] %}
-  <label>{{ rotulo }}
-    <select name="{{ nombre }}">
+  <label>Tipo de envío
+    <select name="tipo">
       <option value="">Cualquiera</option>
-      {% for opcion in opciones %}
-      <option value="{{ opcion }}"{% if actual == opcion %} selected{% endif %}>{{ opcion | etiqueta(dominio) }}</option>
+      {% for opcion in vocabularios.tipo %}
+      <option value="{{ opcion }}"{% if filtros.tipo == opcion %} selected{% endif %}>{{ opcion | etiqueta("tipo_envio") }}</option>
       {% endfor %}
     </select>
   </label>
-  {% endfor %}
+  <label>Estado
+    <select name="estado">
+      <option value="">Cualquiera</option>
+      {% for opcion in vocabularios.estado %}
+      <option value="{{ opcion }}"{% if filtros.estado == opcion %} selected{% endif %}>{{ opcion | etiqueta("estado_envio") }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <button type="submit">Filtrar</button>
   <a class="boton btn-limpiar" href="{{ href_limpiar }}">Limpiar</a>
 </form>
 
-<section class="tarjeta-lista" aria-label="Lista de envíos">
+<section class="tarjeta-lista envios-panel" aria-label="Lista de envíos">
   <div class="rep-cab">
-    <h3>{{ nombres_vista[filtros.vista] }}</h3>
+    <h2>{{ nombres_vista[filtros.vista] }}</h2>
     <span class="mutado">· {{ datos.total | numero }} envío{{ "s" if datos.total != 1 }} en esta lista</span>
   </div>
-  {% for e in datos.envios %}
-  <article class="rep-fila" data-envio="{{ e.envio_ref }}">
-    <div class="rep-crece">
-      <div class="rep-linea">
-        {% if e.motivo %}<span class="chip alerta">{{ e.motivo | etiqueta("motivo_envio") }}</span>{% endif %}
-        <span class="chip">{{ e.estado | etiqueta("estado_envio") }}</span>
-        <span class="mutado">{{ e.platform | etiqueta("plataforma") }} · {{ e.tipo | etiqueta("tipo_envio") }}</span>
+  <div class="envio-lista">
+    <div class="envio-encabezado" aria-hidden="true">
+      <span>Pedido</span>
+      <span>Producto</span>
+      <span>Estado y plazo</span>
+      <span>Paquete</span>
+    </div>
+    {% for e in datos.envios %}
+    <article class="envio-tarjeta" data-envio="{{ e.envio_ref }}">
+      <div class="envio-pedido">
+        <strong class="mono" data-dato-libre>{{ e.pedidos | join(", ") }}</strong>
+        <small>{{ e.platform | etiqueta("plataforma") }} · {{ e.tipo | etiqueta("tipo_envio") }}</small>
+        {% if e.pack_ref %}<small>Venta en carrito <span class="mono" data-dato-libre>{{ e.pack_ref }}</span></small>{% endif %}
       </div>
-      <div class="rep-titulo">Pedido{{ "s" if e.pedidos | length > 1 }} <span class="mono" data-dato-libre>{{ e.pedidos | join(", ") }}</span>{% if e.pack_ref %} · Venta en carrito <span class="mono" data-dato-libre>{{ e.pack_ref }}</span>{% endif %}</div>
-      {% for a in e.articulos %}
-      <div class="rep-msg" data-dato-libre>{{ a.cantidad if a.cantidad is not none else "—" }} × {{ a.titulo or "—" }} <span class="mutado">· SKU {{ a.sku or "—" }}</span></div>
-      {% else %}
-      <div class="rep-msg">Sin productos reportados</div>
-      {% endfor %}
-      {# (rotulo, fecha, se muestra aunque falte) #}
-      <div class="rep-linea rep-msg">
-        {% for rotulo, fecha, siempre in [
-          ('Comprado', e.pedido_creado_el, true),
-          ('Despachar antes de', e.despachar_antes_de, true),
-          ('Entrega prometida', e.entrega_prometida_el, true),
-          ('Entrega límite', e.entrega_limite_el, false),
-          ('Entregado', e.entregado_el, false),
-          ('Devuelto', e.devuelto_el, false)
-        ] if siempre or fecha %}
-        <span>{{ rotulo }}: {{ fecha | fecha_hora }}</span>
+      <div class="envio-producto">
+        {% for a in e.articulos %}
+        <p class="envio-producto-linea" data-dato-libre>{{ a.cantidad if a.cantidad is not none else "—" }} × {{ a.titulo or "—" }} <span class="mutado">· SKU {{ a.sku or "—" }}</span></p>
+        {% else %}
+        <p class="envio-producto-linea mutado">Sin productos reportados</p>
         {% endfor %}
       </div>
-      {% for p in e.paquetes %}
-      <div class="rep-linea rep-msg">
-        <strong>Paquete {{ loop.index }} de {{ loop.length }}</strong>
-        <span>Transportista: <span data-dato-libre>{{ p.transportista or "—" }}</span></span>
-        <span>Guía: <span class="mono" data-dato-libre>{{ p.guia or "—" }}</span></span>
-        <span>Despachado: {{ p.despachado_el | fecha_hora }}</span>
+      <div class="envio-estado">
+        <div class="envio-indicador">
+          {% if e.motivo %}<span class="chip alerta">{{ e.motivo | etiqueta("motivo_envio") }}</span>{% endif %}
+          <span class="chip envio-chip{% if tonos_estado.get(e.estado) %} envio-chip-{{ tonos_estado.get(e.estado) }}{% endif %}">{{ e.estado | etiqueta("estado_envio") }}</span>
+        </div>
+        <div class="envio-plazo{% if e.motivo %} envio-plazo-alerta{% endif %}">
+          {# Mismo plazo que `estado.fecha_limite`: despachar antes de salir;
+             entregar en ruta, con problema o en devolucion. En estados sin
+             plazo activo no se destaca una fecha historica. #}
+          {% if e.estado in estados_despacho and e.despachar_antes_de %}<span>Despachar antes de: {{ e.despachar_antes_de | fecha_hora }}</span>
+          {% elif e.estado in estados_entrega and (e.entrega_limite_el or e.entrega_prometida_el) %}
+            {% if e.entrega_limite_el %}<span>Entrega límite: {{ e.entrega_limite_el | fecha_hora }}</span>
+            {% else %}<span>Entrega prometida: {{ e.entrega_prometida_el | fecha_hora }}</span>{% endif %}
+          {% else %}<span class="mutado">Sin plazo activo</span>{% endif %}
+        </div>
       </div>
-      {% else %}
-      <div class="rep-msg">Sin paquetes reportados</div>
-      {% endfor %}
-    </div>
-  </article>
-  {% else %}
-  <p class="rep-vacio"><span class="mutado">Sin envíos con esta vista y estos filtros.</span>
-    {% if href_buscar_en_todos %}<a href="{{ href_buscar_en_todos }}">Buscar en todos los envíos</a>{% endif %}</p>
-  {% endfor %}
+      <div class="envio-paquete">
+        {% for p in e.paquetes %}
+        <p><strong>Paquete {{ loop.index }} de {{ loop.length }}</strong> <span class="envio-paquete-guia">Guía <span class="mono" data-dato-libre>{{ p.guia or "—" }}</span></span><small>Transportista: <span data-dato-libre>{{ p.transportista or "—" }}</span></small><small>Despachado: {{ p.despachado_el | fecha_hora }}</small></p>
+        {% else %}
+        <p class="mutado">Sin paquetes reportados</p>
+        {% endfor %}
+      </div>
+      <details class="envio-detalle">
+        <summary>Guía y fechas</summary>
+        <div class="envio-detalle-cuerpo">
+          <p>
+            {% for rotulo, fecha, siempre in [
+              ('Comprado', e.pedido_creado_el, true),
+              ('Despachar antes de', e.despachar_antes_de, true),
+              ('Entrega prometida', e.entrega_prometida_el, true),
+              ('Entrega límite', e.entrega_limite_el, false),
+              ('Entregado', e.entregado_el, false),
+              ('Devuelto', e.devuelto_el, false)
+            ] if siempre or fecha %}
+            <span>{{ rotulo }}: {{ fecha | fecha_hora }}</span>{% if not loop.last %} · {% endif %}
+            {% endfor %}
+          </p>
+        </div>
+      </details>
+    </article>
+    {% else %}
+    <p class="rep-vacio"><span class="mutado">Sin envíos con esta vista y estos filtros.</span>
+      {% if href_buscar_en_todos %}<a href="{{ href_buscar_en_todos }}">Buscar en todos los envíos</a>{% endif %}</p>
+    {% endfor %}
+  </div>
 </section>
 
-<nav class="paginador" aria-label="Páginas">
+<nav class="paginador envios-paginas" aria-label="Páginas">
   {% if href_anterior %}<a rel="prev" href="{{ href_anterior }}">anterior</a>{% else %}<span class="mutado">anterior</span>{% endif %}
   <span aria-current="page">página {{ datos.page }} de {{ datos.paginas }}</span>
   {% if href_siguiente %}<a rel="next" href="{{ href_siguiente }}">siguiente</a>{% else %}<span class="mutado">siguiente</span>{% endif %}
 </nav>
+
+</div>
+</div>
 {% endblock %}

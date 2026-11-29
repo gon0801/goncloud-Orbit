@@ -937,6 +937,25 @@ def _foco_y_ancho(
         llamar("Runtime.enable")
         llamar("Page.navigate", {"url": url})
         time.sleep(1.2)
+        escritorio = llamar(
+            "Runtime.evaluate",
+            {
+                "expression": """(() => {
+                  const nav = document.querySelector('.subnavegacion');
+                  if (!nav) return {presente: false, enlaces: []};
+                  return {
+                    presente: true,
+                    enlaces: [...nav.querySelectorAll('a')]
+                      .filter(enlace => enlace.offsetParent !== null)
+                      .map(enlace => ({
+                        alto: enlace.getBoundingClientRect().height,
+                        actual: enlace.getAttribute('aria-current')
+                      }))
+                  };
+                })()""",
+                "returnByValue": True,
+            },
+        )["result"]["result"]["value"]
         estilos = _auditar_estilos(llamar) if auditar_estilos else {}
         llamar(
             "Runtime.evaluate",
@@ -1015,9 +1034,23 @@ def _foco_y_ancho(
                       cantidad: controles.length,
                       todosDentro: controles.length === 5 && dentro.every(Boolean)
                     },
-                    subnavegacion: [...document.querySelectorAll('.subnavegacion a')].map(
-                      enlace => enlace.getBoundingClientRect().height
-                    ),
+                    subnavegacion: [...document.querySelectorAll('.subnavegacion a')]
+                      .filter(enlace => enlace.offsetParent !== null)
+                      .map(enlace => enlace.getBoundingClientRect().height),
+                    subnavegacionPresente: !!document.querySelector('.subnavegacion'),
+                    subnavegacionSelect: (() => {
+                      const select = document.querySelector('.subnavegacion-select');
+                      return select ? select.getBoundingClientRect().height : null;
+                    })(),
+                    subnavegacionDesborde: (() => {
+                      const nav = document.querySelector('.subnavegacion');
+                      return nav ? nav.scrollWidth > nav.clientWidth + 1 : false;
+                    })(),
+                    primeraCifra: (() => {
+                      const tira = document.querySelector('[data-panel-kpi]:not([hidden])');
+                      const primera = tira ? tira.querySelector('.cifra-tile') : null;
+                      return primera ? primera.getBoundingClientRect().left : null;
+                    })(),
                     senal: [...document.querySelectorAll('.senal-bloque .action-row')].map(fila => {
                       const cuerpo = fila.querySelector('.action-body');
                       if (!cuerpo) return {contenido: 0, disponible: 0, ok: false};
@@ -1044,7 +1077,11 @@ def _foco_y_ancho(
             "estilos": estilos,
             "ancho390": anchos,
             "menuMovil": anchos.get("menuMovil", {}),
+            "escritorio": escritorio,
             "subnavegacion": anchos.get("subnavegacion", []),
+            "subnavegacionPresente": anchos.get("subnavegacionPresente", False),
+            "subnavegacionSelect": anchos.get("subnavegacionSelect"),
+            "subnavegacionDesborde": anchos.get("subnavegacionDesborde", False),
             "senal": anchos.get("senal", []),
             "png": png.is_file() and png.stat().st_size > 0,
         }
@@ -1065,6 +1102,30 @@ def _foco_y_ancho(
             shutil.rmtree(perfil, ignore_errors=True)
 
 
+def _subnavegacion_movil_ok(medicion: dict) -> bool:
+    """En movil el grupo se elige con el select nativo, sin scroll horizontal."""
+
+    if not medicion.get("subnavegacionPresente"):
+        return True
+    alto_select = medicion.get("subnavegacionSelect")
+    return (
+        alto_select is not None
+        and alto_select >= 44
+        and medicion.get("subnavegacionDesborde") is False
+        and all(alto >= 44 for alto in medicion.get("subnavegacion", []))
+    )
+
+
+def _subnavegacion_escritorio_ok(medicion: dict) -> bool:
+    """En escritorio los enlaces del grupo siguen visibles y clicables."""
+
+    escritorio = medicion.get("escritorio") or {}
+    if not escritorio.get("presente"):
+        return True
+    enlaces = escritorio.get("enlaces") or []
+    return bool(enlaces) and all(enlace.get("alto", 0) >= 32 for enlace in enlaces)
+
+
 def _chrome_screenshot(
     url: str, png: Path, stderr_path: Path, timeout_s: int = 30, ancho: int = 1280, alto: int = 900
 ) -> bool:
@@ -1080,7 +1141,7 @@ def _chrome_screenshot(
             and movil.get("ancho") == 390
             and menu.get("cantidad") == 5
             and menu.get("todosDentro") is True
-            and all(alto_enlace >= 44 for alto_enlace in resultado.get("subnavegacion", []))
+            and _subnavegacion_movil_ok(resultado)
         )
     chrome = _navegador()
     try:
@@ -1783,6 +1844,9 @@ def cmd_drive_resumen(args: argparse.Namespace) -> None:
         and ancho_datos.get("bodyScroll") is False
         and ancho_datos.get("tablaScroll") is True
     )
+    checks["cifras_390_visibles"] = (
+        ancho_datos.get("primeraCifra") is not None and ancho_datos.get("primeraCifra") >= 8
+    )
 
     prueba = {
         "feature": "resumen",
@@ -2091,7 +2155,9 @@ def cmd_drive_cortes(args: argparse.Namespace) -> None:
         "h2_cortes": "Propuestas pendientes de decisión" in texto,
         "bloque_crecen": "Crecen" in texto,
         "bloque_recortan": "Recortan" in texto,
-        "columna_por_que": "Por que" in texto,
+        # Rediseno v3 (bloque 4): la columna se llama «Evidencia»; el fixture
+        # historico de la skill sigue diciendo «Por que».
+        "columna_evidencia": "Evidencia" in texto or "Por que" in texto,
         "confirmar_rechazo": "Confirmar rechazo" in texto,
         "zapato_blanco": "zapato blanco" in texto,
         "entidad_campana_a": "Campana A" in texto,
@@ -2134,6 +2200,8 @@ def cmd_drive_cortes(args: argparse.Namespace) -> None:
             and bool(medidas)
             and all(medida.get("ok") is True for medida in medidas)
         )
+        checks["subnavegacion_movil"] = _subnavegacion_movil_ok(captura)
+        checks["subnavegacion_escritorio"] = _subnavegacion_escritorio_ok(captura)
 
     prueba = {
         "feature": "cortes",
@@ -2290,6 +2358,14 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
     (evidence / "02-settings.html").write_bytes(html)
     texto = html.decode("utf-8", errors="replace")
 
+    st_temp, html_temp = _get_html(base, "/settings/temporadas")
+    (evidence / "04-temporadas.html").write_bytes(html_temp)
+    ttexto = html_temp.decode("utf-8", errors="replace")
+
+    st_goals, html_goals = _get_html(base, "/settings/goals")
+    (evidence / "05-goals.html").write_bytes(html_goals)
+    gtexto = html_goals.decode("utf-8", errors="replace")
+
     checks: dict[str, bool] = {
         "http_200": st_html == 200,
         "data-pantalla=settings": 'data-pantalla="settings"' in texto,
@@ -2300,7 +2376,28 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
         "plataforma_us": 'data-plataforma="amazon_us"' in texto,
         "peldano_goal_plataforma": "Meta de la plataforma" in texto,
         "target_25": "25.00" in texto,
-        "sin_goals_campana": "sin goals de campaña" in texto,
+        "subnavegacion_tres_vistas": (
+            'href="/settings/temporadas"' in texto and 'href="/settings/goals"' in texto
+        ),
+        "plataformas_sin_temporada": "data-temporada" not in texto,
+        "plataformas_sin_tabla_goals": "Metas por campaña" not in texto,
+        "temporadas_http_200": st_temp == 200,
+        "temporadas_data_pantalla": 'data-pantalla="temporadas"' in ttexto,
+        "temporadas_calendario": ttexto.count("data-mes=") == 12,
+        "temporadas_guardar": "data-guardar-temporada" in ttexto,
+        "temporadas_selector": "data-selector-plataforma" in ttexto,
+        "temporadas_hooks_modo": (
+            'data-temporada-plataforma="amazon_us"' in ttexto
+            and 'data-temporada-plataforma="amazon_mx"' in ttexto
+        ),
+        "temporadas_token": 'id="settings-token"' in ttexto,
+        "goals_http_200": st_goals == 200,
+        "goals_data_pantalla": 'data-pantalla="goals"' in gtexto,
+        "goals_tabla": "Metas por campaña" in gtexto,
+        "goals_selector": "data-selector-plataforma" in gtexto,
+        "goals_token": 'id="settings-token"' in gtexto,
+        "goals_sin_goal_campana": "sin goals de campaña" in gtexto,
+        "goals_sin_temporada": "data-temporada" not in gtexto,
     }
 
     stj, _, rawj = _http(f"{base}/api/dashboard/settings")
@@ -2323,7 +2420,10 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
         "feature": "settings",
         "entry_point": "nav /settings",
         "base_url": base,
-        "action": "GET /settings y GET /api/dashboard/settings",
+        "action": (
+            "GET /settings, /settings/temporadas y /settings/goals "
+            "y GET /api/dashboard/settings"
+        ),
         "checks": checks,
         "ok": all(checks.values()),
         "evidence_dir": str(evidence),
@@ -2800,6 +2900,11 @@ def cmd_drive_secundarias(args: argparse.Namespace) -> None:
         resultados[pantalla] = {
             "status": status,
             "nav_activa": f'data-pantalla="{pantalla}"' in html and _nav_activa(html, ruta),
+            "subnavegacion_escritorio": (
+                'class="subnavegacion"' in html
+                and 'id="subnavegacion-select"' in html
+                and 'class="subnavegacion-movil"' in html
+            ),
         }
     prueba = {
         "feature": "secundarias",
@@ -2807,7 +2912,10 @@ def cmd_drive_secundarias(args: argparse.Namespace) -> None:
         "base_url": base,
         "pantallas": resultados,
         "ok": all(
-            item["status"] == 200 and item["nav_activa"] for item in resultados.values()
+            item["status"] == 200
+            and item["nav_activa"]
+            and item["subnavegacion_escritorio"]
+            for item in resultados.values()
         ),
         "evidence_dir": str(evidence),
     }

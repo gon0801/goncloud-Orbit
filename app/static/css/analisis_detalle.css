@@ -1,0 +1,408 @@
+/* Rediseno de Detalle de ciclos y Donde poner el dinero (bloque 8C).
+   Se apoya en los tokens y componentes del bloque 1: no redefine la paleta
+   ni la navegacion. En movil las tablas de dinero se leen como filas
+   compactas (entidad e importe arriba, contexto y etiqueta abajo) y ninguna
+   pantalla provoca scroll horizontal de pagina. */
+
+.analisis-contenido {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+
+/* Resumen de la vista: una cifra fuerte y su contexto, sin duplicar la
+   tabla que vive debajo. */
+.analisis-resumen.rendimiento-resumen,
+.analisis-resumen.historial-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 16px 18px;
+  margin: 0;
+}
+.analisis-resumen > p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+}
+.analisis-resumen-fila {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+.analisis-resumen-dato {
+  min-width: 0;
+}
+.analisis-resumen-valor {
+  display: block;
+  color: var(--accent);
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.analisis-resumen-contexto {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.analisis-resumen-meta {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.analisis-resumen-meta strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* Panel con cabecera fija. Vale para <section> y para <details>. */
+.analisis-panel {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.analisis-panel > summary {
+  list-style: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.analisis-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.analisis-panel-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.analisis-panel > summary.analisis-panel-cab {
+  border-bottom: 1px solid var(--line);
+}
+.analisis-panel:not([open]) > summary.analisis-panel-cab {
+  border-bottom: 0;
+}
+.analisis-panel-cab h2,
+.analisis-panel-cab h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.analisis-panel-titulo {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.analisis-panel-cab .mutado {
+  font-size: 11px;
+}
+.analisis-panel-cuerpo {
+  padding: 4px 18px 14px;
+}
+.analisis-panel > summary:hover .analisis-panel-titulo {
+  color: var(--accent);
+}
+
+/* Grupo por ciclo. */
+.analisis-grupo + .analisis-grupo {
+  border-top: 1px solid var(--line);
+}
+.analisis-grupo-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 12px 18px;
+  background: var(--neutral-soft);
+}
+.analisis-grupo-cab strong {
+  font-size: 13px;
+}
+.analisis-grupo-cab .mutado {
+  font-size: 11px;
+}
+.analisis-subtitulo {
+  margin: 0;
+  padding: 10px 18px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+/* Fila compacta: entidad e importe en la primera linea, contexto en la
+   segunda. Es la misma estructura en escritorio y movil. */
+.analisis-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+.analisis-fila:first-of-type {
+  border-top: 0;
+}
+.analisis-entidad {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.analisis-entidad small,
+.analisis-entidad .analisis-contexto {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.analisis-importe {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.analisis-contexto {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.analisis-contexto .chip-dx {
+  margin-left: 6px;
+}
+.analisis-nota {
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.analisis-nota .chip-dx {
+  margin-right: 6px;
+}
+.analisis-vacio {
+  margin: 0;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Antes y despues: dos lecturas lado a lado, nunca una encima de otra en
+   escritorio y en una columna cuando no cabe. */
+.analisis-aviso {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.analisis-lados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.analisis-lado {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.analisis-lado h4 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.analisis-lado p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Tablas de dinero en escritorio (las filas conservan su semantica). */
+.analisis-seccion {
+  margin: 0;
+}
+.analisis-seccion .tabla-scroll {
+  border-radius: 0;
+}
+.tabla-campana {
+  min-width: 1040px;
+}
+.tabla-ubicacion {
+  min-width: 720px;
+}
+
+@media (max-width: 40rem) {
+  .analisis-resumen.rendimiento-resumen,
+  .analisis-resumen.historial-resumen {
+    padding: 14px;
+  }
+  .analisis-resumen-valor {
+    font-size: 22px;
+  }
+  .analisis-resumen-meta {
+    text-align: left;
+  }
+  .analisis-panel-cab,
+  .analisis-grupo-cab,
+  .analisis-fila,
+  .analisis-vacio,
+  .analisis-nota,
+  .analisis-subtitulo {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .analisis-panel-cuerpo {
+    padding: 4px 14px 14px;
+  }
+
+  /* Una fila de tabla es una tarjeta compacta: la entidad ocupa la primera
+     linea, el importe queda a la derecha y el resto se lee como contexto. */
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla {
+    min-width: 0;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla tbody,
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla tfoot {
+    display: block;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla tr {
+    display: block;
+    position: relative;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla tbody tr:last-child,
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla tfoot tr:last-child {
+    border-bottom: 0;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td {
+    display: inline;
+    padding: 0;
+    border: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    vertical-align: baseline;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td:first-child {
+    display: block;
+    margin-bottom: 2px;
+    padding-right: 4.75rem;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td + td::before {
+    content: attr(data-etiqueta) " ";
+    color: var(--muted);
+    font-weight: 500;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td + td::after {
+    content: " · ";
+    color: var(--line);
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td:last-child::after,
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td[colspan]::after {
+    content: "";
+  }
+
+  /* Por tipo y por ubicacion: gasto es el importe de la primera linea. */
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-tipo td:nth-child(2),
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-ubicacion td:nth-child(2) {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-tipo td:nth-child(2)::before,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-ubicacion td:nth-child(2)::before,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-tipo td:nth-child(2)::after,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-ubicacion td:nth-child(2)::after {
+    content: "";
+  }
+
+  /* Por campana: el uso del presupuesto es el diagnostico de la primera
+     linea; el boton y los avisos cierran la tarjeta. */
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(5) {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    display: block;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--neutral-soft);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(5)::before,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(5)::after {
+    content: "";
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(9) {
+    display: block;
+    margin-top: 8px;
+    padding-right: 0;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(9)::before,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(9)::after {
+    content: "";
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(9) button {
+    margin: 0 6px 6px 0;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(10) {
+    display: block;
+    margin-top: 4px;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(10)::before,
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(10)::after {
+    content: "";
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td:nth-child(10) p {
+    margin: 0 0 4px;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .tabla-campana td[data-propuesta-temporada] button {
+    margin-left: 4px;
+  }
+  body[data-pantalla="donde-poner-el-dinero"] .analisis-tabla td[colspan] {
+    display: block;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+}

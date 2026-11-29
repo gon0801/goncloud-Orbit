@@ -1,76 +1,111 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/oportunidades_detalle.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
 <h2>Keywords dañadas</h2>
-<section class="oportunidad-resumen superficie" aria-label="Keywords dañadas">
-<p class="mutado">
-  Vendían y perdieron sus visitas después de que Orbit les bajó la puja; las que
-  más vendían van arriba. Regresar una le devuelve la puja que tenía antes de los recortes.
-</p>
-{# Mercado con enlaces GET (guia S.5.5): no existe componente de pestanas. #}
-<p>
-  <a href="/keywords-danadas?plataforma=amazon_mx" {% if plataforma == "amazon_mx" %}aria-current="page"{% endif %}>Amazon MX</a>
-  <a href="/keywords-danadas?plataforma=amazon_us" {% if plataforma == "amazon_us" %}aria-current="page"{% endif %}>Amazon US</a>
-</p>
-{% if calculado_el %}
-{# calculado_el es la medianoche UTC de hoy: marca un dia, no una hora. #}
-<p class="mutado">Calculado el {{ calculado_el[:10] | fecha_corta }}.</p>
-{% endif %}
-</section>
+{% set selector_plataformas = [
+  {'id': 'amazon_mx', 'nombre': 'Amazon MX', 'href': '/keywords-danadas?plataforma=amazon_mx', 'detalle': 'MXN'},
+  {'id': 'amazon_us', 'nombre': 'Amazon US', 'href': '/keywords-danadas?plataforma=amazon_us', 'detalle': 'USD'}
+] %}
+{% set selector_actual = plataforma | default("amazon_mx") %}
 {% set pendientes = hojas | selectattr("ya_regresada", "equalto", false) | list %}
-<section class="oportunidad-contenido" aria-label="Keywords dañadas">
-{% if pendientes %}
-<div class="tarjeta">
-  <h3>Regresar todas <span class="chip">{{ pendientes | length }}</span></h3>
-  <ul>
+{% set regresadas = hojas | selectattr("ya_regresada") | list %}
+<div class="selector-plataforma-layout">
+  {% include '_selector_plataforma.html' with context %}
+  <div class="detalle-plataforma-contenido">
+    <section class="oportunidad-resumen superficie detalle-resumen" aria-label="Keywords dañadas">
+      <p class="detalle-resumen-texto">
+        Vendían y perdieron sus visitas después de que Orbit les bajó la puja; las que
+        más vendían van arriba. Regresar una le devuelve la puja que tenía antes de los recortes.
+      </p>
+      <div class="detalle-meta">
+        {% if calculado_el %}{# calculado_el es la medianoche UTC de hoy: marca un dia, no una hora. #}<span>Calculado el {{ calculado_el[:10] | fecha_corta }}.</span>{% endif %}
+        <span>{{ pendientes | length }} por recuperar · {{ regresadas | length }} ya regresada{{ 's' if regresadas | length != 1 }}</span>
+      </div>
+    </section>
+    <section class="oportunidad-contenido" aria-label="Keywords dañadas">
+    {% if pendientes %}
+      <details class="detalle-panel detalle-regresar-todas">
+        <summary class="detalle-panel-cabeza">
+          <h3>Regresar todas <span class="chip">{{ pendientes | length }}</span></h3>
+          <span class="detalle-panel-meta">Confirmación requerida</span>
+        </summary>
+        <div class="detalle-panel-cuerpo">
+          <ul class="detalle-lista">
+            {% for kw in pendientes %}
+            {# El nombre es texto libre de la keyword: AUTOESCAPE lo escapa #}
+            <li data-dato-libre>{{ kw.nombre or "—" }} · vuelve a {{ kw.bid_antes | dinero }} {{ kw.moneda }}</li>
+            {% endfor %}
+          </ul>
+          <form data-regresar-todas data-esperada="REGRESAR {{ pendientes | length }} KEYWORDS" data-plataforma="{{ plataforma }}" class="detalle-formulario">
+            <p class="detalle-confirmacion">Escribe <code>REGRESAR {{ pendientes | length }} KEYWORDS</code> para confirmar.</p>
+            <label class="form-campo">Confirmación <input type="text" name="confirmacion" maxlength="100" placeholder="REGRESAR {{ pendientes | length }} KEYWORDS" required></label>
+            <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
+            <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+            <div class="form-acciones">
+              <button type="submit">Regresar todas</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </details>
+    {% endif %}
     {% for kw in pendientes %}
-    {# El nombre es texto libre de la keyword: AUTOESCAPE lo escapa #}
-    <li data-dato-libre>{{ kw.nombre or "—" }} · vuelve a {{ kw.bid_antes | dinero }} {{ kw.moneda }}</li>
+      <article class="fila-dato fila-dato-danada">
+        <div class="fila-dato-entidad">
+          {# El nombre es texto libre de la keyword: AUTOESCAPE lo escapa #}
+          <h3 data-dato-libre>{{ kw.nombre or "—" }} · {{ kw.campana or "—" }} - {{ "MX" if plataforma == "amazon_mx" else "US" }}</h3>
+          <small>{{ kw.recortes }} recorte{{ 's' if kw.recortes != 1 }} · vuelve a {{ kw.bid_antes | dinero }} {{ kw.moneda }}</small>
+        </div>
+        <div class="fila-dato-importe">{{ kw.bid_antes | dinero }} → {{ kw.bid_hoy | dinero }} {{ kw.moneda }}</div>
+        <div class="fila-dato-contexto">
+          <span class="chip-dx chip-dx-aviso">Por recuperar</span>
+          <span>{{ kw.pedidos_antes_90d | numero }} pedidos antes</span>
+        </div>
+        <div class="fila-dato-evidencia">
+          {# el click lo cablea /static/js/danadas.js (onclick= inline lo bloquea la CSP) #}
+          <button type="button" data-regresar="{{ kw.hoja_id }}" aria-expanded="false" aria-controls="regreso-{{ kw.hoja_id }}"{% if kw.bid_hoy is none %} disabled{% endif %}>Regresar la puja a {{ kw.bid_antes | dinero }}</button>
+        </div>
+        <div class="fila-dato-detalle" hidden id="regreso-{{ kw.hoja_id }}">
+          <p>Vendía {{ kw.pedidos_antes_90d | numero }} pedidos ({{ kw.venta_antes_90d | dinero }} {{ kw.moneda }}) en los 3 meses antes de los recortes.</p>
+          <p>Clics cada 2 semanas: {{ kw.clics_antes_14d | numero }} antes, {{ kw.clics_ahora_14d | numero }} ahora. Puja: {{ kw.bid_antes | dinero }} antes, {{ kw.bid_hoy | dinero }} hoy, tras {{ kw.recortes }} recortes.</p>
+          <form data-regreso="{{ kw.hoja_id }}" class="detalle-formulario">
+            <p class="detalle-confirmacion">Orbit cambia ahora la puja en Amazon de {{ kw.bid_hoy | dinero }} a {{ kw.bid_antes | dinero }} {{ kw.moneda }}. El motor espera 7 días. Después no la recorta hasta que junte 20 clics con la puja nueva o pasen 14 días, y nunca la baja de la puja que la dañó.</p>
+            <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
+            <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+            <div class="form-acciones">
+              <button type="submit">Confirmar regreso</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </article>
+    {% else %}
+      <p class="detalle-vacio">{% if hojas %}Ninguna pendiente: todas ya se regresaron.{% else %}Sin keywords dañadas en este mercado: nada que regresar.{% endif %}</p>
     {% endfor %}
-  </ul>
-  <form data-regresar-todas data-esperada="REGRESAR {{ pendientes | length }} KEYWORDS" data-plataforma="{{ plataforma }}">
-    <p>Escribe <code>REGRESAR {{ pendientes | length }} KEYWORDS</code> para confirmar.</p>
-    <label>Confirmación <input type="text" name="confirmacion" maxlength="100" placeholder="REGRESAR {{ pendientes | length }} KEYWORDS" required></label>
-    <label>Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-    <button type="submit">Regresar todas</button>
-    <span data-estado class="mutado"></span>
-  </form>
-</div>
-{% endif %}
-{% for kw in pendientes %}
-<div class="tarjeta">
-  {# El nombre es texto libre de la keyword: AUTOESCAPE lo escapa #}
-  <h3 data-dato-libre>{{ kw.nombre or "—" }} · {{ kw.campana or "—" }} - {{ "MX" if plataforma == "amazon_mx" else "US" }}</h3>
-  <p>Vendía {{ kw.pedidos_antes_90d | numero }} pedidos ({{ kw.venta_antes_90d | dinero }} {{ kw.moneda }}) en los 3 meses antes de los recortes.</p>
-  <p>Clics cada 2 semanas: {{ kw.clics_antes_14d | numero }} antes, {{ kw.clics_ahora_14d | numero }} ahora. Puja: {{ kw.bid_antes | dinero }} antes, {{ kw.bid_hoy | dinero }} hoy, tras {{ kw.recortes }} recortes.</p>
-  {# el click lo cablea /static/js/danadas.js (onclick= inline lo bloquea la CSP) #}
-  <button type="button" data-regresar="{{ kw.hoja_id }}"{% if kw.bid_hoy is none %} disabled{% endif %}>Regresar la puja a {{ kw.bid_antes | dinero }}</button>
-  <div hidden id="regreso-{{ kw.hoja_id }}">
-    <form data-regreso="{{ kw.hoja_id }}">
-      <p>Orbit cambia ahora la puja en Amazon de {{ kw.bid_hoy | dinero }} a {{ kw.bid_antes | dinero }} {{ kw.moneda }}. El motor espera 7 días. Después no la recorta hasta que junte 20 clics con la puja nueva o pasen 14 días, y nunca la baja de la puja que la dañó.</p>
-      <label>Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
-      <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-      <button type="submit">Confirmar regreso</button>
-      <span data-estado class="mutado"></span>
-    </form>
+    </section>
+    <section class="oportunidad-detalle" aria-label="Keywords dañadas">
+    {% if regresadas %}
+      <details class="detalle-panel">
+        <summary class="detalle-panel-cabeza">
+          <h3>Ya regresadas ({{ regresadas | length }})</h3>
+        </summary>
+        <ul class="detalle-lista">
+          {% for kw in regresadas %}
+          <li><span data-dato-libre>{{ kw.nombre or "—" }} · {{ kw.campana or "—" }}</span> · regresada el {{ kw.regresada_el | fecha_corta }} a {{ kw.bid_antes | dinero }} {{ kw.moneda }}</li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+    </section>
   </div>
 </div>
-{% else %}
-<p>{% if hojas %}Ninguna pendiente: todas ya se regresaron.{% else %}Sin keywords dañadas en este mercado: nada que regresar.{% endif %}</p>
-{% endfor %}
-</section>
-{% set regresadas = hojas | selectattr("ya_regresada") | list %}
-<section class="oportunidad-detalle" aria-label="Keywords dañadas">
-{% if regresadas %}
-<details class="tarjeta">
-  <summary>Ya regresadas ({{ regresadas | length }})</summary>
-  <ul>
-    {% for kw in regresadas %}
-    <li><span data-dato-libre>{{ kw.nombre or "—" }} · {{ kw.campana or "—" }}</span> · regresada el {{ kw.regresada_el | fecha_corta }} a {{ kw.bid_antes | dinero }} {{ kw.moneda }}</li>
-    {% endfor %}
-  </ul>
-</details>
-{% endif %}
-</section>
+<noscript>
+  <nav class="detalle-noscript" aria-label="Mercado">
+    <a href="/keywords-danadas?plataforma=amazon_mx"{% if plataforma == "amazon_mx" %} aria-current="page"{% endif %}>Amazon MX</a>
+    <a href="/keywords-danadas?plataforma=amazon_us"{% if plataforma == "amazon_us" %} aria-current="page"{% endif %}>Amazon US</a>
+  </nav>
+</noscript>
 {% endblock %}
 {% block scripts %}<script src="/static/js/danadas.js?v={{ asset_version }}"></script>{% endblock %}

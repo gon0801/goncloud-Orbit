@@ -624,7 +624,8 @@ def test_ui_cambio_en_una_celda_con_moneda_y_ausencia_explicita():
     html = ui.templates.env.get_template("decisiones.html").render(**ctx)
     assert "decisiones-bid" in html
     assert ">1.00<" in html
-    assert 'class="decisiones-bid-baja">0.88</strong>' in html
+    assert "<strong>0.88</strong>" in html
+    assert "decisiones-bid-baja" not in html and "decisiones-bid-sube" not in html
     assert "USD" in html
     ctx_captura = _ctx_decisiones()
     ctx_captura["items"][0].update(
@@ -632,7 +633,7 @@ def test_ui_cambio_en_una_celda_con_moneda_y_ausencia_explicita():
     )
     html_captura = ui.templates.env.get_template("decisiones.html").render(**ctx_captura)
     assert "decisiones-bid" in html_captura
-    assert '<span class="mutado">—</span> → <strong class="mutado">2.50</strong>' in html_captura
+    assert '<span class="mutado">—</span> → <strong>2.50</strong>' in html_captura
     assert "MXN" in html_captura
     html_pause = ui.templates.env.get_template("decisiones.html").render(**_ctx_decisiones())
     assert "decisiones-bid" not in html_pause
@@ -1276,14 +1277,17 @@ def test_tarjeta_varios_targets_no_inventa_uno_y_none_no_suma_parcial():
 
 def test_ui_campanas_vista_rapida_filtra_tabla_y_conserva_tarjetas(monkeypatch):
     """La vista recorta la lista a su grupo, abierto. Las tarjetas siguen la
-    lista completa del formulario."""
+    lista completa del formulario, pero solo se pinta una por vista (rediseno
+    de una plataforma por vista); el rail ofrece las demas."""
     lote = _lote_campanas()
     html = _html_campanas(monkeypatch, lote, vista="sobre").text
     assert "Beta US" in html
     assert "Alfa US" not in html
     assert "Gama MX" not in html
     assert "<h2>Amazon MX " in html
-    assert "<h2>Amazon US " in html
+    assert "<h2>Amazon US " not in html
+    rail = html.split('class="selector-plataforma-rail"', 1)[1].split("</nav>", 1)[0]
+    assert "Amazon US" in rail
     assert 'data-grupo="sobre"' in html
     assert 'class="grupo-campanas grupo-sobre" data-grupo="sobre" open' in html
     assert '1</span> de <span class="num">4</span> campañas' in html

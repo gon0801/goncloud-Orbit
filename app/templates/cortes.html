@@ -1,127 +1,162 @@
 {% extends "base.html" %}
 {% import "_senal.html" as senal %}
+{% block estilos %}<link rel="stylesheet" href="/static/css/cortes.css?v={{ asset_version }}">{% endblock %}
 {% block contenido %}
+{# El h1 de la pagina ya dice «Propuestas»: este h2 queda solo para lectores
+   de pantalla (dashboard.css oculta `main > h2:first-child`). #}
 <h2>Propuestas pendientes de decisión</h2>
-<section class="oportunidad-resumen superficie" aria-label="Propuestas">
+
+<section class="oportunidad-resumen superficie cortes-resumen" aria-label="Propuestas">
 <p class="mutado">
-  Lo que CRECE (términos que venden) y lo que RECORTA (palabras,
-  segmentaciones de producto o anuncios que se apagan, y búsquedas que se
-  bloquean). Una propuesta real se aplica sola al vencer su ventana si no la
-  rechazas. Las marcadas «Práctica» nunca se aplican. Rechazar bloquea la
-  propuesta durante los días que elijas (30 por defecto), también si es de
-  práctica: el motor no vuelve a proponerla en ese plazo, y el rechazo
-  <strong>no se puede deshacer.</strong>
+  Lo que <strong>crece</strong> (términos que venden) y lo que
+  <strong>recorta</strong> (palabras, segmentaciones de producto o anuncios que
+  se apagan, y búsquedas que se bloquean). Una propuesta real se aplica sola al
+  vencer su ventana si no la rechazas; las marcadas «Práctica» nunca se
+  aplican. Rechazar bloquea la propuesta durante los días que elijas (30 por
+  defecto), también si es de práctica, y <strong>no se puede deshacer.</strong>
 </p>
 {% if senal_disponible is defined and not senal_disponible %}
-<p class="chip">Señal Jev no disponible por ahora: las propuestas se muestran sin su señal.</p>
+<p class="chip-dx chip-dx-aviso">Señal Jev no disponible por ahora: las propuestas se muestran sin su señal.</p>
 {% endif %}
 </section>
-{% macro filas(direccion) %}
-  {% for item in items if item.direccion == direccion %}
-      <tr>
-        <td><span class="chip">{{ item.direccion|capitalize }}</span>{% if item.modo == "shadow" %} <span class="chip">Práctica</span>{% endif %} {{ item.etiqueta or "—" }}{% if item.hermanas %} <span class="detalle-celda" data-dato-libre>se negara tambien en: {% for h in item.hermanas %}{{ h.nombre }} ({{ h.rol | etiqueta("rol_campana") }}){% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}{% if item.destino and item.destino.motivo %} <span class="chip">{{ item.destino.motivo_es }}</span>{% endif %}</td>
-        <td><span data-dato-libre>{{ item.nombre or "—" }}</span> <span class="detalle-celda mono">#{{ item.ad_entity_id }} · propuesta #{{ item.id }}</span><span class="detalle-celda">{{ item.plataforma | etiqueta("plataforma") }}</span></td>
-        {# El search_term es texto libre del comprador: AUTOESCAPE lo escapa #}
-        <td data-dato-libre>{{ item.search_term or "—" }}</td>
-        <td>
-          {% if item.indicador %}
-          {{ item.indicador.ordenes | numero }} ordenes · {{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }} de ingreso
-          {% else %}
-          —
-          {% endif %}
-        </td>
-        <td class="mutado">{% if item.modo == "shadow" %}No se aplica: es práctica{% else %}se aplica solo el {{ item.vence_el | fecha_hora }}{% endif %}<span class="detalle-celda">{{ item.estado | etiqueta("estado_cola") }} · propuesta el {{ item.encolado_at | fecha_hora }}</span></td>
-        <td>
-          {# el click lo cablea /static/js/cortes.js (onclick= inline lo bloquea la CSP) #}
-          <button type="button" data-vetar="{{ item.id }}">Rechazar</button>
-        </td>
-      </tr>
-      {# S.5 J5b: fila Senal del job. Sin sello (item.senal en null) no se
-   pinta nada: la pantalla no inventa. #}
+
+{% set vivas = items | rejectattr("modo", "equalto", "shadow") | list | length %}
+{% set practicas = items | selectattr("modo", "equalto", "shadow") | list | length %}
+{% set crecen = items | selectattr("direccion", "equalto", "crece") | list | length %}
+
+{% macro propuesta(item) %}
+<article class="propuesta-fila fila-compacta" data-propuesta="{{ item.id }}" data-plataforma="{{ item.plataforma }}" data-modo="{{ item.modo }}">
+  <div class="propuesta-accion">
+    <strong>{{ item.etiqueta or "—" }}</strong>
+    <span class="propuesta-chips">
+      <span class="chip-dx {{ 'chip-dx-ok' if item.direccion == 'crece' else 'chip-dx-aviso' }}">{{ 'Crece' if item.direccion == 'crece' else 'Recorta' }}</span>
+      {% if item.modo == "shadow" %}<span class="chip-dx chip-dx-info">Práctica</span>{% endif %}
+    </span>
+    {% if item.hermanas %}
+    <small class="propuesta-hermanas" data-dato-libre>se negara tambien en: {% for h in item.hermanas %}{{ h.nombre }} ({{ h.rol | etiqueta("rol_campana") }}){% if not loop.last %}, {% endif %}{% endfor %}</small>
+    {% endif %}
+  </div>
+  <div class="propuesta-entidad">
+    {# El search_term es texto libre del comprador: AUTOESCAPE lo escapa. #}
+    <strong class="fila-compacta-entidad" data-dato-libre>{{ item.search_term or item.nombre or "—" }}</strong>
+    <small class="fila-compacta-contexto">
+      {% if item.search_term and item.nombre %}<span data-dato-libre>{{ item.nombre }}</span> · {% endif %}
+      <span class="mono" translate="no">#{{ item.ad_entity_id }} · propuesta #{{ item.id }}</span>
+      · {{ item.plataforma | etiqueta("plataforma") }}
+      · {% if item.estado %}{{ item.estado | etiqueta("estado_cola") }}{% else %}—{% endif %}
+    </small>
+  </div>
+  <div class="propuesta-evidencia">
+    {% if item.indicador %}
+    <span class="fila-compacta-importe">{{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }}</span>
+    {% else %}
+    <span class="fila-compacta-importe mutado">—</span>
+    {% endif %}
+    <div class="propuesta-evidencia-detalle">
+      {% if item.indicador %}
+      <small>{{ item.indicador.ordenes | numero }} ordenes{% if item.indicador.clics is defined and item.indicador.clics is not none %} · {{ item.indicador.clics | numero }} clics{% endif %}</small>
+      {% else %}
+      {# El lector no entrega metricas para toda pausa: no se deduce cero. #}
+      <small>sin evidencia disponible</small>
+      {% endif %}
+      {% if item.destino and item.destino.motivo %}<span class="chip-dx chip-dx-info">{{ item.destino.motivo_es }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="propuesta-aplicacion">
+    {% if item.modo == "shadow" %}
+    <strong>No se aplica: es práctica</strong>
+    <small>El rechazo sí bloquea futuras propuestas</small>
+    {% else %}
+    <strong>se aplica solo el {{ item.vence_el | fecha_hora }}</strong>
+    <small>propuesta el {{ item.encolado_at | fecha_hora }}</small>
+    {% endif %}
+  </div>
+  <div class="propuesta-acciones">
+    {# El click lo cablea /static/js/cortes.js (onclick= inline lo bloquea la CSP). #}
+    <button type="button" data-vetar="{{ item.id }}" aria-expanded="false" aria-controls="form-{{ item.id }}">Rechazar</button>
+  </div>
+  <div class="propuesta-detalle" id="form-{{ item.id }}" hidden>
+    <form data-veto="{{ item.id }}">
+      {# C.2: una de practica no se aplica aunque no la rechaces, pero su veto
+         si bloquea la clave (apply_cola._SQL_CLAVES_BLOQUEADAS no filtra por
+         modo). #}
+      {% if item.modo == "shadow" %}
+      <p>Es de práctica: no se aplica aunque no la rechaces. El rechazo sí bloquea esta propuesta de verdad durante los días que elijas.</p>
+      {% elif item.efecto_rechazo %}
+      <p>{{ item.efecto_rechazo }}</p>
+      {% endif %}
+      {% if item.hermanas %}<p data-dato-libre>Tampoco se negara en: {% for h in item.hermanas %}{{ h.nombre }} ({{ h.rol | etiqueta("rol_campana") }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      <p class="mutado">Este rechazo no se puede deshacer. Bloquea la propuesta durante los días que pongas abajo, contados desde hoy.</p>
+      <div class="cortes-campos">
+        <label class="form-campo">Días <input type="number" name="dias" min="1" max="365" value="30"></label>
+        <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien rechaza" autocomplete="off" required></label>
+        <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+      </div>
+      <div class="form-acciones">
+        <button type="submit">Confirmar rechazo</button>
+        <span data-estado class="mutado" role="status"></span>
+      </div>
+    </form>
+  </div>
+</article>
+{# S.5 J5b: fila Senal del job. Sin sello (item.senal en null) no se pinta
+   nada: la pantalla no inventa. #}
 {% if item.senal %}
-      <tr class="senal-jev">
-        <td colspan="6">
-          {% set es_cosecha = item.senal.destino or item.senal.destino_ilegible %}
-          {% if item.senal.origen %}{{ senal.bloque(item.senal.origen, "origen" if es_cosecha else none) }}{% endif %}
-          {% if item.senal.destino %}{{ senal.bloque(item.senal.destino, "destino") }}{% elif item.senal.destino_ilegible %}<span class="chip">Señal · sin lectura</span>{% endif %}
-        </td>
-      </tr>
+<div class="senal-jev" data-senal="{{ item.id }}">
+  {% set es_cosecha = item.senal.destino or item.senal.destino_ilegible %}
+  {% if item.senal.origen %}{{ senal.bloque(item.senal.origen, "origen" if es_cosecha else none) }}{% endif %}
+  {% if item.senal.destino %}{{ senal.bloque(item.senal.destino, "destino") }}{% elif item.senal.destino_ilegible %}<span class="chip">Señal · sin lectura</span>{% endif %}
+</div>
 {% endif %}
-      <tr hidden id="form-{{ item.id }}">
-        <td colspan="6">
-          <form data-veto="{{ item.id }}">
-            {# C.2: una de practica no se aplica aunque no la rechaces, pero
-               su veto si bloquea la clave (apply_cola._SQL_CLAVES_BLOQUEADAS
-               no filtra por modo). #}
-            {% if item.modo == "shadow" %}
-            <p>Es de práctica: no se aplica aunque no la rechaces. El rechazo sí bloquea esta propuesta de verdad durante los días que elijas.</p>
-            {% elif item.efecto_rechazo %}
-            <p>{{ item.efecto_rechazo }}</p>
-            {% endif %}
-            {% if item.hermanas %}<p data-dato-libre>Tampoco se negara en: {% for h in item.hermanas %}{{ h.nombre }} ({{ h.rol | etiqueta("rol_campana") }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-            <p class="mutado">Este rechazo no se puede deshacer. Bloquea la propuesta durante los días que pongas abajo, contados desde hoy.</p>
-            <label>Días <input type="number" name="dias" min="1" max="365" value="30"></label>
-            <label>Actor <input type="text" name="actor" maxlength="200" placeholder="quien rechaza" required></label>
-            <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-            <button type="submit">Confirmar rechazo</button>
-            <span data-estado class="mutado"></span>
-          </form>
-        </td>
-      </tr>
-  {% endfor %}
 {% endmacro %}
+
 <section class="oportunidad-contenido" aria-label="Propuestas">
 {% if items %}
-<div class="tarjeta">
-  <h3><span class="ok">●</span> Crecen <span class="chip">{{ items | selectattr("direccion", "equalto", "crece") | list | length }}</span></h3>
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th>Tipo</th>
-        <th>Entidad</th>
-        <th>Search term</th>
-        <th>Por que</th>
-        <th>Vence</th>
-        <th>Accion</th>
-      </tr>
-    </thead>
-    <tbody>
-      {{ filas("crece") }}
-    </tbody>
-  </table>
+<div class="propuestas-panel" data-propuestas-panel>
+  <div class="propuestas-cabeza">
+    <div>
+      <h3 id="propuestas-titulo">Pendientes · {{ items | length }}</h3>
+      <p class="propuestas-conteo">{{ vivas }} en vivo · {{ practicas }} de práctica</p>
+    </div>
+    <p class="propuestas-nota">Las de práctica nunca se aplican solas.</p>
   </div>
-</div>
-<div class="tarjeta">
-  <h3><span class="alerta">●</span> Recortan <span class="chip">{{ items | selectattr("direccion", "equalto", "recorta") | list | length }}</span></h3>
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th>Tipo</th>
-        <th>Entidad</th>
-        <th>Search term</th>
-        <th>Por que</th>
-        <th>Vence</th>
-        <th>Accion</th>
-      </tr>
-    </thead>
-    <tbody>
-      {{ filas("recorta") }}
-    </tbody>
-  </table>
+  <div class="propuestas-cabecera" aria-hidden="true">
+    <span>Acción</span>
+    <span>Término y entidad</span>
+    <span>Evidencia</span>
+    <span>Aplicación</span>
+    <span></span>
   </div>
+  {% for direccion in ("crece", "recorta") %}
+  {% set grupo = items | selectattr("direccion", "equalto", direccion) | list %}
+  <div class="propuestas-grupo propuestas-grupo-{{ direccion }}" data-grupo="{{ direccion }}" data-cuenta="{{ grupo | length }}">
+    <span class="propuestas-grupo-punto" aria-hidden="true"></span>
+    <span class="propuestas-grupo-titulo">{{ "Crecen" if direccion == "crece" else "Recortan" }}</span>
+    <span class="propuestas-grupo-cuenta">{{ grupo | length }}</span>
+    {% if not grupo %}<span class="propuestas-grupo-vacio">Sin propuestas por ahora</span>{% endif %}
+  </div>
+  {% for item in grupo %}
+  {{ propuesta(item) }}
+  {% endfor %}
+  {% endfor %}
 </div>
 {% else %}
-<p>Sin propuestas pendientes: no hay nada esperando tu decisión.</p>
+<div class="propuestas-panel cortes-vacio" data-propuestas-panel>
+  <p class="mutado">Sin propuestas pendientes: no hay nada esperando tu decisión.</p>
+</div>
 {% endif %}
+
 {# C.4 B2: propuestas de campana (pausa MANUAL en Amazon, sin veto en Orbit:
-   seccion solo lectura; open = accionable, paused_observed = informativa). #}
+   seccion de solo lectura; open = accionable, paused_observed = informativa). #}
 {% if propuestas_campana %}
-<div class="tarjeta">
-  <h3><span class="alerta">●</span> Campañas <span class="chip">{{ propuestas_campana | length }}</span></h3>
-  <p class="mutado">Pausar a mano en Amazon; Orbit no toca campañas.</p>
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
+<div class="propuestas-panel cortes-panel-secundario" data-propuestas-campana>
+  <div class="propuestas-cabeza">
+    <div>
+      <h3>Campañas <span class="propuestas-grupo-cuenta">{{ propuestas_campana | length }}</span></h3>
+      <p class="propuestas-conteo">Pausar a mano en Amazon; Orbit no toca campañas.</p>
+    </div>
+  </div>
+  <div class="tabla-scroll" role="region" aria-label="Propuestas de campaña" tabindex="0">
   <table>
     <thead>
       <tr>
@@ -150,15 +185,15 @@
         <td>{{ prop.acos_pct | pct }}</td>
         <td class="mutado">{{ prop.window_start }} a {{ prop.window_end }}</td>
         <td>{{ prop.motivo | etiqueta("motivo_propuesta_campana") }}{% if prop.riesgo_ignorando_estado %} <span class="chip alerta">riesgo</span>{% endif %}</td>
-        {# Obs3r2: solo open avisa; la paused_observed nace pending pero
-           jamas envia (no accionable): mostrar "pending" mentiria #}
+        {# Obs3r2: solo open avisa; la paused_observed nace pending pero jamas
+           envia (no accionable): mostrar "pending" mentiria. #}
         <td class="mutado">{{ prop.aviso_estado | etiqueta("estado_aviso") if prop.status == "open" else "—" }}</td>
         {# C.5: canal de descarte (solo open; el submit va contra
            POST /api/ads-optimizer/propuestas-campana/<id>/descartar con el
            token en x-orbit-token, igual que el veto). #}
         <td>
           {% if prop.status == "open" %}
-          <button type="button" data-descartar="{{ prop.id }}">Descartar</button>
+          <button type="button" data-descartar="{{ prop.id }}" aria-expanded="false" aria-controls="descarte-{{ prop.id }}">Descartar</button>
           {% else %}—{% endif %}
         </td>
       </tr>
@@ -171,10 +206,14 @@
               sigue activa hasta que la pauses a mano. Solo una ventana sin riesgo
               observada abre un episodio nuevo.
             </p>
-            <label>Actor <input type="text" name="actor" maxlength="200" placeholder="quien descarta" required></label>
-            <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-            <button type="submit">Confirmar descarte</button>
-            <span data-estado class="mutado"></span>
+            <div class="cortes-campos">
+              <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
+              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit">Confirmar descarte</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
           </form>
           {% endif %}
         </td>
@@ -186,22 +225,36 @@
 </div>
 {% endif %}
 </section>
+
 <section class="oportunidad-detalle" aria-label="Propuestas">
 {% if bloqueos_disponibles is defined and not bloqueos_disponibles %}
-<p class="chip" data-bloqueos-disponibles="false">Bloqueos Jev no disponibles por ahora.</p>
+<p class="chip-dx chip-dx-aviso" data-bloqueos-disponibles="false">Bloqueos Jev no disponibles por ahora.</p>
 {% endif %}
 {% if bloqueos_jev is defined and bloqueos_jev.interruptor %}
 {% for plat in bloqueos_jev.plataformas %}
-<div class="tarjeta" data-plataforma="{{ plat.plataforma }}">
-  <h3>Búsquedas que Jev marca como ajenas <span class="chip">{{ plat.plataforma | etiqueta("plataforma") }}</span></h3>
+<div class="propuestas-panel cortes-panel-secundario" data-plataforma="{{ plat.plataforma }}">
+  <div class="propuestas-cabeza">
+    <div>
+      <h3>Búsquedas que Jev marca como ajenas <span class="chip">{{ plat.plataforma | etiqueta("plataforma") }}</span></h3>
+      {% if not plat.pausada %}<p class="propuestas-conteo">Revisa antes de bloquear: el bloqueo vale para este término.</p>{% endif %}
+    </div>
+  </div>
   {% if plat.pausada %}
-  <p>Pausado: aprobaste {{ plat.aprobados }} de las últimas {{ plat.muestra }} ({{ plat.porcentaje }}%)</p>
-  <button type="button" data-reanudar="{{ plat.plataforma }}">Reanudar</button>
-  <form hidden id="reanudar-{{ plat.plataforma }}" data-bloqueo="reanudar" data-plataforma="{{ plat.plataforma }}">
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-    <button type="submit">Confirmar reanudación</button>
-    <span data-estado class="mutado"></span>
-  </form>
+  <div class="cortes-pausa">
+    <p>Pausado: aprobaste {{ plat.aprobados }} de las últimas {{ plat.muestra }} ({{ plat.porcentaje }}%)</p>
+    <button type="button" data-reanudar="{{ plat.plataforma }}" aria-expanded="false" aria-controls="reanudar-{{ plat.plataforma }}">Reanudar</button>
+    <div id="reanudar-{{ plat.plataforma }}" hidden>
+      <form data-bloqueo="reanudar" data-plataforma="{{ plat.plataforma }}">
+        <div class="cortes-campos">
+          <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        </div>
+        <div class="form-acciones">
+          <button type="submit">Confirmar reanudación</button>
+          <span data-estado class="mutado" role="status"></span>
+        </div>
+      </form>
+    </div>
+  </div>
   {% else %}
   <div class="tabla-scroll" role="region" aria-label="Busquedas ajenas" tabindex="0">
   <table>
@@ -225,26 +278,34 @@
         <td>{{ prop.gasto | dinero }} {{ prop.moneda }}</td>
         <td>{{ prop.clics | numero }}</td>
         <td>{{ prop.frase }}</td>
-        <td>
-          <button type="button" data-bloquear="{{ prop.senal_id }}">Bloquear</button>
-          <button type="button" data-rechazar="{{ prop.senal_id }}">Rechazar</button>
+        <td class="cortes-acciones-fila">
+          <button type="button" data-bloquear="{{ prop.senal_id }}" aria-expanded="false" aria-controls="bloquear-{{ prop.senal_id }}">Bloquear</button>
+          <button type="button" data-rechazar="{{ prop.senal_id }}" aria-expanded="false" aria-controls="rechazar-{{ prop.senal_id }}">Rechazar</button>
         </td>
       </tr>
       <tr hidden id="bloquear-{{ prop.senal_id }}">
         <td colspan="7">
           <form data-bloqueo="aprobar" data-senal="{{ prop.senal_id }}">
-            <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-            <button type="submit">Confirmar bloqueo</button>
-            <span data-estado class="mutado"></span>
+            <div class="cortes-campos">
+              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit">Confirmar bloqueo</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
           </form>
         </td>
       </tr>
       <tr hidden id="rechazar-{{ prop.senal_id }}">
         <td colspan="7">
           <form data-bloqueo="rechazar" data-senal="{{ prop.senal_id }}">
-            <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-            <button type="submit">Confirmar rechazo</button>
-            <span data-estado class="mutado"></span>
+            <div class="cortes-campos">
+              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit">Confirmar rechazo</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
           </form>
         </td>
       </tr>
@@ -258,11 +319,17 @@
 </div>
 {% endfor %}
 {% endif %}
+
 {% if bloqueos_jev is defined %}
-<div class="tarjeta" data-tus-bloqueos>
-  <h3>Tus bloqueos</h3>
+<div class="propuestas-panel cortes-panel-secundario" data-tus-bloqueos>
+  <div class="propuestas-cabeza">
+    <div>
+      <h3>Tus bloqueos</h3>
+      <p class="propuestas-conteo">Lo que ya bloqueaste y en qué paso va.</p>
+    </div>
+  </div>
   {% if bloqueos_disponibles is defined and not bloqueos_disponibles %}
-  <p>no se pudo leer tus bloqueos</p>
+  <p class="cortes-panel-vacio">no se pudo leer tus bloqueos</p>
   {% elif bloqueos_jev.bloqueos %}
   <div class="tabla-scroll" role="region" aria-label="Tus bloqueos" tabindex="0">
   <table>
@@ -286,7 +353,7 @@
         <td>{{ bloqueo.plataforma | etiqueta("plataforma") }}</td>
         <td>
           {% if bloqueo.quitar %}
-          <button type="button" data-quitar="{{ bloqueo.veredicto_id }}">Quitar</button>
+          <button type="button" data-quitar="{{ bloqueo.veredicto_id }}" aria-expanded="false" aria-controls="quitar-{{ bloqueo.veredicto_id }}">Quitar</button>
           {% else %}—{% endif %}
         </td>
       </tr>
@@ -294,9 +361,13 @@
       <tr hidden id="quitar-{{ bloqueo.veredicto_id }}">
         <td colspan="6">
           <form data-bloqueo="quitar" data-veredicto="{{ bloqueo.veredicto_id }}">
-            <label>Token <input type="password" name="token" placeholder="Token de escritura" required></label>
-            <button type="submit">Confirmar quitar</button>
-            <span data-estado class="mutado"></span>
+            <div class="cortes-campos">
+              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit">Confirmar quitar</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
           </form>
         </td>
       </tr>
@@ -306,7 +377,7 @@
   </table>
   </div>
   {% else %}
-  <p>sin bloqueos</p>
+  <p class="cortes-panel-vacio">sin bloqueos</p>
   {% endif %}
 </div>
 {% endif %}

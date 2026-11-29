@@ -28,6 +28,11 @@ GRUPOS_ESTADO = (
 
 VISTAS_RAPIDAS = frozenset({clave for clave, _etiqueta, _abierto in GRUPOS_ESTADO} | {"todas"})
 
+# Orden de las vistas rapidas en pantalla: «Todas» y luego los cinco grupos.
+VISTAS_RAPIDAS_ORDEN = (("todas", "Todas"),) + tuple(
+    (clave, etiqueta) for clave, etiqueta, _abierto in GRUPOS_ESTADO
+)
+
 # Columnas que YA estan en la pantalla. No se inventan orders/impressions.
 COLUMNAS_ORDEN = (
     "nombre",
@@ -215,6 +220,38 @@ class FilaVista:
         return _texto_pct(metricas.get("acos")) or "—"
 
     @property
+    def meta_valor_txt(self) -> str:
+        """Valor de la meta para la columna propia; un hueco se pinta «—»."""
+        target = self.item.get("target_efectivo")
+        if not isinstance(target, dict) or target.get("valor") is None:
+            return "—"
+        valor = str(target.get("valor"))
+        pct = _texto_pct(valor)
+        if pct is not None:
+            return pct
+        # Un rango o «mixto» no es un numero unico: se conserva tal cual.
+        return valor if valor.rstrip().endswith("%") else f"{valor} %"
+
+    @property
+    def diagnostico(self) -> str:
+        """Etiqueta semantica de la fila. El color vive en el chip, no en el importe."""
+        if self.estado is None:
+            return ""
+        if self.estado.clave == "gasto":
+            return "sin ventas"
+        return self.estado.etiqueta
+
+    @property
+    def diagnostico_tono(self) -> str:
+        if self.estado is None:
+            return "neutro"
+        return {
+            "gasto": "alerta",
+            "sobre": "aviso",
+            "en": "ok",
+        }.get(self.estado.clave, "neutro")
+
+    @property
     def subtitulo(self) -> str:
         partes = [self.plataforma_etiqueta, self.moneda]
         if self.estado_texto:
@@ -224,7 +261,7 @@ class FilaVista:
 
     @property
     def movil_valor(self) -> str:
-        if self.estado is not None and self.estado.clave == "gasto":
+        if self.estado is not None and self.estado.clave in ("gasto", "inactiva"):
             return self.cost_txt
         return self.acos_txt
 
@@ -243,6 +280,22 @@ class FilaVista:
             plural = "clic" if clics == "1" else "clics"
             return f"{self.plataforma_etiqueta} · Ventas {self.revenue_txt} · {clics} {plural}"
         return f"{self.plataforma_etiqueta} · Gasto {self.cost_txt} · Ventas {self.revenue_txt}"
+
+    @property
+    def detalle_compacto(self) -> str:
+        """Datos que la fila compacta no muestra y en tableta no tienen otro acceso.
+
+        En movil se oculta: ahi manda la fila de dos lineas aprobada. Los clics
+        ya viajan en la linea de «Gasto sin venta», asi que no se repiten.
+        """
+        partes: list[str] = []
+        if self.estado_texto:
+            partes.append(self.estado_texto)
+        if self.estado is None or self.estado.clave != "gasto":
+            clics = self.clicks_txt
+            partes.append(f"{clics} {'clic' if clics == '1' else 'clics'}")
+        partes.append(self.meta_texto)
+        return " · ".join(partes)
 
 
 @dataclass(frozen=True)
@@ -598,6 +651,7 @@ def vista_tabla_campanas(
         "estados": ESTADOS_CAMPANA,
         "peldanos": PELDANOS_CASCADA,
         "vista_rapida": vista or "todas",
+        "vistas": VISTAS_RAPIDAS_ORDEN,
         "activo": any(filtros.values()) or ordenar is not None or vista not in (None, "todas"),
         "hay_filtros": any(filtros.values()) or ordenar is not None,
         "href_limpiar": "/campanas",

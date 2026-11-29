@@ -1,35 +1,41 @@
-/* DISENOS 01 C: Contribucion con tarjeta por plataforma y barra de rango SVG (CSP-safe). */
-.contribucion-intro { max-width: 720px; font-size: 13px; line-height: 1.55; color: var(--o-ink2); margin: 0 0 18px; }
-.contribucion-plataformas.rendimiento-resumen {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
-}
+/* DISENOS 01 C / bloque 5: Contribucion con selector de plataforma, una
+   vista a la vez y tabla real. Barra de rango en SVG (CSP-safe, sin JS ni
+   estilos inline). El color semantico vive en las clases de contribucion. */
+.contribucion-intro { max-width: 760px; font-size: 13px; line-height: 1.55; color: var(--muted); margin: 0 0 16px; }
+.contribucion-intro strong { color: var(--ink); }
+.contribucion-plataformas.rendimiento-resumen { display: block; margin-bottom: 16px; min-width: 0; }
 .contribucion-tarjeta { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; min-width: 0; }
+.contribucion-tarjeta[hidden] { display: none !important; }
 .contribucion-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
 .contribucion-cab h2 { margin: 0; font-size: 16px; }
 .contribucion-cab .num { font-size: 12px; }
-.contribucion-segmentos { height: 10px; border-radius: 5px; overflow: hidden; background: var(--o-chip); }
+.contribucion-segmentos { height: 8px; border-radius: 4px; overflow: hidden; background: var(--neutral-soft); }
 .contribucion-segmentos-svg { display: block; width: 100%; height: 100%; }
 .contribucion-seg-pos { background: #14B8A6; fill: #14B8A6; }
 .contribucion-seg-cruza { background: #64748B; fill: #64748B; }
 .contribucion-seg-neg { background: #C2410C; fill: #C2410C; }
 .contribucion-seg-sin { background: #D1D5DB; fill: #D1D5DB; }
-.contribucion-clases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--o-ink2); }
+.contribucion-clases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12px; color: var(--muted); }
 .contribucion-clases li { display: inline-flex; align-items: center; gap: 6px; }
+.contribucion-clases strong { color: var(--ink); }
 .contribucion-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.contribucion-explica { margin: 0 0 18px; font-size: 12px; line-height: 1.5; color: var(--o-ink2); }
-.contribucion-tabla-tarjeta { margin-bottom: 16px; min-width: 0; }
-.contribucion-tabla-tarjeta .contribucion-cab { padding-bottom: 8px; }
-.contribucion-tabla-tarjeta .leyenda { max-width: 60%; }
-.tabla-scroll .contribucion-tabla { min-width: 1060px; table-layout: fixed; }
+.contribucion-tarjeta .leyenda { font-size: 11.5px; color: var(--muted); }
+.contribucion-escala-movil { display: none; }
+.contribucion-noscript { display: none; }
+.contribucion-explica { margin: 0 0 18px; max-width: 760px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+/* Tabla real: la barra de rango conserva los hooks SVG del diseno anterior. */
+.tabla-scroll { overflow-x: auto; min-width: 0; }
+.tabla-scroll .contribucion-tabla { width: 100%; min-width: 720px; table-layout: fixed; }
 .contribucion-tabla th, .contribucion-tabla td { vertical-align: middle; }
-.contribucion-col-campana { width: 28%; }
+.contribucion-tabla thead th { padding: 9px 12px; background: var(--canvas); color: var(--muted); font-size: 11px; font-weight: 550; text-align: left; }
+.contribucion-tabla tbody td { padding: 11px 12px; border-top: 1px solid var(--line); }
+.contribucion-col-campana { width: 27%; }
 .contribucion-col-valor { width: 190px; }
 .contribucion-col-barra { width: 34%; }
-.contribucion-col-datos { width: 300px; }
-.contribucion-valor { white-space: normal; }
+.contribucion-col-datos { width: 250px; }
+.contribucion-campana { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.contribucion-valor { white-space: normal; font-variant-numeric: tabular-nums; font-size: 13px; }
 .contribucion-etiqueta { display: block; margin-top: 3px; font-size: 11px; }
 .contribucion-pos { color: #0F766E; }
 .contribucion-cruza { color: #334155; }
@@ -41,14 +47,14 @@
   position: absolute;
   bottom: 0;
   font-size: 10.5px;
-  color: var(--o-ink2);
+  color: var(--muted);
 }
 .contribucion-eje-min { left: 0; }
 .contribucion-eje-max { right: 0; }
 .contribucion-eje-cero-svg { display: block; width: 100%; height: 17px; overflow: visible; }
-.contribucion-eje-cero { font-size: 10.5px; font-weight: 600; fill: var(--o-ink); }
-.contribucion-eje-titulo { display: block; margin-top: 2px; font-size: 10px; color: var(--o-ink3); }
-.contribucion-barra { position: relative; display: block; height: 22px; min-width: 180px; }
+.contribucion-eje-cero { font-size: 10.5px; font-weight: 600; fill: var(--ink); }
+.contribucion-eje-titulo { display: block; margin-top: 2px; font-size: 10px; color: var(--muted); }
+.contribucion-barra { position: relative; display: block; height: 22px; min-width: 160px; }
 .contribucion-barra-svg { display: block; width: 100%; height: 22px; }
 .contribucion-linea-base { stroke: #E5E7EB; stroke-width: 2; }
 .contribucion-linea-cero { stroke: #9CA3AF; stroke-width: 1; }
@@ -57,6 +63,7 @@
 .contribucion-barra-neg { fill: #C2410C; }
 .contribucion-barra-sin { fill: #D1D5DB; }
 .contribucion-real { display: inline-block; margin-top: 2px; font-size: 10px; color: #0F766E; }
+.contribucion-datos { color: var(--muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 
 /* Contraste accesible en modo noche (S9: evita texto oscuro sobre tarjeta oscura). */
 html[data-tema="noche"] .contribucion-pos,
@@ -69,10 +76,31 @@ html[data-tema="noche"] .contribucion-barra-sin { background: #4B5563; fill: #4B
 html[data-tema="noche"] .contribucion-linea-base { stroke: #2C2C36; }
 html[data-tema="noche"] .contribucion-linea-cero { stroke: #6B7280; }
 
-@media (max-width: 720px) {
-  .contribucion-plataformas.rendimiento-resumen { grid-template-columns: 1fr; }
+@media (max-width: 40rem) {
+  .contribucion-plataformas.rendimiento-resumen { margin-bottom: 12px; }
+  /* Sin JS el disparador no abre la hoja: los enlaces GET quedan visibles. */
+  .contribucion-noscript { display: block; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .contribucion-noscript strong { display: block; padding: 4px 6px 8px; color: var(--muted); font-size: 12px; }
+  .contribucion-noscript a { display: block; min-height: 44px; padding: 10px 8px; border-radius: 8px; color: var(--ink); }
+  .contribucion-noscript a.seleccionada { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  /* El eje comun no cabe en la cabecera oculta: se repite arriba de las filas. */
+  .contribucion-escala-movil { display: block; margin: 0 14px 6px; }
   .contribucion-cab { align-items: flex-start; }
   .contribucion-cab > .num { flex: 1 1 100%; }
-  .contribucion-tabla-tarjeta .leyenda { max-width: 100%; }
+  /* La tabla se vuelve fila compacta: campana e importe arriba, rango y
+     datos debajo. Nada se desplaza en horizontal a 390 px. */
+  .tabla-scroll { overflow: visible; }
+  .tabla-scroll .contribucion-tabla { display: block; min-width: 0; }
+  .contribucion-tabla colgroup,
+  .contribucion-tabla thead { display: none; }
+  .contribucion-tabla tbody { display: block; }
+  .contribucion-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .contribucion-tabla tr:first-child { border-top: 0; }
+  .contribucion-tabla tbody td { display: block; padding: 0; border: 0; }
+  .contribucion-campana { grid-column: 1; grid-row: 1; }
+  .contribucion-valor { grid-column: 2; grid-row: 1; text-align: right; }
+  .contribucion-col-barra { grid-column: 1 / -1; grid-row: 2; margin-top: 2px; }
+  .contribucion-barra { min-width: 0; }
+  .contribucion-datos { grid-column: 1 / -1; grid-row: 3; }
 }
 body[data-pantalla="contribucion"] .tabla-scroll { max-width: 100%; }
