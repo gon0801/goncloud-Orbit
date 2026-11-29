@@ -1,82 +1,111 @@
 {% extends "base.html" %}
 {% import "_senal.html" as senal %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/oportunidades_detalle.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
 <h2>Gasto sin venta</h2>
-<section class="oportunidad-resumen superficie" aria-label="Gasto sin venta">
-<p class="mutado">
-  Búsquedas que gastan y no venden en este mercado, por lectura. Las bandas
-  solo ordenan la pantalla: no se guardan y ningún efecto las lee.
-</p>
-{# Mercado con enlaces GET (guia S.5.5): no existe componente de pestanas. #}
-<p>
-  <a href="/gasto-sin-venta?plataforma=amazon_mx" {% if plataforma == "amazon_mx" %}aria-current="page"{% endif %}>Amazon MX</a>
-  <a href="/gasto-sin-venta?plataforma=amazon_us" {% if plataforma == "amazon_us" %}aria-current="page"{% endif %}>Amazon US</a>
-</p>
-{% if calculado_el %}
-<p class="mutado">Calculado el {{ calculado_el | fecha_hora }}.</p>
-{% endif %}
-{% if aviso_desactualizado %}
-<p class="alerta" role="alert">Sin cálculo reciente: la última corrida tiene más de 36 horas o aún no corre.</p>
-{% endif %}
-</section>
-{% macro filas_tabla(filas) %}
-  <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-  <table>
-    <thead>
-      <tr>
-        <th>Búsqueda</th>
-        <th class="num">Gasto</th>
-        <th>Señal</th>
-        <th>Productos</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for fila in filas %}
-      <tr>
-        {# El termino es texto libre de la busqueda: AUTOESCAPE lo escapa #}
-        <td><span data-dato-libre>{{ fila.clave.termino }}</span><span class="detalle-celda mono" data-dato-libre>grupo #{{ fila.clave.ad_group_id }}</span></td>
-        <td class="num">{{ fila.economia.aqui.gasto | dinero if fila.economia.aqui else "—" }}{% if fila.economia.moneda %} {{ fila.economia.moneda }}{% endif %}</td>
-        <td>{{ senal.bloque(fila) }}</td>
-        <td>
-          <details>
-            <summary>Productos que dijeron que sí ({{ fila.productos_ok|length }})</summary>
-            {% if fila.productos_ok %}
-            <ul>
-              {% for producto in fila.productos_ok %}<li data-dato-libre>#{{ producto }}</li>{% endfor %}
-            </ul>
-            {% else %}
-            <p class="mutado">0 productos en la fila.</p>
-            {% endif %}
-          </details>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+{% set selector_plataformas = [
+  {'id': 'amazon_mx', 'nombre': 'Amazon MX', 'href': '/gasto-sin-venta?plataforma=amazon_mx', 'detalle': 'MXN'},
+  {'id': 'amazon_us', 'nombre': 'Amazon US', 'href': '/gasto-sin-venta?plataforma=amazon_us', 'detalle': 'USD'}
+] %}
+{% set selector_actual = plataforma | default("amazon_mx") %}
+{% macro fila_dato(fila) %}
+{% set aqui = fila.economia.aqui %}
+{% set tonos = {
+  'vendio_aqui': 'ok',
+  'vende_en_otro': 'info',
+  'relevante_sin_venta': 'aviso',
+  'ajena': 'alerta'
+} %}
+<article class="fila-dato">
+  <div class="fila-dato-entidad">
+    {# El termino es texto libre de la busqueda: AUTOESCAPE lo escapa #}
+    <strong data-dato-libre>{{ fila.clave.termino }}</strong>
+    <small class="mono" data-dato-libre>grupo #{{ fila.clave.ad_group_id }}</small>
   </div>
+  <div class="fila-dato-importe">{{ aqui.gasto | dinero if aqui else "—" }}{% if fila.economia.moneda %} {{ fila.economia.moneda }}{% endif %}</div>
+  <div class="fila-dato-contexto">
+    {% if aqui and aqui.clics is not none %}<span>{{ aqui.clics | numero }} clics</span>{% endif %}
+    <span class="chip-dx{% if tonos.get(fila.lectura) %} chip-dx-{{ tonos.get(fila.lectura) }}{% endif %}">{{ fila.titulo }}</span>
+    {% if not fila.vigente %}<span class="chip-dx">desactualizada</span>{% endif %}
+  </div>
+  <div class="fila-dato-evidencia">
+    <details class="detalle-fila">
+      <summary>Por qué</summary>
+      {{ senal.bloque(fila) }}
+    </details>
+    <details class="detalle-fila">
+      <summary>Productos que dijeron que sí ({{ fila.productos_ok | length }})</summary>
+      {% if fila.productos_ok %}
+      <ul class="detalle-lista">
+        {% for producto in fila.productos_ok %}<li data-dato-libre>#{{ producto }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="detalle-texto">0 productos en la fila.</p>
+      {% endif %}
+    </details>
+  </div>
+</article>
 {% endmacro %}
-<section class="oportunidad-contenido" aria-label="Gasto sin venta">
-{% for seccion in secciones %}
-<div class="tarjeta">
-  <h3>{{ seccion.titulo }} <span class="chip">{{ seccion.busquedas }}</span></h3>
-  <p class="mutado">{{ seccion.busquedas | numero }} búsquedas · {{ seccion.gasto | dinero }}{% if seccion.moneda %} {{ seccion.moneda }}{% endif %} de gasto</p>
-  <section class="oportunidad-detalle" aria-label="Gasto sin venta">
-  {% if seccion.bandas %}
-    {% for banda in seccion.bandas %}
-    <h4>{{ banda.titulo }} <span class="chip">{{ banda.filas|length }}</span></h4>
-    {{ filas_tabla(banda.filas) }}
+<div class="selector-plataforma-layout">
+  {% include '_selector_plataforma.html' with context %}
+  <div class="detalle-plataforma-contenido">
+    <section class="oportunidad-resumen superficie detalle-resumen" aria-label="Gasto sin venta">
+      <p class="detalle-resumen-texto">
+        Búsquedas que gastan y no venden en este mercado, por lectura. Las bandas
+        solo ordenan la pantalla: no se guardan y ningún efecto las lee.
+      </p>
+      <div class="detalle-meta">
+        {% if calculado_el %}<span>Calculado el {{ calculado_el | fecha_hora }}.</span>{% endif %}
+        <span>{{ total_filas | numero }} búsqueda{{ 's' if total_filas != 1 }} en {{ secciones | length }} lectura{{ 's' if secciones | length != 1 }}</span>
+      </div>
+      {% if aviso_desactualizado %}
+      <p class="alerta detalle-aviso" role="alert">Sin cálculo reciente: la última corrida tiene más de 36 horas o aún no corre.</p>
+      {% endif %}
+    </section>
+    <section class="oportunidad-contenido" aria-label="Gasto sin venta">
+    {% for seccion in secciones %}
+      <article class="detalle-panel">
+        <header class="detalle-panel-cabeza">
+          <h3>{{ seccion.titulo }} <span class="chip">{{ seccion.busquedas }}</span></h3>
+          <p class="detalle-panel-meta">{{ seccion.busquedas | numero }} búsquedas · {{ seccion.gasto | dinero }}{% if seccion.moneda %} {{ seccion.moneda }}{% endif %} de gasto</p>
+        </header>
+        <section class="oportunidad-detalle" aria-label="Gasto sin venta">
+        {% if seccion.bandas %}
+          {% for banda in seccion.bandas %}
+          <h4 class="detalle-banda">{{ banda.titulo }} <span class="chip">{{ banda.filas | length }}</span></h4>
+          <div class="detalle-cabecera-filas" aria-hidden="true">
+            <span>Búsqueda</span><span>Gasto</span><span>Lectura</span><span>Evidencia</span>
+          </div>
+          <div class="detalle-filas">
+            {% for fila in banda.filas %}{{ fila_dato(fila) }}{% endfor %}
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="detalle-cabecera-filas" aria-hidden="true">
+            <span>Búsqueda</span><span>Gasto</span><span>Lectura</span><span>Evidencia</span>
+          </div>
+          <div class="detalle-filas">
+            {% for fila in seccion.filas %}{{ fila_dato(fila) }}{% endfor %}
+          </div>
+        {% endif %}
+        </section>
+      </article>
+    {% else %}
+      {% if aviso_desactualizado %}
+      <p class="detalle-vacio">No hay cálculo vigente{% if calculado_el %} desde el {{ calculado_el | fecha_hora }}{% endif %}. La lista está vacía porque la revisión no ha corrido.</p>
+      {% else %}
+      <p class="detalle-vacio">Sin filas en este mercado: la revisión está apagada o nada gasta sin vender.</p>
+      {% endif %}
     {% endfor %}
-  {% else %}
-    {{ filas_tabla(seccion.filas) }}
-  {% endif %}
-  </section>
+    </section>
+  </div>
 </div>
-{% else %}
-{% if aviso_desactualizado %}
-<p>No hay cálculo vigente{% if calculado_el %} desde el {{ calculado_el | fecha_hora }}{% endif %}. La lista está vacía porque la revisión no ha corrido.</p>
-{% else %}
-<p>Sin filas en este mercado: la revisión está apagada o nada gasta sin vender.</p>
-{% endif %}
-{% endfor %}
-</section>
+<noscript>
+  <nav class="detalle-noscript" aria-label="Mercado">
+    <a href="/gasto-sin-venta?plataforma=amazon_mx"{% if plataforma == "amazon_mx" %} aria-current="page"{% endif %}>Amazon MX</a>
+    <a href="/gasto-sin-venta?plataforma=amazon_us"{% if plataforma == "amazon_us" %} aria-current="page"{% endif %}>Amazon US</a>
+  </nav>
+</noscript>
 {% endblock %}

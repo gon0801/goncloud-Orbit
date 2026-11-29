@@ -1,0 +1,419 @@
+/* Rediseno del bloque 8A: detalle de Oportunidades (Gasto sin venta,
+   Busquedas sin vender y Keywords danadas). Solo tokens canonicos del
+   sistema compartido del Bloque 1; los importes no llevan color, el color
+   semantico vive en las etiquetas de diagnostico. */
+
+body[data-pantalla="gasto-sin-venta"],
+body[data-pantalla="busquedas-sin-venta"],
+body[data-pantalla="keywords-danadas"] {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.detalle-plataforma-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.detalle-plataforma-contenido > * {
+  min-width: 0;
+}
+
+.detalle-plataforma-contenido .oportunidad-resumen,
+.detalle-plataforma-contenido .oportunidad-contenido,
+.detalle-plataforma-contenido .oportunidad-detalle {
+  margin-top: 0;
+}
+
+/* --- Resumen de la pantalla --------------------------------------------- */
+
+.detalle-resumen {
+  padding: 18px 20px;
+}
+
+.detalle-resumen-texto {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.detalle-resumen-frase {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.detalle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.detalle-aviso {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.detalle-noscript {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+/* --- Paneles por lectura o listado -------------------------------------- */
+
+.detalle-panel {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.detalle-panel + .detalle-panel,
+.detalle-panel + .fila-dato,
+.fila-dato + .detalle-panel {
+  margin-top: 14px;
+}
+
+.detalle-panel-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.detalle-panel-cabeza h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.detalle-panel-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.detalle-panel-cuerpo {
+  padding: 0 18px 16px;
+}
+
+.detalle-banda {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 18px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.detalle-banda:first-of-type {
+  border-top: 0;
+}
+
+.detalle-cabecera-filas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 130px minmax(0, 1fr) 110px;
+  gap: 10px 14px;
+  padding: 8px 18px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.detalle-cabecera-filas span:not(:first-child) {
+  text-align: right;
+}
+
+/* --- Fila compacta: entidad e importe arriba, contexto y diagnostico abajo */
+
+.detalle-filas {
+  min-width: 0;
+}
+
+.fila-dato {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 130px minmax(0, 1fr) 110px;
+  grid-template-areas: "entidad importe contexto evidencia";
+  gap: 6px 14px;
+  align-items: start;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.fila-dato:first-child {
+  border-top: 0;
+}
+
+.fila-dato-entidad {
+  grid-area: entidad;
+  min-width: 0;
+}
+
+.fila-dato-entidad h3,
+.fila-dato-entidad strong {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.fila-dato-entidad small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.fila-dato-entidad .chip-dx {
+  margin-top: 4px;
+}
+
+.fila-dato-importe {
+  grid-area: importe;
+  text-align: right;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fila-dato-contexto {
+  grid-area: contexto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.fila-dato-evidencia {
+  grid-area: evidencia;
+  justify-self: end;
+  min-width: 0;
+}
+
+.fila-dato-detalle {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.detalle-fila {
+  min-width: 0;
+}
+
+.detalle-fila > summary,
+.fila-dato-evidencia > details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.detalle-fila > summary::-webkit-details-marker,
+.fila-dato-evidencia > details > summary::-webkit-details-marker,
+.detalle-regresar-todas > summary::-webkit-details-marker {
+  display: none;
+}
+
+.detalle-fila > summary:hover,
+.fila-dato-evidencia > details > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.detalle-fila .senal-bloque {
+  margin-top: 6px;
+}
+
+.detalle-fila .senal-bloque .action-row {
+  padding: 8px 0 0;
+}
+
+.detalle-texto {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.detalle-lista {
+  margin: 12px 18px;
+  padding-left: 18px;
+  color: var(--ink);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.detalle-lista li + li {
+  margin-top: 6px;
+}
+
+.detalle-vacio {
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* --- Divulgacion progresiva de Keywords danadas ------------------------- */
+
+.detalle-regresar-todas > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.detalle-regresar-todas[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.detalle-confirmacion {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.detalle-confirmacion code {
+  color: var(--ink);
+}
+
+.detalle-formulario {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.detalle-formulario .detalle-confirmacion,
+.detalle-formulario .form-acciones {
+  grid-column: 1 / -1;
+}
+
+.detalle-formulario .form-campo input {
+  width: 100%;
+}
+
+.detalle-formulario button,
+.fila-dato-danada .fila-dato-evidencia button {
+  min-height: 40px;
+  touch-action: manipulation;
+}
+
+.fila-dato-danada .fila-dato-evidencia button {
+  font-size: 12px;
+  white-space: normal;
+}
+
+/* --- Ajustes intermedios y moviles ------------------------------------- */
+
+@media (max-width: 60rem) {
+  .detalle-cabecera-filas,
+  .fila-dato {
+    grid-template-columns: minmax(0, 1.5fr) 110px minmax(0, 1fr) 96px;
+    gap: 6px 10px;
+  }
+}
+
+@media (max-width: 40rem) {
+  .detalle-resumen {
+    padding: 14px;
+  }
+
+  .detalle-panel-cabeza {
+    padding: 12px 14px;
+  }
+
+  .detalle-panel-cuerpo {
+    padding: 0 14px 14px;
+  }
+
+  .detalle-banda {
+    padding: 12px 14px 6px;
+  }
+
+  .detalle-cabecera-filas {
+    display: none;
+  }
+
+  .fila-dato {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "entidad importe"
+      "contexto contexto"
+      "evidencia evidencia";
+    gap: 4px 10px;
+    padding: 12px 14px;
+  }
+
+  .fila-dato-importe {
+    text-align: right;
+  }
+
+  .fila-dato-contexto {
+    margin-top: 2px;
+  }
+
+  .fila-dato-evidencia {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .fila-dato-evidencia > details > summary,
+  .detalle-fila > summary {
+    min-height: 44px;
+  }
+
+  .detalle-lista {
+    margin: 12px 14px;
+  }
+
+  .detalle-formulario {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detalle-formulario button,
+  .fila-dato-danada .fila-dato-evidencia button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
