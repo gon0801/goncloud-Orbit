@@ -1,11 +1,14 @@
 # PEZ 02: revision de valoracion y medidas (P13)
 
-Estado: PARCIAL, 8/9 descripciones publicadas y comprobadas el 5-nov-2026 UTC.
-El usuario confirmo «22mm» para PEZ. Costos y medidas resueltos; solo queda
-MLM2727437671, inhabilitada por MeLi desde el 31-oct UTC por categoria incorrecta.
-La API rechazo su edicion (HTTP 400); no se recategorizo ni reactivo.
-El usuario autorizo «ok hazlo» despues de identificar P13 como revision aparte
-de PEZ 01, ya cerrado. No se recalcularon costos ni cambiaron correspondencias.
+Estado: CERRADO el 29-nov-2026 UTC (8/8 descripciones activas publicadas y
+comprobadas; MLM2727437671 descartada sin borrar por decision del dueno).
+El usuario confirmo «22mm» para PEZ. Costos y medidas resueltos; MLM2727437671
+permanece inhabilitada definitivamente (`under_review/forbidden`, 0 ventas,
+`remedy` vacio) desde el 31-oct UTC por falso positivo de categoria de MeLi
+(estaba en `MLM1440` igual que las otras 8 activas). El dueno decidio darla
+por descartada sin borrarla y cerrar P13. Acta de cierre en
+`docs/evidencia/quick-wins-2026-11-04/pez-p13/cierre-p13-2026-11-29.md`.
+No se recalcularon costos ni cambiaron correspondencias.
 
 ## Contrato y comprobacion
 
@@ -27,7 +30,7 @@ de PEZ 01, ya cerrado. No se recalcularon costos ni cambiaron correspondencias.
 |---|---|---|
 | R1. Valoracion | DONE | Causa sustentada con calculo real instalado e historia/fuentes; diferencia y limite explicitos. |
 | R2. Medidas | DONE | Matriz por variante identifica significado de cada medida y texto sustentado o dato fisico faltante. |
-| R3. Cierre y correccion | PARCIAL 8/9; bloqueo externo | Revision independiente, gitleaks, evidencia guardada y ROADMAP actualizado; solo se aplica una correccion demostrada dentro del alcance autorizado. |
+| R3. Cierre y correccion | DONE (8/8 activas + 1 descartada) | Revision independiente, gitleaks, evidencia guardada y ROADMAP actualizado; 8/8 publicaciones activas verificadas el 29-nov-2026 UTC y MLM2727437671 (`forbidden`, 0 ventas) descartada sin borrar por decision del dueno. |
 
 Evidencia: `docs/evidencia/quick-wins-2026-11-04/pez-p13/`.
 La investigacion se reparte con GPT Sol: Odoo/valoracion y medidas por separado;
