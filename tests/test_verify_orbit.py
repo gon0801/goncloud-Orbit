@@ -87,7 +87,12 @@ def test_drives_conducen_el_dashboard_vigente(dashboard, monkeypatch, pantalla):
                     "outlineStyle": "solid",
                     "outlineWidth": "2px",
                 },
-                "ancho390": {"ancho": 390, "bodyScroll": False, "tablaScroll": True},
+                "ancho390": {
+                    "ancho": 390,
+                    "bodyScroll": False,
+                    "tablaScroll": True,
+                    "primeraCifra": 14,
+                },
             },
         )
     getattr(dashboard, "cmd_drive_" + pantalla)(argparse.Namespace(run_id="prueba"))
@@ -170,7 +175,12 @@ def test_drive_resumen_valida_navegacion_a2_y_css_propio(dashboard, monkeypatch)
                 "outlineStyle": "solid",
                 "outlineWidth": "2px",
             },
-            "ancho390": {"ancho": 390, "bodyScroll": False, "tablaScroll": True},
+            "ancho390": {
+                "ancho": 390,
+                "bodyScroll": False,
+                "tablaScroll": True,
+                "primeraCifra": 14,
+            },
         },
     )
 
