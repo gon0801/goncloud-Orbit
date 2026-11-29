@@ -1,334 +1,452 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/settings.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
-<section class="sistema-resumen superficie settings-sesion">
-  <div class="seccion-encabezado">
-    <h2>Settings</h2>
-    <p>
-      Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
-      · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
-    </p>
+{% set plataformas = datos.plataformas %}
+{% set opciones = [] %}
+{% for p in plataformas %}
+  {% set detalle = p.moneda ~ (" · Meta " ~ (p.target_vigente.valor | pct) if p.target_vigente.valor is not none else " · Sin meta") %}
+  {% set _ = opciones.append({"id": p.plataforma, "nombre": p.plataforma | etiqueta("plataforma"), "detalle": detalle, "href": "#plataforma-" ~ p.plataforma}) %}
+{% endfor %}
+{% set inicial = plataformas[0].plataforma if plataformas else none %}
+<section class="sistema-resumen superficie settings-sesion" aria-label="Settings">
+  <div class="settings-sesion-cab">
+    <div>
+      <h2>Settings</h2>
+      <p>
+        Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
+        · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
+      </p>
+    </div>
+    <details class="detalle-progresivo settings-token">
+      <summary>Token de escritura</summary>
+      <label class="form-campo">Token
+        <input type="password" id="settings-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+        <small>Obligatorio para guardar. No se muestra ni viaja en la URL.</small>
+      </label>
+    </details>
   </div>
   <p class="mutado">
     La meta de ACoS que usa cada plataforma y de dónde sale. Guardar la configuración
     crea una versión nueva y la anterior queda en el historial; guardar una meta de
-    campaña la cambia en su lugar. Para guardar hace falta el token de escritura
-    (campo Token abajo). El modo global y la captura de búsquedas solo se consultan aquí.
-    La tarjeta «Temporadas de venta» guarda el calendario y sus parámetros para las
-    dos plataformas a la vez, con el mismo token.
+    campaña la cambia en su lugar. El modo global y la captura de búsquedas solo se
+    consultan aquí. La tarjeta «Temporadas de venta» guarda el calendario y sus
+    parámetros para las dos plataformas a la vez, con el mismo token.
   </p>
-  <label>Token
-    <input type="password" id="settings-token" name="token" placeholder="Token de escritura" required>
-  </label>
 </section>
 
-<section class="tarjeta" data-temporada
+<nav class="settings-categorias" aria-label="Secciones de Configuración">
+  <a class="activa" href="#seccion-plataformas">Plataformas</a>
+  <a href="#seccion-temporadas">Temporadas de venta</a>
+  <a href="#seccion-goals">Goals de campaña</a>
+</nav>
+
+<div class="settings-layout selector-plataforma-layout">
+  {% with selector_plataformas=opciones, selector_actual=inicial, selector_titulo="Plataformas", selector_id="settings" %}
+    {% include "_selector_plataforma.html" %}
+  {% endwith %}
+  <div class="settings-contenido">
+    <section class="settings-seccion" id="seccion-plataformas" aria-labelledby="h-plataformas">
+      <div class="settings-seccion-cab">
+        <h2 id="h-plataformas">Plataformas</h2>
+        <p class="mutado">Una plataforma por vista. Elige el canal en el rail o en la hoja inferior.</p>
+      </div>
+
+      {% for p in plataformas %}
+      <section class="tarjeta settings-plataforma" id="plataforma-{{ p.plataforma }}" data-plataforma="{{ p.plataforma }}"{% if p.plataforma != inicial %} hidden{% endif %}>
+        <h3>{{ p.plataforma | etiqueta("plataforma") }} <span class="mutado">({{ p.moneda }})</span></h3>
+        <div class="settings-hero">
+          <div class="settings-hero-metrica">
+            <strong>{% if p.target_vigente.valor is none %}—{% else %}{{ p.target_vigente.valor | pct }}{% endif %}</strong>
+            <span>Meta vigente de ACoS · {{ p.moneda }}</span>
+          </div>
+          <div class="settings-hero-estados">
+            <span class="chip-dx {% if p.margen_habilitado %}chip-dx-ok{% else %}chip-dx{% endif %}">Margen {{ "encendido" if p.margen_habilitado else "apagado" }}</span>
+            <span class="chip-dx {% if p.motor_bid_vive %}chip-dx-info{% else %}chip-dx{% endif %}">Bids {{ "activos" if p.motor_bid_vive else "apagados" }}</span>
+            <span class="chip-dx {% if p.recuperacion_modo == "live" %}chip-dx-alerta{% elif p.recuperacion_modo == "shadow" %}chip-dx-info{% else %}chip-dx{% endif %}">Subida rápida {% if p.recuperacion_modo %}{{ p.recuperacion_modo | etiqueta("modo") }}{% else %}—{% endif %}</span>
+            <span class="chip-dx {% if datos.precio_modo_global == "live" %}chip-dx-alerta{% elif datos.precio_modo_global == "shadow" %}chip-dx-info{% else %}chip-dx{% endif %}">Precios {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}—{% endif %}</span>
+          </div>
+        </div>
+        <p class="settings-meta-vigente">
+          Meta vigente:
+          {% if p.target_vigente.valor is none %}<span class="mutado">sin target</span>
+          {% else %}<strong>{{ p.target_vigente.valor | pct }}</strong>
+          · sale de: {{ p.target_vigente.peldano | etiqueta("procedencia") }}{% endif %}
+        </p>
+
+        <details class="detalle-progresivo settings-editor">
+          <summary>
+            <span>
+              <strong>Editar configuración de {{ p.plataforma | etiqueta("plataforma") }}</strong>
+              <small>Target, margen, confianzas, motores, ACoS del Resumen y topes diarios.</small>
+            </span>
+          </summary>
+          <form data-settings-config="{{ p.plataforma }}" data-config-id="{{ datos.config_version_id }}">
+            {% if p.margen_habilitado %}
+            <p class="aviso" data-advertencia-respaldo>
+              {{ datos.advertencia_respaldo }}
+            </p>
+            <label class="settings-check">
+              <input type="checkbox" name="ack_respaldo" value="true">
+              Entiendo: este valor NO gobierna mientras el margen este encendido (queda de respaldo)
+            </label>
+            {% endif %}
+
+            <div class="settings-campos">
+              <label class="form-campo">Target manual (respaldo)
+                <input type="text" name="target_manual_pct" value="{{ p.target_manual_pct or '' }}" inputmode="decimal">
+                <small>Se usa si el margen está apagado.</small>
+              </label>
+              <label class="form-campo">Fracción del margen (0, 1]
+                <input type="text" name="fraccion" value="{{ p.fraccion_margen or '' }}" inputmode="decimal">
+                <small>Apagado → gobierna el target manual.</small>
+              </label>
+              <div class="settings-campo-check">
+                <span class="settings-campo-etiqueta">Margen</span>
+                <label class="settings-check">
+                  <input type="checkbox" name="margen_habilitado" value="true"
+                    {% if p.margen_habilitado %}checked{% endif %}>
+                  Encendido
+                </label>
+              </div>
+              <label class="form-campo">Confianza de recorte (0.50 a 0.99)
+                <input type="text" name="confianza_recorte" value="{{ p.confianza_recorte or '' }}" inputmode="decimal">
+                <small>Más alto, el motor recorta menos y con más evidencia.</small>
+              </label>
+              <label class="form-campo">Confianza de subida (0.50 a 0.99)
+                <input type="text" name="confianza_subida" value="{{ p.confianza_subida or '' }}" inputmode="decimal">
+                <small>Más bajo, el motor sube pujas más fácil.</small>
+              </label>
+              <label class="form-campo">Motor de bids
+                <select name="motor_bid">
+                  <option value="niveles_v3" {% if p.motor_bid == "niveles_v3" %}selected{% endif %}>niveles v3</option>
+                  <option value="apagado" {% if p.motor_bid != "niveles_v3" %}selected{% endif %}>apagado</option>
+                </select>
+                <small>Vive: {% if p.motor_bid_vive %}niveles v3{% else %}apagado{% endif %}.</small>
+              </label>
+            </div>
+
+            <div class="settings-subseccion" data-recuperacion data-recuperacion-inicial="{{ p.recuperacion_modo or 'off' }}">
+              <h3>Subida rápida de bids recortados</h3>
+              {% set recuperacion_inicial = p.recuperacion_modo or 'off' %}
+              <div class="settings-radios">
+                <label class="settings-radio"><input type="radio" name="recuperacion_{{ p.plataforma }}"
+                  value="off" {% if recuperacion_inicial == 'off' %}checked{% endif %}> Apagada</label>
+                <label class="settings-radio"><input type="radio" name="recuperacion_{{ p.plataforma }}"
+                  value="shadow" {% if recuperacion_inicial == 'shadow' %}checked{% endif %}> Práctica</label>
+                <label class="settings-radio"><input type="radio" name="recuperacion_{{ p.plataforma }}"
+                  value="live" {% if recuperacion_inicial == 'live' %}checked{% endif %}> En vivo</label>
+              </div>
+              <label class="form-campo">Recordar el bid más alto de los últimos
+                <input type="number" name="recuperacion_memoria_dias" min="90" max="730" step="1"
+                  value="{{ p.recuperacion_memoria_dias }}"> días (de 90 a 730)
+                <small>La subida rápida usa la misma «confianza para subir» de arriba.</small>
+              </label>
+            </div>
+
+            <div class="settings-subseccion">
+              <h3>Motor de precios (global)</h3>
+              <div class="settings-campos">
+                <label class="form-campo">Modo global
+                  <select name="precio_modo_global">
+                    {% if datos.precio_modo_global is none %}<option value="" selected disabled>ausente</option>{% endif %}
+                    <option value="off" {% if datos.precio_modo_global == "off" %}selected{% endif %}>{{ "off" | etiqueta("modo") }}</option>
+                    <option value="shadow" {% if datos.precio_modo_global == "shadow" %}selected{% endif %}>{{ "shadow" | etiqueta("modo") }}</option>
+                    <option value="live" {% if datos.precio_modo_global == "live" %}selected{% endif %}>{{ "live" | etiqueta("modo") }}</option>
+                  </select>
+                  <small>Vive: {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}ausente{% endif %}.</small>
+                </label>
+                {% for u in datos.precio_universos or [] %}
+                {% set modo_u = (datos.precio_modo_universo or {}).get(u) or "off" %}
+                {% set partes_u = u.split("/") %}
+                <label class="form-campo">{{ partes_u[0] | etiqueta("plataforma") }}{% if partes_u | length > 1 %} · {{ partes_u[1] | upper }}{% endif %}
+                  <select name="precio_modo_universo" data-precio-universo="{{ u }}">
+                    <option value="off" {% if modo_u == "off" %}selected{% endif %}>{{ "off" | etiqueta("modo") }}</option>
+                    <option value="shadow" {% if modo_u == "shadow" %}selected{% endif %}>{{ "shadow" | etiqueta("modo") }}</option>
+                    <option value="live" {% if modo_u == "live" %}selected{% endif %}>{{ "live" | etiqueta("modo") }}</option>
+                  </select>
+                </label>
+                {% endfor %}
+              </div>
+              <p class="mutado">Sin entrada = off. Se guarda igual desde cualquier plataforma.</p>
+            </div>
+
+            <div class="settings-subseccion">
+              <h3>ACoS objetivo del Resumen (opcional, %)</h3>
+              <div class="settings-campos">
+                {% for c in datos.resumen_canales or ['amazon_mx', 'amazon_us', 'meli'] %}
+                {% set meta_c = (datos.resumen_acos_objetivo or {}).get(c) or '' %}
+                <label class="form-campo">{{ c | etiqueta("plataforma") }}
+                  <input type="text" name="resumen_acos_{{ c }}" data-resumen-acos="{{ c }}" value="{{ meta_c }}" inputmode="decimal" placeholder="sin configurar">
+                </label>
+                {% endfor %}
+              </div>
+              <p class="mutado">Sin valor por defecto. Define la meta de ACoS de la tabla Canales del Resumen (vaciar quita la meta). Se guarda igual desde cualquier plataforma.</p>
+            </div>
+
+            <div class="settings-subseccion">
+              <h3>Topes diarios</h3>
+              <p class="mutado">Vacío significa sin tope. Escribe solo enteros, sin comas.</p>
+              <div class="settings-campos">
+                {% for kind, valor in p.caps.items() %}
+                <label class="form-campo">{{ kind | etiqueta("kind") }}
+                  <input type="text" name="cap_{{ kind }}" inputmode="numeric" value="{{ valor or '' }}">
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="form-acciones">
+              <button type="submit" class="accion-primaria">Guardar configuración de {{ p.plataforma | etiqueta("plataforma") }}</button>
+              <span data-estado class="mutado"></span>
+            </div>
+          </form>
+
+          {% if p.goal %}
+          <details class="detalle-progresivo settings-goal-editor">
+            <summary>
+              <span>
+                <strong>Goal de plataforma #{{ p.goal.id }}</strong>
+                <small>Modo (solo lectura): {{ p.goal.mode | etiqueta("modo") }}</small>
+              </span>
+            </summary>
+            <form data-settings-goal="{{ p.goal.id }}">
+              <div class="settings-campos">
+                <label class="form-campo">Target ACoS
+                  <input type="text" name="target_acos_pct" value="{{ p.goal.target or '' }}">
+                  <small>Esta meta no cambia en temporada alta.</small>
+                </label>
+                <label class="form-campo">Floor
+                  <input type="text" name="bid_floor" value="{{ p.goal.floor or '' }}">
+                </label>
+                <label class="form-campo">Ceiling
+                  <input type="text" name="bid_ceiling" value="{{ p.goal.ceiling or '' }}">
+                </label>
+                <div class="settings-campo-check">
+                  <span class="settings-campo-etiqueta">Estado</span>
+                  <label class="settings-check">
+                    <input type="checkbox" name="enabled" value="true" {% if p.goal.enabled %}checked{% endif %}>
+                    Enabled
+                  </label>
+                </div>
+              </div>
+              <div class="form-acciones">
+                <button type="submit" class="accion-primaria">Guardar goal plataforma</button>
+                <span data-estado class="mutado"></span>
+              </div>
+            </form>
+          </details>
+          {% endif %}
+        </details>
+      </section>
+      {% endfor %}
+    </section>
+  </div>
+</div>
+
+<section class="tarjeta settings-temporada" id="seccion-temporadas" aria-labelledby="h-temporadas"
+  data-temporada
   data-config-id="{{ datos.config_version_id }}"
   data-guardada="{{ 'true' if datos.temporada_form.guardada else 'false' }}"
   data-fin-anticipado="{{ datos.temporada_form.fin_anticipado or '' }}"
   data-mantener-pausadas="{{ datos.temporada_form.mantener_pausadas | tojson }}">
-  <h3>Temporadas de venta</h3>
-  <p class="mutado">
-    Tus productos venden más en unos meses que en otros. Marca cada mes y Orbit ajusta la
-    inversión: gasta menos en los meses bajos, deja todo listo antes de los altos y compite más
-    fuerte en los altos. Vale para todos tus productos.
-  </p>
+  <div class="settings-seccion-cab">
+    <h2 id="h-temporadas">Temporadas de venta</h2>
+    <p class="mutado">
+      Tus productos venden más en unos meses que en otros. Marca cada mes y Orbit ajusta la
+      inversión: gasta menos en los meses bajos, deja todo listo antes de los altos y compite más
+      fuerte en los altos. Vale para todos tus productos.
+    </p>
+  </div>
 
   {% if datos.temporada_estado and datos.temporada_estado.fase == "baja" %}
-  <div class="aviso" data-temporada-baja>
+  <div class="aviso settings-baja" data-temporada-baja>
     <p><strong>Temporada baja desde el <span data-temporada-desde>{{ datos.temporada_estado.desde }}</span>.</strong></p>
-    <button type="button" data-terminar-baja>Terminar la baja hoy</button>
-    <span class="mutado">Orbit regresa los bids en el siguiente ciclo. Tu calendario no cambia para el año que viene.</span>
-    <span data-estado-baja class="mutado"></span>
+    <details class="detalle-progresivo settings-baja-accion">
+      <summary>Terminar la baja hoy</summary>
+      <p class="mutado">Orbit regresa los bids en el siguiente ciclo. Tu calendario no cambia para el año que viene.</p>
+      <button type="button" data-terminar-baja>Terminar la baja hoy</button>
+      <span data-estado-baja class="mutado"></span>
+    </details>
   </div>
   {% endif %}
 
-  <fieldset>
-    <legend>Meses</legend>
-    <div class="temporada-meses">
-      {% set nombres_cortos = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'] %}
-      {% for nombre in nombres_cortos %}
-      <label>{{ nombre }}
-        <select data-mes="{{ loop.index }}">
-          <option value="baja" {% if datos.temporada_form.meses[loop.index0] == 'baja' %}selected{% endif %}>Baja</option>
-          <option value="normal" {% if datos.temporada_form.meses[loop.index0] == 'normal' %}selected{% endif %}>Normal</option>
-          <option value="alta" {% if datos.temporada_form.meses[loop.index0] == 'alta' %}selected{% endif %}>Alta</option>
-        </select>
-      </label>
-      {% endfor %}
-    </div>
-  </fieldset>
+  <details class="detalle-progresivo settings-temporada-editor">
+    <summary>
+      <span>
+        <strong>Editar calendario, metas y presupuesto</strong>
+        <small>Meses, reducción de baja, preparación de alta y metas por plataforma.</small>
+      </span>
+    </summary>
 
-  <label>Al empezar la temporada baja, bajar todos los bids
-    <input type="number" data-temporada-campo="reduccion_baja_pct" min="5" max="30" step="1"
-      value="{{ datos.temporada_form.reduccion_baja_pct }}"> % (de 5 a 30)
-  </label>
-  <label>Empezar a preparar la temporada alta
-    <input type="number" data-temporada-campo="dias_preparacion" min="7" max="42" step="1"
-      value="{{ datos.temporada_form.dias_preparacion }}"> días antes (de 7 a 42)
-  </label>
-  <label>En temporada baja, pedir
-    <input type="number" data-temporada-campo="mult_cortes_baja" min="1" max="3" step="1"
-      value="{{ datos.temporada_form.mult_cortes_baja }}"> veces más clics y gasto
-    antes de pausar una keyword o bloquear una búsqueda (de 1 a 3)
-  </label>
-  <label>En temporada alta, sugerir subir el presupuesto
-    <input type="number" data-temporada-campo="aumento_presupuesto_alta_pct" min="0" max="100" step="1"
-      value="{{ datos.temporada_form.aumento_presupuesto_alta_pct }}"> %
-    a las campañas que se quedan sin presupuesto (de 0 a 100; 0 = no sugerir)
-  </label>
-  <label>Una campaña se queda sin presupuesto si gasta al menos
-    <input type="number" data-topada-campo="pct" min="50" max="100" step="1"
-      value="{{ datos.campana_topada.pct }}"> % de su presupuesto
-    en <input type="number" data-topada-campo="dias" min="1" max="7" step="1"
-      value="{{ datos.campana_topada.dias }}"> de los últimos 7 días
-    (lo usan también el aviso de Telegram y «Dónde poner el dinero»)
-  </label>
-
-  {% for p in datos.plataformas %}
-  <div data-temporada-plataforma="{{ p.plataforma }}">
-    <h4>{{ p.plataforma | etiqueta("plataforma") }}</h4>
-    {% if p.temporada_estado %}
-    <div class="aviso" data-temporada-estado="{{ p.plataforma }}">
-      <p><strong>Temporada baja desde el <span data-estado-desde>{{ p.temporada_estado.desde }}</span>.</strong></p>
-      <p data-estado-conteo>
-        Bids bajados y confirmados en Amazon: {{ p.temporada_estado.confirmados }}
-        · Pendientes: {{ p.temporada_estado.pendientes }}
-        · {{ p.temporada_estado.frase_sin_tocar }}
-      </p>
-      {% if p.temporada_estado.pausadas %}
-      <p>Keywords que Orbit pausó en la baja y va a reactivar al terminar:</p>
-      <ul data-pausadas>
-        {% for kw in p.temporada_estado.pausadas %}
-        <li>
-          {{ kw.nombre }}
-          <button type="button" data-mantener-pausada="{{ kw.ad_entity_id }}">Mantener pausada</button>
-        </li>
+    <fieldset>
+      <legend>Meses</legend>
+      <div class="temporada-meses">
+        {% set nombres_cortos = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'] %}
+        {% for nombre in nombres_cortos %}
+        <label class="settings-mes">{{ nombre }}
+          <select data-mes="{{ loop.index }}">
+            <option value="baja" {% if datos.temporada_form.meses[loop.index0] == 'baja' %}selected{% endif %}>Baja</option>
+            <option value="normal" {% if datos.temporada_form.meses[loop.index0] == 'normal' %}selected{% endif %}>Normal</option>
+            <option value="alta" {% if datos.temporada_form.meses[loop.index0] == 'alta' %}selected{% endif %}>Alta</option>
+          </select>
+        </label>
         {% endfor %}
-      </ul>
-      {% endif %}
+      </div>
+    </fieldset>
+
+    <div class="settings-campos settings-campos-temporada">
+      <label class="form-campo">Al empezar la temporada baja, bajar todos los bids
+        <input type="number" data-temporada-campo="reduccion_baja_pct" min="5" max="30" step="1"
+          value="{{ datos.temporada_form.reduccion_baja_pct }}"> % (de 5 a 30)
+      </label>
+      <label class="form-campo">Empezar a preparar la temporada alta
+        <input type="number" data-temporada-campo="dias_preparacion" min="7" max="42" step="1"
+          value="{{ datos.temporada_form.dias_preparacion }}"> días antes (de 7 a 42)
+      </label>
+      <label class="form-campo">En temporada baja, pedir
+        <input type="number" data-temporada-campo="mult_cortes_baja" min="1" max="3" step="1"
+          value="{{ datos.temporada_form.mult_cortes_baja }}"> veces más clics y gasto
+        antes de pausar una keyword o bloquear una búsqueda (de 1 a 3)
+      </label>
+      <label class="form-campo">En temporada alta, sugerir subir el presupuesto
+        <input type="number" data-temporada-campo="aumento_presupuesto_alta_pct" min="0" max="100" step="1"
+          value="{{ datos.temporada_form.aumento_presupuesto_alta_pct }}"> %
+        a las campañas que se quedan sin presupuesto (de 0 a 100; 0 = no sugerir)
+      </label>
+      <label class="form-campo">Una campaña se queda sin presupuesto si gasta al menos
+        <input type="number" data-topada-campo="pct" min="50" max="100" step="1"
+          value="{{ datos.campana_topada.pct }}"> % de su presupuesto
+        en <input type="number" data-topada-campo="dias" min="1" max="7" step="1"
+          value="{{ datos.campana_topada.dias }}"> de los últimos 7 días
+        (lo usan también el aviso de Telegram y «Dónde poner el dinero»)
+      </label>
     </div>
-    {% endif %}
-    <label>Meta de ACoS en temporada alta (%)
-      <input type="number" data-meta-alta="{{ p.plataforma }}" min="10" max="45" step="1"
-        value="{{ p.meta_alta }}"> (de 10 a 45)
-    </label>
-    <fieldset>
-      <legend>Modo</legend>
-      {% set modo_inicial = p.modo_temporada or 'off' %}
-      <label><input type="radio" name="modo_{{ p.plataforma }}" data-modo-inicial="{{ modo_inicial }}"
-        value="off" {% if modo_inicial == 'off' %}checked{% endif %}> Apagado</label>
-      <label><input type="radio" name="modo_{{ p.plataforma }}"
-        value="shadow" {% if modo_inicial == 'shadow' %}checked{% endif %}> Práctica</label>
-      <label><input type="radio" name="modo_{{ p.plataforma }}"
-        value="live" {% if modo_inicial == 'live' %}checked{% endif %}> En vivo</label>
-    </fieldset>
-    <p data-frase-meta="{{ p.plataforma }}">
-      {% if p.temporada.frase_meta_hoy %}{{ p.temporada.frase_meta_hoy }} {% endif %}
-      {% if p.temporada.meta_alta_frase %}{{ p.temporada.meta_alta_frase }}{% endif %}
-    </p>
-    <p data-linea-equilibrio="{{ p.plataforma }}"{% if not p.temporada.linea %} hidden{% endif %}>{{ p.temporada.linea or '' }}</p>
-    <p class="mutado" data-razon-equilibrio="{{ p.plataforma }}"{% if not p.temporada.razon %} hidden{% endif %}>{{ p.temporada.razon or '' }}</p>
-    <p class="alerta" data-aviso-rojo="{{ p.plataforma }}"{% if not p.temporada.aviso %} hidden{% endif %}>{{ p.temporada.aviso or '' }}</p>
-    <p class="mutado">{{ p.campanas_con_meta_propia }} campañas con meta propia no cambian.</p>
-  </div>
-  {% endfor %}
-  <p class="mutado">Práctica: Orbit calcula lo que haría y te lo enseña cada día, sin tocar Amazon.</p>
 
-  <div data-vista-previa>
-    <h4>Así queda tu año (hora UTC, la del motor)</h4>
-    <p data-frase-hoy hidden></p>
-    <p class="aviso" data-aviso-cambio hidden></p>
-    <ul data-proximos></ul>
-    <p class="mutado" data-error-previa hidden></p>
-  </div>
+    {% for p in datos.plataformas %}
+    <div class="settings-temporada-plataforma" data-temporada-plataforma="{{ p.plataforma }}">
+      <div class="settings-temporada-cab">
+        <h4>{{ p.plataforma | etiqueta("plataforma") }}</h4>
+        <p data-frase-meta="{{ p.plataforma }}">
+          {% if p.temporada.frase_meta_hoy %}{{ p.temporada.frase_meta_hoy }} {% endif %}
+          {% if p.temporada.meta_alta_frase %}{{ p.temporada.meta_alta_frase }}{% endif %}
+        </p>
+      </div>
+      {% if p.temporada_estado %}
+      <div class="aviso" data-temporada-estado="{{ p.plataforma }}">
+        <p><strong>Temporada baja desde el <span data-estado-desde>{{ p.temporada_estado.desde }}</span>.</strong></p>
+        <p data-estado-conteo>
+          Bids bajados y confirmados en Amazon: {{ p.temporada_estado.confirmados }}
+          · Pendientes: {{ p.temporada_estado.pendientes }}
+          · {{ p.temporada_estado.frase_sin_tocar }}
+        </p>
+        {% if p.temporada_estado.pausadas %}
+        <p>Keywords que Orbit pausó en la baja y va a reactivar al terminar:</p>
+        <ul data-pausadas>
+          {% for kw in p.temporada_estado.pausadas %}
+          <li>
+            {{ kw.nombre }}
+            <button type="button" data-mantener-pausada="{{ kw.ad_entity_id }}">Mantener pausada</button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+      <p data-linea-equilibrio="{{ p.plataforma }}"{% if not p.temporada.linea %} hidden{% endif %}>{{ p.temporada.linea or '' }}</p>
+      <p class="mutado" data-razon-equilibrio="{{ p.plataforma }}"{% if not p.temporada.razon %} hidden{% endif %}>{{ p.temporada.razon or '' }}</p>
+      <p class="alerta" data-aviso-rojo="{{ p.plataforma }}"{% if not p.temporada.aviso %} hidden{% endif %}>{{ p.temporada.aviso or '' }}</p>
+      <p class="mutado">{{ p.campanas_con_meta_propia }} campañas con meta propia no cambian.</p>
+      <details class="detalle-progresivo settings-temporada-meta">
+        <summary>
+          <span>
+            <strong>Meta y modo de temporada alta</strong>
+            <small>De 10 a 45 % de ACoS y el modo del motor en esta plataforma.</small>
+          </span>
+        </summary>
+        <div class="settings-campos">
+          <label class="form-campo">Meta de ACoS en temporada alta (%)
+            <input type="number" data-meta-alta="{{ p.plataforma }}" min="10" max="45" step="1"
+              value="{{ p.meta_alta }}"> (de 10 a 45)
+          </label>
+          <div class="settings-campo-check">
+            <span class="settings-campo-etiqueta">Modo</span>
+            {% set modo_inicial = p.modo_temporada or 'off' %}
+            <div class="settings-radios">
+              <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}" data-modo-inicial="{{ modo_inicial }}"
+                value="off" {% if modo_inicial == 'off' %}checked{% endif %}> Apagado</label>
+              <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}"
+                value="shadow" {% if modo_inicial == 'shadow' %}checked{% endif %}> Práctica</label>
+              <label class="settings-radio"><input type="radio" name="modo_{{ p.plataforma }}"
+                value="live" {% if modo_inicial == 'live' %}checked{% endif %}> En vivo</label>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+    {% endfor %}
+    <p class="mutado">Práctica: Orbit calcula lo que haría y te lo enseña cada día, sin tocar Amazon.</p>
 
-  <button type="button" data-guardar-temporada>Guardar temporadas</button>
-  <span data-estado-temporada class="mutado"></span>
+    <div class="settings-previa" data-vista-previa>
+      <h4>Así queda tu año (hora UTC, la del motor)</h4>
+      <p data-frase-hoy hidden></p>
+      <p class="aviso" data-aviso-cambio hidden></p>
+      <ul data-proximos></ul>
+      <p class="mutado" data-error-previa hidden></p>
+    </div>
+
+    <div class="form-acciones">
+      <button type="button" class="accion-primaria" data-guardar-temporada>Guardar temporadas</button>
+      <span data-estado-temporada class="mutado"></span>
+    </div>
+  </details>
 </section>
 
-{% for p in datos.plataformas %}
-<section class="tarjeta" data-plataforma="{{ p.plataforma }}">
-  <h3>{{ p.plataforma | etiqueta("plataforma") }} <span class="mutado">({{ p.moneda }})</span></h3>
-  <p>
-    Meta vigente:
-    {% if p.target_vigente.valor is none %}<span class="mutado">sin target</span>
-    {% else %}<strong>{{ p.target_vigente.valor | pct }}</strong>
-    · sale de: {{ p.target_vigente.peldano | etiqueta("procedencia") }}{% endif %}
-  </p>
-
-  <form data-settings-config="{{ p.plataforma }}" data-config-id="{{ datos.config_version_id }}">
-    {% if p.margen_habilitado %}
-    <p class="aviso" data-advertencia-respaldo>
-      {{ datos.advertencia_respaldo }}
+<section class="tarjeta settings-goals" id="seccion-goals" aria-labelledby="h-goals">
+  <div class="settings-seccion-cab">
+    <h2 id="h-goals">Goals de campaña</h2>
+    <p class="mutado">
+      Una meta de campaña manda sobre todo lo demás (meta de la plataforma, margen
+      y meta manual), aun si está apagada para sacar la campaña del motor; cada una
+      dice a quién pisa hoy.
     </p>
-    <label>
-      <input type="checkbox" name="ack_respaldo" value="true">
-      Entiendo: este valor NO gobierna mientras el margen este encendido (queda de respaldo)
-    </label>
-    {% endif %}
-
-    <label>Target manual (respaldo)
-      <input type="text" name="target_manual_pct" value="{{ p.target_manual_pct or '' }}" inputmode="decimal">
-    </label>
-
-    <fieldset>
-      <legend>Margen (fraccion)</legend>
-      <label>
-        <input type="checkbox" name="margen_habilitado" value="true"
-          {% if p.margen_habilitado %}checked{% endif %}>
-        Encendido
-      </label>
-      <label>Fraccion (0, 1]
-        <input type="text" name="fraccion" value="{{ p.fraccion_margen or '' }}" inputmode="decimal">
-      </label>
-      <p class="mutado">Apagado → gobierna el target manual.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Confianzas del motor [0.50, 0.99]</legend>
-      <label>Confianza de recorte
-        <input type="text" name="confianza_recorte" value="{{ p.confianza_recorte or '' }}" inputmode="decimal">
-      </label>
-      <p class="mutado">Más alto, el motor recorta menos y con más evidencia.</p>
-      <label>Confianza de subida
-        <input type="text" name="confianza_subida" value="{{ p.confianza_subida or '' }}" inputmode="decimal">
-      </label>
-      <p class="mutado">Más bajo, el motor sube pujas más fácil.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Motor de bids</legend>
-      <label>Motor
-        <select name="motor_bid">
-          <option value="niveles_v3" {% if p.motor_bid == "niveles_v3" %}selected{% endif %}>niveles v3</option>
-          <option value="apagado" {% if p.motor_bid != "niveles_v3" %}selected{% endif %}>apagado</option>
-        </select>
-      </label>
-      <p class="mutado">Vive: {% if p.motor_bid_vive %}niveles v3{% else %}apagado{% endif %}.</p>
-    </fieldset>
-
-    <fieldset data-recuperacion data-recuperacion-inicial="{{ p.recuperacion_modo or 'off' }}">
-      <legend>Subida rápida de bids recortados</legend>
-      {% set recuperacion_inicial = p.recuperacion_modo or 'off' %}
-      <label><input type="radio" name="recuperacion_{{ p.plataforma }}"
-        value="off" {% if recuperacion_inicial == 'off' %}checked{% endif %}> Apagada</label>
-      <label><input type="radio" name="recuperacion_{{ p.plataforma }}"
-        value="shadow" {% if recuperacion_inicial == 'shadow' %}checked{% endif %}> Práctica</label>
-      <label><input type="radio" name="recuperacion_{{ p.plataforma }}"
-        value="live" {% if recuperacion_inicial == 'live' %}checked{% endif %}> En vivo</label>
-      <label>Recordar el bid más alto de los últimos
-        <input type="number" name="recuperacion_memoria_dias" min="90" max="730" step="1"
-          value="{{ p.recuperacion_memoria_dias }}"> días (de 90 a 730)
-      </label>
-      <p class="mutado">La subida rápida usa la misma «confianza para subir» de arriba.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Motor de precios (global)</legend>
-      <label>Modo global
-        <select name="precio_modo_global">
-          {% if datos.precio_modo_global is none %}<option value="" selected disabled>ausente</option>{% endif %}
-          <option value="off" {% if datos.precio_modo_global == "off" %}selected{% endif %}>{{ "off" | etiqueta("modo") }}</option>
-          <option value="shadow" {% if datos.precio_modo_global == "shadow" %}selected{% endif %}>{{ "shadow" | etiqueta("modo") }}</option>
-          <option value="live" {% if datos.precio_modo_global == "live" %}selected{% endif %}>{{ "live" | etiqueta("modo") }}</option>
-        </select>
-      </label>
-      <p class="mutado">Vive: {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}ausente{% endif %}.</p>
-      {% for u in datos.precio_universos or [] %}
-      {% set modo_u = (datos.precio_modo_universo or {}).get(u) or "off" %}
-      {% set partes_u = u.split("/") %}
-      <label>{{ partes_u[0] | etiqueta("plataforma") }}{% if partes_u | length > 1 %} · {{ partes_u[1] | upper }}{% endif %}
-        <select name="precio_modo_universo" data-precio-universo="{{ u }}">
-          <option value="off" {% if modo_u == "off" %}selected{% endif %}>{{ "off" | etiqueta("modo") }}</option>
-          <option value="shadow" {% if modo_u == "shadow" %}selected{% endif %}>{{ "shadow" | etiqueta("modo") }}</option>
-          <option value="live" {% if modo_u == "live" %}selected{% endif %}>{{ "live" | etiqueta("modo") }}</option>
-        </select>
-      </label>
-      {% endfor %}
-      <p class="mutado">Sin entrada = off. Se guarda igual desde cualquier plataforma.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>ACoS objetivo del Resumen (opcional, %)</legend>
-      {% for c in datos.resumen_canales or ['amazon_mx', 'amazon_us', 'meli'] %}
-      {% set meta_c = (datos.resumen_acos_objetivo or {}).get(c) or '' %}
-      <label>{{ c | etiqueta("plataforma") }}
-        <input type="text" name="resumen_acos_{{ c }}" data-resumen-acos="{{ c }}" value="{{ meta_c }}" inputmode="decimal" placeholder="sin configurar">
-      </label>
-      {% endfor %}
-      <p class="mutado">Sin valor por defecto. Define la meta de ACoS de la tabla Canales del Resumen (vaciar quita la meta). Se guarda igual desde cualquier plataforma.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Caps diarios</legend>
-      {% for kind, valor in p.caps.items() %}
-      <label>{{ kind | etiqueta("kind") }}
-        <input type="text" name="cap_{{ kind }}" inputmode="numeric" value="{{ valor or '' }}">
-      </label>
-      {% endfor %}
-    </fieldset>
-
-    <button type="submit" class="accion-primaria">Guardar configuración de {{ p.plataforma | etiqueta("plataforma") }}</button>
-    <span data-estado class="mutado"></span>
-  </form>
-
-  {% if p.goal %}
-  <form data-settings-goal="{{ p.goal.id }}">
-    <h4>Goal de plataforma #{{ p.goal.id }}</h4>
-    <p class="mutado">Modo (solo lectura): {{ p.goal.mode | etiqueta("modo") }}</p>
-    <label>Target ACoS
-      <input type="text" name="target_acos_pct" value="{{ p.goal.target or '' }}">
-    </label>
-    <p class="mutado">Esta meta no cambia en temporada alta.</p>
-    <label>
-      <input type="checkbox" name="enabled" value="true" {% if p.goal.enabled %}checked{% endif %}>
-      Enabled
-    </label>
-    <label>Floor
-      <input type="text" name="bid_floor" value="{{ p.goal.floor or '' }}">
-    </label>
-    <label>Ceiling
-      <input type="text" name="bid_ceiling" value="{{ p.goal.ceiling or '' }}">
-    </label>
-    <button type="submit" class="accion-primaria">Guardar goal plataforma</button>
-    <span data-estado class="mutado"></span>
-  </form>
-  {% endif %}
-</section>
-{% endfor %}
-
-<section class="tarjeta">
-  <h3>Goals de campaña</h3>
-  <p class="mutado">
-    Una meta de campaña manda sobre todo lo demás (meta de la plataforma, margen
-    y meta manual), aun si está apagada para sacar la campaña del motor; cada una
-    dice a quién pisa hoy.
-  </p>
+  </div>
   {% for goal in datos.goals if goal.scope == "campaign" %}
-  <form data-settings-goal="{{ goal.id }}">
-    <h4>
-      Meta #{{ goal.id }} · {{ goal.plataforma | etiqueta("plataforma") }} ·
-      <span data-dato-libre>{{ goal.nombre or "campaña sin nombre" }}</span> <span class="mutado">#{{ goal.ad_entity_id }}</span>
-    </h4>
-    {% if goal.pisa_a %}<p class="alerta">{{ goal.pisa_a }}</p>{% endif %}
-    <p class="mutado">Modo (solo lectura): {{ goal.mode | etiqueta("modo") }}</p>
-    <label>Target ACoS
-      <input type="text" name="target_acos_pct" value="{{ goal.target or '' }}">
-    </label>
-    <p class="mutado">Esta meta no cambia en temporada alta.</p>
-    <label>
-      <input type="checkbox" name="enabled" value="true" {% if goal.enabled %}checked{% endif %}>
-      Enabled
-    </label>
-    <label>Floor
-      <input type="text" name="bid_floor" value="{{ goal.floor or '' }}">
-    </label>
-    <label>Ceiling
-      <input type="text" name="bid_ceiling" value="{{ goal.ceiling or '' }}">
-    </label>
-    <button type="submit" class="accion-primaria">Guardar goal campaña</button>
-    <span data-estado class="mutado"></span>
-  </form>
+  <details class="detalle-progresivo settings-goal-campana">
+    <summary>
+      <span>
+        <strong>Meta #{{ goal.id }} · {{ goal.plataforma | etiqueta("plataforma") }} · <span data-dato-libre>{{ goal.nombre or "campaña sin nombre" }}</span> <span class="mutado">#{{ goal.ad_entity_id }}</span></strong>
+        <small>Modo (solo lectura): {{ goal.mode | etiqueta("modo") }}</small>
+      </span>
+    </summary>
+    <form data-settings-goal="{{ goal.id }}">
+      {% if goal.pisa_a %}<p class="alerta">{{ goal.pisa_a }}</p>{% endif %}
+      <div class="settings-campos">
+        <label class="form-campo">Target ACoS
+          <input type="text" name="target_acos_pct" value="{{ goal.target or '' }}">
+          <small>Esta meta no cambia en temporada alta.</small>
+        </label>
+        <label class="form-campo">Floor
+          <input type="text" name="bid_floor" value="{{ goal.floor or '' }}">
+        </label>
+        <label class="form-campo">Ceiling
+          <input type="text" name="bid_ceiling" value="{{ goal.ceiling or '' }}">
+        </label>
+        <div class="settings-campo-check">
+          <span class="settings-campo-etiqueta">Estado</span>
+          <label class="settings-check">
+            <input type="checkbox" name="enabled" value="true" {% if goal.enabled %}checked{% endif %}>
+            Enabled
+          </label>
+        </div>
+      </div>
+      <div class="form-acciones">
+        <button type="submit" class="accion-primaria">Guardar goal campaña</button>
+        <span data-estado class="mutado"></span>
+      </div>
+    </form>
+  </details>
   {% else %}
   <p class="mutado">sin goals de campaña</p>
   {% endfor %}

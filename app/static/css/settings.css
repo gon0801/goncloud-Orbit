@@ -1,0 +1,313 @@
+/* Configuracion / Plataformas (bloque 7): jerarquia v2 con rail/hoja de
+   plataforma y divulgacion progresiva. Usa los tokens compartidos del bloque 1
+   para dia y noche; no pisa dashboard.css, solo da mayor especificidad a las
+   reglas legacy de `body[data-pantalla="settings"]`. */
+
+.settings-sesion { padding: 18px 20px; }
+.settings-sesion-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.settings-sesion-cab > div { min-width: 0; }
+.settings-sesion h2 { margin: 0 0 4px; font-size: 16px; }
+.settings-sesion p { margin: 0 0 8px; }
+.settings-token { flex: none; min-width: min(320px, 100%); }
+.settings-token[open] { flex-basis: 100%; }
+
+.settings-categorias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 16px 0;
+}
+.settings-categorias a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.settings-categorias a:hover { background: var(--neutral-soft); color: var(--ink); }
+.settings-categorias a.activa {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.settings-layout { min-width: 0; }
+.settings-contenido { min-width: 0; }
+.settings-seccion { min-width: 0; }
+.settings-seccion-cab { margin-bottom: 12px; }
+.settings-seccion-cab h2 { margin: 0 0 3px; font-size: 16px; }
+.settings-seccion-cab p { margin: 0; font-size: 12px; }
+
+.settings-plataforma { min-width: 0; }
+.settings-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface));
+}
+.settings-hero-metrica { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.settings-hero-metrica strong { font-size: 28px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.settings-hero-metrica span { color: var(--muted); font-size: 12px; }
+.settings-hero-estados { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.settings-meta-vigente { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.settings-meta-vigente strong { color: var(--ink); font-size: 13px; }
+
+.settings-editor,
+.settings-goal-editor,
+.settings-goal-campana,
+.settings-temporada-editor,
+.settings-temporada-meta,
+.settings-token,
+.settings-baja-accion { margin-top: 12px; }
+.settings-editor > summary strong,
+.settings-goal-editor > summary strong,
+.settings-goal-campana > summary strong,
+.settings-temporada-editor > summary strong,
+.settings-temporada-meta > summary strong,
+.settings-baja-accion > summary { font-size: 14px; }
+.settings-editor > summary small,
+.settings-goal-editor > summary small,
+.settings-goal-campana > summary small,
+.settings-temporada-editor > summary small,
+.settings-temporada-meta > summary small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.settings-editor > summary,
+.settings-goal-editor > summary,
+.settings-goal-campana > summary,
+.settings-temporada-editor > summary,
+.settings-temporada-meta > summary,
+.settings-token > summary,
+.settings-baja-accion > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.settings-editor > summary::-webkit-details-marker,
+.settings-goal-editor > summary::-webkit-details-marker,
+.settings-goal-campana > summary::-webkit-details-marker,
+.settings-temporada-editor > summary::-webkit-details-marker,
+.settings-temporada-meta > summary::-webkit-details-marker,
+.settings-token > summary::-webkit-details-marker,
+.settings-baja-accion > summary::-webkit-details-marker { display: none; }
+.settings-editor > summary::after,
+.settings-goal-editor > summary::after,
+.settings-goal-campana > summary::after,
+.settings-temporada-editor > summary::after,
+.settings-temporada-meta > summary::after,
+.settings-token > summary::after,
+.settings-baja-accion > summary::after {
+  content: "+";
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 17px;
+  line-height: 1;
+}
+.settings-editor[open] > summary::after,
+.settings-goal-editor[open] > summary::after,
+.settings-goal-campana[open] > summary::after,
+.settings-temporada-editor[open] > summary::after,
+.settings-temporada-meta[open] > summary::after,
+.settings-token[open] > summary::after,
+.settings-baja-accion[open] > summary::after { content: "−"; }
+.settings-editor > form,
+.settings-goal-editor > form,
+.settings-goal-campana > form { margin-top: 14px; }
+
+.settings-campos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.settings-campos-temporada { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-campo-check {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 2px;
+}
+.settings-campo-etiqueta {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.settings-subseccion {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.settings-subseccion h3 { margin: 0 0 10px; color: var(--accent); font-size: 12.5px; }
+.settings-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.settings-radios { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.settings-radio:has(input:checked) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.settings-previa {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.settings-previa h4 { margin: 0 0 8px; }
+.settings-previa ul { margin: 0; padding-left: 18px; }
+.settings-baja { margin: 0 0 12px; }
+.settings-temporada-cab { margin-top: 16px; }
+.settings-temporada-cab h4 { margin: 0 0 4px; }
+.settings-temporada-cab p { margin: 0; font-size: 12px; }
+.settings-temporada-plataforma {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.settings-goal-campana + .settings-goal-campana { margin-top: 10px; }
+
+/* El CSS legacy de dashboard.css usa labels inline-flex y topes de 180 px;
+   aqui se recupera el layout de formulario a ancho completo. La regla se
+   limita a label.form-campo a proposito: si alcanza todo label, su
+   especificidad (0,2,2) gana a .settings-check/.settings-radio (0,2,1) y
+   apila en columna el checkbox y el radio. */
+body[data-pantalla="settings"] label.form-campo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+body[data-pantalla="settings"] .settings-check,
+body[data-pantalla="settings"] .settings-radio {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+body[data-pantalla="settings"] .settings-campos input,
+body[data-pantalla="settings"] .settings-campos select,
+body[data-pantalla="settings"] .settings-temporada input,
+body[data-pantalla="settings"] .settings-temporada select,
+body[data-pantalla="settings"] .settings-token input {
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+body[data-pantalla="settings"] .settings-campos input[type="checkbox"],
+body[data-pantalla="settings"] .settings-campos input[type="radio"] {
+  width: 16px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+body[data-pantalla="settings"] .settings-temporada fieldset {
+  display: block;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+body[data-pantalla="settings"] .settings-temporada .temporada-meses {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+body[data-pantalla="settings"] .settings-temporada .settings-mes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  margin: 0;
+  font-size: 11.5px;
+}
+body[data-pantalla="settings"] .settings-temporada .settings-mes select { width: 100%; }
+body[data-pantalla="settings"] .settings-temporada label[class="form-campo"] { margin: 0; }
+
+@media (max-width: 65rem) {
+  .settings-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-campos-temporada { grid-template-columns: 1fr; }
+}
+@media (max-width: 40rem) {
+  .settings-sesion { padding: 14px; }
+  .settings-sesion-cab { display: block; }
+  .settings-token { margin-top: 10px; min-width: 0; }
+  .settings-categorias { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; margin: 12px 0; }
+  .settings-categorias a { flex: none; min-height: 44px; }
+  .settings-hero { display: block; padding: 14px; }
+  .settings-hero-metrica strong { font-size: 24px; }
+  .settings-hero-estados { justify-content: flex-start; margin-top: 10px; }
+  .settings-campos,
+  .settings-campos-temporada { grid-template-columns: 1fr; }
+  .settings-plataforma { padding: 14px 12px; }
+  body[data-pantalla="settings"] .settings-temporada .temporada-meses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-radio { flex: 1 1 auto; justify-content: center; }
+}
+
+/* La guarda explicita repone el ocultamiento nativo de <details> aunque una
+   regla de layout mas especifica toque un hijo directo (label, fieldset). */
+details:not([open]) > *:not(summary) { display: none !important; }
