@@ -1,10 +1,44 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/precios.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
 {% if plataformas is defined and not error %}
-<section class="catalogo-resumen superficie" aria-label="Compuerta y cobertura de precios">
-  {% include "_precios_seguridad.html" %}
-</section>
-{% endif %}
+{# Una plataforma por vista (bloque 1): el rail de 190 px y la hoja inferior
+   movil salen del parcial compartido. El canal visible se elige por
+   `?plataforma=`; sin parametro gana amazon_mx para conservar la vista
+   historica y sus ids. #}
+{% set ids = plataformas.keys() | list %}
+{% set pedida = request.query_params.get("plataforma") %}
+{% set actual = pedida if pedida in ids else ("amazon_mx" if "amazon_mx" in ids else ids[0]) %}
+{% set selector_actual = actual %}
+{% set selector_titulo = "Plataformas" %}
+{% set selector_plataformas = [] %}
+{% for id_plataforma, datos in plataformas.items() %}
+{% set n_activas = datos.recuadro.activas %}
+{% set _ = selector_plataformas.append({
+  "id": id_plataforma,
+  "nombre": id_plataforma | etiqueta("plataforma"),
+  "href": "/precios?plataforma=" ~ id_plataforma,
+  "detalle": (n_activas | numero) ~ (" activa" if n_activas == 1 else " activas"),
+}) %}
+{% endfor %}
+{% set plataformas_vista = {actual: plataformas[actual]} %}
+<div class="selector-plataforma-layout">
+  {% include "_selector_plataforma.html" %}
+  <div class="precios-contenido">
+    <section class="catalogo-resumen superficie precios-resumen" aria-labelledby="h-precios-{{ actual }}">
+      <div class="seccion-encabezado precios-resumen-cabeza">
+        <h2 id="h-precios-{{ actual }}">{{ actual | etiqueta("plataforma") }}</h2>
+        <span class="chip-dx chip-dx-info">{{ plataformas[actual].hoy }}</span>
+      </div>
+      {% include "_precios_seguridad.html" %}
+    </section>
+    {% include "_precios_goals.html" %}
+  </div>
+</div>
+{% else %}
 {% include "_precios_goals.html" %}
+{% endif %}
 {% endblock %}
 {% block scripts %}<script src="/static/js/precios.js?v={{ asset_version }}"></script>{% endblock %}

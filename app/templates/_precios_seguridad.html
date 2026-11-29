@@ -1,87 +1,119 @@
 {# REPRICING 02 S.3: bloque de seguridad (modos, ultima corrida,
    retenciones abiertas del dia, boton Soltar). G.3 lo incluye sin cambiarlo;
    el JS de G.3 cuelga del boton por `data-liberar-corrida` (la ruta
-   POST /api/precios/compuerta/{id}/liberar la cablea G.2). #}
-{% if plataformas is defined and not error %}
-<div class="seccion-encabezado">
-  <h2>Seguridad — compuerta del motor de precios</h2>
-</div>
-<div class="salud-grid">
-{% for plataforma, datos in plataformas.items() %}
+   POST /api/precios/compuerta/{id}/liberar la cablea G.2).
+   Bloque 6A: la compuerta y la Cobertura se apilan como paneles del mockup;
+   el formulario de soltar vive bajo divulgacion progresiva y los
+   diagnosticos usan chips (los importes quedan sin color). #}
+{% if plataformas_vista is defined and not error %}
+{% for plataforma, datos in plataformas_vista.items() %}
 {% set seg = datos.seguridad %}
 {% set rec = datos.recuadro %}
-<div>
-  <section id="bloque-seguridad-{{ plataforma }}" aria-label="Seguridad de {{ plataforma | etiqueta('plataforma') }}">
-  <h3>{{ plataforma | etiqueta("plataforma") }}: compuerta</h3>
-  {% if seg.modo_global is none or seg.modo_universo is none %}
-  <p class="mutado">Apagador sin configurar (faltan claves de modo).</p>
-  {% else %}
-  <p>Modo global: {{ seg.modo_global | etiqueta("modo") }} ·
-  {% for universo, modo in seg.modo_universo.items() if universo.startswith(plataforma ~ "/") %}{{ universo.split("/")[-1] | upper }}: {{ modo | etiqueta("modo") }}{% if not loop.last %}, {% endif %}{% else %}sin universos configurados{% endfor %}</p>
-  {% endif %}
-  {% if seg.ultima_corrida %}
-  {% set cor = seg.ultima_corrida %}
-  <p class="mutado">Última corrida #{{ cor.corrida_id }} ({{ cor.fecha }}, {{ cor.estado | etiqueta("estado_ciclo") }}): {{ cor.decisiones | numero }} decisiones nuevas en esta corrida · {{ cor.decisiones_dia | numero }} en el día · {{ cor.retenidas | numero }} retenidas, {{ cor.errores | numero }} errores</p>
-  {% if cor.medicion %}
-  <p data-compuerta-medicion>Compuerta del día: {% for m in cor.medicion %}{{ m.canal }} {{ m.medidas | numero }} medidas, {{ m.nuevas | numero }} nuevas{% if not loop.last %} · {% endif %}{% endfor %}</p>
-  {% else %}
-  <p class="mutado" data-compuerta-medicion>Compuerta: sin publicaciones medidas en esta corrida.</p>
-  {% endif %}
-  {% else %}
-  <p class="mutado">Sin corridas.</p>
-  {% endif %}
-  {% if seg.retenciones_abiertas %}
-  <ul>
-    {% for canal, ret in seg.retenciones_abiertas.items() %}
-    <li>{{ canal }}: {{ ret.causa | etiqueta("causa_compuerta") }} ({{ ret.nuevas | numero }} nuevas de {{ ret.medidas | numero }} medidas){% if ret.insumo %}, insumo {{ ret.insumo | etiqueta("insumo_compuerta") }}{% endif %}{% if ret.detalle %} · {{ ret.detalle }}{% endif %}</li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="mutado">Sin retenciones abiertas hoy.</p>
-  {% endif %}
-  {% if seg.liberable_corrida_id is not none %}
-  <button type="button" data-liberar-corrida="{{ seg.liberable_corrida_id }}">Soltar</button>
-  {% endif %}
+<div class="precios-bloques">
+  <section id="bloque-seguridad-{{ plataforma }}" class="precios-panel precios-panel-seguridad" aria-labelledby="h-seguridad-{{ plataforma }}">
+    <div class="precios-panel-cabeza">
+      <h3 id="h-seguridad-{{ plataforma }}">{{ plataforma | etiqueta("plataforma") }}: compuerta</h3>
+      {% if seg.retenciones_abiertas %}
+      {% set n_ret = seg.retenciones_abiertas | length %}
+      <span class="chip-dx chip-dx-alerta">{{ n_ret }} retención{{ "" if n_ret == 1 else "es" }} abierta{{ "" if n_ret == 1 else "s" }}</span>
+      {% else %}
+      <span class="chip-dx chip-dx-ok">Sin retenciones abiertas</span>
+      {% endif %}
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if seg.modo_global is none or seg.modo_universo is none %}
+      <p class="mutado">Apagador sin configurar (faltan claves de modo).</p>
+      {% else %}
+      <p class="precios-modos">Modo global: <strong>{{ seg.modo_global | etiqueta("modo") }}</strong> ·
+      {% for universo, modo in seg.modo_universo.items() if universo.startswith(plataforma ~ "/") %}{{ universo.split("/")[-1] | upper }}: {{ modo | etiqueta("modo") }}{% if not loop.last %}, {% endif %}{% else %}sin universos configurados{% endfor %}</p>
+      {% endif %}
+      {% if seg.ultima_corrida %}
+      {% set cor = seg.ultima_corrida %}
+      <p class="mutado">Última corrida #{{ cor.corrida_id }} ({{ cor.fecha }}, {{ cor.estado | etiqueta("estado_ciclo") }}): {{ cor.decisiones | numero }} decisiones nuevas en esta corrida · {{ cor.decisiones_dia | numero }} en el día · {{ cor.retenidas | numero }} retenidas, {{ cor.errores | numero }} errores</p>
+      {% if cor.medicion %}
+      <p data-compuerta-medicion>Compuerta del día: {% for m in cor.medicion %}{{ m.canal }} {{ m.medidas | numero }} medidas, {{ m.nuevas | numero }} nuevas{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      {% else %}
+      <p class="mutado" data-compuerta-medicion>Compuerta: sin publicaciones medidas en esta corrida.</p>
+      {% endif %}
+      {% else %}
+      <p class="mutado">Sin corridas.</p>
+      {% endif %}
+      {% if seg.retenciones_abiertas %}
+      <ul class="precios-diagnosticos">
+        {% for canal, ret in seg.retenciones_abiertas.items() %}
+        <li><span class="chip-dx chip-dx-alerta">{{ canal }}</span> {{ ret.causa | etiqueta("causa_compuerta") }} ({{ ret.nuevas | numero }} nuevas de {{ ret.medidas | numero }} medidas){% if ret.insumo %}, insumo {{ ret.insumo | etiqueta("insumo_compuerta") }}{% endif %}{% if ret.detalle %} · {{ ret.detalle }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="mutado">Sin retenciones abiertas hoy.</p>
+      {% endif %}
+      {% if seg.liberable_corrida_id is not none %}
+      <details class="detalle-progresivo precios-soltar">
+        <summary>Soltar la corrida #{{ seg.liberable_corrida_id }}</summary>
+        <div class="precios-soltar-cuerpo">
+          <p class="mutado">Soltar firma con actor, nota y token de escritura.</p>
+          <button type="button" data-liberar-corrida="{{ seg.liberable_corrida_id }}">Soltar</button>
+        </div>
+      </details>
+      {% endif %}
+    </div>
   </section>
 
-  <section id="bloque-cobertura-{{ plataforma }}" aria-label="Cobertura">
-  <h3>Cobertura</h3>
-  {% if rec.activas == 0 %}
-  <p class="mutado">Sin publicaciones activas hoy.</p>
-  {% else %}
-  {% set n_noev = rec.no_evaluadas | sum(attribute="count") %}
-  {% set n_fuera = rec.fuera_de_alcance | sum(attribute="count") %}
-  <p>{{ rec.activas | numero }} activa{{ "s" if rec.activas != 1 }} = {{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} + {{ n_noev | numero }} no evaluada{{ "s" if n_noev != 1 }} + {{ rec.sin_goal | length | numero }} sin objetivo + {{ n_fuera | numero }} fuera de alcance</p>
-  {% endif %}
-  <p class="mutado">Puente del bridge: {% if datos.puente is none %}contraste no disponible{% else %}{{ datos.puente | numero }} frente a {{ rec.activas | numero }} canónicas{% endif %}{% if datos.aviso_puente %} · <span class="chip alerta">{{ datos.aviso_puente }}</span>{% endif %}</p>
-  {% if rec.avisos %}
-  <ul>
-    {% for aviso in rec.avisos %}
-    <li class="alerta">{{ aviso }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if rec.sin_goal %}
-  <div class="tabla-scroll" role="region" aria-label="Publicaciones sin goal" tabindex="0">
-  <table>
-    <thead><tr><th>SKU sin goal</th><th class="num">Precio</th><th>Moneda</th><th>Canal</th></tr></thead>
-    <tbody>
-      {% for d in rec.sin_goal %}
-      <tr><td class="mono" data-dato-libre>{{ d.sku }}</td><td class="num">{{ d.precio | dinero }}</td><td>{{ d.moneda or "—" }}</td><td>{{ d.canal or "—" }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
-  {% if rec.fuera_de_alcance %}
-  <ul>
-    {% for item in rec.fuera_de_alcance %}
-    <li>{{ item.count | numero }} fuera de alcance ({{ item.fase | etiqueta("motivo_precio") }})</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+  <section id="bloque-cobertura-{{ plataforma }}" class="precios-panel" aria-labelledby="h-cobertura-{{ plataforma }}">
+    <div class="precios-panel-cabeza">
+      <h3 id="h-cobertura-{{ plataforma }}">Cobertura</h3>
+      {% if datos.puente is not none %}
+      <span class="chip-dx chip-dx-info">Puente: {{ datos.puente | numero }}</span>
+      {% endif %}
+    </div>
+    <div class="precios-panel-cuerpo">
+      {% if rec.activas == 0 %}
+      <p class="mutado precios-vacio">Sin publicaciones activas hoy.</p>
+      {% else %}
+      {% set n_noev = rec.no_evaluadas | sum(attribute="count") %}
+      {% set n_fuera = rec.fuera_de_alcance | sum(attribute="count") %}
+      <div class="precios-contadores">
+        <div class="precios-contador"><strong>{{ rec.activas | numero }}</strong><span>Activas</span></div>
+        <div class="precios-contador"><strong>{{ rec.evaluadas | numero }}</strong><span>Evaluadas</span></div>
+        <div class="precios-contador"><strong>{{ rec.sin_goal | length | numero }}</strong><span>Sin objetivo</span></div>
+        <div class="precios-contador"><strong>{{ n_noev | numero }}</strong><span>No evaluadas</span></div>
+      </div>
+      <p class="precios-cuadre mutado">{{ rec.activas | numero }} activa{{ "s" if rec.activas != 1 }} = {{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} + {{ n_noev | numero }} no evaluada{{ "s" if n_noev != 1 }} + {{ rec.sin_goal | length | numero }} sin objetivo + {{ n_fuera | numero }} fuera de alcance</p>
+      {% endif %}
+      <p class="mutado">Puente del bridge: {% if datos.puente is none %}contraste no disponible{% else %}{{ datos.puente | numero }} frente a {{ rec.activas | numero }} canónicas{% endif %}{% if datos.aviso_puente %} · <span class="chip-dx chip-dx-aviso">{{ datos.aviso_puente }}</span>{% endif %}</p>
+      {% if rec.avisos %}
+      <ul class="precios-avisos">
+        {% for aviso in rec.avisos %}
+        <li><span class="chip-dx chip-dx-aviso">{{ aviso }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if rec.sin_goal %}
+      <div class="tabla-scroll" role="region" aria-label="Publicaciones sin goal" tabindex="0">
+      <table class="precios-tabla precios-tabla-sin-goal">
+        <thead><tr><th>SKU sin goal</th><th class="num">Precio</th><th>Moneda</th><th>Canal</th></tr></thead>
+        <tbody>
+          {% for d in rec.sin_goal %}
+          <tr>
+            <td class="mono" data-dato-libre>{{ d.sku }}</td>
+            <td class="num" data-etiqueta="Precio">{{ d.precio | dinero }}</td>
+            <td data-etiqueta="Moneda">{{ d.moneda or "—" }}</td>
+            <td data-etiqueta="Canal">{{ d.canal or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% endif %}
+      {% if rec.fuera_de_alcance %}
+      <ul class="precios-frases">
+        {% for item in rec.fuera_de_alcance %}
+        <li>{{ item.count | numero }} fuera de alcance ({{ item.fase | etiqueta("motivo_precio") }})</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
   </section>
 </div>
 {% endfor %}
-</div>
 {% endif %}

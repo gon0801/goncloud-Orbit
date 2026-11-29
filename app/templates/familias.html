@@ -1,137 +1,220 @@
 {% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/familias.css?v={{ asset_version }}">
+{% endblock %}
 {% block contenido %}
-<section class="catalogo-resumen superficie" aria-labelledby="h-familias">
-  <div class="seccion-encabezado">
-    <h2 id="h-familias">Familias</h2>
-    <span class="num mutado">{{ items | length }} productos</span>
+{# Una plataforma por vista (bloque 1) y dos vistas conmutables como el
+   mockup: Productos por omision, Arbol bajo `?vista=arbol`. Los formularios
+   de escritura (crear y asignar) viven bajo divulgacion progresiva y el
+   token se pide dentro de cada uno; `#familias-token` se conserva en el de
+   asignacion porque es el que usa el JS cuando no hay campo local. #}
+{% set plataformas_familias = ["amazon_mx", "amazon_us"] %}
+{% set actual = filtros.plataforma %}
+{% set vista = "arbol" if request.query_params.get("vista") == "arbol" else "productos" %}
+{% set n_familias = arbol | length %}
+{% set n_sub = namespace(n=0) %}
+{% for nodo in arbol %}
+{% set n_sub.n = n_sub.n + (nodo.hijas | length) %}
+{% endfor %}
+{% set sin_familia = namespace(n=0) %}
+{% for item in items %}
+{% if not item.familia %}
+{% set sin_familia.n = sin_familia.n + 1 %}
+{% endif %}
+{% endfor %}
+{% set consulta = [] %}
+{% if filtros.q %}
+{% set _ = consulta.append("q=" ~ (filtros.q | urlencode)) %}
+{% endif %}
+{% if filtros.sin_familia %}
+{% set _ = consulta.append("sin_familia=1") %}
+{% endif %}
+{% if vista != "productos" %}
+{% set _ = consulta.append("vista=" ~ vista) %}
+{% endif %}
+{% set selector_actual = actual %}
+{% set selector_titulo = "Plataformas" %}
+{% set selector_plataformas = [] %}
+{% for id_plataforma in plataformas_familias %}
+{% set _ = selector_plataformas.append({
+  "id": id_plataforma,
+  "nombre": id_plataforma | etiqueta("plataforma"),
+  "href": "/familias?plataforma=" ~ id_plataforma ~ ("&" ~ (consulta | join("&")) if consulta else ""),
+}) %}
+{% endfor %}
+<div class="selector-plataforma-layout">
+  {% include "_selector_plataforma.html" %}
+  <div class="familias-contenido">
+    <section class="catalogo-resumen superficie familias-resumen" aria-labelledby="h-familias">
+      <div class="seccion-encabezado familias-resumen-cabeza">
+        <h2 id="h-familias">Familias</h2>
+        <span class="chip-dx chip-dx-info">{{ actual | etiqueta("plataforma") }}</span>
+      </div>
+      <div class="familias-resumen-datos">
+        <p class="familias-resumen-cifra"><strong>{{ items | length }}</strong> producto{{ "" if items | length == 1 else "s" }}{% if filtros.q or filtros.sin_familia %} en este filtro{% endif %}</p>
+        <p class="mutado familias-resumen-meta">{{ n_familias }} familia{{ "" if n_familias == 1 else "s" }} · {{ n_sub.n }} subfamilia{{ "" if n_sub.n == 1 else "s" }}<br>La fábrica toma el tipo de producto de aquí.</p>
+      </div>
+      <p class="mutado familias-resumen-ayuda">Etiquetas de producto en dos niveles (familia · subfamilia). La fábrica avisa si un grupo mezcla familias. El token de escritura se pide al guardar cada cambio.</p>
+    </section>
+
+    <section class="familias-panel" aria-labelledby="h-familias-vistas">
+      <h2 id="h-familias-vistas" class="sr-only">Productos y árbol de familias</h2>
+      <nav class="familias-vistas" aria-label="Vistas de familias">
+        <button type="button" class="familias-vista-boton{{ " activa" if vista == "productos" else "" }}" data-vista-familias="productos" aria-pressed="{{ "true" if vista == "productos" else "false" }}">Productos · {{ items | length }}</button>
+        <button type="button" class="familias-vista-boton{{ " activa" if vista == "arbol" else "" }}" data-vista-familias="arbol" aria-pressed="{{ "true" if vista == "arbol" else "false" }}">Árbol de familias · {{ n_familias + n_sub.n }}</button>
+      </nav>
+      <div class="familias-vista-movil">
+        <label for="familias-vista">Vista</label>
+        <select id="familias-vista" data-vista-movil>
+          <option value="productos"{{ " selected" if vista == "productos" else "" }}>Productos ({{ items | length }})</option>
+          <option value="arbol"{{ " selected" if vista == "arbol" else "" }}>Árbol de familias ({{ n_familias + n_sub.n }})</option>
+        </select>
+      </div>
+
+      <div id="vista-productos" class="familias-vista" data-vista-panel="productos"{% if vista != "productos" %} hidden{% endif %}>
+        <div class="familias-panel-cabeza">
+          <h3>Productos</h3>
+          <span class="mutado">Clasificación y ventas de 90 días{% if sin_familia.n %} · {{ sin_familia.n }} sin familia{% endif %}</span>
+        </div>
+        <form method="get" action="/familias" id="familias-filtros" class="familias-filtros">
+          <input type="hidden" name="plataforma" value="{{ actual }}">
+          {% if vista != "productos" %}<input type="hidden" name="vista" value="{{ vista }}">{% endif %}
+          <label class="familias-buscar">Buscar
+            <input type="search" name="q" value="{{ filtros.q or '' }}" placeholder="Producto o SKU" autocomplete="off">
+          </label>
+          <label class="familias-check-filtro">
+            <input type="checkbox" name="sin_familia" value="1"
+              {% if filtros.sin_familia %}checked{% endif %}>
+            Solo sin familia
+          </label>
+          <button type="submit" class="accion-primaria">Filtrar</button>
+        </form>
+
+        <details class="detalle-progresivo familias-editor">
+          <summary>Asignar productos seleccionados</summary>
+          <form id="familias-asignar" autocomplete="off">
+            <div class="familias-editor-form">
+              <label class="form-campo familias-crece">Asignar a
+                <select name="familia_id" required>
+                  <option value="">— elige familia —</option>
+                  {% for nodo in arbol %}
+                  <option value="{{ nodo.id }}" data-dato-libre>{{ nodo.nombre }}</option>
+                  {% for hija in nodo.hijas %}
+                  <option value="{{ hija.id }}" data-dato-libre>— {{ hija.nombre }}</option>
+                  {% endfor %}
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="form-campo familias-crece">Token de escritura
+                <input type="password" id="familias-token" name="token" placeholder="Se pide solo para guardar" autocomplete="off">
+              </label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit" class="accion-primaria">Asignar seleccionados</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
+          </form>
+        </details>
+
+        {% if items %}
+        <div class="tabla-scroll familias-tabla-scroll">
+        <table id="familias-productos" class="familias-tabla familias-tabla-productos">
+          <thead>
+            <tr><th><span class="mutado">Sel</span></th><th>Producto</th><th>SKU</th><th>Familia</th><th class="num">Ventas 90d</th></tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+            <tr data-producto-id="{{ item.id }}">
+              <td class="familias-sel"><input type="checkbox" class="familias-check" value="{{ item.id }}" aria-label="Seleccionar {{ item.name }}"></td>
+              <td class="familias-nombre" data-dato-libre>{{ item.name }}</td>
+              <td class="familias-sku" data-dato-libre><code>{{ item.odoo_sku }}</code></td>
+              <td class="familias-etiqueta">
+                {% if item.familia %}
+                <span class="chip-dx chip-dx-info" data-dato-libre>{{ item.familia.nombre }}</span>
+                {% else %}
+                <span class="chip-dx chip-dx-aviso chip-sin-familia">sin familia</span>
+                {% endif %}
+              </td>
+              <td class="num familias-ventas">{{ item.ventas_90d | numero }}<small class="familias-unidad">uds</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <p class="familias-ayuda">Selecciona productos y abre «Asignar» para cambiar su familia. El token solo se solicita al guardar.</p>
+        {% else %}
+        <p class="mutado familias-vacio">Sin productos para este filtro.</p>
+        {% endif %}
+      </div>
+
+      <div id="vista-arbol" class="familias-vista" data-vista-panel="arbol"{% if vista != "arbol" %} hidden{% endif %}>
+        <div class="familias-panel-cabeza">
+          <h3>Árbol de familias</h3>
+          <span class="mutado">{{ n_familias }} familia{{ "" if n_familias == 1 else "s" }} · {{ n_sub.n }} subfamilia{{ "" if n_sub.n == 1 else "s" }}</span>
+        </div>
+        <details class="detalle-progresivo familias-editor">
+          <summary>Crear familia o subfamilia</summary>
+          <form id="familias-crear" autocomplete="off">
+            <div class="familias-editor-form">
+              <label class="form-campo familias-crece">Nombre
+                <input type="text" name="nombre" required maxlength="100" placeholder="Nombre de la familia" autocomplete="off">
+              </label>
+              <label class="form-campo familias-crece">Padre
+                <select name="padre_id">
+                  <option value="">— primer nivel —</option>
+                  {% for nodo in arbol %}
+                  <option value="{{ nodo.id }}" data-dato-libre>{{ nodo.nombre }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="form-campo familias-crece">Token de escritura
+                <input type="password" id="familias-token-crear" name="token" placeholder="Se pide solo para guardar" autocomplete="off">
+              </label>
+            </div>
+            <div class="form-acciones">
+              <button type="submit" class="accion-primaria">Crear familia</button>
+              <span data-estado class="mutado" role="status"></span>
+            </div>
+          </form>
+        </details>
+
+        {% if arbol %}
+        <div class="tabla-scroll familias-tabla-scroll">
+        <table id="familias-arbol" class="familias-tabla familias-tabla-arbol">
+          <thead>
+            <tr><th>Familia</th><th>Nivel</th><th class="num">Productos</th><th class="num">Ventas 90d</th><th class="num">Meta</th><th>Origen</th></tr>
+          </thead>
+          <tbody>
+            {% for nodo in arbol %}
+            <tr data-familia-id="{{ nodo.id }}">
+              <td class="familias-nombre" data-dato-libre><strong>{{ nodo.nombre }}</strong><small>Familia</small></td>
+              <td class="familias-nivel">familia</td>
+              <td class="num familias-productos">{{ nodo.productos | numero }}<small class="familias-unidad">productos</small></td>
+              <td class="num familias-ventas">{{ nodo.ventas_90d | numero }}<small class="familias-unidad">uds</small></td>
+              <td class="num familias-meta">{% if nodo.target_familia %}{{ nodo.target_familia | pct }}{% else %}—{% endif %}</td>
+              <td class="familias-origen">{{ nodo.origen_meta }}</td>
+            </tr>
+            {% for hija in nodo.hijas %}
+            <tr data-familia-id="{{ hija.id }}" class="familias-hija">
+              <td class="familias-nombre familias-nombre-hija" data-dato-libre><strong>{{ hija.nombre }}</strong><small>Subfamilia de {{ nodo.nombre }}</small></td>
+              <td class="familias-nivel">subfamilia</td>
+              <td class="num familias-productos">{{ hija.productos | numero }}<small class="familias-unidad">productos</small></td>
+              <td class="num familias-ventas">{{ hija.ventas_90d | numero }}<small class="familias-unidad">uds</small></td>
+              <td class="num familias-meta">{% if hija.target_familia %}{{ hija.target_familia | pct }}{% else %}—{% endif %}</td>
+              <td class="familias-origen">{{ hija.origen_meta }}</td>
+            </tr>
+            {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <p class="familias-ayuda">Dos niveles: familia y subfamilia. La fábrica avisa si un grupo mezcla familias.</p>
+        {% else %}
+        <p class="mutado familias-vacio">Sin familias en esta plataforma. Crea la primera abajo.</p>
+        {% endif %}
+      </div>
+    </section>
   </div>
-  <p class="mutado">
-    Etiquetas de producto en dos niveles (familia · subfamilia). La fábrica
-    toma el tipo de producto de la familia y avisa si un grupo mezcla
-    familias. Para guardar hace falta el token de escritura (campo Token).
-  </p>
-</section>
-
-<section class="tarjeta">
-  <label>Token
-    <input type="password" id="familias-token" name="token" placeholder="Token de escritura" autocomplete="off">
-  </label>
-</section>
-
-<section class="tarjeta">
-  <h3>Árbol de familias · {{ filtros.plataforma | etiqueta("plataforma") }}</h3>
-  {% if arbol %}
-  <table id="familias-arbol">
-    <thead>
-      <tr><th>Familia</th><th>Nivel</th><th>Productos</th><th>Ventas 90d</th><th>Meta</th><th>Origen</th></tr>
-    </thead>
-    <tbody>
-      {% for nodo in arbol %}
-      <tr data-familia-id="{{ nodo.id }}">
-        <td data-dato-libre>{{ nodo.nombre }}</td>
-        <td>familia</td>
-        <td class="num">{{ nodo.productos | numero }}</td>
-        <td class="num">{{ nodo.ventas_90d | numero }}</td>
-        <td class="num">{% if nodo.target_familia %}{{ nodo.target_familia | pct }}{% else %}—{% endif %}</td>
-        <td>{{ nodo.origen_meta }}</td>
-      </tr>
-      {% for hija in nodo.hijas %}
-      <tr data-familia-id="{{ hija.id }}">
-        <td>— <span data-dato-libre>{{ hija.nombre }}</span></td>
-        <td>subfamilia</td>
-        <td class="num">{{ hija.productos | numero }}</td>
-        <td class="num">{{ hija.ventas_90d | numero }}</td>
-        <td class="num">{% if hija.target_familia %}{{ hija.target_familia | pct }}{% else %}—{% endif %}</td>
-        <td>{{ hija.origen_meta }}</td>
-      </tr>
-      {% endfor %}
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="mutado">Sin familias en esta plataforma. Crea la primera abajo.</p>
-  {% endif %}
-</section>
-
-<section class="tarjeta">
-  <h3>Crear familia</h3>
-  <form id="familias-crear" autocomplete="off">
-    <label>Nombre
-      <input type="text" name="nombre" required maxlength="100" autocomplete="off">
-    </label>
-    <label>Padre (vacío = familia de primer nivel)
-      <select name="padre_id">
-        <option value="">— primer nivel —</option>
-        {% for nodo in arbol %}
-        <option value="{{ nodo.id }}" data-dato-libre>{{ nodo.nombre }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="accion-primaria">Crear familia</button>
-    <span data-estado class="mutado" role="status"></span>
-  </form>
-</section>
-
-<section class="tarjeta">
-  <h3>Productos</h3>
-  <form method="get" action="/familias" id="familias-filtros">
-    <label>Plataforma
-      <select name="plataforma">
-        <option value="amazon_mx" {% if filtros.plataforma == 'amazon_mx' %}selected{% endif %}>{{ 'amazon_mx' | etiqueta('plataforma') }}</option>
-        <option value="amazon_us" {% if filtros.plataforma == 'amazon_us' %}selected{% endif %}>{{ 'amazon_us' | etiqueta('plataforma') }}</option>
-      </select>
-    </label>
-    <label>Buscar
-      <input type="search" name="q" value="{{ filtros.q or '' }}" autocomplete="off">
-    </label>
-    <label>
-      <input type="checkbox" name="sin_familia" value="1"
-        {% if filtros.sin_familia %}checked{% endif %}>
-      Solo sin familia
-    </label>
-    <button type="submit" class="accion-primaria">Filtrar</button>
-  </form>
-  <form id="familias-asignar" autocomplete="off">
-    <label>Asignar los seleccionados a
-      <select name="familia_id" required>
-        <option value="">— elige familia —</option>
-        {% for nodo in arbol %}
-        <option value="{{ nodo.id }}" data-dato-libre>{{ nodo.nombre }}</option>
-        {% for hija in nodo.hijas %}
-        <option value="{{ hija.id }}" data-dato-libre>— {{ hija.nombre }}</option>
-        {% endfor %}
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="accion-primaria">Asignar a los seleccionados</button>
-    <span data-estado class="mutado" role="status"></span>
-  </form>
-  {% if items %}
-  <table id="familias-productos">
-    <thead>
-      <tr><th><span class="mutado">Sel</span></th><th>Producto</th><th>SKU</th><th>Familia</th><th>Ventas 90d</th></tr>
-    </thead>
-    <tbody>
-      {% for item in items %}
-      <tr data-producto-id="{{ item.id }}">
-        <td><input type="checkbox" class="familias-check" value="{{ item.id }}" aria-label="Seleccionar {{ item.name }}"></td>
-        <td data-dato-libre>{{ item.name }}</td>
-        <td data-dato-libre><code>{{ item.odoo_sku }}</code></td>
-        <td>
-          {% if item.familia %}
-          <span class="chip" data-dato-libre>{{ item.familia.nombre }}</span>
-          {% else %}
-          <span class="chip chip-sin-familia">sin familia</span>
-          {% endif %}
-        </td>
-        <td class="num">{{ item.ventas_90d | numero }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="mutado">Sin productos para este filtro.</p>
-  {% endif %}
-</section>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/familias.js?v={{ asset_version }}"></script>{% endblock %}
