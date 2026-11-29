@@ -86,6 +86,26 @@ CIERRE_DESCARTE = "descartada"
 CIERRE_APLICADA = "aplicada_observada"
 CIERRE_OBSOLETA = "obsoleta"
 
+# Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
+# desfase con el API). Una propuesta abierta NO caduca por estos: se espera a
+# que la fuente vuelva a permitir la reevaluacion (regla 3).
+MOTIVOS_INDETERMINADOS = frozenset(
+    {
+        "margen_no_disponible",
+        "margen_campana_no_disponible",
+        "margen_publicacion_no_disponible",
+        "catalogo_no_disponible",
+        "ledger_no_disponible",
+        "sin_confirmacion_api",
+        "sin_contraste_api",
+        "desfase_api_gasto",
+        "desfase_api_ventas",
+        "dato_faltante",
+        "cobertura_insuficiente",
+        "cobertura_margen_baja",
+    }
+)
+
 
 def _q(valor: Decimal, lugares: str = "0.0001") -> Decimal:
     return valor.quantize(Decimal(lugares), rounding=ROUND_HALF_UP)
@@ -155,13 +175,20 @@ class PropuestaAbierta:
 
 @dataclass(frozen=True)
 class CierreReciente:
-    """Una propuesta ya cerrada del MISMO modo (cooldown y anti-ping-pong)."""
+    """Una propuesta ya cerrada del MISMO modo (cooldown y anti-ping-pong).
+
+    `descartada_hasta` es el vencimiento que fijo el descarte del dueno (puede
+    ser mayor o menor que 30 dias): mientras el dia local del ciclo no lo pase,
+    la propuesta sigue en cooldown. `None` (datos previos al campo) cae al
+    cooldown por omision de 30 dias.
+    """
 
     tipo: str
     nivel: str
     entidad_id: str
     estado: str
     cerrada_el: dt.date
+    descartada_hasta: dt.date | None = None
 
 
 @dataclass(frozen=True)
@@ -260,11 +287,17 @@ def margen_ponderado_ventas(
     campana_id: str,
     anuncios: Sequence[Anuncio],
     margenes: Mapping[str, Decimal | None],
+    ventas_campana: Decimal | None = None,
 ) -> tuple[Decimal | None, Decimal]:
     """`Σ(margen_i × ventas_i) / Σ(ventas_i)` con cobertura de ventas.
 
     Se pondera por VENTAS 30d, no por numero de publicaciones: una campana
     perdedora con una publicacion que concentra la venta no puede diluirse.
+
+    La COBERTURA se mide contra las ventas de la CAMPANA cuando se conocen
+    (`ventas_campana`): las ventas de un anuncio retirado siguen en las
+    metricas de la campana aunque ya no esten en la foto actual, y medir la
+    cobertura solo entre los anuncios presentes la inflaria hasta el 100 %.
     """
     total = Decimal(0)
     conocido = Decimal(0)
@@ -281,21 +314,35 @@ def margen_ponderado_ventas(
             continue
         conocido += ventas
         ponderado += margen * ventas
+    if ventas_campana is not None and ventas_campana > total:
+        total = ventas_campana
     if total <= 0 or conocido <= 0:
         return None, Decimal(0)
     with localcontext() as ctx:
         ctx.prec = PRECISION
-        return _q(ponderado / conocido), _q(conocido / total)
+        return _q(ponderado / conocido), min(Decimal(1), _q(conocido / total))
+
+
+def _hoy_local(entrada: Entrada) -> dt.date:
+    """Dia local de MeLi del ciclo: `fecha_corte` es siempre el dia anterior."""
+    return entrada.fecha_corte + dt.timedelta(days=1)
 
 
 def _en_cooldown(entrada: Entrada, tipo: str, nivel: str, entidad_id: str) -> bool:
+    hoy = _hoy_local(entrada)
     for cierre in entrada.cierres_recientes:
         if (cierre.tipo, cierre.nivel, cierre.entidad_id) != (tipo, nivel, entidad_id):
             continue
-        dias = (entrada.fecha_corte - cierre.cerrada_el).days
-        if cierre.estado == CIERRE_DESCARTE and dias < DIAS_COOLDOWN_DESCARTE:
-            return True
-        if cierre.estado == CIERRE_APLICADA and dias < DIAS_COOLDOWN_APLICADA:
+        if cierre.estado == CIERRE_DESCARTE:
+            # El vencimiento lo fija el descarte del dueno (dias 1..365).
+            if cierre.descartada_hasta is not None:
+                if hoy <= cierre.descartada_hasta:
+                    return True
+            elif (hoy - cierre.cerrada_el).days < DIAS_COOLDOWN_DESCARTE:
+                return True
+        if cierre.estado == CIERRE_APLICADA and (hoy - cierre.cerrada_el).days < (
+            DIAS_COOLDOWN_APLICADA
+        ):
             return True
     return False
 
@@ -351,7 +398,10 @@ def _subir_presupuesto(
             topados += 1
     if Decimal(topados) / Decimal(len(observados)) < TOPADO_DIAS_RATIO:
         return None, "no_topa_presupuesto"
-    ultimos_7 = sorted(observados, key=lambda d: d.fecha)[-7:]
+    # Los cinco de siete son DIAS CALENDARIO: un hueco reciente no deja que un
+    # tope viejo justifique el aumento.
+    inicio_semana = entrada.fecha_corte - dt.timedelta(days=6)
+    ultimos_7 = [dia for dia in observados if inicio_semana <= dia.fecha <= entrada.fecha_corte]
     topados_semana = 0
     for dia in ultimos_7:
         presupuesto_dia = dia.budget_dia if dia.budget_dia is not None else campana.budget
@@ -367,7 +417,7 @@ def _subir_presupuesto(
     if campana.acos_target is not None and acos > campana.acos_target:
         return None, "acos_sobre_target"
     margen, cobertura = margen_ponderado_ventas(
-        campana.campaign_id, entrada.anuncios, entrada.margenes
+        campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
     )
     if margen is None:
         return None, "margen_campana_no_disponible"
@@ -576,7 +626,7 @@ def _ajustar_acos_campana(
             None,
         )
     margen, cobertura = margen_ponderado_ventas(
-        campana.campaign_id, entrada.anuncios, entrada.margenes
+        campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
     )
     if margen is None:
         return None, "margen_campana_no_disponible"
@@ -715,49 +765,59 @@ def _ganadoras_detenidas(entrada: Entrada) -> tuple[Bloqueo, ...]:
 # ---------------------------------------------------------------------------
 
 
+def _resultado_condicion(propuesta: PropuestaNueva | None, motivo: str | None) -> bool | None:
+    """Traduce `(propuesta, motivo)` de una regla a la reevaluacion de cierre.
+
+    `True` = la condicion sigue; `False` = dejo de cumplirse; `None` = no se
+    pudo reevaluar (dato faltante o desfase con el API) y la propuesta abierta
+    se conserva (regla 3).
+    """
+    if propuesta is not None:
+        return True
+    return None if motivo in MOTIVOS_INDETERMINADOS else False
+
+
 def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | None:
-    """True/False si la condicion se puede reevaluar; None si falta dependencia."""
+    """True/False si la condicion se puede reevaluar; None si falta dependencia.
+
+    Un dato faltante NUNCA es una condicion incumplida: la propuesta se queda
+    abierta hasta que la fuente vuelva a permitir reevaluarla.
+    """
     if propuesta.tipo == "subir_presupuesto":
-        if not entrada.margen_disponible:
-            return None
         campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
         if campana is None:
             return False
-        propuesta_nueva, _motivo = _subir_presupuesto(entrada, campana)
-        return propuesta_nueva is not None
+        if campana.status is None:
+            return None
+        return _resultado_condicion(*_subir_presupuesto(entrada, campana))
     if propuesta.tipo == "pausar_fuga_30d":
         anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
         if anuncio is None:
             return False
-        propuesta_nueva, motivo = _pausar_fuga(entrada, anuncio)
-        if motivo in ("sin_confirmacion_api", "dato_faltante"):
+        if anuncio.ad_status is None:
             return None
-        return propuesta_nueva is not None
+        return _resultado_condicion(*_pausar_fuga(entrada, anuncio))
     if propuesta.tipo == "ajustar_acos_margen":
         if propuesta.nivel == "item":
             anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
             if anuncio is None:
                 return False
-            if not entrada.margen_disponible:
+            if anuncio.ad_status is None:
                 return None
-            propuesta_nueva, motivo = _ajustar_acos_anuncio(entrada, anuncio)
-            if motivo in ("sin_contraste_api", "desfase_api_gasto", "desfase_api_ventas"):
-                return None
-            return propuesta_nueva is not None
-        if not entrada.margen_disponible:
-            return None
+            return _resultado_condicion(*_ajustar_acos_anuncio(entrada, anuncio))
         campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
         if campana is None:
             return False
-        propuesta_nueva, _motivo = _ajustar_acos_campana(entrada, campana)
-        return propuesta_nueva is not None
-    if propuesta.tipo == "incluir_publicacion":
-        if not entrada.catalogo_disponible:
+        if campana.status is None:
             return None
+        return _resultado_condicion(*_ajustar_acos_campana(entrada, campana))
+    if propuesta.tipo == "incluir_publicacion":
         anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
         if anuncio is None or anuncio.catalogo_estado is None:
             return None
-        return anuncio.ad_status != "active"
+        # El tope de cinco no se cuenta contra si misma: una abierta solo
+        # caduca por elegibilidad, no por ocupar el cupo.
+        return _resultado_condicion(*_incluir_publicacion(entrada, anuncio, 0))
     return None
 
 
@@ -833,13 +893,23 @@ def medir_resultado_14d(
     dias: Iterable[MetricaDia],
     cerrada_el: dt.date,
     *,
+    fecha_corte: dt.date | None = None,
     dias_por_lado: int = DIAS_MEDICION,
     minimo: int = DIAS_MEDICION_MIN,
 ) -> dict[str, Any] | None:
-    """14 dias cerrados antes vs despues del cierre; `None` si falta madurez."""
+    """14 dias cerrados antes vs despues del cierre; `None` si falta madurez.
+
+    El dia del cierre queda FUERA de la ventana posterior (todavia trae el
+    efecto de antes del cambio). Con `fecha_corte` no se guarda nada hasta que
+    la ventana posterior haya cerrado completa: la medicion se escribe una
+    sola vez y no se corrige despues, asi que guardarla a medias congelaria
+    para siempre un resultado incompleto.
+    """
+    if fecha_corte is not None and fecha_corte < cerrada_el + dt.timedelta(days=dias_por_lado):
+        return None
     ordenados = sorted(dias, key=lambda d: d.fecha)
     antes = [d for d in ordenados if d.fecha < cerrada_el][-dias_por_lado:]
-    despues = [d for d in ordenados if d.fecha >= cerrada_el][:dias_por_lado]
+    despues = [d for d in ordenados if d.fecha > cerrada_el][:dias_por_lado]
     if len(_observados(antes)) < minimo or len(_observados(despues)) < minimo:
         return None
 

@@ -430,24 +430,30 @@ def test_cooldown_30_dias_tras_descarte_y_14_tras_aplicada():
     assert "subir_presupuesto:C1" in _propuestas(vieja)
 
 
-def test_medir_resultado_14d_exige_diez_dias_por_lado():
+def test_medir_resultado_14d_exige_ventana_cerrada_y_excluye_el_dia_del_cierre():
     dias = tuple(
         MetricaDia(
-            fecha=FIN - dt.timedelta(days=20 - indice),
+            fecha=FIN - dt.timedelta(days=29 - indice),
             cost=Decimal("10"),
             total_amount=Decimal("100"),
             clicks=2,
         )
-        for indice in range(21)
+        for indice in range(30)
     )
-    medicion = medir_resultado_14d(dias, FIN - dt.timedelta(days=10))
+    # Cierre hace 15 dias: la ventana posterior (14 dias DESPUES del cierre) ya
+    # cerro y el dia del cierre no cuenta como "despues".
+    medicion = medir_resultado_14d(dias, FIN - dt.timedelta(days=15), fecha_corte=FIN)
     assert medicion is not None
-    assert medicion["antes"]["dias"] == 10
-    assert medicion["despues"]["dias"] == 11
-    assert medicion["antes"]["acos"] == "10.0000"
+    assert medicion["despues"]["dias"] == 14
+    assert medicion["despues"]["acos"] == "10.0000"
+    assert medicion["antes"]["dias"] == 14
 
-    # Solo 9 dias despues del cierre: no hay madurez para medir.
-    assert medir_resultado_14d(dias, FIN - dt.timedelta(days=8)) is None
+    # Cierre hace 12 dias: aun faltan dos fechas para cerrar la ventana. Con 11
+    # dias observados NO se guarda una medicion que despues no se corrige.
+    assert medir_resultado_14d(dias, FIN - dt.timedelta(days=12), fecha_corte=FIN) is None
+
+    # Sin `fecha_corte` solo se evalua la cobertura (uso de la regla pura).
+    assert medir_resultado_14d(dias, FIN - dt.timedelta(days=12)) is not None
 
 
 def test_modo_invalido_y_freeze_decimal_a_texto():
@@ -457,3 +463,152 @@ def test_modo_invalido_y_freeze_decimal_a_texto():
     assert entrada_como_json(entrada)["campanas"][0]["budget"] == "240"
     evaluacion = evaluar_meli_ads(entrada)
     assert evaluacion_como_json(evaluacion)["politica"] == "meli_ads_v1"
+
+
+def test_cooldown_usa_la_fecha_guardada_por_el_descarte():
+    campana = _campana(dias=_dias(cost="240", ventas="1200", budget="240"))
+    anuncio = _anuncio(dias=_dias(cost="240", ventas="1200"))
+    margenes = {"MLM1": Decimal("30")}
+
+    def cooldown(descartada_hasta: dt.date | None, cerrada_el: dt.date):
+        return _entrada(
+            campanas=(campana,),
+            anuncios=(anuncio,),
+            margenes=margenes,
+            cierres_recientes=(
+                CierreReciente(
+                    tipo="subir_presupuesto",
+                    nivel="campaign",
+                    entidad_id="C1",
+                    estado="descartada",
+                    cerrada_el=cerrada_el,
+                    descartada_hasta=descartada_hasta,
+                ),
+            ),
+        )
+
+    # Descartada con plazo personalizado de 120 dias: sigue bloqueada aunque
+    # hayan pasado mas de 30 dias.
+    assert "subir_presupuesto:C1" not in _propuestas(
+        cooldown(FIN + dt.timedelta(days=80), FIN - dt.timedelta(days=40))
+    )
+    # Vencido el plazo guardado, vuelve a proponerse.
+    assert "subir_presupuesto:C1" in _propuestas(
+        cooldown(FIN - dt.timedelta(days=1), FIN - dt.timedelta(days=40))
+    )
+    # Sin fecha guardada (datos viejos) queda el cooldown de 30 dias.
+    assert "subir_presupuesto:C1" not in _propuestas(cooldown(None, FIN - dt.timedelta(days=10)))
+
+
+def test_incluir_abierta_caduca_si_pierde_stock_o_margen():
+    def abierta() -> PropuestaAbierta:
+        return PropuestaAbierta(
+            id=3,
+            tipo="incluir_publicacion",
+            nivel="item",
+            entidad_id="MLM9",
+            modo="shadow",
+            abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        )
+
+    base = {
+        "margenes": {"MLM9": Decimal("30")},
+        "ordenes_90d": {"MLM9": 3},
+        "abiertas": (abierta(),),
+    }
+    # El stock cayo por debajo del minimo: la propuesta ya no aplica y deja de
+    # ocupar el cupo de cinco.
+    sin_stock = _entrada(
+        **base,
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=3),),
+    )
+    cierres = detectar_cierres(sin_stock)
+    assert [(c.estado, c.cierre_motivo) for c in cierres] == [
+        ("obsoleta", "condicion_ya_no_se_cumple")
+    ]
+
+    # El margen de la publicacion desaparecio: NO se puede reevaluar, no caduca.
+    sin_margen = _entrada(
+        **{**base, "margenes": {}},
+        anuncios=(_anuncio("MLM9", ad_status="paused", catalogo_estado="active", stock=20),),
+    )
+    assert detectar_cierres(sin_margen) == ()
+
+
+def test_cobertura_de_margen_de_campana_usa_las_ventas_totales():
+    """Un anuncio retirado no puede inflar la cobertura (sus ventas cuentan)."""
+    campana = _campana(dias=_dias(cost="240", ventas="1200", budget="240"))
+    # El anuncio vivo solo aporta $1,000 de las $36,000 que vendio la campana.
+    poco = tuple(
+        MetricaDia(
+            fecha=FIN - dt.timedelta(days=29 - indice),
+            cost=Decimal("0"),
+            total_amount=Decimal("1000" if indice == 0 else "0"),
+            clicks=1,
+        )
+        for indice in range(30)
+    )
+    anuncio = _anuncio(dias=poco)
+    entrada = _entrada(campanas=(campana,), anuncios=(anuncio,), margenes={"MLM1": Decimal("30")})
+    assert "subir_presupuesto:C1" not in _propuestas(entrada)
+    assert evaluar_meli_ads(entrada).motivos["subir_presupuesto:C1"] == "cobertura_margen_baja"
+
+
+def test_ultimos_siete_dias_del_tope_son_calendario():
+    """Huecos recientes no dejan que topes viejos justifiquen un aumento."""
+    topped = _dias(25, cost="240", ventas="1200", budget="240", fin=FIN - dt.timedelta(days=5))
+    hueco = tuple(
+        MetricaDia(fecha=FIN - dt.timedelta(days=4) + dt.timedelta(days=indice))
+        for indice in range(5)
+    )
+    entrada = _entrada(
+        campanas=(_campana(dias=topped + hueco),),
+        anuncios=(_anuncio(dias=_dias(30, cost="240", ventas="1200")),),
+        margenes={"MLM1": Decimal("30")},
+    )
+    assert "subir_presupuesto:C1" not in _propuestas(entrada)
+    assert evaluar_meli_ads(entrada).motivos["subir_presupuesto:C1"] == "no_topa_ultima_semana"
+
+
+def test_cierre_no_caduca_cuando_no_se_puede_reevaluar():
+    """Abstenciones por dato faltante no son condiciones incumplidas."""
+    abierta = PropuestaAbierta(
+        id=5,
+        tipo="ajustar_acos_margen",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        snapshot_antes={"margen_pct": "10"},
+    )
+    # Margen global fresco, pero la publicacion no tiene margen propio.
+    sin_margen_item = _entrada(
+        campanas=(_campana(),),
+        anuncios=(_anuncio("MLM1", dias=_dias(cost="20", ventas="100")),),
+        margenes={},
+        abiertas=(abierta,),
+    )
+    assert detectar_cierres(sin_margen_item) == ()
+
+    # Cobertura insuficiente tampoco caduca una propuesta de presupuesto.
+    subir = PropuestaAbierta(
+        id=6,
+        tipo="subir_presupuesto",
+        nivel="campaign",
+        entidad_id="C1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+        snapshot_antes={"budget": "240"},
+    )
+    poca_cobertura = _entrada(
+        campanas=(_campana(dias=_dias(10, cost="240", ventas="1200", budget="240")),),
+        abiertas=(subir,),
+    )
+    assert detectar_cierres(poca_cobertura) == ()
+
+    # Una condicion realmente falsa si caduca.
+    dejo = _entrada(
+        campanas=(_campana(dias=_dias(cost="10", ventas="100")),),
+        abiertas=(subir,),
+    )
+    assert [c.estado for c in detectar_cierres(dejo)] == ["obsoleta"]

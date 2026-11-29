@@ -492,6 +492,56 @@ def test_ingesta_anuncio_ausente_y_backfill_no_vacian_la_foto():
         } == {"C1"}
 
 
+class ClientePaginasInconsistentes:
+    """Primera pagina con `total=2`; la segunda ya solo conoce 1 y viene vacia."""
+
+    def __init__(self, *, repetida: bool = False) -> None:
+        self.repetida = repetida
+        self.ultimo_estado: int | None = 200
+        self.ultimo_retry_after: float | None = None
+
+    def get(self, path: str, params: dict | None = None):
+        params = dict(params or {})
+        if path.endswith("/advertisers"):
+            return {"advertisers": [{"advertiser_id": 1, "site_id": "MLM"}]}, AHORA
+        if path.endswith("/campaigns/search"):
+            return {
+                "paging": {"total": 1},
+                "results": [{"id": "C1", "metrics": _metricas(cost="0", total="0")}],
+            }, AHORA
+        if params.get("offset") == 0:
+            return {
+                "paging": {"total": 2},
+                "results": [{"item_id": "MLM1", "metrics": _metricas()}],
+            }, AHORA
+        if self.repetida:
+            return {
+                "paging": {"total": 2},
+                "results": [{"item_id": "MLM1", "metrics": _metricas()}],
+            }, AHORA
+        return {"paging": {"total": 1}, "results": []}, AHORA
+
+
+@_skip_db
+def test_ingesta_rechaza_paginacion_con_total_inconsistente_o_identidad_repetida():
+    """Un total que baja entre paginas no es una foto: rollback y ok=false."""
+    with db_desde_template("orbit_meli_ads_pag", base=_test_dsn(), autocommit=True) as (conn, _):
+        with pytest.raises(FuenteMeliAdsError, match="inconsistente"):
+            ingestar_meli_ads(conn, ClientePaginasInconsistentes(), ahora=AHORA, dias=7)
+        assert _cuenta(conn, "meli_ads_anuncio_obs") == 0
+        assert (
+            conn.execute("SELECT ok FROM ingest_run ORDER BY id DESC LIMIT 1").fetchone()[0]
+            is False
+        )
+
+    with db_desde_template("orbit_meli_ads_pag2", base=_test_dsn(), autocommit=True) as (conn, _):
+        with pytest.raises(FuenteMeliAdsError, match="repetid"):
+            ingestar_meli_ads(
+                conn, ClientePaginasInconsistentes(repetida=True), ahora=AHORA, dias=7
+            )
+        assert _cuenta(conn, "meli_ads_anuncio_obs") == 0
+
+
 @_skip_db
 def test_ingesta_paginacion_truncada_es_rollback(monkeypatch):
     api = ApiFalsa().campana("C1").anuncio("MLM1")

@@ -265,6 +265,25 @@ BEGIN
             OLD.tipo, OLD.entidad_id, OLD.id
             USING ERRCODE = 'restrict_violation';
     END IF;
+    -- DESCARTA SOLO EL DUENO: el evaluador (`app_decide`) cierra por efecto
+    -- observado o por condicion, pero no puede firmar un descarte como si
+    -- fuera el humano. La separacion la hace cumplir la base, no solo la API.
+    IF NEW.estado = 'descartada'
+       AND NOT pg_has_role(current_user, 'app_admin', 'MEMBER') THEN
+        RAISE EXCEPTION
+            'meli_ads_propuesta %.% (%): solo el dueno (app_admin) descarta',
+            OLD.tipo, OLD.entidad_id, OLD.id
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    -- Las columnas del descarte no se escriben en un cierre que no es descarte.
+    IF (NEW.descartada_por IS DISTINCT FROM OLD.descartada_por
+        OR NEW.descartada_hasta IS DISTINCT FROM OLD.descartada_hasta)
+       AND NEW.estado <> 'descartada' THEN
+        RAISE EXCEPTION
+            'meli_ads_propuesta %.% (%): solo el descarte escribe descartada_por/'
+            'descartada_hasta', OLD.tipo, OLD.entidad_id, OLD.id
+            USING ERRCODE = 'restrict_violation';
+    END IF;
     IF NEW.estado IS DISTINCT FROM OLD.estado
        AND (OLD.estado <> 'abierta'
             OR NEW.estado NOT IN ('aplicada_observada', 'descartada', 'obsoleta')) THEN

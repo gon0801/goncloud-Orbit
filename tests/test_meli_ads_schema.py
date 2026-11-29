@@ -420,6 +420,44 @@ def test_0106_estado_actual_solo_ultima_corrida_ok():
 
 
 @_skip_db
+def test_0106_solo_admin_descarta_propuestas():
+    """El rol del evaluador no puede descartar (ni firmar) como el dueno."""
+    with db_desde_template("orbit_meli_ads_rol", base=_test_dsn(), autocommit=True) as (conn, _):
+        evaluacion_id = _evaluacion(conn)
+        propuesta_id = _propuesta(conn, evaluacion_id, modo="live")
+
+        conn.execute("SET ROLE app_decide")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="app_admin"):
+            conn.execute(
+                "UPDATE meli_ads_propuesta SET estado = 'descartada', cerrada_el = %s,"
+                " descartada_por = 'falso', descartada_hasta = %s WHERE id = %s",
+                (T1, AYER, propuesta_id),
+            )
+        # El cierre que SI le toca al evaluador sigue permitido.
+        conn.execute(
+            "UPDATE meli_ads_propuesta SET estado = 'obsoleta', cerrada_el = %s,"
+            " cierre_motivo = 'cambio_modo' WHERE id = %s",
+            (T1, propuesta_id),
+        )
+        conn.execute("RESET ROLE")
+
+        segunda = _propuesta(conn, evaluacion_id, modo="live")
+        conn.execute("SET ROLE app_admin")
+        conn.execute(
+            "UPDATE meli_ads_propuesta SET estado = 'descartada', cerrada_el = %s,"
+            " descartada_por = 'david', descartada_hasta = %s WHERE id = %s",
+            (T1, AYER, segunda),
+        )
+        conn.execute("RESET ROLE")
+        assert (
+            conn.execute(
+                "SELECT descartada_por FROM meli_ads_propuesta WHERE id = %s", (segunda,)
+            ).fetchone()[0]
+            == "david"
+        )
+
+
+@_skip_db
 def test_0106_propuesta_transiciones_inmutabilidad_y_unica_abierta():
     with db_desde_template("orbit_meli_ads_prop", base=_test_dsn(), autocommit=True) as (conn, _):
         evaluacion_id = _evaluacion(conn)

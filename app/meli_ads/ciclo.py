@@ -109,7 +109,9 @@ SELECT DISTINCT ON (item_id) item_id, estado, stock, observed_at
 _SQL_LEDGER = """
 SELECT l.external_id, count(*), max(le.observed_at)
   FROM ledger_event le
-  JOIN listing l ON l.product_id = le.product_id AND l.platform = 'meli'
+  JOIN ledger_event_atribucion a
+    ON a.ledger_event_id = le.id AND a.platform = 'meli'
+  JOIN listing l ON l.id = a.listing_id AND l.platform = 'meli'
  WHERE le.platform = 'meli' AND le.kind = 'sale'
    AND le.event_date BETWEEN %s AND %s
  GROUP BY l.external_id
@@ -124,10 +126,11 @@ SELECT id, tipo, nivel, entidad_id, modo, abierta_el, snapshot_antes, valores_su
 """
 _SQL_CIERRES_RECIENTES = """
 SELECT tipo, nivel, entidad_id, estado,
-       (cerrada_el AT TIME ZONE 'America/Mexico_City')::date
+       (cerrada_el AT TIME ZONE 'America/Mexico_City')::date,
+       descartada_hasta
   FROM meli_ads_propuesta
  WHERE estado <> 'abierta' AND modo = %s AND cerrada_el IS NOT NULL
-   AND cerrada_el >= %s
+   AND (cerrada_el >= %s OR descartada_hasta >= %s)
 """
 _SQL_EVALUACION = """
 INSERT INTO meli_ads_evaluacion (fecha_corte, decided_at, modo, politica, entrada, resultado)
@@ -347,6 +350,7 @@ def _lee_entrada(
             entidad_id=fila[2],
             estado=fila[3],
             cerrada_el=fila[4],
+            descartada_hasta=fila[5],
         )
         for fila in conn.execute(
             _SQL_CIERRES_RECIENTES,
@@ -354,6 +358,7 @@ def _lee_entrada(
                 modo,
                 dt.datetime.combine(fecha_corte, dt.time.min, tzinfo=dt.UTC)
                 - dt.timedelta(days=DIAS_CIERRES_RECIENTES),
+                fecha_corte,
             ),
         )
     )
@@ -415,7 +420,7 @@ def _persiste(
     return evaluacion_id
 
 
-def _mide(conn: psycopg.Connection, ahora: dt.datetime, modo: str) -> int:
+def _mide(conn: psycopg.Connection, ahora: dt.datetime, fecha_corte: dt.date, modo: str) -> int:
     """Medicion 14d de lo ya aplicado, guardada UNA vez por propuesta."""
     mediciones = 0
     for propuesta_id, nivel, entidad_id, cerrada_el in conn.execute(_SQL_POR_MEDIR, (modo,)):
@@ -426,7 +431,7 @@ def _mide(conn: psycopg.Connection, ahora: dt.datetime, modo: str) -> int:
             politica.MetricaDia(fecha=fecha, cost=cost, total_amount=total, clicks=clicks)
             for fecha, cost, total, clicks in conn.execute(sql, (entidad_id, desde, hasta))
         )
-        medicion = politica.medir_resultado_14d(dias, cerrada_el)
+        medicion = politica.medir_resultado_14d(dias, cerrada_el, fecha_corte=fecha_corte)
         if medicion is None:
             continue
         conn.execute(_SQL_MIDE, (Json(medicion), ahora, propuesta_id))
@@ -462,5 +467,5 @@ def ejecutar_ciclo_meli_ads(conn: psycopg.Connection, *, ahora: dt.datetime) -> 
         resumen["evaluacion_id"] = _persiste(conn, ahora, modo, entrada, evaluacion)
         resumen["propuestas"] = len(evaluacion.propuestas)
         resumen["cierres"] = len(evaluacion.cierres)
-        resumen["mediciones"] = _mide(conn, ahora, modo)
+        resumen["mediciones"] = _mide(conn, ahora, fecha_corte, modo)
     return resumen

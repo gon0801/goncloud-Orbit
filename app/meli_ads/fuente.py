@@ -140,8 +140,15 @@ class FuenteMeliAds:
         raise FuenteMeliAdsError(f"Product Ads: sin respuesta en {path}")  # inalcanzable
 
     def _pagina(self, path: str, params: dict) -> list[dict]:
-        """Pagina COMPLETA; una paginacion truncada aborta la corrida."""
+        """Pagina COMPLETA y COHERENTE; cualquier inconsistencia aborta la corrida.
+
+        Un total que cambia entre paginas, mas resultados que el total o una
+        identidad repetida significan que la foto se movio mientras se leia:
+        aceptarla dejaria fuera una entidad activa y una corrida posterior la
+        tomaria como retirada (una pausa se cerraria como aplicada sin serlo).
+        """
         resultados: list[dict] = []
+        vistos: set[str] = set()
         total: int | None = None
         for _ in range(self._max_paginas):
             datos = self._get(path, {**params, "limit": LIMITE_PAGINA, "offset": len(resultados)})
@@ -150,10 +157,36 @@ class FuenteMeliAds:
                 raise FuenteMeliAdsError(f"Product Ads {path}: respuesta sin lista de resultados")
             if any(not isinstance(fila, dict) for fila in crudos):
                 raise FuenteMeliAdsError(f"Product Ads {path}: resultado no-objeto")
-            total = _total_pagina(datos)
+            for fila in crudos:
+                identidad = fila.get("item_id") or fila.get("id")
+                if isinstance(identidad, bool) or identidad is None:
+                    continue
+                texto = str(identidad).strip()
+                if not texto:
+                    continue
+                if texto in vistos:
+                    raise FuenteMeliAdsError(
+                        f"paginacion con identidad repetida en {path}: {texto}"
+                    )
+                vistos.add(texto)
+            paginas_total = _total_pagina(datos)
+            if paginas_total is not None:
+                if total is None:
+                    total = paginas_total
+                elif paginas_total != total:
+                    raise FuenteMeliAdsError(
+                        f"paginacion inconsistente en {path}: el total paso de {total}"
+                        f" a {paginas_total}"
+                    )
             resultados.extend(crudos)
-            if total is not None and len(resultados) >= total:
-                return resultados
+            if total is not None:
+                if len(resultados) > total:
+                    raise FuenteMeliAdsError(
+                        f"paginacion inconsistente en {path}: {len(resultados)} resultados"
+                        f" sobre un total de {total}"
+                    )
+                if len(resultados) == total:
+                    return resultados
             if not crudos:
                 break
         raise FuenteMeliAdsError(

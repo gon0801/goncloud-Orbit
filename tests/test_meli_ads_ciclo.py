@@ -27,7 +27,7 @@ from psycopg.types.json import Json
 from test_fabrica_f2 import _skip_db
 from test_schema import _test_dsn
 
-from app.meli_ads.ciclo import ejecutar_ciclo_meli_ads, margen_publicacion
+from app.meli_ads.ciclo import _lee_ledger, ejecutar_ciclo_meli_ads, margen_publicacion
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
 AYER = dt.date(2026, 11, 28)
@@ -485,7 +485,8 @@ def test_ciclo_mide_14d_una_sola_vez():
         # 28 dias de metricas del anuncio: 14 antes y 14 despues del cierre.
         _anuncio(conn, run_id, cost="10", ventas="100", dias=30)
         evaluacion_id = _evaluacion(conn)
-        cerrada_el = AHORA - dt.timedelta(days=14)
+        # Cierre hace 15 dias: la ventana posterior de 14 dias ya cerro.
+        cerrada_el = AHORA - dt.timedelta(days=15)
         propuesta_id = _propuesta(
             conn,
             evaluacion_id,
@@ -505,6 +506,84 @@ def test_ciclo_mide_14d_una_sola_vez():
         # La segunda corrida no la vuelve a medir (el trigger lo impediria).
         segunda = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
         assert segunda["mediciones"] == 0
+
+
+def _ledger_venta(
+    conn: psycopg.Connection, product_id: int, listing_id: int | None, *, importe: str = "500"
+) -> None:
+    run_id = conn.execute(
+        "INSERT INTO ingest_run (source) VALUES ('prueba_ledger') RETURNING id"
+    ).fetchone()[0]
+    evento = conn.execute(
+        "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity, amount,"
+        " amount_currency, ingest_run_id)"
+        " VALUES ('meli', 'sale', %s, %s, 1, %s, 'MXN', %s) RETURNING id",
+        (AYER, product_id, Decimal(importe), run_id),
+    ).fetchone()[0]
+    if listing_id is not None:
+        conn.execute(
+            "INSERT INTO ledger_event_atribucion (ledger_event_id, platform, listing_id,"
+            " resuelto_por, ingest_run_id) VALUES (%s, 'meli', %s, 'externo_unico', %s)",
+            (evento, listing_id, run_id),
+        )
+
+
+def _producto_con_dos_publicaciones(conn: psycopg.Connection) -> tuple[int, int, int]:
+    product_id = conn.execute(
+        "INSERT INTO product (odoo_sku, name) VALUES ('SKU-DOS', 'Producto') RETURNING id"
+    ).fetchone()[0]
+    ids = []
+    for item_id in ("MLMA", "MLMB"):
+        ids.append(
+            conn.execute(
+                "INSERT INTO listing (product_id, platform, external_id) VALUES (%s, 'meli', %s)"
+                " RETURNING id",
+                (product_id, item_id),
+            ).fetchone()[0]
+        )
+    return product_id, ids[0], ids[1]
+
+
+@_skip_db
+def test_ledger_cuenta_ordenes_por_publicacion_atribuida():
+    """Una venta atribuida a A no acredita ordenes a B (mismo producto)."""
+    with db_desde_template("orbit_meli_ledger", base=_test_dsn(), autocommit=True) as (conn, _):
+        product_id, listing_a, _listing_b = _producto_con_dos_publicaciones(conn)
+        _ledger_venta(conn, product_id, listing_a, importe="500")
+        # Una venta sin atribucion es ambigua: no se acredita a nadie.
+        _ledger_venta(conn, product_id, None, importe="400")
+
+        ordenes, disponible = _lee_ledger(conn, AHORA, AYER)
+        assert disponible is True
+        assert ordenes == {"MLMA": 1}
+
+
+@_skip_db
+def test_ciclo_no_mide_antes_de_cerrar_la_ventana_de_14d():
+    with db_desde_template("orbit_meli_c_ventana", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _campana(conn, run_id, cost="10", ventas="100")
+        _anuncio(conn, run_id, dias=30)
+        evaluacion_id = _evaluacion(conn)
+        # Cierre hace 12 dias: la ventana posterior (14 dias) aun no cerro.
+        temprana = _propuesta(
+            conn,
+            evaluacion_id,
+            tipo="pausar_fuga_30d",
+            entidad_id="MLM1",
+            estado="aplicada_observada",
+            cerrada_el=AHORA - dt.timedelta(days=12),
+            cierre_motivo="anuncio_retirado",
+        )
+        resultado = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+        assert resultado["mediciones"] == 0
+        assert (
+            conn.execute(
+                "SELECT medicion_14d FROM meli_ads_propuesta WHERE id = %s", (temprana,)
+            ).fetchone()[0]
+            is None
+        )
 
 
 @_skip_db

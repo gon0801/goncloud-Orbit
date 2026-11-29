@@ -106,8 +106,9 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     "app/etiquetas.py": 1077,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
-    # MELI ADS 01 M3: techo congelado del motor puro de propuestas.
-    "app/meli_ads/politica.py": 960,
+    # MELI ADS 01 M3: techo congelado del motor puro de propuestas (incluye la
+    # reevaluacion tri-estado de cierres y la ventana 14d que exige el cierre).
+    "app/meli_ads/politica.py": 1034,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
     "app/config_write.py": 918,
