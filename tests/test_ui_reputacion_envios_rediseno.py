@@ -98,6 +98,24 @@ def test_css_envios_movil_reordena_la_tarjeta_y_oculta_columnas():
         assert token in css, token
 
 
+def test_css_envios_ventanas_intermedias_no_recortan_paquetes():
+    """Con barra lateral y rail, a 1024 px el panel solo tiene ~532 px: las
+    cuatro columnas pedian ~814 px y la tarjeta recorta la columna Paquete
+    (`overflow: hidden` de `.tarjeta-lista`), ocultando guia y transportista.
+    La tarjeta debe bajar de columnas por el ancho del panel, no solo por el
+    viewport movil."""
+    css = _css("envios.css")
+    assert "container-type: inline-size" in css
+    umbral = re.search(r"@container\s+envios-lista\s*\(max-width:\s*(\d+)px\)", css)
+    assert umbral, "falta el container query del panel de envios"
+    assert int(umbral.group(1)) > 640, "el umbral debe cubrir ventanas intermedias"
+    # La variante intermedia usa dos columnas y reordena la tarjeta.
+    tramo = css[umbral.start() :]
+    assert "grid-template-columns" in tramo
+    assert '"pedido estado"' in tramo and '"producto producto"' in tramo
+    assert ".envio-paquete { grid-area: paquete; }" in tramo
+
+
 # ---------------------------------------------------------------------------
 # Reputacion renderizada (sin Postgres)
 # ---------------------------------------------------------------------------

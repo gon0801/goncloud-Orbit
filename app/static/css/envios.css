@@ -30,8 +30,11 @@ body[data-pantalla="envios"] .envios-vista { min-width: 0; }
 .envios-filtros select { min-width: 0; max-width: 220px; }
 .envios-filtros .envios-filtros-buscar input { width: 100%; }
 
-/* Lista: encabezado de columnas en escritorio y tarjetas reordenables. */
-.envios-panel { min-width: 0; }
+/* Lista: encabezado de columnas en escritorio y tarjetas reordenables.
+   El panel es el contenedor de consulta: su ancho ya descuenta barra
+   lateral, rail y relleno, que es lo que de verdad decide si caben las
+   cuatro columnas. */
+.envios-panel { min-width: 0; container-type: inline-size; container-name: envios-lista; }
 .envios-panel .rep-cab { gap: 10px; }
 .envio-encabezado,
 .envio-tarjeta { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(220px, 1.45fr) 160px minmax(180px, 1fr); gap: 16px; }
@@ -67,6 +70,29 @@ body[data-pantalla="envios"] .envios-vista { min-width: 0; }
 .envio-detalle-cuerpo p { margin: 7px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
 .envios-paginas { display: flex; justify-content: space-between; margin-top: 2px; }
+
+/* Ventanas intermedias (entre movil y escritorio ancho): si el panel no
+   alcanza para las cuatro columnas (~850 px de contenido), la tarjeta baja
+   a dos. Sin esto, `.tarjeta-lista` recorta la columna Paquete y el usuario
+   pierde guia y transportista. Se mide el panel, no la ventana. */
+@container envios-lista (max-width: 880px) {
+  .envio-encabezado { display: none; }
+  .envio-tarjeta {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "pedido estado"
+      "producto producto"
+      "paquete paquete"
+      "detalle detalle";
+    gap: 6px 12px;
+    align-items: start;
+  }
+  .envio-pedido { grid-area: pedido; }
+  .envio-estado { grid-area: estado; }
+  .envio-producto { grid-area: producto; }
+  .envio-paquete { grid-area: paquete; }
+  .envio-detalle { grid-area: detalle; }
+}
 
 @media (max-width: 40rem) {
   /* Sin columnas: la tarjeta baja a dos columnas y el pedido comparte la
