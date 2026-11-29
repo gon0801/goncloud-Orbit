@@ -138,14 +138,14 @@
   </div>
   <div class="actions-card">
     {% for item in vista.que_revisar %}
-    <div class="action-row">
+    <div class="action-row pendientes-fila">
       <span class="action-rank">{{ loop.index }}</span>
       <div class="action-body">
         <div class="action-title">{{ item.titulo }}</div>
         {% call ux.texto_extensible('action-desc') %}{{ item.evidencia }}{% endcall %}
         {% if item.caveat %}<div class="action-caveat">{{ item.caveat }}</div>{% endif %}
       </div>
-      <div class="action-links">
+      <div class="action-links pendientes-enlaces">
         {% for texto_link, href_link in item.enlaces %}
         <a class="action-link" href="{{ href_link }}">{{ texto_link }}</a>
         {% endfor %}

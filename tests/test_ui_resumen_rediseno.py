@@ -7,7 +7,7 @@ nota de huecos en la grafica, orden de columnas de canales y jerarquia movil.
 
 import re
 
-from test_ui_resumen_a2 import _ctx_con_canales
+from test_ui_resumen_a2 import _ctx_con_canales, _ctx_una_serie_sin_venta
 
 from app import ui
 
@@ -103,6 +103,32 @@ def test_que_revisar_con_conteo_sin_perder_el_bloque_de_pendientes():
     assert "Pendientes de revisión" in bloque.group(0)
     assert "Qué revisar" in bloque.group(0)
     assert 'class="pendientes-count"' in bloque.group(0)
+
+
+def test_pendientes_con_dos_enlaces_dejan_ancho_para_la_evidencia():
+    """Amazon MX/US traen dos enlaces; en la tarjeta lateral deben bajar a su
+    propia fila para no dejar la columna de la evidencia en cero."""
+    contexto = _ctx_una_serie_sin_venta(3, "10.0000")
+    html = _render(contexto)
+    bloque = re.search(
+        r'<section class="resumen-pendientes superficie".*?</section>',
+        html,
+        re.S,
+    )
+    assert bloque is not None
+    assert bloque.group(0).count('class="action-link"') == 2
+    assert 'class="action-row pendientes-fila"' in bloque.group(0)
+    assert 'class="action-links pendientes-enlaces"' in bloque.group(0)
+    assert "Ver gasto sin venta" in bloque.group(0)
+    assert "Búsquedas que gastan sin vender" in bloque.group(0)
+
+    escritorio = _bloque_media(_css(), "@media (min-width: 40.0625rem)")
+    fila = re.search(r"\.resumen-pendientes \.pendientes-fila\s*\{([^}]+)\}", escritorio)
+    enlaces = re.search(r"\.resumen-pendientes \.pendientes-enlaces\s*\{([^}]+)\}", escritorio)
+    assert fila is not None and "grid-template-columns: 28px minmax(0, 1fr)" in fila.group(1)
+    assert enlaces is not None
+    assert "grid-column: 2" in enlaces.group(1)
+    assert "grid-row: 2" in enlaces.group(1)
 
 
 def test_movil_prioriza_pendientes_y_conserva_el_orden_de_escritorio():

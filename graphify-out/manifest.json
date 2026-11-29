@@ -5877,9 +5877,9 @@
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/resumen.md": {
-    "mtime": 1795923576.672434,
-    "seen": 1795923637.347711,
-    "ast_hash": "5d7eed5cf894dea54d31990b732715e7",
+    "mtime": 1795923933.5133755,
+    "seen": 1795924014.1960042,
+    "ast_hash": "d3fa0fa024920d3ef944e20c0cdd51c5",
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/salud.md": {
@@ -6045,9 +6045,9 @@
     "semantic_hash": ""
   },
   "app/templates/resumen.html": {
-    "mtime": 1795923573.3896785,
-    "seen": 1795923637.348182,
-    "ast_hash": "deb8895333015585cb1ba4233f962a85",
+    "mtime": 1795923941.0648184,
+    "seen": 1795924014.196501,
+    "ast_hash": "54d98f4ba6b72f30b8478238064bd809",
     "semantic_hash": ""
   },
   "app/templates/ruido.html": {
@@ -20775,9 +20775,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_resumen_rediseno.py": {
-    "mtime": 1795923545.4780953,
-    "seen": 1795923637.3467982,
-    "ast_hash": "79a207c2a1f98f0d2b76813038e90123",
+    "mtime": 1795923941.1052773,
+    "seen": 1795924014.195009,
+    "ast_hash": "4ae156115ee11e94b3e4797d97a83471",
     "semantic_hash": ""
   }
 }

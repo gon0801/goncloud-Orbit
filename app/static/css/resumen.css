@@ -229,6 +229,21 @@ details.custom-range[open] > summary {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* En escritorio la tarjeta es lateral y angosta. Amazon MX y US traen dos
+   enlaces en el diagnostico de gasto sin venta; con las tres columnas
+   compartidas la evidencia se queda sin ancho y se monta sobre los enlaces.
+   Aqui los enlaces bajan a su propia fila y la evidencia conserva el ancho. */
+@media (min-width: 40.0625rem) {
+  .resumen-pendientes .pendientes-fila {
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: start;
+  }
+  .resumen-pendientes .pendientes-enlaces {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 6px;
+  }
+}
 .actions-card {
   background: transparent;
   border: 0;
