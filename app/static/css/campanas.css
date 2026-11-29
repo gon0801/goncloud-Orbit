@@ -236,6 +236,8 @@ body[data-pantalla="campanas"] h2 {
 /* --- Lista agrupada ---------------------------------------------------- */
 
 .campanas-lista {
+  container-type: inline-size;
+  container-name: lista-campanas;
   padding: 4px 18px 10px;
 }
 
@@ -524,7 +526,44 @@ body[data-pantalla="campanas"] h2 {
   padding: 12px 0 16px;
 }
 
-/* --- Celular: fila compacta de dos lineas ------------------------------ */
+/* La lista decide por su propio ancho, no por el de la ventana: con el rail de
+   190 px y el sidebar, a 1024 px la cuadricula de 6 columnas deja la identidad
+   en cero. Bajo 700 px de lista manda la fila compacta de dos lineas. */
+@container lista-campanas (max-width: 700px) {
+  .tabla-cabecera,
+  .fila-campana .fila-identidad,
+  .fila-campana .fila-cifra {
+    display: none;
+  }
+  .fila-campana {
+    display: block;
+    padding: 12px 0;
+  }
+  .fila-compacta-movil {
+    display: block;
+  }
+  .fila-compacta-linea {
+    gap: 10px;
+  }
+  .fila-compacta-entidad {
+    font-size: 14px;
+  }
+  .fila-compacta-importe {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .fila-compacta-contexto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 3px 0 0;
+    color: var(--o-ink3);
+    font-size: 12px;
+  }
+}
+
+/* --- Celular: tarjeta y cabecera de la lista --------------------------- */
 
 @media (max-width: 40rem) {
   .aviso-inmaduro {
@@ -575,38 +614,5 @@ body[data-pantalla="campanas"] h2 {
   }
   .contador-campanas {
     margin-top: 8px;
-  }
-
-  /* La tabla heredada desaparece: la fila compacta es la unica lectura. */
-  .tabla-cabecera,
-  .fila-campana .fila-identidad,
-  .fila-campana .fila-cifra {
-    display: none;
-  }
-  .fila-campana {
-    display: block;
-    padding: 12px 0;
-  }
-  .fila-compacta-movil {
-    display: block;
-  }
-  .fila-compacta-linea {
-    gap: 10px;
-  }
-  .fila-compacta-entidad {
-    font-size: 14px;
-  }
-  .fila-compacta-importe {
-    font-size: 17px;
-    font-weight: 700;
-  }
-  .fila-compacta-contexto {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
-    margin: 3px 0 0;
-    color: var(--o-ink3);
-    font-size: 12px;
   }
 }

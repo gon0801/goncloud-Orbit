@@ -3698,9 +3698,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_tema.py": {
-    "mtime": 1795923322.6268737,
-    "seen": 1795923489.988155,
-    "ast_hash": "7b116bacaa61343b82e48b8288484293",
+    "mtime": 1795923878.5242891,
+    "seen": 1795924000.202463,
+    "ast_hash": "a50b4e40e7a67224516b2a325700ac97",
     "semantic_hash": ""
   },
   "tests/test_verify_orbit.py": {
@@ -4005,9 +4005,9 @@
     "semantic_hash": ""
   },
   "app/ui_campanas.py": {
-    "mtime": 1795923322.6264336,
-    "seen": 1795923489.987572,
-    "ast_hash": "b2484c706a0716b1ba0d93cbe748448b",
+    "mtime": 1795923516.2571611,
+    "seen": 1795924000.18391,
+    "ast_hash": "efe359eda2cb802bb020d89650714054",
     "semantic_hash": ""
   },
   "docs/evidencia/auto-03/ejecucion/E/drive-productos/04-productos-mx.json": {
@@ -5829,9 +5829,9 @@
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/campanas.md": {
-    "mtime": 1795923460.167948,
-    "seen": 1795923489.9881809,
-    "ast_hash": "7c410adf298b62d3830a9f7db4d38ae8",
+    "mtime": 1795923882.2395008,
+    "seen": 1795924000.204035,
+    "ast_hash": "1bbc01a0576f4cba0c7a39b764c4dc93",
     "semantic_hash": ""
   },
   ".cursor/skills/verify-orbit/features/contribucion.md": {
@@ -5967,9 +5967,9 @@
     "semantic_hash": ""
   },
   "app/templates/campanas.html": {
-    "mtime": 1795923322.626272,
-    "seen": 1795923489.988199,
-    "ast_hash": "bb1b6fbb766a0ecf01711965b5b8b957",
+    "mtime": 1795923872.9160135,
+    "seen": 1795924000.204677,
+    "ast_hash": "2948276380dd45ca8ae213fdab52f15c",
     "semantic_hash": ""
   },
   "app/templates/contribucion.html": {
@@ -20775,9 +20775,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_campanas_rediseno.py": {
-    "mtime": 1795923439.4840245,
-    "seen": 1795923489.988148,
-    "ast_hash": "e18efd70468865de008c119008d2df66",
+    "mtime": 1795923892.1583042,
+    "seen": 1795924000.202164,
+    "ast_hash": "620ae2bc5f32cd80137ba7de10dac4eb",
     "semantic_hash": ""
   }
 }

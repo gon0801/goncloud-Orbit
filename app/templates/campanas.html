@@ -18,6 +18,9 @@
 {% if vista.dir %}{% set _ = params_comunes.append("dir=" ~ vista.dir) %}{% endif %}
 {% if vista.vista_rapida != "todas" %}{% set _ = params_comunes.append("vista=" ~ vista.vista_rapida) %}{% endif %}
 {% set sufijo_comun = ("&" ~ (params_comunes | join("&"))) if params_comunes else "" %}
+{# Con un filtro de filas activo la consulta solo trae la plataforma elegida:
+   el resto no se puede contar y su opcion no anuncia un conteo inventado. #}
+{% set filas_filtradas = vista.filtros.plataforma or vista.filtros.estado or vista.filtros.nombre or vista.filtros.procedencia or vista.filtros.cost or vista.filtros.revenue or vista.filtros.clicks or vista.filtros.acos or vista.filtros.target %}
 
 <p class="aviso-inmaduro">Los últimos 8 días todavía pueden cambiar: Amazon sigue sumando ventas a esos días.{% if presentacion.hay_meli %} Mercado Libre cierra sus cifras uno o dos días después.{% endif %}</p>
 
@@ -26,7 +29,7 @@
   {% for clave in vista.plataformas %}
   {% set coincidencias = presentacion.tarjetas | selectattr("clave", "equalto", clave) | list %}
   {% set tarjeta = coincidencias[0] if coincidencias else none %}
-  {% set detalle = (tarjeta.moneda ~ " · " ~ (tarjeta.n | numero) ~ (" campaña" if tarjeta.n == 1 else " campañas")) if tarjeta else "sin campañas" %}
+  {% set detalle = (tarjeta.moneda ~ " · " ~ (tarjeta.n | numero) ~ (" campaña" if tarjeta.n == 1 else " campañas")) if tarjeta else ("sin campañas" if not filas_filtradas else "") %}
   {% set _ = selector_plataformas.append({
     "id": clave,
     "nombre": clave | etiqueta("plataforma"),

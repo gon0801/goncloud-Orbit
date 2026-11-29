@@ -171,9 +171,10 @@ def test_campanas_filas_moviles_compactas_de_dos_lineas(monkeypatch):
     assert "sin ventas" in html
 
     css = _CSS.read_text(encoding="utf-8")
-    movil = css.split("@media (max-width: 40rem)", 1)[1]
-    assert re.search(r"\.fila-campana \.fila-cifra\s*\{[^}]*display:\s*none", movil)
-    assert re.search(r"\.fila-compacta-movil\s*\{[^}]*display:\s*block", movil)
+    # La lista decide por su ancho (tableta incluida), no solo por la ventana.
+    compacta = css.split("@container lista-campanas (max-width: 700px)", 1)[1]
+    assert re.search(r"\.fila-campana \.fila-cifra\s*\{[^}]*display:\s*none", compacta)
+    assert re.search(r"\.fila-compacta-movil\s*\{[^}]*display:\s*block", compacta)
 
     # Sin actividad: el importe clave es el gasto 0 (dato), no un hueco.
     inactiva = _item("Inactiva US", cost="0.0000", revenue="0.0000", acos=None)
@@ -211,6 +212,34 @@ def test_campanas_meta_ausente_es_guion_y_el_rango_conserva_su_dato(monkeypatch)
 
     assert '<b class="num">—</b><span>Meta</span>' in html
     assert "28.00–29.50 %" in html
+
+
+def _opcion_rail(rail: str, clave: str) -> str:
+    patron = rf'<a href="/campanas\?plataforma={clave}(?:&amp;[^"]*)?"[\s\S]*?</a>'
+    hallado = re.search(patron, rail)
+    assert hallado is not None, clave
+    return hallado.group(0)
+
+
+def test_campanas_selector_no_inventa_conteos_de_plataformas_no_evaluadas(monkeypatch):
+    """Con un filtro activo solo se cargan las filas de una plataforma: las
+    demas no se pueden contar y no deben anunciarse como «sin campañas»."""
+    items = [
+        _item("Alfa MX", plataforma="amazon_mx"),
+        _item("Beta US"),
+    ]
+    sin_filtro = _rail(_render(monkeypatch, items))
+    assert "1 campaña" in _opcion_rail(sin_filtro, "amazon_mx")
+    assert "1 campaña" in _opcion_rail(sin_filtro, "amazon_us")
+    assert "sin campañas" in _opcion_rail(sin_filtro, "meli")
+
+    filtrado = _rail(_render(monkeypatch, items, plataforma="amazon_us"))
+    assert "sin campañas" not in _opcion_rail(filtrado, "amazon_mx")
+    assert "sin campañas" not in _opcion_rail(filtrado, "meli")
+    assert "1 campaña" in _opcion_rail(filtrado, "amazon_us")
+
+    con_busqueda = _rail(_render(monkeypatch, items, nombre="Beta"))
+    assert "sin campañas" not in _opcion_rail(con_busqueda, "amazon_mx")
 
 
 def test_campanas_conserva_filtros_busqueda_orden_y_accion(monkeypatch):
