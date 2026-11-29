@@ -424,6 +424,34 @@ def test_css_responsive_y_tokens_de_tema():
     assert ".settings-campos" in settings
 
 
+def test_settings_css_no_apila_en_columna_checks_ni_radios():
+    """La regla de columna se limita a label.form-campo.
+
+    Con un selector amplio como `.settings-campos label` (0,2,2) ganaba a
+    `.settings-check`/`.settings-radio` (0,2,1) y apilaba en columna el
+    checkbox de Margen/Enabled y los radios de temporada.
+    """
+    css = (RAIZ / "static" / "css" / "settings.css").read_text(encoding="utf-8")
+    assert 'body[data-pantalla="settings"] label.form-campo {' in css
+    for amplio in (
+        'body[data-pantalla="settings"] .settings-campos label,',
+        'body[data-pantalla="settings"] .settings-temporada label,',
+        'body[data-pantalla="settings"] .settings-token label {',
+    ):
+        assert amplio not in css, f"selector de columna demasiado amplio: {amplio}"
+    columna = re.search(
+        r'body\[data-pantalla="settings"\] label\.form-campo \{(.*?)\}', css, re.DOTALL
+    )
+    assert columna is not None and "flex-direction: column" in columna.group(1)
+    control = re.search(
+        r'body\[data-pantalla="settings"\] \.settings-check,\s*'
+        r'body\[data-pantalla="settings"\] \.settings-radio \{(.*?)\}',
+        css,
+        re.DOTALL,
+    )
+    assert control is not None and "flex-direction: row" in control.group(1)
+
+
 def test_salud_y_settings_sin_css_ni_js_inline():
     for nombre in ("salud.html", "settings.html"):
         fuente = (RAIZ / "templates" / nombre).read_text(encoding="utf-8")
