@@ -1,0 +1,65 @@
+/* Reputacion (bloque 6B): jerarquia del mockup aprobado sobre los
+   componentes compartidos del bloque 1. Todo el color sale de los tokens
+   de dashboard.css, asi que dia y noche se heredan sin duplicar paleta.
+   El rail y la hoja inferior vienen de _selector_plataforma.html. */
+
+body[data-pantalla="reputacion"] .reputacion-vista { min-width: 0; }
+
+/* Resumen: rating grande + tres metricas, en una sola superficie. */
+.rep-resumen { display: grid; grid-template-columns: minmax(180px, 0.9fr) minmax(0, 2fr); gap: 18px; align-items: center; background: var(--surface); border: 1px solid var(--line); }
+.rep-resumen-principal { min-width: 0; }
+.rep-resumen-et { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.rep-rating-grande { margin: 0; color: var(--accent); font-size: 30px; font-weight: 750; line-height: 1.1; letter-spacing: -.03em; }
+.rep-rating-de { margin-left: 2px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.rep-resumen-contexto { margin: 4px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.rep-resumen-metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin: 0; }
+.rep-resumen-metricas dt { margin: 0; color: var(--muted); font-size: 11px; }
+.rep-resumen-metricas dd { margin: 2px 0 0; color: var(--ink); font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.rep-resumen-metricas .rep-metrica-acento { color: var(--accent); }
+.rep-resumen-metricas .rep-metrica-alerta { color: var(--bad); }
+.rep-metrica-nota { color: var(--muted) !important; font-size: 10.5px !important; font-weight: 400 !important; overflow-wrap: anywhere; }
+
+/* Paneles: la superficie y el borde vienen de .tarjeta-lista; aqui solo se
+   ajusta el ritmo vertical y se evita que una celda larga rompa el ancho. */
+.rep-panel { min-width: 0; }
+.rep-panel .rep-cab { gap: 10px; }
+.rep-panel .rep-cab h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.rep-cuenta-panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.rep-panel .rep-toolbar { flex: 1 1 320px; min-width: 0; }
+.rep-panel .rep-toolbar input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.rep-panel .rep-nota { margin-left: 0; }
+.rep-panel .rep-fila { min-width: 0; }
+.rep-panel .rep-crece { min-width: 0; overflow-wrap: anywhere; }
+.rep-panel .rep-msg { overflow-wrap: anywhere; }
+
+/* Filas compactas de movil: se ocultan en escritorio y sustituyen a la
+   tabla por debajo de 40rem, con la entidad y la cifra en la 1a linea. */
+.rep-lista-movil { display: none; }
+
+@media (max-width: 40rem) {
+  /* Sin tabla: cero scroll horizontal en 390 px. */
+  body[data-pantalla="reputacion"] .tabla-scroll { display: none; }
+  body[data-pantalla="reputacion"] .tabla-reputacion { display: none; }
+  .rep-lista-movil { display: block; }
+  .rep-resumen { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px; }
+  .rep-rating-grande { font-size: 26px; }
+  .rep-resumen-metricas { gap: 10px 14px; }
+  .rep-resumen-metricas dd { font-size: 18px; }
+  .rep-panel { margin-bottom: 12px; }
+  .rep-panel .rep-cab { padding: 12px 14px; }
+  .rep-panel .rep-toolbar { flex-basis: 100%; }
+  .rep-panel .rep-toolbar input[type="search"],
+  .rep-panel .rep-toolbar select { flex: 1 1 100%; max-width: none; min-width: 0; }
+  .rep-panel .rep-toolbar .accion-primaria { flex: 1 1 100%; }
+  .rep-fila { padding: 12px 14px; flex-wrap: wrap; }
+  .rep-fila .rep-tiempo { margin-left: 0; }
+  .rep-grid { grid-template-columns: minmax(0, 1fr); }
+  .rep-grid > .tarjeta-lista { margin-bottom: 0; }
+  .rep-cuenta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rep-cuenta-panel { padding: 14px; }
+  .rep-cuenta-panel h3 { margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-pantalla="reputacion"] * { scroll-behavior: auto !important; }
+}

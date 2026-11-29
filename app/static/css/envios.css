@@ -1,0 +1,113 @@
+/* Envios (bloque 6B): jerarquia del mockup aprobado sobre los componentes
+   compartidos del bloque 1. La tarjeta usa una sola estructura: grid de
+   cuatro columnas en escritorio y reordenamiento a dos columnas en movil,
+   sin duplicar el marcado ni el atributo data-envio. */
+
+body[data-pantalla="envios"] .envios-vista { min-width: 0; }
+
+/* Resumen: cifra de atencion + lecturas y vencimiento. */
+.envios-resumen { padding: 16px 18px; }
+.envios-resumen .aviso { margin: 0 0 12px; }
+.envios-resumen-cuerpo { display: grid; grid-template-columns: minmax(160px, auto) minmax(0, 1fr); gap: 18px; align-items: start; }
+.envios-resumen-cifra { min-width: 0; }
+.envios-resumen-et { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.envios-resumen-valor { margin: 0; color: var(--ink); font-size: 30px; font-weight: 750; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.envios-resumen-valor.alerta { color: var(--bad); }
+.envios-resumen-contexto { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.envios-resumen-lecturas { min-width: 0; display: grid; gap: 4px; }
+.envios-resumen-lecturas .leyenda { margin: 0; }
+
+/* Vistas: enlaces GET con conteo, conservados de la pantalla anterior. */
+.envios-vistas { flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+.envios-vistas a { display: inline-flex; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); }
+.envios-vistas a[aria-current="page"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.envios-vistas a:hover { border-color: var(--line); background: var(--neutral-soft); color: var(--ink); }
+
+/* Filtros: una fila que se envuelve; nunca fuerza ancho fijo. */
+.envios-filtros { margin: 0 0 14px; }
+.envios-filtros .envios-filtros-buscar { flex: 1 1 220px; min-width: 0; }
+.envios-filtros input,
+.envios-filtros select { min-width: 0; max-width: 220px; }
+.envios-filtros .envios-filtros-buscar input { width: 100%; }
+
+/* Lista: encabezado de columnas en escritorio y tarjetas reordenables. */
+.envios-panel { min-width: 0; }
+.envios-panel .rep-cab { gap: 10px; }
+.envio-encabezado,
+.envio-tarjeta { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(220px, 1.45fr) 160px minmax(180px, 1fr); gap: 16px; }
+.envio-encabezado { padding: 9px 18px; background: var(--neutral-soft); color: var(--muted); font-size: 11px; }
+.envio-tarjeta { padding: 14px 18px; border-top: 1px solid var(--line); align-items: center; min-width: 0; }
+.envio-tarjeta:first-of-type { border-top: 0; }
+
+.envio-pedido,
+.envio-producto,
+.envio-paquete { min-width: 0; overflow-wrap: anywhere; }
+.envio-pedido strong { display: block; color: var(--ink); font-size: 13px; }
+.envio-pedido small,
+.envio-paquete small { display: block; margin-top: 3px; color: var(--muted); font-size: 10.5px; }
+.envio-producto-linea { margin: 0; color: var(--ink); font-size: 12px; font-weight: 550; }
+.envio-producto-linea + .envio-producto-linea { margin-top: 3px; }
+.envio-estado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.envio-indicador { display: flex; flex-wrap: wrap; gap: 4px; }
+.envio-plazo { color: var(--muted); font-size: 10.5px; overflow-wrap: anywhere; }
+.envio-plazo-alerta { color: var(--bad); font-weight: 600; }
+.envio-paquete { color: var(--muted); font-size: 11px; }
+.envio-paquete p { margin: 0; }
+.envio-paquete p + p { margin-top: 4px; }
+.envio-paquete strong { color: var(--ink); font-size: 11px; }
+.envio-paquete-guia { display: block; }
+
+/* Etiquetas de diagnostico con color semantico, siempre desde tokens. */
+.envio-chip-ok { background: var(--good-soft); color: var(--good); }
+.envio-chip-aviso { background: var(--warn-soft); color: var(--warn); }
+.envio-chip-alerta { background: var(--bad-soft); color: var(--bad); }
+
+.envio-detalle { grid-column: 1 / -1; margin-top: -2px; }
+.envio-detalle summary { color: var(--accent); font-size: 11px; font-weight: 600; cursor: pointer; }
+.envio-detalle-cuerpo p { margin: 7px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+
+.envios-paginas { display: flex; justify-content: space-between; margin-top: 2px; }
+
+@media (max-width: 40rem) {
+  /* Sin columnas: la tarjeta baja a dos columnas y el pedido comparte la
+     primera linea con el indicador; el resto es contexto. */
+  .envio-encabezado { display: none; }
+  .envio-tarjeta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "pedido indicador"
+      "producto producto"
+      "plazo plazo"
+      "paquete paquete"
+      "detalle detalle";
+    gap: 4px 10px;
+    padding: 12px 14px;
+    align-items: start;
+  }
+  .envio-pedido { grid-area: pedido; }
+  .envio-indicador { grid-area: indicador; justify-self: end; }
+  .envio-plazo { grid-area: plazo; }
+  .envio-producto { grid-area: producto; }
+  .envio-paquete { grid-area: paquete; }
+  .envio-detalle { grid-area: detalle; }
+  /* El envoltorio de estado deja de ser columna y sus hijos entran al grid. */
+  .envio-estado { display: contents; }
+  .envio-tarjeta .mono { overflow-wrap: anywhere; }
+
+  .envios-resumen { padding: 14px 16px; }
+  .envios-resumen-cuerpo { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .envios-resumen-valor { font-size: 26px; }
+  .envios-vistas { gap: 5px; }
+  .envios-filtros { align-items: stretch; }
+  .envios-filtros .envios-filtros-buscar,
+  .envios-filtros label,
+  .envios-filtros input,
+  .envios-filtros select,
+  .envios-filtros button,
+  .envios-filtros .btn-limpiar { flex: 1 1 100%; max-width: none; width: 100%; }
+  .envios-panel .rep-cab { padding: 12px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-pantalla="envios"] * { scroll-behavior: auto !important; }
+}
