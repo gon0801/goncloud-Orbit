@@ -1,0 +1,47 @@
+{# Selector de una plataforma por vista (bloque 1).
+   Contrato para los bloques 2..9:
+     selector_plataformas: lista de mappings con id, nombre, href y detalle
+       opcional. Puede traer cualquier numero de plataformas: el parcial no
+       conoce canales.
+     selector_actual: id de la plataforma visible.
+     selector_titulo: texto del rail y de la hoja (default «Plataformas»).
+     selector_id: id base cuando una pantalla incluye mas de un selector.
+   La pantalla envuelve este include y su contenido en .selector-plataforma-layout:
+   rail de 190 px en escritorio y disparador con hoja inferior en movil. #}
+{% set opciones = selector_plataformas | default([], true) %}
+{% if opciones %}
+{% set titulo = selector_titulo | default("Plataformas", true) %}
+{% set identificador = selector_id | default("selector-plataforma", true) %}
+{% set actual = namespace(opcion=none) %}
+{% for opcion in opciones %}
+{% if opcion.id == selector_actual | default("") %}{% set actual.opcion = opcion %}{% endif %}
+{% endfor %}
+{% if actual.opcion is none %}{% set actual.opcion = opciones[0] %}{% endif %}
+<section class="selector-plataforma" data-selector-plataforma aria-label="{{ titulo }}">
+  <nav class="selector-plataforma-rail" aria-label="{{ titulo }}">
+    <strong>{{ titulo }}</strong>
+    {% for opcion in opciones %}
+    <a href="{{ opcion.href }}"{% if opcion.id == actual.opcion.id %} class="seleccionada" aria-current="page"{% endif %}>
+      <span class="selector-plataforma-icono" aria-hidden="true">{{ opcion.nombre[0] }}</span>
+      <span>{{ opcion.nombre }}{% if opcion.detalle %}<small>{{ opcion.detalle }}</small>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  <div class="selector-plataforma-picker">
+    <button type="button" class="selector-plataforma-trigger" data-selector-trigger aria-expanded="false" aria-controls="{{ identificador }}-hoja">
+      <span class="selector-plataforma-icono" aria-hidden="true">{{ actual.opcion.nombre[0] }}</span>
+      <span class="selector-plataforma-trigger-texto"><strong>{{ actual.opcion.nombre }}</strong>{% if actual.opcion.detalle %}<small>{{ actual.opcion.detalle }}</small>{% endif %}</span>
+      <span class="selector-plataforma-cambiar">Cambiar</span>
+    </button>
+    <div class="selector-plataforma-hoja" id="{{ identificador }}-hoja" data-selector-hoja role="dialog" aria-label="{{ titulo }}" hidden>
+      <strong class="selector-plataforma-hoja-titulo">{{ titulo }}</strong>
+      {% for opcion in opciones %}
+      <a href="{{ opcion.href }}"{% if opcion.id == actual.opcion.id %} class="seleccionada" aria-current="page"{% endif %}>
+        <span class="selector-plataforma-icono" aria-hidden="true">{{ opcion.nombre[0] }}</span>
+        <span><strong>{{ opcion.nombre }}</strong>{% if opcion.detalle %}<small>{{ opcion.detalle }}</small>{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}

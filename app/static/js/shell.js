@@ -28,6 +28,51 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   configurarMas();
 
+  // Subnavegacion movil: en escritorio mandan los enlaces del nav; en movil el
+  // mismo grupo se elige con un select nativo y se navega a su value.
+  function configurarSubnavegacion() {
+    const select = document.getElementById("subnavegacion-select");
+    if (!select) return;
+    select.addEventListener("change", function () {
+      if (select.value) window.location.assign(select.value);
+    });
+  }
+  configurarSubnavegacion();
+
+  // Una plataforma por vista: el disparador abre la hoja inferior movil; se
+  // cierra con el mismo boton, un clic fuera o Escape, devolviendo el foco.
+  function configurarSelectorPlataforma() {
+    document.querySelectorAll("[data-selector-plataforma]").forEach(function (selector) {
+      const boton = selector.querySelector("[data-selector-trigger]");
+      const hoja = selector.querySelector("[data-selector-hoja]");
+      if (!boton || !hoja) return;
+      function cerrar(devolverFoco) {
+        hoja.hidden = true;
+        boton.setAttribute("aria-expanded", "false");
+        if (devolverFoco) boton.focus();
+      }
+      boton.addEventListener("click", function () {
+        if (!hoja.hidden) {
+          cerrar(false);
+          return;
+        }
+        hoja.hidden = false;
+        boton.setAttribute("aria-expanded", "true");
+        const primera = hoja.querySelector("a, button");
+        if (primera) primera.focus();
+      });
+      hoja.addEventListener("keydown", function (evento) {
+        if (evento.key === "Escape") cerrar(true);
+      });
+      document.addEventListener("click", function (evento) {
+        if (hoja.hidden) return;
+        if (hoja.contains(evento.target) || boton.contains(evento.target)) return;
+        cerrar(false);
+      });
+    });
+  }
+  configurarSelectorPlataforma();
+
   const contador = document.getElementById("propuestas-contador");
   const repContador = document.getElementById("reputacion-contador");
   const enviosContador = document.getElementById("envios-contador");
@@ -61,7 +106,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     ciclo.replaceChildren();
     Object.entries(datos.plataformas || {}).forEach(([plataforma, salud]) => {
-      const nombre = plataforma === "amazon_mx" ? "MX" : "US";
+      const nombre = Orbit.etiqueta(plataforma, "plataforma");
       const linea = document.createElement("div");
       const ultimo = salud.ultimo_ciclo;
       if (!ultimo) linea.textContent = nombre + " · sin ciclo";

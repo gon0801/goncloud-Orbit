@@ -937,6 +937,25 @@ def _foco_y_ancho(
         llamar("Runtime.enable")
         llamar("Page.navigate", {"url": url})
         time.sleep(1.2)
+        escritorio = llamar(
+            "Runtime.evaluate",
+            {
+                "expression": """(() => {
+                  const nav = document.querySelector('.subnavegacion');
+                  if (!nav) return {presente: false, enlaces: []};
+                  return {
+                    presente: true,
+                    enlaces: [...nav.querySelectorAll('a')]
+                      .filter(enlace => enlace.offsetParent !== null)
+                      .map(enlace => ({
+                        alto: enlace.getBoundingClientRect().height,
+                        actual: enlace.getAttribute('aria-current')
+                      }))
+                  };
+                })()""",
+                "returnByValue": True,
+            },
+        )["result"]["result"]["value"]
         estilos = _auditar_estilos(llamar) if auditar_estilos else {}
         llamar(
             "Runtime.evaluate",
@@ -1015,9 +1034,18 @@ def _foco_y_ancho(
                       cantidad: controles.length,
                       todosDentro: controles.length === 5 && dentro.every(Boolean)
                     },
-                    subnavegacion: [...document.querySelectorAll('.subnavegacion a')].map(
-                      enlace => enlace.getBoundingClientRect().height
-                    ),
+                    subnavegacion: [...document.querySelectorAll('.subnavegacion a')]
+                      .filter(enlace => enlace.offsetParent !== null)
+                      .map(enlace => enlace.getBoundingClientRect().height),
+                    subnavegacionPresente: !!document.querySelector('.subnavegacion'),
+                    subnavegacionSelect: (() => {
+                      const select = document.querySelector('.subnavegacion-select');
+                      return select ? select.getBoundingClientRect().height : null;
+                    })(),
+                    subnavegacionDesborde: (() => {
+                      const nav = document.querySelector('.subnavegacion');
+                      return nav ? nav.scrollWidth > nav.clientWidth + 1 : false;
+                    })(),
                     senal: [...document.querySelectorAll('.senal-bloque .action-row')].map(fila => {
                       const cuerpo = fila.querySelector('.action-body');
                       if (!cuerpo) return {contenido: 0, disponible: 0, ok: false};
@@ -1044,7 +1072,11 @@ def _foco_y_ancho(
             "estilos": estilos,
             "ancho390": anchos,
             "menuMovil": anchos.get("menuMovil", {}),
+            "escritorio": escritorio,
             "subnavegacion": anchos.get("subnavegacion", []),
+            "subnavegacionPresente": anchos.get("subnavegacionPresente", False),
+            "subnavegacionSelect": anchos.get("subnavegacionSelect"),
+            "subnavegacionDesborde": anchos.get("subnavegacionDesborde", False),
             "senal": anchos.get("senal", []),
             "png": png.is_file() and png.stat().st_size > 0,
         }
@@ -1065,6 +1097,30 @@ def _foco_y_ancho(
             shutil.rmtree(perfil, ignore_errors=True)
 
 
+def _subnavegacion_movil_ok(medicion: dict) -> bool:
+    """En movil el grupo se elige con el select nativo, sin scroll horizontal."""
+
+    if not medicion.get("subnavegacionPresente"):
+        return True
+    alto_select = medicion.get("subnavegacionSelect")
+    return (
+        alto_select is not None
+        and alto_select >= 44
+        and medicion.get("subnavegacionDesborde") is False
+        and all(alto >= 44 for alto in medicion.get("subnavegacion", []))
+    )
+
+
+def _subnavegacion_escritorio_ok(medicion: dict) -> bool:
+    """En escritorio los enlaces del grupo siguen visibles y clicables."""
+
+    escritorio = medicion.get("escritorio") or {}
+    if not escritorio.get("presente"):
+        return True
+    enlaces = escritorio.get("enlaces") or []
+    return bool(enlaces) and all(enlace.get("alto", 0) >= 32 for enlace in enlaces)
+
+
 def _chrome_screenshot(
     url: str, png: Path, stderr_path: Path, timeout_s: int = 30, ancho: int = 1280, alto: int = 900
 ) -> bool:
@@ -1080,7 +1136,7 @@ def _chrome_screenshot(
             and movil.get("ancho") == 390
             and menu.get("cantidad") == 5
             and menu.get("todosDentro") is True
-            and all(alto_enlace >= 44 for alto_enlace in resultado.get("subnavegacion", []))
+            and _subnavegacion_movil_ok(resultado)
         )
     chrome = _navegador()
     try:
@@ -2134,6 +2190,8 @@ def cmd_drive_cortes(args: argparse.Namespace) -> None:
             and bool(medidas)
             and all(medida.get("ok") is True for medida in medidas)
         )
+        checks["subnavegacion_movil"] = _subnavegacion_movil_ok(captura)
+        checks["subnavegacion_escritorio"] = _subnavegacion_escritorio_ok(captura)
 
     prueba = {
         "feature": "cortes",
@@ -2800,6 +2858,11 @@ def cmd_drive_secundarias(args: argparse.Namespace) -> None:
         resultados[pantalla] = {
             "status": status,
             "nav_activa": f'data-pantalla="{pantalla}"' in html and _nav_activa(html, ruta),
+            "subnavegacion_escritorio": (
+                'class="subnavegacion"' in html
+                and 'id="subnavegacion-select"' in html
+                and 'class="subnavegacion-movil"' in html
+            ),
         }
     prueba = {
         "feature": "secundarias",
@@ -2807,7 +2870,10 @@ def cmd_drive_secundarias(args: argparse.Namespace) -> None:
         "base_url": base,
         "pantallas": resultados,
         "ok": all(
-            item["status"] == 200 and item["nav_activa"] for item in resultados.values()
+            item["status"] == 200
+            and item["nav_activa"]
+            and item["subnavegacion_escritorio"]
+            for item in resultados.values()
         ),
         "evidence_dir": str(evidence),
     }

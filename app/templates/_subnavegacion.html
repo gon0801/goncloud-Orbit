@@ -3,5 +3,15 @@
   {% for id, href, nombre in grupo[1] %}
   <a href="{{ href }}"{% if pantalla == id %} aria-current="page"{% endif %}>{{ nombre }}</a>
   {% endfor %}
+  {# En movil las pestanas con scroll se ocultan y el mismo grupo se elige con
+     un select nativo; shell.js navega al value elegido. #}
+  <div class="subnavegacion-movil">
+    <label for="subnavegacion-select">Sección</label>
+    <select id="subnavegacion-select" class="subnavegacion-select" aria-label="Secciones de {{ grupo[0] }}">
+      {% for id, href, nombre in grupo[1] %}
+      <option value="{{ href }}"{% if pantalla == id %} selected{% endif %}>{{ nombre }}</option>
+      {% endfor %}
+    </select>
+  </div>
 </nav>
 {% endif %}

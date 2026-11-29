@@ -14,6 +14,10 @@ from app.main import app
 _RAIZ = Path(ui.__file__).resolve().parent
 
 
+def _base(pantalla: str) -> str:
+    return ui.templates.env.get_template("base.html").render(pantalla=pantalla)
+
+
 def _html_sin_db(monkeypatch, ruta: str, **parches) -> str:
     for nombre, fake in parches.items():
         monkeypatch.setattr(ui.dash, nombre, fake)
@@ -145,9 +149,12 @@ def _contraste(primero: str, segundo: str) -> float:
 
 
 def _token(bloque: str, nombre: str) -> str:
-    encontrado = re.search(rf"{re.escape(nombre)}:\s*(#[0-9a-fA-F]{{6}})", bloque)
+    encontrado = re.search(
+        rf"{re.escape(nombre)}:\s*#([0-9a-fA-F]{{6}}|[0-9a-fA-F]{{3}})\b", bloque
+    )
     assert encontrado is not None
-    return encontrado.group(1)
+    color = encontrado.group(1)
+    return "#" + "".join(caracter * 2 for caracter in color) if len(color) == 3 else "#" + color
 
 
 def test_accion_primaria_conserva_color_de_acento_en_normal_y_hover():
@@ -158,19 +165,35 @@ def test_accion_primaria_conserva_color_de_acento_en_normal_y_hover():
     assert hover is not None and "color: var(--o-on-ac)" in hover.group(1)
 
 
-def test_subnavegacion_movil_mide_al_menos_44_y_centra_texto():
+def test_subnavegacion_movil_es_select_de_al_menos_44_y_sin_scroll_horizontal():
     css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     bloques = re.findall(
         r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
         css,
     )
-    reglas = [re.search(r"\.subnavegacion a\s*\{([^}]+)\}", bloque) for bloque in bloques]
-    assert any(
-        regla
-        and "min-height: 44px" in regla.group(1)
-        and "display: flex" in regla.group(1)
-        and "align-items: center" in regla.group(1)
-        for regla in reglas
+    select = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.subnavegacion-select\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("display: block" in regla and "min-height: 44px" in regla for regla in select), (
+        "el select nativo movil debe medir al menos 44 px"
+    )
+    subnav = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"(?m)\.subnavegacion\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("overflow: visible" in regla for regla in subnav), (
+        "en movil la subnavegacion no debe tener scroll horizontal"
+    )
+    enlaces = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.subnavegacion a\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("display: none" in regla for regla in enlaces), (
+        "las pestanas con scroll se ocultan en movil"
     )
 
 
@@ -186,16 +209,16 @@ def test_subtitulo_ink3_alcanza_aa_sobre_superficie_en_ambos_temas():
             assert _contraste(_token(tema, "--o-ink3"), _token(tema, fondo)) >= 4.5
 
 
-def test_h1_tiene_24_en_escritorio_y_reduccion_en_movil():
+def test_h1_escala_del_mockup_en_escritorio_y_movil():
     css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     escritorio = re.search(r"(?m)^h1\s*\{([^}]+)\}", css)
-    assert escritorio is not None and "font-size: 24px" in escritorio.group(1)
+    assert escritorio is not None and "font-size: 27px" in escritorio.group(1)
     bloques = re.findall(
         r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
         css,
     )
     moviles = [re.search(r"(?m)^\s*h1\s*\{([^}]+)\}", bloque) for bloque in bloques]
-    assert any(regla and "font-size: 20px" in regla.group(1) for regla in moviles)
+    assert any(regla and "font-size: 25px" in regla.group(1) for regla in moviles)
 
 
 def test_estilos_action_compartidos_no_dependen_de_resumen():
@@ -331,3 +354,135 @@ def test_numero_miles_y_none():
     assert numero(1127) == "1,127"
     assert numero(None) == "—"
     assert numero("xyz") == "xyz"
+
+
+def test_css_tokens_canonicos_del_mockup_en_dia_y_noche():
+    """La paleta aprobada entra como tokens canonicos en ambos temas y los
+    nombres viejos (--o-*, --color-*) siguen disponibles como alias."""
+    css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    dia = re.search(r':root, html\[data-tema="dia"\]\s*\{([^}]+)\}', css)
+    noche = re.search(r'html\[data-tema="noche"\]\s*\{([^}]+)\}', css)
+    assert dia is not None and noche is not None
+
+    valores_dia = {
+        "--canvas": "#f5f6f8",
+        "--ink": "#20232d",
+        "--muted": "#535b68",
+        "--line": "#e5e7ec",
+        "--accent": "#5b5bd6",
+        "--accent-soft": "#ededff",
+        "--good": "#18794e",
+        "--warn": "#a15c00",
+        "--bad": "#b42335",
+    }
+    for token, valor in valores_dia.items():
+        assert f"{token}: {valor}" in dia.group(1), token
+    assert "--surface: #fff" in dia.group(1)
+    assert "--shadow: 0 1px 2px rgba(24, 28, 38, .04)" in dia.group(1)
+    for token in (*valores_dia, "--surface", "--shadow"):
+        assert token in noche.group(1), f"falta {token} en noche"
+
+    # Alias legacy intactos para las pantallas que aun no migran.
+    assert "--o-bg: #f6f6fb" in dia.group(1)
+    assert "--o-ac: #635bff" in dia.group(1)
+    assert "--color-texto" in dia.group(1) and "--color-borde" in noche.group(1)
+
+
+def test_tokens_canonicos_sostienen_contraste_aa_en_ambos_temas():
+    css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    dia = re.search(r':root, html\[data-tema="dia"\]\s*\{([^}]+)\}', css)
+    noche = re.search(r'html\[data-tema="noche"\]\s*\{([^}]+)\}', css)
+    assert dia is not None and noche is not None
+    pares = (
+        ("--ink", "--canvas", 7.0),
+        ("--muted", "--surface", 4.5),
+        ("--accent", "--accent-soft", 4.5),
+        ("--good", "--good-soft", 4.5),
+        ("--warn", "--warn-soft", 4.5),
+        ("--bad", "--bad-soft", 4.5),
+    )
+    for bloque, tema in ((dia.group(1), "dia"), (noche.group(1), "noche")):
+        for frente, fondo, minimo in pares:
+            assert _contraste(_token(bloque, frente), _token(bloque, fondo)) >= minimo, (
+                f"{tema}: {frente} sobre {fondo}"
+            )
+
+
+def test_css_selector_plataforma_rail_190_y_hoja_inferior_tactil():
+    """Una plataforma por vista: rail de 190 px en escritorio y hoja inferior
+    movil con opciones de al menos 48 px."""
+    css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    layout = re.search(r"\.selector-plataforma-layout\s*\{([^}]+)\}", css)
+    assert layout is not None and "190px" in layout.group(1)
+    rail = re.search(r"\.selector-plataforma-rail\s*\{([^}]+)\}", css)
+    assert rail is not None
+    opcion_rail = re.search(r"\.selector-plataforma-rail a\s*\{([^}]+)\}", css)
+    assert opcion_rail is not None and "min-height: 50px" in opcion_rail.group(1)
+    hoja = re.search(r"\.selector-plataforma-hoja\s*\{([^}]+)\}", css)
+    assert hoja is not None
+    assert "position: fixed" in hoja.group(1)
+    assert "bottom:" in hoja.group(1)
+    opcion_hoja = re.search(r"\.selector-plataforma-hoja a\s*\{([^}]+)\}", css)
+    assert opcion_hoja is not None and "min-height: 48px" in opcion_hoja.group(1)
+
+    bloques = re.findall(
+        r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        css,
+    )
+    reglas_rail = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.selector-plataforma-rail\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("display: none" in regla for regla in reglas_rail)
+    reglas_picker = [
+        regla.group(1)
+        for bloque in bloques
+        if (regla := re.search(r"\.selector-plataforma-picker\s*\{([^}]+)\}", bloque))
+    ]
+    assert any("display: block" in regla for regla in reglas_picker)
+
+
+def test_css_filas_compactas_chips_de_diagnostico_y_divulgacion():
+    """Componentes compartidos para los bloques 2..9: fila movil compacta,
+    color semantico solo en chips y paneles que aparecen al invocarlos."""
+    css = (_RAIZ / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    for clase in (
+        ".fila-compacta",
+        ".fila-compacta-linea",
+        ".fila-compacta-entidad",
+        ".fila-compacta-importe",
+        ".fila-compacta-contexto",
+        ".chip-dx",
+        ".chip-dx-ok",
+        ".chip-dx-aviso",
+        ".chip-dx-alerta",
+        ".chip-dx-info",
+        ".panel-edicion",
+        ".form-campo",
+        ".form-acciones",
+        ".confirmacion",
+        ".detalle-progresivo",
+    ):
+        assert clase in css, clase
+    bloques = re.findall(
+        r"@media\s*\(\s*max-width:\s*40rem\s*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+        css,
+    )
+    assert any(".fila-compacta" in bloque for bloque in bloques), (
+        "la fila compacta debe tener su ajuste movil"
+    )
+    # El color semantico vive en chips de diagnostico, no en importes.
+    assert ".chip-dx-ok" in css and "var(--good)" in css
+    assert ".fila-compacta-importe" in css
+
+
+def test_shell_renderizado_no_emite_css_ni_js_inline_por_csp():
+    html = _base("cortes")
+    assert "<style" not in html
+    assert 'style="' not in html
+    assert "onclick=" not in html
+    for etiqueta in re.findall(r"<script\b[^>]*>", html):
+        if "src=" in etiqueta:
+            continue
+        assert 'type="application/json"' in etiqueta, etiqueta
