@@ -466,6 +466,11 @@ function terminarBaja() {
     });
 }
 
+function pintarMesAlta(sel) {
+  var mes = sel.closest(".temporadas-mes");
+  if (mes) mes.classList.toggle("mes-alta", sel.value === "alta");
+}
+
 function prepararTemporada() {
   tarjetaTemporada = document.querySelector("[data-temporada]");
   if (!tarjetaTemporada) return;
@@ -481,6 +486,12 @@ function prepararTemporada() {
     .forEach(function (el) {
       el.addEventListener("change", consultaVistaPrevia);
     });
+  tarjetaTemporada.querySelectorAll("select[data-mes]").forEach(function (sel) {
+    pintarMesAlta(sel);
+    sel.addEventListener("change", function () {
+      pintarMesAlta(sel);
+    });
+  });
   tarjetaTemporada.querySelectorAll("input[name^='modo_']").forEach(function (radio) {
     radio.addEventListener("change", consultaVistaPrevia);
   });

@@ -2348,6 +2348,14 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
     (evidence / "02-settings.html").write_bytes(html)
     texto = html.decode("utf-8", errors="replace")
 
+    st_temp, html_temp = _get_html(base, "/settings/temporadas")
+    (evidence / "04-temporadas.html").write_bytes(html_temp)
+    ttexto = html_temp.decode("utf-8", errors="replace")
+
+    st_goals, html_goals = _get_html(base, "/settings/goals")
+    (evidence / "05-goals.html").write_bytes(html_goals)
+    gtexto = html_goals.decode("utf-8", errors="replace")
+
     checks: dict[str, bool] = {
         "http_200": st_html == 200,
         "data-pantalla=settings": 'data-pantalla="settings"' in texto,
@@ -2358,7 +2366,24 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
         "plataforma_us": 'data-plataforma="amazon_us"' in texto,
         "peldano_goal_plataforma": "Meta de la plataforma" in texto,
         "target_25": "25.00" in texto,
-        "sin_goals_campana": "sin goals de campaña" in texto,
+        "subnavegacion_tres_vistas": (
+            'href="/settings/temporadas"' in texto and 'href="/settings/goals"' in texto
+        ),
+        "plataformas_sin_temporada": "data-temporada" not in texto,
+        "plataformas_sin_tabla_goals": "Metas por campaña" not in texto,
+        "temporadas_http_200": st_temp == 200,
+        "temporadas_data_pantalla": 'data-pantalla="temporadas"' in ttexto,
+        "temporadas_calendario": ttexto.count("data-mes=") == 12,
+        "temporadas_guardar": "data-guardar-temporada" in ttexto,
+        "temporadas_selector": "data-selector-plataforma" in ttexto,
+        "temporadas_token": 'id="settings-token"' in ttexto,
+        "goals_http_200": st_goals == 200,
+        "goals_data_pantalla": 'data-pantalla="goals"' in gtexto,
+        "goals_tabla": "Metas por campaña" in gtexto,
+        "goals_selector": "data-selector-plataforma" in gtexto,
+        "goals_token": 'id="settings-token"' in gtexto,
+        "goals_sin_goal_campana": "sin goals de campaña" in gtexto,
+        "goals_sin_temporada": "data-temporada" not in gtexto,
     }
 
     stj, _, rawj = _http(f"{base}/api/dashboard/settings")
@@ -2381,7 +2406,10 @@ def cmd_drive_settings(args: argparse.Namespace) -> None:
         "feature": "settings",
         "entry_point": "nav /settings",
         "base_url": base,
-        "action": "GET /settings y GET /api/dashboard/settings",
+        "action": (
+            "GET /settings, /settings/temporadas y /settings/goals "
+            "y GET /api/dashboard/settings"
+        ),
         "checks": checks,
         "ok": all(checks.values()),
         "evidence_dir": str(evidence),

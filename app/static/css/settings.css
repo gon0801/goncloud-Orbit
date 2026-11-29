@@ -17,32 +17,6 @@
 .settings-token { flex: none; min-width: min(320px, 100%); }
 .settings-token[open] { flex-basis: 100%; }
 
-.settings-categorias {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 16px 0;
-}
-.settings-categorias a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 550;
-}
-.settings-categorias a:hover { background: var(--neutral-soft); color: var(--ink); }
-.settings-categorias a.activa {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 700;
-}
-
 .settings-layout { min-width: 0; }
 .settings-contenido { min-width: 0; }
 .settings-seccion { min-width: 0; }
@@ -308,6 +282,315 @@ body[data-pantalla="settings"] .settings-temporada label[class="form-campo"] { m
   .settings-radio { flex: 1 1 auto; justify-content: center; }
 }
 
-/* La guarda explicita repone el ocultamiento nativo de <details> aunque una
-   regla de layout mas especifica toque un hijo directo (label, fieldset). */
+/* Temporadas de venta (bloque 9): calendario global, reglas y una plataforma
+   por vista con el selector compartido. Dia y noche con los tokens del bloque 1. */
+.temporadas-layout,
+.goals-layout { min-width: 0; }
+.temporadas-sesion { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.temporadas-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface));
+}
+.temporadas-hero-metrica { min-width: 0; }
+.temporadas-hero-metrica strong { display: block; font-size: 24px; letter-spacing: -.035em; }
+.temporadas-hero-metrica span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.temporadas-hero-estados { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.temporadas-hero-estados span {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+}
+.temporadas-card { min-width: 0; }
+.temporadas-card-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.temporadas-card-cab h2 { margin: 0; font-size: 15px; }
+.temporadas-card-cab > span { color: var(--muted); font-size: 11px; }
+.temporadas-calendario {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.temporadas-mes {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.temporadas-mes > span { color: var(--muted); font-size: 11px; font-weight: 650; overflow-wrap: anywhere; }
+.temporadas-mes select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--neutral-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.temporadas-mes.mes-alta select { background: var(--accent-soft); color: var(--accent); }
+.temporadas-mes.mes-actual { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-soft); }
+.temporadas-mes.mes-actual > span { color: var(--accent); }
+.temporadas-leyenda { display: flex; gap: 14px; margin: 12px 0 0; color: var(--muted); font-size: 11px; }
+.temporadas-leyenda span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 2px;
+  background: var(--neutral-soft);
+}
+.temporadas-leyenda .alta::before { background: var(--accent-soft); }
+.temporadas-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.temporadas-campos .form-campo small { color: var(--muted); font-size: 11px; }
+.temporadas-campos input {
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.temporadas-modo { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.temporadas-etiqueta { color: var(--muted); font-size: 12px; }
+.temporadas-modo small { color: var(--muted); font-size: 11px; }
+.temporadas-plataforma-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.temporadas-plataforma-cab h2 { margin: 0; font-size: 15px; }
+.temporadas-plataforma-cab > span { color: var(--muted); font-size: 11px; }
+.temporadas-frase { margin: 0 0 6px; font-size: 12.5px; }
+.temporadas-fold { padding: 0; }
+.temporadas-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+.temporadas-fold > summary::-webkit-details-marker { display: none; }
+.temporadas-fold > summary strong { display: block; font-size: 14.5px; }
+.temporadas-fold > summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.temporadas-fold > summary::after {
+  content: "+";
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 17px;
+  line-height: 1;
+}
+.temporadas-fold[open] > summary::after { content: "−"; }
+.temporadas-fold-cuerpo { padding: 0 18px 16px; }
+.temporadas-guardar > summary { color: var(--accent); }
+.temporadas-linea { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+.temporadas-linea li { padding: 3px 0; }
+
+/* Goals de campana (bloque 9): metales por campana con su precedencia y una
+   plataforma por vista. Las filas compactas de movil no hacen scroll lateral. */
+.goals-sesion { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.goals-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface));
+}
+.goals-hero-metrica { min-width: 0; }
+.goals-hero-metrica strong { display: block; font-size: 23px; letter-spacing: -.035em; }
+.goals-hero-metrica span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.goals-hero-meta { color: var(--muted); font-size: 11px; text-align: right; }
+.goals-prioridad {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: 12px;
+}
+.goals-prioridad strong { color: var(--ink); }
+.goals-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.goals-panel-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.goals-panel-cab h3 { margin: 0; font-size: 14px; }
+.goals-panel-cab h3::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.goals-panel-cab > span { color: var(--muted); font-size: 11px; }
+.goals-tabla-cab,
+.goals-fila {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) 80px 130px 90px minmax(130px, 1fr) 55px;
+  gap: 12px;
+  align-items: center;
+}
+.goals-tabla-cab {
+  padding: 9px 18px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+.goals-tabla-cab span:not(:first-child) { text-align: right; }
+.goals-fila { padding: 12px 18px; border-top: 1px solid var(--line); }
+.goals-fila:first-of-type { border-top: 0; }
+.goals-nombre { min-width: 0; }
+.goals-nombre strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.goals-nombre small { display: block; margin-top: 2px; color: var(--muted); font-size: 10.5px; overflow-wrap: anywhere; }
+.goals-metrica { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.goals-metrica strong { display: block; }
+.goals-metrica small { display: block; color: var(--muted); font-size: 10px; }
+.goals-modo { text-align: right; color: var(--muted); font-size: 11px; }
+.goals-precedencia { min-width: 0; color: var(--muted); font-size: 11px; }
+.goals-precedencia strong { display: block; color: var(--ink); font-size: 11px; font-weight: 550; }
+.goals-editor { text-align: right; }
+.goals-editor > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.goals-editor > summary::-webkit-details-marker { display: none; }
+.goals-editor[open] { grid-column: 1 / -1; width: 100%; text-align: left; }
+.goals-editor form { margin-top: 10px; padding: 14px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+.goals-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.goals-campo-check { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.goals-campo-etiqueta { color: var(--accent); font-size: 12px; font-weight: 600; }
+.goals-edit-nota { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
+.goals-pie { margin: 0; padding: 12px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.goals-vacio { margin: 0; padding: 14px 18px; }
+
+@media (max-width: 65rem) {
+  .temporadas-calendario { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .temporadas-campos { grid-template-columns: 1fr; }
+  .goals-tabla-cab,
+  .goals-fila { grid-template-columns: minmax(160px, 1.3fr) 70px 115px 80px minmax(110px, 1fr) 45px; gap: 9px; }
+  .goals-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 40rem) {
+  .temporadas-hero,
+  .goals-hero { display: block; padding: 13px 14px; }
+  .temporadas-hero-metrica strong { font-size: 21px; }
+  .temporadas-hero-estados,
+  .goals-hero-meta { justify-content: flex-start; margin-top: 8px; text-align: left; }
+  .temporadas-card,
+  .temporadas-fold { padding: 0; }
+  .temporadas-card:not(.temporadas-fold),
+  .temporadas-plataforma { padding: 14px; }
+  .temporadas-calendario { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .temporadas-mes { padding: 7px; }
+  .temporadas-mes select { min-height: 40px; font-size: 12px; }
+  .temporadas-fold > summary { padding: 14px; }
+  .temporadas-fold-cuerpo { padding: 0 14px 14px; }
+  .temporadas-mes.mes-actual { box-shadow: none; }
+  .goals-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .goals-panel-cab { padding: 4px 0 10px; border-bottom: 0; }
+  .goals-tabla-cab { display: none; }
+  .goals-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 10px;
+    padding: 12px 0;
+  }
+  .goals-nombre { grid-column: 1; }
+  .goals-target { grid-column: 2; grid-row: 1; text-align: right; }
+  .goals-target::before {
+    content: attr(data-etiqueta);
+    display: block;
+    color: var(--muted);
+    font-size: 9px;
+    text-align: right;
+  }
+  .goals-pujas,
+  .goals-modo,
+  .goals-precedencia,
+  .goals-editor { grid-column: 1 / -1; text-align: left; }
+  .goals-pujas { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
+  .goals-pujas::before,
+  .goals-modo::before,
+  .goals-precedencia::before {
+    content: attr(data-etiqueta) ": ";
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .goals-pujas strong { font-size: 12px; }
+  .goals-editor > summary { min-height: 44px; }
+  .goals-edit-grid { grid-template-columns: 1fr; }
+  .goals-editor form { padding: 12px; }
+  .goals-pie { padding: 10px 0; }
+}
+
+
 details:not([open]) > *:not(summary) { display: none !important; }

@@ -626,11 +626,36 @@ def pagina_busquedas_sin_venta(
 def pagina_settings(request: Request, conn: ConexionLectura) -> HTMLResponse:
     """Settings de escritura (DASHBOARD 01 3.1, E1-E6): target vigente con
     procedencia, caps, fraccion del margen y goals (sin harvest ni mode).
-    La escritura la dispara /static/js/settings.js con x-orbit-token."""
+    La escritura la dispara /static/js/settings.js con x-orbit-token.
+
+    Bloque 9: esta vista queda enfocada en Plataformas; Temporadas y Goals
+    viven en sus propias rutas y reutilizan el MISMO lector `settings`."""
     datos = dash.settings(conn=conn)
     return templates.TemplateResponse(
         request, "settings.html", {"pantalla": "settings", "datos": datos}
     )
+
+
+@router.get("/settings/temporadas", response_class=HTMLResponse)
+def pagina_temporadas(request: Request, conn: ConexionLectura) -> HTMLResponse:
+    """Temporadas de venta (bloque 9): calendario y reglas globales, y una
+    plataforma por vista con el mismo contrato de escritura de settings.js.
+    Solo lectura aqui: el POST lo dispara /static/js/settings.js."""
+    datos = dash.settings(conn=conn)
+    return templates.TemplateResponse(
+        request,
+        "temporadas.html",
+        {"pantalla": "temporadas", "datos": datos, "hoy": dt.datetime.now(dt.UTC)},
+    )
+
+
+@router.get("/settings/goals", response_class=HTMLResponse)
+def pagina_goals(request: Request, conn: ConexionLectura) -> HTMLResponse:
+    """Goals de campana (bloque 9): metas por campana con su precedencia,
+    una plataforma por vista y el mismo `form[data-settings-goal]` de
+    settings.js. Solo lectura aqui: la escritura va por la API existente."""
+    datos = dash.settings(conn=conn)
+    return templates.TemplateResponse(request, "goals.html", {"pantalla": "goals", "datos": datos})
 
 
 PLATAFORMAS_REPUTACION = frozenset({"meli", "amazon_mx", "amazon_us"})

@@ -1,6 +1,6 @@
 # Mapa de verificación de Orbit
 
-Este directorio es la fuente mantenida del comportamiento que un usuario ve en las 18 rutas del dashboard. Lee el índice, luego el archivo de la feature. No conduzcas producción (`10.13.13.1:8010`).
+Este directorio es la fuente mantenida del comportamiento que un usuario ve en las 20 rutas del dashboard. Lee el índice, luego el archivo de la feature. No conduzcas producción (`10.13.13.1:8010`).
 
 ## Precondiciones baseline
 
@@ -14,7 +14,7 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 
 - Parte siempre de `GET /` (Resumen) salvo que la feature diga otra cosa.
 - Handles estables: `data-pantalla`, `href` del nav, `aria-current="page"`, ids de canvas, `data-vetar` / `data-veto`, `#btn-tema`.
-- El sidebar agrupa Oportunidades, Decisiones, Rendimiento y Catálogo; cada grupo despliega sus destinos en `nav.subnavegacion`. El padre activo usa `aria-current="true"` y el destino exacto `aria-current="page"`. En escritorio mandan esos enlaces; en móvil se ocultan y el mismo grupo se elige con el select nativo `#subnavegacion-select` (alto >= 44 px, sin scroll horizontal) y se confirma con `#subnavegacion-ir` (alto >= 44 px), cableado en `shell.js`: cambiar el select no navega, solo el botón «Ir».
+- El sidebar agrupa Oportunidades, Decisiones, Rendimiento, Catálogo y Configuración; cada grupo despliega sus destinos en `nav.subnavegacion`. El padre activo usa `aria-current="true"` y el destino exacto `aria-current="page"`. En escritorio mandan esos enlaces; en móvil se ocultan y el mismo grupo se elige con el select nativo `#subnavegacion-select` (alto >= 44 px, sin scroll horizontal) y se confirma con `#subnavegacion-ir` (alto >= 44 px), cableado en `shell.js`: cambiar el select no navega, solo el botón «Ir».
 - Componente `_selector_plataforma.html`: rail de 190 px en escritorio y disparador con hoja inferior en móvil (opciones >= 48 px; cierra con el botón, un clic fuera o Escape y devuelve el foco). Recibe `selector_plataformas` (id, nombre, href, detalle) y `selector_actual`; no lista canales fijos.
 - La tab bar móvil tiene cinco controles: Resumen, Campañas, Oportunidades, Decisiones y `button#nav-mas-toggle`. Este abre `nav#nav-mas`, con Rendimiento, Catálogo, Salud y Configuración, y se cierra con Escape o al elegir un destino.
 - El encabezado de toda pantalla trae solo la acción de la pantalla (o el paginador en Decisiones) y `button#btn-tema`: no muestra leyenda de zona, watermark de cifras ni chips de alcance. Las horas se ven como «8 nov, 11:58» (centro de México, sin la palabra UTC); las cifras llevan miles (`1,234.50`) y los porcentajes `25.00 %`, con espacio.
@@ -30,7 +30,7 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 - Prueba de lado: cuando exista, el JSON gemelo debe coincidir con lo visible.
 - Anota feature id y entry point en cada artefacto.
 - Un camino inalcanzable se reporta con el comando intentado y la precondición que faltó. No lo des por verificado por otro path.
-- Los 19 recorridos completos exigen HTTP 200 y navegación activa; un 503 fail-closed no se marca como `ok`.
+- Los 21 recorridos completos exigen HTTP 200 y navegación activa; un 503 fail-closed no se marca como `ok`.
 
 ## Features por tarea
 
@@ -63,6 +63,8 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 - [Envíos](./envios.md) — `/envios`; pedidos y paquetes de Amazon y Mercado Libre, con lo que requiere atención.
 - [Familias](./familias.md) — `/familias`; árbol de dos niveles y asignación de productos. POST fuera del baseline.
 - [Salud](./salud.md) — `/salud`; último ciclo, 14 anteriores, skips y cambios permitidos.
-- [Configuración](./settings.md) — `/settings`; cascada de targets, caps y goals. POST fuera del baseline.
+- [Configuración](./settings.md) — `/settings`; vista Plataformas: cascada de targets, caps y goal de plataforma. POST fuera del baseline.
+- [Temporadas de venta](./temporadas.md) — `/settings/temporadas`; calendario global, reglas y modo por plataforma. POST fuera del baseline.
+- [Goals de campaña](./goals.md) — `/settings/goals`; metas por campaña, precedencia y edición. POST fuera del baseline.
 
 Todas las pantallas cargan `app/static/js/formato.js` antes que sus scripts: `base.html` emite el registro de `app/etiquetas.py` en `script#orbit-etiquetas[type=application/json]` y los scripts traducen y dan formato con `Orbit.etiqueta`, `Orbit.dinero`, `Orbit.numero`, `Orbit.pct` y `Orbit.fechaHora`, igual que los filtros de las plantillas.

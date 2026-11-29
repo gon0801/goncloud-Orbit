@@ -316,9 +316,12 @@ def test_salud_conserva_barras_skips_y_filas_moviles_compactas():
 
 def test_settings_usa_selector_plataforma_y_una_plataforma_por_vista():
     html = _html_settings()
-    assert 'class="settings-categorias"' in html
-    assert 'class="settings-layout selector-plataforma-layout"' in html
+    assert 'class="subnavegacion"' in html
+    assert 'aria-label="Secciones de Configuración"' in html
+    assert 'href="/settings/temporadas"' in html
+    assert 'href="/settings/goals"' in html
     assert "data-selector-plataforma" in html
+    assert 'class="settings-layout selector-plataforma-layout"' in html
     assert 'class="selector-plataforma-rail"' in html
     assert "data-selector-trigger" in html
     assert 'href="#plataforma-amazon_us"' in html
@@ -359,23 +362,22 @@ def test_settings_divulgacion_progresiva_de_token_y_edicion():
 
 
 def test_settings_jerarquia_v2_y_contratos_existentes():
+    """Bloque 9: /settings queda enfocado en Plataformas; Temporadas y Goals
+    viven en sus rutas propias enlazadas por la subnavegacion."""
     html = _html_settings()
     assert "<h2>Settings</h2>" in html
     assert "Config vigente:" in html
     assert "Meta vigente:" in html
     assert "Meta de la plataforma" in html
     assert "25.00" in html
-    assert "sin goals de campaña" in html
     assert 'id="seccion-plataformas"' in html
-    assert 'id="seccion-temporadas"' in html
-    assert 'id="seccion-goals"' in html
-    assert html.index('class="settings-categorias"') < html.index(
+    assert 'id="seccion-temporadas"' not in html
+    assert 'id="seccion-goals"' not in html
+    assert "data-temporada" not in html
+    assert "sin goals de campaña" not in html
+    assert html.index('class="subnavegacion"') < html.index(
         'class="settings-layout selector-plataforma-layout"'
     )
-    assert html.index('class="settings-layout selector-plataforma-layout"') < html.index(
-        'id="seccion-temporadas"'
-    )
-    assert html.index('id="seccion-temporadas"') < html.index('id="seccion-goals"')
     assert 'class="detalle-progresivo ' in html
 
 
