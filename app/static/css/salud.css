@@ -1,43 +1,138 @@
-/* DISENOS 01 B: Salud con tarjeta por plataforma y detalle en pestanas. */
+/* Salud (bloque 7): una plataforma por vista con rail/hoja, tarjetas de estado
+   por diagnostico y detalle en un panel. Usa los tokens compartidos del
+   bloque 1 para que dia y noche conserven contraste. */
 .salud-plataformas {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 0;
 }
-.sistema-resumen .salud-plataformas { margin-bottom: 0; }
-.salud-tarjeta { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; }
-.salud-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.salud-cab h2 { margin: 0; font-size: 16px; }
-.salud-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.salud-datos { margin: 0; font-size: 11.5px; color: var(--o-ink2); overflow-wrap: anywhere; }
-.salud-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--o-borde2); }
-.salud-checks li { display: grid; grid-template-columns: 18px 150px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--o-borde2); }
-.salud-check-label { font-size: 12px; font-weight: 600; color: var(--o-ink2); }
-.salud-check-valor { font-size: 12px; overflow-wrap: anywhere; }
-.salud-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--o-ink3); }
-.salud-dot-ok { background: var(--o-ok); }
-.salud-dot-aviso { background: var(--o-oro); }
-.salud-dot-neutro { background: var(--o-ink4); }
-.salud-detalle-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
-.salud-detalle-cab h2 { margin: 0; font-size: 15px; }
-.salud-detalle { display: flex; flex-direction: column; gap: 16px; }
+.salud-contenido {
+  min-width: 0;
+}
+.salud-tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Cabecera de estado: el color vive en el borde y el chip, no en las cifras. */
+.salud-estado {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--good);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.salud-estado-aviso {
+  border-color: var(--warn-soft);
+  border-left-color: var(--warn);
+}
+.salud-estado-texto { min-width: 0; }
+.salud-estado h2 { margin: 0 0 4px; font-size: 17px; line-height: 1.25; }
+.salud-estado p { margin: 0; color: var(--muted); font-size: 12px; }
+.salud-datos { margin: 6px 0 0; overflow-wrap: anywhere; }
+.salud-estado .chip-dx { flex: none; }
+
+/* Los seis chequeos son tarjetas de diagnostico, no una tabla de importes. */
+.salud-checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.salud-checks li {
+  min-width: 0;
+  padding: 12px 14px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.salud-checks li:nth-child(3n) { border-right: 0; }
+.salud-checks li:nth-last-child(-n + 3) { border-bottom: 0; }
+.salud-cheque-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.salud-check-valor {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.salud-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--muted); }
+.salud-dot-ok { background: var(--good); }
+.salud-dot-aviso { background: var(--warn); }
+.salud-dot-neutro { background: var(--line); }
+
+.salud-incidente {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--warn-soft);
+  border-radius: 12px;
+  background: var(--warn-soft);
+}
+.salud-incidente strong { display: block; color: var(--warn); font-size: 12.5px; }
+.salud-incidente span { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.salud-incidente a { flex: none; color: var(--accent); font-size: 12px; font-weight: 650; }
+
+.salud-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.salud-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.salud-tabs a:hover { background: var(--neutral-soft); color: var(--ink); }
+.salud-tabs a.active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+
+.salud-detalle { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .salud-detalle .tarjeta { margin-bottom: 0; }
-.salud-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 16px; }
+.salud-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr)); gap: 16px; }
 .salud-card-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; }
 .salud-card-cab h3 { margin: 0; }
+
 .salud-ciclos-barras {
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
   gap: 6px;
   align-items: end;
   height: 150px;
-  border-bottom: 1px solid var(--o-ink4);
+  padding: 10px 2px 0;
+  border-bottom: 1px solid var(--line);
 }
-.salud-barra-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
-.salud-barra-col > .num { font-size: 10px; color: var(--o-ink2); }
-.salud-barra { display: block; width: 100%; max-width: 28px; border-radius: 4px 4px 0 0; background: #1D4ED8; }
-.salud-barra-0 { height: 2px; background: #D1D5DB; }
+.salud-barra-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 0; }
+.salud-barra-col > .num { font-size: 10px; color: var(--muted); }
+.salud-barra { display: block; width: 100%; max-width: 28px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.salud-barra-0 { height: 2px; background: var(--line); }
 .salud-barra-1 { height: 8px; }
 .salud-barra-2 { height: 16px; }
 .salud-barra-3 { height: 24px; }
@@ -54,20 +149,25 @@
 .salud-barra-14 { height: 112px; }
 .salud-fechas { display: flex; justify-content: space-between; font-size: 10px; }
 .salud-ciclos-tabla { margin-top: 4px; }
-.salud-ciclos-tabla > summary { cursor: pointer; list-style: none; min-height: 32px; display: inline-flex; align-items: center; font-size: 12px; color: var(--o-ac); font-weight: 500; }
+.salud-ciclos-tabla > summary { cursor: pointer; list-style: none; min-height: 32px; display: inline-flex; align-items: center; font-size: 12px; color: var(--accent); font-weight: 550; }
 .salud-ciclos-tabla > summary::-webkit-details-marker { display: none; }
+
 .salud-avisos-lista { list-style: none; margin: 0 0 8px; padding: 0; }
-.salud-avisos-lista li { padding: 7px 0; border-bottom: 1px solid var(--o-borde2); font-size: 12px; line-height: 1.45; }
+.salud-avisos-lista li.fila-compacta { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.salud-avisos-lista li.fila-compacta:last-child { border-bottom: 0; }
+.salud-avisos-lista .fila-compacta-entidad { font-size: 12.5px; }
+.salud-avisos-lista .fila-compacta-contexto { font-size: 12px; }
+
 .salud-skips { display: flex; flex-direction: column; gap: 12px; }
-.salud-skip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 24px; }
-.salud-skip-col { display: flex; flex-direction: column; gap: 8px; }
+.salud-skip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px; }
+.salud-skip-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .salud-skip-cab { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; font-weight: 600; }
 .salud-skip-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.salud-skip-lista li { display: flex; flex-direction: column; gap: 4px; }
-.salud-skip-texto { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--o-ink2); }
-.salud-skip-texto .num { font-weight: 600; color: var(--o-ink); }
-.salud-skip-barra { display: block; height: 6px; border-radius: 3px; background: var(--o-chip); }
-.salud-skip-barra > span { display: block; height: 100%; border-radius: 3px; background: #64748B; }
+.salud-skip-lista li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.salud-skip-texto { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); }
+.salud-skip-texto .num { font-weight: 600; color: var(--ink); }
+.salud-skip-barra { display: block; height: 6px; border-radius: 3px; background: var(--neutral-soft); }
+.salud-skip-barra > span { display: block; height: 100%; border-radius: 3px; background: var(--muted); }
 .salud-ancho-0 { width: 0; }
 .salud-ancho-1 { width: 5%; }
 .salud-ancho-2 { width: 10%; }
@@ -89,35 +189,56 @@
 .salud-ancho-18 { width: 90%; }
 .salud-ancho-19 { width: 95%; }
 .salud-ancho-20 { width: 100%; }
+
 .salud-ingesta { display: flex; flex-direction: column; gap: 18px; }
-.salud-bloque { display: flex; flex-direction: column; gap: 8px; }
+.salud-bloque { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .salud-bloque > h3 { margin: 0; }
-.salud-saltadas { color: var(--o-warn-tx); font-weight: 600; }
-.salud-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; }
+.salud-saltadas { color: var(--warn); font-weight: 600; }
+.salud-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .salud-hecho { margin-bottom: 0; }
-.salud-jev { background: #0F172A; color: #F8FAFC; border-color: #1E293B; }
-.salud-jev h2 { color: #F8FAFC; }
-.salud-jev p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: #CBD5E1; }
-.salud-jev .mutado { color: #94A3B8; }
-.salud-jev .alerta { color: #FCA5A5; }
-@media (max-width: 720px) {
-  .salud-checks li { grid-template-columns: 18px minmax(90px, 120px) minmax(0, 1fr); }
+.salud-hecho .tabla-scroll table { min-width: 0; }
+.salud-hecho p.num,
+.salud-datos.num { text-align: left; }
+
+.salud-jev {
+  margin-top: 16px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.salud-jev h2 { color: var(--surface); }
+.salud-jev p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: var(--surface); opacity: .82; }
+.salud-jev .mutado { color: var(--surface); opacity: .66; }
+.salud-jev .alerta { color: var(--warn); opacity: 1; }
+
+@media (max-width: 60rem) {
+  .salud-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .salud-checks li:nth-child(3n) { border-right: 1px solid var(--line); }
+  .salud-checks li:nth-child(2n) { border-right: 0; }
+  .salud-checks li:nth-last-child(-n + 3) { border-bottom: 1px solid var(--line); }
+  .salud-checks li:nth-last-child(-n + 2) { border-bottom: 0; }
+}
+@media (max-width: 40rem) {
+  .salud-estado { padding: 14px; }
+  .salud-estado h2 { font-size: 16px; }
+  .salud-checks { grid-template-columns: 1fr; }
+  .salud-checks li,
+  .salud-checks li:nth-child(3n),
+  .salud-checks li:nth-child(2n) { border-right: 0; }
+  .salud-checks li:nth-last-child(-n + 3),
+  .salud-checks li:nth-last-child(-n + 2) { border-bottom: 1px solid var(--line); }
+  .salud-checks li:last-child { border-bottom: 0; }
+  .salud-incidente { align-items: flex-start; }
+  .salud-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+  .salud-tabs a { flex: none; }
   .salud-par,
   .salud-facts,
-  .salud-skip-grid,
-  .salud-plataformas { grid-template-columns: 1fr; }
+  .salud-skip-grid { grid-template-columns: 1fr; }
+  .salud-ciclos-barras { gap: 3px; height: 112px; }
+  .salud-barra-col > .num { font-size: 9px; }
+  .salud-avisos-lista li.fila-compacta { padding: 10px 0; }
 }
-.salud-tarjeta,
-.salud-detalle,
-.salud-detalle > *,
-.salud-par > *,
-.salud-facts > *,
-.salud-ingesta,
-.salud-skips,
-.salud-ciclos,
-.salud-avisos,
-.salud-checks li { min-width: 0; }
-.salud-hecho .tabla-scroll table { min-width: 0; }
-.salud-datos.num,
-.salud-hecho p.num,
-.salud-jev p.num { text-align: left; }
+
+/* Misma guarda que settings.css: el contenido de un details cerrado nunca se
+   pinta, aunque una regla de layout toque un hijo directo. */
+details:not([open]) > *:not(summary) { display: none !important; }

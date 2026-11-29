@@ -2,275 +2,305 @@
 {% block estilos %}
 <link rel="stylesheet" href="/static/css/salud.css?v={{ asset_version }}">
 {% endblock %}
-{% block subtitulo_pagina %}Último ciclo, los 14 anteriores y lo que se saltó{% endblock %}
+{% block subtitulo_pagina %}Estado operativo, ciclos, ingesta y avisos{% endblock %}
 {% block contenido %}
+{% set plataformas = vista.plataformas %}
+{% set opciones = [] %}
+{% for p in plataformas %}
+  {% set _ = opciones.append({"id": p.id, "nombre": p.nombre, "detalle": (p.estado_label or "Sin ciclo"), "href": "/salud?plataforma=" ~ p.id}) %}
+{% endfor %}
 <section class="sistema-resumen superficie" aria-label="Resumen del sistema">
-<section class="salud-plataformas" aria-label="Estado por plataforma">
-{% for p in vista.plataformas %}
+<div class="salud-plataformas selector-plataforma-layout">
+  {% with selector_plataformas=opciones, selector_actual=vista.activa, selector_titulo="Plataformas", selector_id="salud" %}
+    {% include "_selector_plataforma.html" %}
+  {% endwith %}
+  <div class="salud-contenido">
+  {% for p in plataformas if p.id == vista.activa %}
+  {% set avisos_dx = p.checks | selectattr("tono", "equalto", "aviso") | list %}
   <article class="salud-tarjeta">
-    <div class="salud-cab seccion-encabezado">
-      <h2>{{ p.nombre }}</h2>
-      <span class="salud-chips">
-        {% if p.estado_label %}<span class="{{ p.estado_clase }}">{{ p.estado_label }}</span>{% endif %}
-        {% if p.modo_label %}<span class="chip">{{ p.modo_label }}</span>{% endif %}
-      </span>
-    </div>
-    <p class="salud-datos num">{{ p.datos }}</p>
-    <ul class="salud-checks">
+    <section class="salud-estado{% if avisos_dx %} salud-estado-aviso{% endif %}" aria-labelledby="h-salud-estado-{{ p.id }}">
+      <div class="salud-estado-texto">
+        <h2 id="h-salud-estado-{{ p.id }}">{{ p.nombre }} opera con {{ avisos_dx | length }} aviso{% if avisos_dx | length != 1 %}s{% endif %}</h2>
+        <p>Última actualización {{ p.ciclos.ultima_fecha or "—" }} · Modo {{ p.modo_label or "—" }}</p>
+        <p class="salud-datos num">{{ p.datos }}</p>
+      </div>
+      <span class="chip-dx {% if avisos_dx %}chip-dx-aviso{% else %}chip-dx-ok{% endif %}">{{ "Revisar" if avisos_dx else "Operando" }}</span>
+    </section>
+    <ul class="salud-checks" aria-label="Chequeos de {{ p.nombre }}">
       {% for c in p.checks %}
       <li>
-        <span class="salud-dot salud-dot-{{ c.tono }}" aria-hidden="true"></span>
-        <span class="salud-check-label">{{ c.label }}</span>
-        <span class="num salud-check-valor">{{ c.valor }}</span>
+        <span class="salud-cheque-label"><span class="salud-dot salud-dot-{{ c.tono }}" aria-hidden="true"></span>{{ c.label }}</span>
+        <strong class="num salud-check-valor">{{ c.valor }}</strong>
       </li>
       {% endfor %}
     </ul>
-  </article>
-{% endfor %}
-</section>
-</section>
-
-{% if vista.plataformas %}
-<section class="salud-detalle-cab" aria-labelledby="h-det">
-  <h2 id="h-det">Detalle de {{ vista.activa_nombre }}</h2>
-  <nav class="salud-tabs seg" role="tablist" aria-label="Plataforma">
-    {% for p in vista.plataformas %}
-    <a class="seg-btn{% if p.id == vista.activa %} active{% endif %}" role="tab" aria-selected="{{ 'true' if p.id == vista.activa else 'false' }}" href="/salud?plataforma={{ p.id }}">{{ p.nombre }}</a>
-    {% endfor %}
-  </nav>
-</section>
-
-{% for p in vista.plataformas %}
-<section class="salud-detalle" id="detalle-{{ p.id }}"{% if p.id != vista.activa %} hidden{% endif %} aria-label="Detalle de {{ p.nombre }}">
-  <div class="salud-par">
-    <div class="tarjeta salud-ciclos">
-      <div class="salud-card-cab">
-        <h3>Últimos 14 ciclos</h3>
-        <span class="num mutado">{{ p.ciclos.resumen }}</span>
+    {% if avisos_dx %}
+    <aside class="salud-incidente">
+      <div>
+        <strong>{{ avisos_dx[0].label }} necesita revisión</strong>
+        <span>{{ avisos_dx[0].valor }}</span>
       </div>
-      <p class="mutado">Decisiones por ciclo, del más antiguo al más reciente</p>
-      <div class="salud-ciclos-barras" role="img" aria-label="Decisiones por ciclo en {{ p.nombre }}: {{ p.ciclos.etiqueta_barras }}">
-        {% for b in p.ciclos.barras %}
-        <div class="salud-barra-col"><span class="num">{{ b.n }}</span><span class="salud-barra salud-barra-{{ b.nivel }}"></span></div>
+      <a href="#ingesta-{{ p.id }}">Ver ingesta</a>
+    </aside>
+    {% endif %}
+  </article>
+  {% endfor %}
+
+  <nav class="salud-tabs" aria-label="Vistas de salud de {{ vista.activa_nombre or 'la plataforma' }}">
+    <a class="active" href="#detalle-{{ vista.activa }}">Resumen</a>
+    <a href="#ciclos-{{ vista.activa }}">Ciclos</a>
+    <a href="#ingesta-{{ vista.activa }}">Ingesta</a>
+    <a href="#cuotas-{{ vista.activa }}">Cuotas y avisos</a>
+  </nav>
+
+  {% for p in plataformas %}
+  <section class="salud-detalle" id="detalle-{{ p.id }}"{% if p.id != vista.activa %} hidden{% endif %} aria-label="Detalle de {{ p.nombre }}">
+    <div class="salud-par">
+      <section class="tarjeta salud-ciclos" id="ciclos-{{ p.id }}">
+        <div class="salud-card-cab">
+          <h3>Últimos 14 ciclos</h3>
+          <span class="num mutado">{{ p.ciclos.resumen }}</span>
+        </div>
+        <p class="mutado">Decisiones por ciclo, del más antiguo al más reciente</p>
+        {% if p.ciclos.barras %}
+        <div class="salud-ciclos-barras" role="img" aria-label="Decisiones por ciclo en {{ p.nombre }}: {{ p.ciclos.etiqueta_barras }}">
+          {% for b in p.ciclos.barras %}
+          <div class="salud-barra-col"><span class="num">{{ b.n }}</span><span class="salud-barra salud-barra-{{ b.nivel }}"></span></div>
+          {% endfor %}
+        </div>
+        <div class="salud-fechas num mutado" aria-hidden="true"><span>{{ p.ciclos.primera_fecha }}</span><span>{{ p.ciclos.ultima_fecha }}</span></div>
+        {% else %}
+        <p class="mutado">Sin ciclos registrados.</p>
+        {% endif %}
+        <details class="salud-ciclos-tabla">
+          <summary>Ver tabla de ciclos</summary>
+          <div class="tabla-scroll" role="region" aria-label="Últimos 14 ciclos" tabindex="0">
+          <table>
+            <thead><tr><th>Ciclo</th><th>Fecha</th><th>Estado</th><th class="num">Decisiones</th><th>Motivo</th></tr></thead>
+            <tbody>
+              {% for h in p.ciclos.filas %}
+              <tr>
+                <td>#{{ h.id }}</td>
+                <td class="mutado">{{ h.fecha }}</td>
+                <td><span class="{{ h.estado_clase }}">{{ h.estado }}</span></td>
+                <td class="num">{{ h.decisiones_texto }}</td>
+                <td>{{ h.motivo }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="mutado">Sin ciclos registrados.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          </div>
+        </details>
+      </section>
+
+      {% if p.avisos is not none %}
+      <section class="tarjeta salud-avisos" id="bloque-avisos-campana-{{ p.id }}">
+        {% set grupos = p.avisos.grupos %}
+        <div class="salud-card-cab">
+          <h3>Avisos de campaña</h3>
+          <span class="num mutado">{{ (grupos['sin_presupuesto'] | length) + (grupos['no_limita'] | length) + (grupos['otros'] | length) }} avisos</span>
+        </div>
+        {% if grupos['sin_presupuesto'] %}
+        <p><span class="chip aviso">Se queda sin presupuesto · {{ grupos['sin_presupuesto'] | length }}</span></p>
+        <ul class="salud-avisos-lista">
+          {% for a in grupos['sin_presupuesto'] %}
+          <li class="fila-compacta" data-dato-libre>
+            <div class="fila-compacta-linea"><strong class="fila-compacta-entidad">{{ a.campana }}</strong></div>
+            <div class="fila-compacta-contexto">{{ a.texto }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if grupos['no_limita'] %}
+        <p><span class="chip">El presupuesto no limita · {{ grupos['no_limita'] | length }}</span></p>
+        <ul class="salud-avisos-lista">
+          {% for a in grupos['no_limita'] %}
+          <li class="fila-compacta" data-dato-libre>
+            <div class="fila-compacta-linea"><strong class="fila-compacta-entidad">{{ a.campana }}</strong></div>
+            <div class="fila-compacta-contexto">{{ a.texto }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if grupos['otros'] %}
+        <p><span class="chip">Otros avisos · {{ grupos['otros'] | length }}</span></p>
+        <ul class="salud-avisos-lista">
+          {% for a in grupos['otros'] %}
+          <li class="fila-compacta" data-dato-libre>
+            <div class="fila-compacta-linea"><strong class="fila-compacta-entidad">{{ a.campana }}</strong></div>
+            <div class="fila-compacta-contexto">{{ a.texto }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if not grupos['sin_presupuesto'] and not grupos['no_limita'] and not grupos['otros'] %}
+        <p class="mutado">Sin avisos de campaña hoy.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+
+    <section class="tarjeta salud-skips" aria-labelledby="h-skips-{{ p.id }}">
+      <div class="salud-card-cab">
+        <h3 id="h-skips-{{ p.id }}">Lo que se saltó en el último ciclo</h3>
+        <span class="num mutado">Ciclo {{ p.skips.ciclo_id }} · {{ p.skips.ciclo_fecha }}</span>
+      </div>
+      <div class="salud-skip-grid">
+        {% for col in p.skips.columnas %}
+        <div class="salud-skip-col">
+          <p class="salud-skip-cab"><span>{{ col.titulo }}</span><span class="num mutado">{{ col.total }}</span></p>
+          <ul class="salud-skip-lista">
+            {% for s in col.filas %}
+            <li>
+              <span class="salud-skip-texto"><span>{{ s.texto }}</span><span class="num">{{ s.n }}</span></span>
+              <span class="salud-skip-barra" aria-hidden="true"><span class="salud-ancho-{{ s.nivel }}"></span></span>
+            </li>
+            {% else %}
+            <li class="mutado">Sin datos.</li>
+            {% endfor %}
+          </ul>
+        </div>
         {% endfor %}
       </div>
-      <div class="salud-fechas num mutado" aria-hidden="true"><span>{{ p.ciclos.primera_fecha }}</span><span>{{ p.ciclos.ultima_fecha }}</span></div>
-      <details class="salud-ciclos-tabla">
-        <summary>Ver tabla de ciclos</summary>
-        <div class="tabla-scroll" role="region" aria-label="Últimos 14 ciclos" tabindex="0">
+      <script type="application/json" id="datos-skips-{{ p.id }}">{{ p.skips.json | tojson }}</script>
+    </section>
+
+    <section class="tarjeta salud-ingesta" id="ingesta-{{ p.id }}" aria-label="Ingesta de {{ p.nombre }}">
+      {% if p.ingesta or p.spapi %}
+      {% if p.ingesta %}
+      <div class="salud-bloque">
+        <div class="salud-card-cab">
+          <h3>Ingesta Ads principal</h3>
+          <span class="mutado">Fuente: {{ p.ingesta.fuente }}</span>
+        </div>
+        <div class="tabla-scroll" role="region" aria-label="Reportes Ads" tabindex="0">
         <table>
-          <thead><tr><th>Ciclo</th><th>Fecha</th><th>Estado</th><th class="num">Decisiones</th><th>Motivo</th></tr></thead>
+          <thead><tr><th>Perfil</th><th>Reporte</th><th>Último éxito</th><th>Fecha de la métrica</th><th>Edad</th><th>Último estado</th></tr></thead>
           <tbody>
-            {% for h in p.ciclos.filas %}
+            {% for r in p.ingesta.filas %}
             <tr>
-              <td>#{{ h.id }}</td>
-              <td class="mutado">{{ h.fecha }}</td>
-              <td><span class="{{ h.estado_clase }}">{{ h.estado }}</span></td>
-              <td class="num">{{ h.decisiones_texto }}</td>
-              <td>{{ h.motivo }}</td>
+              <td data-dato-libre>{{ r.perfil }}</td>
+              <td>{{ r.reporte }}</td>
+              <td class="num">{{ r.ultimo_exito }}</td>
+              <td class="num">{{ r.metrica }}</td>
+              <td class="num">{{ r.edad }}</td>
+              <td><span class="{{ r.estado_clase }}">{{ r.estado }}</span></td>
             </tr>
             {% else %}
-            <tr><td colspan="5" class="mutado">Sin ciclos registrados.</td></tr>
+            <tr><td colspan="6" class="mutado">Sin reportes principales registrados.</td></tr>
             {% endfor %}
           </tbody>
         </table>
         </div>
-      </details>
-    </div>
-
-    {% if p.avisos is not none %}
-    <div class="tarjeta salud-avisos" id="bloque-avisos-campana-{{ p.id }}">
-      {% set grupos = p.avisos.grupos %}
-      <div class="salud-card-cab">
-        <h3>Avisos de campaña</h3>
-        <span class="num mutado">{{ (grupos['sin_presupuesto'] | length) + (grupos['no_limita'] | length) + (grupos['otros'] | length) }} avisos</span>
+        {% for i in p.ingesta.incidentes %}
+        <p class="alerta">Ingesta de Amazon Ads {{ i.tipo }} · {% if i.perfil is not none %}perfil <span data-dato-libre>{{ i.perfil }}</span>{% else %}todos los perfiles{% endif %} · {{ i.resto }}</p>
+        {% endfor %}
       </div>
-      {% if grupos['sin_presupuesto'] %}
-      <p><span class="chip aviso">Se queda sin presupuesto · {{ grupos['sin_presupuesto'] | length }}</span></p>
-      <ul class="salud-avisos-lista">
-        {% for a in grupos['sin_presupuesto'] %}
-        <li data-dato-libre><strong>{{ a.campana }}</strong>: <span>{{ a.texto }}</span></li>
-        {% endfor %}
-      </ul>
       {% endif %}
-      {% if grupos['no_limita'] %}
-      <p><span class="chip">El presupuesto no limita · {{ grupos['no_limita'] | length }}</span></p>
-      <ul class="salud-avisos-lista">
-        {% for a in grupos['no_limita'] %}
-        <li data-dato-libre><strong>{{ a.campana }}</strong>: <span>{{ a.texto }}</span></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      {% if grupos['otros'] %}
-      <p><span class="chip">Otros avisos · {{ grupos['otros'] | length }}</span></p>
-      <ul class="salud-avisos-lista">
-        {% for a in grupos['otros'] %}
-        <li data-dato-libre><strong>{{ a.campana }}</strong>: <span>{{ a.texto }}</span></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      {% if not grupos['sin_presupuesto'] and not grupos['no_limita'] and not grupos['otros'] %}
-      <p class="mutado">Sin avisos de campaña hoy.</p>
-      {% endif %}
-    </div>
-    {% endif %}
-  </div>
 
-  <div class="tarjeta salud-skips">
-    <div class="salud-card-cab">
-      <h3>Lo que se saltó en el último ciclo</h3>
-      <span class="num mutado">Ciclo {{ p.skips.ciclo_id }} · {{ p.skips.ciclo_fecha }}</span>
-    </div>
-    <div class="salud-skip-grid">
-      {% for col in p.skips.columnas %}
-      <div class="salud-skip-col">
-        <p class="salud-skip-cab"><span>{{ col.titulo }}</span><span class="num mutado">{{ col.total }}</span></p>
-        <ul class="salud-skip-lista">
-          {% for s in col.filas %}
-          <li>
-            <span class="salud-skip-texto"><span>{{ s.texto }}</span><span class="num">{{ s.n }}</span></span>
-            <span class="salud-skip-barra" aria-hidden="true"><span class="salud-ancho-{{ s.nivel }}"></span></span>
-          </li>
-          {% else %}
-          <li class="mutado">Sin datos.</li>
+      {% if p.spapi %}
+      <div class="salud-bloque">
+        <h3>SP-API</h3>
+        <div class="tabla-scroll" role="region" aria-label="SP-API" tabindex="0">
+        <table>
+          <thead><tr><th>Fuente</th><th>Última</th><th class="num">Filas</th><th class="num">Saltadas</th><th>Motivo</th><th>Último límite de Amazon</th><th>Última falla de acceso</th></tr></thead>
+          <tbody>
+            {% for r in p.spapi %}
+            <tr>
+              <td>{{ r.fuente }}</td>
+              <td class="num"><span class="{{ r.estado_clase }}">{{ r.estado }}</span> <span class="mutado">{{ r.ultima }}</span></td>
+              <td class="num">{{ r.filas }}</td>
+              <td class="num{% if r.saltadas_aviso %} salud-saltadas{% endif %}">{{ r.saltadas }}</td>
+              <td>{{ r.motivo }}</td>
+              <td class="mutado num">{{ r.limite }}</td>
+              <td class="mutado num">{{ r.falla }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+      {% endif %}
+      {% else %}
+      <p class="mutado">Sin datos de ingesta para esta plataforma.</p>
+      {% endif %}
+    </section>
+
+    <div class="salud-facts" id="cuotas-{{ p.id }}">
+      {% if p.ultimo or p.propuesta or p.harvest %}
+      <section class="tarjeta salud-hecho">
+        <h3>Último ciclo</h3>
+        {% if p.ultimo %}
+        <p class="num">#{{ p.ultimo.id }} · {{ p.ultimo.fecha }} · decisiones: {{ p.ultimo.decisiones }} · aplicadas: {{ p.ultimo.aplicadas }}</p>
+        {% if p.ultimo.telegram %}
+        <p class="alerta">telegram: fallo del canal ({{ p.ultimo.telegram.keys() | join(", ") | replace("_", " ") }} sin entregar)</p>
+        {% endif %}
+        {% endif %}
+        {% if p.propuesta %}
+        <p>Avisos de propuesta: {{ p.propuesta.pendientes }} pendientes{% if p.propuesta.fallo %} · <span class="alerta">{{ p.propuesta.fallo }}</span>{% endif %}</p>
+        {% endif %}
+        {% if p.harvest %}
+        <p>Destino de harvest: por grupo {{ p.harvest.resueltos.grupo | numero }} · por excepcion {{ p.harvest.resueltos.excepcion | numero }} · por terna {{ p.harvest.resueltos.terna | numero }} ({{ p.harvest.terna_es }})</p>
+        {% if p.harvest.saltos_grupo %}
+        <ul>
+          {% for salto in p.harvest.saltos_grupo %}
+          <li class="alerta">Campañas de grupo sin destino: <span data-dato-libre>#{{ salto.campaign_id }}</span>: {{ salto.motivo_es }}</li>
           {% endfor %}
         </ul>
-      </div>
-      {% endfor %}
+        {% endif %}
+        {% endif %}
+      </section>
+      {% endif %}
+
+      {% if p.quota %}
+      <section class="tarjeta salud-hecho">
+        <h3>Cambios permitidos hoy</h3>
+        <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
+        <table>
+          <thead><tr><th>Tipo</th><th class="num">Usados</th><th class="num">Tope</th><th>Estado</th></tr></thead>
+          <tbody>
+            {% for q in p.quota %}
+            <tr><td>{{ q.tipo }}</td>
+              <td class="num">{{ q.usados }}</td>
+              <td class="num">{% if q.cap is not none %}{{ q.tope_texto }}{% else %}<span class="mutado">{{ q.tope_texto }}</span>{% endif %}</td>
+              <td><span class="{{ q.fuente_clase }}">{{ q.fuente }}</span>
+                {% if q.saturada %}<span class="chip alerta">saturada</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if p.ubicaciones %}
+      <section class="tarjeta salud-hecho" data-ubicaciones-ciclo>
+        <h3>Ubicaciones del último ciclo</h3>
+        <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
+        <table>
+          <thead><tr><th class="num">Evaluadas</th><th class="num">Para mover</th><th class="num">En práctica</th><th class="num">Aplicadas</th></tr></thead>
+          <tbody>
+            <tr><td class="num">{{ p.ubicaciones.evaluadas | numero }}</td><td class="num">{{ p.ubicaciones.mover | numero }}</td><td class="num">{{ p.ubicaciones.en_practica | numero }}</td><td class="num">{{ p.ubicaciones.aplicadas | numero }}</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if p.precios is not none %}
+      <section class="tarjeta salud-hecho" id="bloque-precios-{{ p.id }}">
+        <h3>Precios</h3>
+        <p class="num">{{ p.precios.texto }}</p>
+      </section>
+      {% endif %}
     </div>
-    <script type="application/json" id="datos-skips-{{ p.id }}">{{ p.skips.json | tojson }}</script>
+  </section>
+  {% endfor %}
   </div>
-
-  {% if p.ingesta or p.spapi %}
-  <div class="tarjeta salud-ingesta">
-    {% if p.ingesta %}
-    <div class="salud-bloque">
-      <div class="salud-card-cab">
-        <h3>Ingesta Ads principal</h3>
-        <span class="mutado">Fuente: {{ p.ingesta.fuente }}</span>
-      </div>
-      <div class="tabla-scroll" role="region" aria-label="Reportes Ads" tabindex="0">
-      <table>
-        <thead><tr><th>Perfil</th><th>Reporte</th><th>Último éxito</th><th>Fecha de la métrica</th><th>Edad</th><th>Último estado</th></tr></thead>
-        <tbody>
-          {% for r in p.ingesta.filas %}
-          <tr>
-            <td data-dato-libre>{{ r.perfil }}</td>
-            <td>{{ r.reporte }}</td>
-            <td class="num">{{ r.ultimo_exito }}</td>
-            <td class="num">{{ r.metrica }}</td>
-            <td class="num">{{ r.edad }}</td>
-            <td><span class="{{ r.estado_clase }}">{{ r.estado }}</span></td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6" class="mutado">Sin reportes principales registrados.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      {% for i in p.ingesta.incidentes %}
-      <p class="alerta">Ingesta de Amazon Ads {{ i.tipo }} · {% if i.perfil is not none %}perfil <span data-dato-libre>{{ i.perfil }}</span>{% else %}todos los perfiles{% endif %} · {{ i.resto }}</p>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if p.spapi %}
-    <div class="salud-bloque">
-      <h3>SP-API</h3>
-      <div class="tabla-scroll" role="region" aria-label="SP-API" tabindex="0">
-      <table>
-        <thead><tr><th>Fuente</th><th>Última</th><th class="num">Filas</th><th class="num">Saltadas</th><th>Motivo</th><th>Último límite de Amazon</th><th>Última falla de acceso</th></tr></thead>
-        <tbody>
-          {% for r in p.spapi %}
-          <tr>
-            <td>{{ r.fuente }}</td>
-            <td class="num"><span class="{{ r.estado_clase }}">{{ r.estado }}</span> <span class="mutado">{{ r.ultima }}</span></td>
-            <td class="num">{{ r.filas }}</td>
-            <td class="num{% if r.saltadas_aviso %} salud-saltadas{% endif %}">{{ r.saltadas }}</td>
-            <td>{{ r.motivo }}</td>
-            <td class="mutado num">{{ r.limite }}</td>
-            <td class="mutado num">{{ r.falla }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
-    </div>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  <div class="salud-facts">
-    {% if p.ultimo or p.propuesta or p.harvest %}
-    <div class="tarjeta salud-hecho">
-      <h3>Último ciclo</h3>
-      {% if p.ultimo %}
-      <p class="num">#{{ p.ultimo.id }} · {{ p.ultimo.fecha }} · decisiones: {{ p.ultimo.decisiones }} · aplicadas: {{ p.ultimo.aplicadas }}</p>
-      {% if p.ultimo.telegram %}
-      <p class="alerta">telegram: fallo del canal ({{ p.ultimo.telegram.keys() | join(", ") | replace("_", " ") }} sin entregar)</p>
-      {% endif %}
-      {% endif %}
-      {% if p.propuesta %}
-      <p>Avisos de propuesta: {{ p.propuesta.pendientes }} pendientes{% if p.propuesta.fallo %} · <span class="alerta">{{ p.propuesta.fallo }}</span>{% endif %}</p>
-      {% endif %}
-      {% if p.harvest %}
-      <p>Destino de harvest: por grupo {{ p.harvest.resueltos.grupo | numero }} · por excepcion {{ p.harvest.resueltos.excepcion | numero }} · por terna {{ p.harvest.resueltos.terna | numero }} ({{ p.harvest.terna_es }})</p>
-      {% if p.harvest.saltos_grupo %}
-      <ul>
-        {% for salto in p.harvest.saltos_grupo %}
-        <li class="alerta">Campañas de grupo sin destino: <span data-dato-libre>#{{ salto.campaign_id }}</span>: {{ salto.motivo_es }}</li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      {% endif %}
-    </div>
-    {% endif %}
-
-    {% if p.quota %}
-    <div class="tarjeta salud-hecho">
-      <h3>Cambios permitidos hoy</h3>
-      <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-      <table>
-        <thead><tr><th>Tipo</th><th class="num">Usados</th><th class="num">Tope</th><th>Estado</th></tr></thead>
-        <tbody>
-          {% for q in p.quota %}
-          <tr><td>{{ q.tipo }}</td>
-            <td class="num">{{ q.usados }}</td>
-            <td class="num">{% if q.cap is not none %}{{ q.tope_texto }}{% else %}<span class="mutado">{{ q.tope_texto }}</span>{% endif %}</td>
-            <td><span class="{{ q.fuente_clase }}">{{ q.fuente }}</span>
-              {% if q.saturada %}<span class="chip alerta">saturada</span>{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if p.ubicaciones %}
-    <div class="tarjeta salud-hecho" data-ubicaciones-ciclo>
-      <h3>Ubicaciones del último ciclo</h3>
-      <div class="tabla-scroll" role="region" aria-label="Tabla de datos" tabindex="0">
-      <table>
-        <thead><tr><th class="num">Evaluadas</th><th class="num">Para mover</th><th class="num">En práctica</th><th class="num">Aplicadas</th></tr></thead>
-        <tbody>
-          <tr><td class="num">{{ p.ubicaciones.evaluadas | numero }}</td><td class="num">{{ p.ubicaciones.mover | numero }}</td><td class="num">{{ p.ubicaciones.en_practica | numero }}</td><td class="num">{{ p.ubicaciones.aplicadas | numero }}</td></tr>
-        </tbody>
-      </table>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if p.precios is not none %}
-    <div class="tarjeta salud-hecho" id="bloque-precios-{{ p.id }}">
-      <h3>Precios</h3>
-      <p class="num">{{ p.precios.texto }}</p>
-    </div>
-    {% endif %}
-  </div>
+</div>
 </section>
-{% endfor %}
-{% endif %}
 
 {% if vista.jev %}
 {% set jev = vista.jev %}
