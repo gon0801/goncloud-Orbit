@@ -36,8 +36,18 @@ document.addEventListener("DOMContentLoaded", function () {
     const select = document.getElementById("subnavegacion-select");
     const ir = document.getElementById("subnavegacion-ir");
     if (!select || !ir) return;
+    // Chrome restaura el value del select al volver por el historial. Se
+    // restablece la opcion que el servidor marco para la pantalla actual,
+    // para que el control no muestre la seccion de la que se salio.
+    function volverAlaActual() {
+      const actual = select.querySelector("option[selected]");
+      if (actual) select.value = actual.value;
+    }
+    window.addEventListener("pageshow", volverAlaActual);
     ir.addEventListener("click", function () {
-      if (select.value) window.location.assign(select.value);
+      const destino = select.value;
+      volverAlaActual();
+      if (destino) window.location.assign(destino);
     });
   }
   configurarSubnavegacion();

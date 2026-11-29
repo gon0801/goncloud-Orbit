@@ -955,9 +955,9 @@
     "semantic_hash": ""
   },
   "app/static/js/shell.js": {
-    "mtime": 1795919235.239103,
-    "seen": 1795919370.1141272,
-    "ast_hash": "3639f589450389fff299f6576fbe6c4b",
+    "mtime": 1795919652.942996,
+    "seen": 1795919718.447695,
+    "ast_hash": "6ef8747228b68210ee509fd0f8cc42a5",
     "semantic_hash": ""
   },
   "app/static/js/tema.js": {
@@ -18627,9 +18627,9 @@
     "semantic_hash": ""
   },
   "tests/test_ui_navegacion.py": {
-    "mtime": 1795919267.2881863,
-    "seen": 1795919370.1146429,
-    "ast_hash": "b10bce6a7299302784f987255012d60d",
+    "mtime": 1795919667.0872474,
+    "seen": 1795919718.464919,
+    "ast_hash": "7dfb482c31e897ff6807a1dc69cc7c67",
     "semantic_hash": ""
   },
   "tests/test_ui_oportunidades.py": {

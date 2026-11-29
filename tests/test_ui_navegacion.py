@@ -171,6 +171,7 @@ class Nodo {
     if (selector === "[data-selector-trigger]") return this.trigger || null;
     if (selector === "[data-selector-hoja]") return this.hoja || null;
     if (selector === "a, button") return this.primerEnlace || null;
+    if (selector === "option[selected]") return this.opcionActual || null;
     return null;
   }
   despachar(tipo, evento = {}) {
@@ -187,11 +188,18 @@ const hoja = new Nodo("hoja");
 const selector = new Nodo("selector");
 const select = new Nodo("subnavegacion-select");
 const ir = new Nodo("subnavegacion-ir");
+select.opcionActual = new Nodo("seccion-actual");
+select.opcionActual.value = "/cortes";
 selector.trigger = boton;
 selector.hoja = hoja;
 hoja.primerEnlace = enlace;
 const navegado = [];
-global.window = { location: { assign(destino) { navegado.push(destino); } } };
+global.window = {
+  location: { assign(destino) { navegado.push(destino); } },
+  escuchas: {},
+  addEventListener(tipo, fn) { (this.escuchas[tipo] ||= []).push(fn); },
+  despachar(tipo) { for (const fn of this.escuchas[tipo] || []) fn(); },
+};
 global.document = {
   activeElement: null,
   escuchas: {},
@@ -215,6 +223,11 @@ select.despachar("change");
 assert.deepEqual(navegado, [], "el select no navega al cambiar: las flechas no deben cargar");
 ir.despachar("click");
 assert.deepEqual(navegado, ["/campanas"], "el boton Ir navega al value elegido");
+assert.equal(select.value, "/cortes", "antes de navegar el select vuelve a la seccion actual");
+
+select.value = "/gasto-sin-venta";
+window.despachar("pageshow");
+assert.equal(select.value, "/cortes", "al volver por historial el select vuelve a la actual");
 
 boton.despachar("click");
 assert.equal(hoja.hidden, false, "el disparador abre la hoja inferior");
