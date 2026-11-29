@@ -157,10 +157,13 @@ def test_resumen_tendencia_va_antes_de_canales_y_totales_son_claros():
     assert "background: #0f172a" not in curr.group(1)
 
 
-def test_resumen_ordena_las_cifras_en_celular_sin_duplicar_el_html():
+def test_resumen_prioriza_pendientes_en_celular_sin_duplicar_el_html():
+    """El mockup aprobado pone «Qué revisar» antes de la grafica en celular."""
     css = (ui._TEMPLATES_DIR.parent / "static" / "css" / "resumen.css").read_text(encoding="utf-8")
-    assert ".resumen-alto .resumen-tendencia { order: 1; }" in css
-    assert ".resumen-alto .resumen-pendientes { order: 2; }" in css
+    inicio = css.index("@media (max-width: 40rem)")
+    movil = css[inicio:]
+    assert ".resumen-alto .resumen-pendientes { order: -1; }" in movil
+    assert ".resumen-alto .resumen-tendencia { order: 1; }" in movil
 
 
 def test_seis_recuadros_de_cifra_por_canal_con_su_data():
