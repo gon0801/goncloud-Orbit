@@ -85,6 +85,7 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 | `section.salud-plataformas`, `article.salud-tarjeta`, `.salud-ciclos-barras`, `script#datos-skips-amazon_us` | Salud |
 | `section.contribucion-plataformas`, `article.contribucion-tarjeta`, `.contribucion-rango` | Contribucion |
 | `button[data-vetar]`, `form[data-veto]`, `form[data-bloqueo]` | Propuestas; no POST en baseline |
+| `section.meli-ads[data-meli-ads]` | Propuestas → Mercado Libre Ads; solo con modo `live` |
 | `section.oportunidad-resumen`, `section.oportunidad-contenido`, `section.oportunidad-detalle` | Oportunidades A2; selectores funcionales por ficha |
 | `section.historial-resumen`, `section.rendimiento-resumen`, `section.catalogo-resumen`, `section.sistema-resumen` | superficies A2 por tarea |
 | `form#fabrica-plan`, `#fabrica-plataforma`, `#fabrica-token` | Crear campanas; no POST crear/plan |
