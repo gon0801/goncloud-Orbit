@@ -28,6 +28,64 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   configurarMas();
 
+  // Subnavegacion movil: en escritorio mandan los enlaces del nav; en movil el
+  // mismo grupo se elige con un select nativo. No se navega al cambiar el
+  // value: en Chrome las flechas sobre el select cerrado lo cambian y
+  // disparan change sin que el usuario confirme. Se navega solo con «Ir».
+  function configurarSubnavegacion() {
+    const select = document.getElementById("subnavegacion-select");
+    const ir = document.getElementById("subnavegacion-ir");
+    if (!select || !ir) return;
+    // Chrome restaura el value del select al volver por el historial. Se
+    // restablece la opcion que el servidor marco para la pantalla actual,
+    // para que el control no muestre la seccion de la que se salio.
+    function volverAlaActual() {
+      const actual = select.querySelector("option[selected]");
+      if (actual) select.value = actual.value;
+    }
+    window.addEventListener("pageshow", volverAlaActual);
+    ir.addEventListener("click", function () {
+      const destino = select.value;
+      volverAlaActual();
+      if (destino) window.location.assign(destino);
+    });
+  }
+  configurarSubnavegacion();
+
+  // Una plataforma por vista: el disparador abre la hoja inferior movil; se
+  // cierra con el mismo boton, un clic fuera o Escape, devolviendo el foco.
+  function configurarSelectorPlataforma() {
+    document.querySelectorAll("[data-selector-plataforma]").forEach(function (selector) {
+      const boton = selector.querySelector("[data-selector-trigger]");
+      const hoja = selector.querySelector("[data-selector-hoja]");
+      if (!boton || !hoja) return;
+      function cerrar(devolverFoco) {
+        hoja.hidden = true;
+        boton.setAttribute("aria-expanded", "false");
+        if (devolverFoco) boton.focus();
+      }
+      boton.addEventListener("click", function () {
+        if (!hoja.hidden) {
+          cerrar(false);
+          return;
+        }
+        hoja.hidden = false;
+        boton.setAttribute("aria-expanded", "true");
+        const primera = hoja.querySelector("a, button");
+        if (primera) primera.focus();
+      });
+      hoja.addEventListener("keydown", function (evento) {
+        if (evento.key === "Escape") cerrar(true);
+      });
+      document.addEventListener("click", function (evento) {
+        if (hoja.hidden) return;
+        if (hoja.contains(evento.target) || boton.contains(evento.target)) return;
+        cerrar(false);
+      });
+    });
+  }
+  configurarSelectorPlataforma();
+
   const contador = document.getElementById("propuestas-contador");
   const repContador = document.getElementById("reputacion-contador");
   const enviosContador = document.getElementById("envios-contador");
@@ -61,7 +119,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     ciclo.replaceChildren();
     Object.entries(datos.plataformas || {}).forEach(([plataforma, salud]) => {
-      const nombre = plataforma === "amazon_mx" ? "MX" : "US";
+      const nombre = Orbit.etiqueta(plataforma, "plataforma");
       const linea = document.createElement("div");
       const ultimo = salud.ultimo_ciclo;
       if (!ultimo) linea.textContent = nombre + " · sin ciclo";
