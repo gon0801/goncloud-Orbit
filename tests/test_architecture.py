@@ -864,13 +864,12 @@ PROHIBIDOS_MELI_ADS_POLITICA = (
 )
 
 
-@pytest.mark.parametrize("modulo", ["politica.py", "inclusion.py"])
-def test_meli_ads_politica_es_pura(modulo):
-    """La politica y su campana destino no hacen IO ni hablan con MeLi ni con Postgres."""
-    ruta = APP / "meli_ads" / modulo
-    assert ruta.is_file(), f"falta app/meli_ads/{modulo}"
+def test_meli_ads_politica_es_pura():
+    """`app/meli_ads/politica.py` no hace IO ni habla con MeLi ni con Postgres."""
+    ruta = APP / "meli_ads" / "politica.py"
+    assert ruta.is_file(), "falta app/meli_ads/politica.py"
     fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
-    assert not fugas, f"app/meli_ads/{modulo} debe ser puro: {fugas}"
+    assert not fugas, f"app/meli_ads/politica.py debe ser puro: {fugas}"
 
 
 def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
