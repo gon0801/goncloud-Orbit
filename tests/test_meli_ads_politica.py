@@ -1276,3 +1276,57 @@ def test_destino_sin_acos_objetivo_no_cierra_la_abierta():
         abiertas=(_abierta_mover(),),
     )
     assert detectar_cierres(entrada) == ()
+
+
+def test_ajuste_obsoleto_no_bloquea_el_traslado_90_dias():
+    """Revision Devin #838 (ronda 2): pausar la campana deja obsoleto el ajuste
+    de ACoS del anuncio; eso no fue una pausa observada y no puede esconder la
+    sugerencia de moverlo durante 90 dias. Una pausa aplicada si la bloquea."""
+
+    def con_cierre(estado: str) -> Entrada:
+        return _entrada(
+            campanas=_campanas_reales(),
+            anuncios=(_detenida(ad_status="active"),),
+            margenes={"MLM9": Decimal("44")},
+            ordenes_90d={"MLM9": 3},
+            cierres_recientes=(
+                CierreReciente(
+                    tipo="ajustar_acos_margen",
+                    nivel="item",
+                    entidad_id="MLM9",
+                    estado=estado,
+                    cerrada_el=FIN - dt.timedelta(days=1),
+                ),
+            ),
+        )
+
+    assert _inclusion(con_cierre("obsoleta")).valores_sugeridos["campaign_id"] == _SCALE
+    assert _inclusion(con_cierre("aplicada_observada")) is None
+
+
+def test_campana_fuera_del_listado_no_cierra_el_ajuste_de_acos():
+    """Revision Devin #838 (ronda 2): si la ingesta no trae la campana del
+    anuncio, no hay prueba de que dejo de anunciar; el ajuste abierto sigue."""
+    anuncio = _anuncio(
+        "MLM9",
+        campaign_id="DESCONOCIDA",
+        ad_status="active",
+        dias=_dias(cost="40", ventas="60"),
+        cost_30d_api="1200",
+        total_30d_api="1800",
+    )
+    abierta = PropuestaAbierta(
+        id=30,
+        tipo="ajustar_acos_margen",
+        nivel="item",
+        entidad_id="MLM9",
+        modo="live",
+        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
+    )
+    entrada = _entrada(
+        campanas=_campanas_reales(),
+        anuncios=(anuncio,),
+        margenes={"MLM9": Decimal("44")},
+        abiertas=(abierta,),
+    )
+    assert detectar_cierres(entrada) == ()

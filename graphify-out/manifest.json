@@ -20985,9 +20985,9 @@
     "semantic_hash": ""
   },
   "app/meli_ads/inclusion.py": {
-    "mtime": 1796189327.2371209,
-    "seen": 1796189400.1785269,
-    "ast_hash": "5882fdca4f94fb07d66180e5bec60fcf",
+    "mtime": 1796190763.1346982,
+    "seen": 1796190831.5050912,
+    "ast_hash": "1a9f89a98fb596f87a3210b2fa33699b",
     "semantic_hash": ""
   },
   "app/meli_ads/ingesta.py": {
@@ -21009,9 +21009,9 @@
     "semantic_hash": ""
   },
   "app/meli_ads/politica.py": {
-    "mtime": 1796189327.237288,
-    "seen": 1796189400.178561,
-    "ast_hash": "ca6f642e94f50e5053388a00a8ba1ae4",
+    "mtime": 1796190763.1348388,
+    "seen": 1796190831.505136,
+    "ast_hash": "8549d293c9bbbd0c01ae56a5a1b7b5cc",
     "semantic_hash": ""
   },
   "tests/test_meli_ads_ciclo.py": {
@@ -21033,9 +21033,9 @@
     "semantic_hash": ""
   },
   "tests/test_meli_ads_politica.py": {
-    "mtime": 1796189316.490347,
-    "seen": 1796189400.1975749,
-    "ast_hash": "d7866f06a1bd823944eb95f462a7ecbf",
+    "mtime": 1796190762.3575482,
+    "seen": 1796190831.522292,
+    "ast_hash": "ea3e0cb45dc43f7e4bfc0305c872cb99",
     "semantic_hash": ""
   },
   "tests/test_meli_ads_schema.py": {
@@ -21063,9 +21063,9 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-29-meli-ads-01-design.md": {
-    "mtime": 1796188038.7120275,
-    "seen": 1796188907.7826838,
-    "ast_hash": "766b452cd2626a6b22be817156213540",
+    "mtime": 1796190773.9276807,
+    "seen": 1796190831.556426,
+    "ast_hash": "b81f50c3ee78b1a7a7993b7018e02b70",
     "semantic_hash": ""
   }
 }

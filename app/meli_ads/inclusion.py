@@ -25,9 +25,14 @@ def campana_de(campanas: Sequence[Campana], campaign_id: str | None) -> Campana 
 
 
 def anuncia(campanas: Sequence[Campana], anuncio: Anuncio) -> bool:
-    """Un anuncio `active` dentro de una campana pausada tampoco anuncia."""
+    """`active` y su campana no consta detenida.
+
+    Solo una campana listada con un estado distinto de `active` lo detiene; una
+    campana ausente del listado o sin estado no prueba nada (regla 3).
+    """
     campana = campana_de(campanas, anuncio.campaign_id)
-    return anuncio.ad_status == "active" and campana is not None and campana.status == "active"
+    detenida = campana is not None and campana.status not in ("active", None)
+    return anuncio.ad_status == "active" and not detenida
 
 
 def campana_destino(

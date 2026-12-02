@@ -364,7 +364,10 @@ def _vencida(entrada: Entrada, tipo: str, entidad_id: str) -> bool:
     for cierre in entrada.cierres_recientes:
         if cierre.entidad_id != entidad_id:
             continue
-        if cierre.tipo not in ("pausar_fuga_30d", "ajustar_acos_margen"):
+        # Solo una pausa OBSERVADA: lo obsoleto o descartado nunca pauso nada.
+        if cierre.tipo not in ("pausar_fuga_30d", "ajustar_acos_margen") or (
+            cierre.estado != CIERRE_APLICADA
+        ):
             continue
         if (entrada.fecha_corte - cierre.cerrada_el).days < ANTI_PINGPONG_DIAS:
             return True
@@ -552,7 +555,7 @@ def _ajustar_acos_anuncio(
 ) -> tuple[PropuestaNueva | None, str | None]:
     if not entrada.margen_disponible:
         return None, "margen_no_disponible"
-    if not inclusion.anuncia(entrada.campanas, anuncio):  # en campana pausada no gasta
+    if not inclusion.anuncia(entrada.campanas, anuncio):  # campana detenida: no gasta
         return None, "anuncio_no_activo"
     observados = _observados(anuncio.dias)
     cost = _suma(observados, "cost")
