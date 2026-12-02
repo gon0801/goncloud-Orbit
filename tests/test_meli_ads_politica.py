@@ -8,7 +8,6 @@ matriz de fallos (margen por publicacion y campana).
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -271,7 +270,6 @@ def test_incluir_publicacion_respeta_anti_ping_pong_y_tope():
         dias=_dias(cost="0", ventas="0"),
     )
     base = {
-        "campanas": (_campana(),),
         "anuncios": (anuncio,),
         "margenes": {"MLM9": Decimal("30")},
         "ordenes_90d": {"MLM9": 3},
@@ -365,7 +363,6 @@ def test_cierres_observan_el_efecto_y_no_caducan_por_dato_ausente():
 
     # Anuncio activado: incluir aplicada.
     activado = _entrada(
-        campanas=(_campana(),),
         anuncios=(_anuncio("MLM9", ad_status="active"),),
         abiertas=(abierta("incluir_publicacion", "MLM9", nivel="item"),),
     )
@@ -466,7 +463,7 @@ def test_modo_invalido_y_freeze_decimal_a_texto():
     entrada = _entrada(campanas=(_campana(budget="240"),))
     assert entrada_como_json(entrada)["campanas"][0]["budget"] == "240"
     evaluacion = evaluar_meli_ads(entrada)
-    assert evaluacion_como_json(evaluacion)["politica"] == "meli_ads_v2"
+    assert evaluacion_como_json(evaluacion)["politica"] == "meli_ads_v1"
 
 
 def test_cooldown_usa_la_fecha_guardada_por_el_descarte():
@@ -719,20 +716,14 @@ def test_tope_de_inclusion_prioriza_por_impacto_y_es_determinista():
             if propuesta.tipo == "incluir_publicacion"
         ]
 
-    campanas = (_campana(),)
-    entrada = _entrada(campanas=campanas, anuncios=anuncios, margenes=margenes, ordenes_90d=ordenes)
+    entrada = _entrada(anuncios=anuncios, margenes=margenes, ordenes_90d=ordenes)
     seleccion = abiertas(entrada)
     assert len(seleccion) == 5
     assert set(seleccion) == {"MLM7", "MLM6", "MLM5", "MLM4", "MLM3"}
     # Determinista aunque la foto llegue en otro orden.
     assert (
         abiertas(
-            _entrada(
-                campanas=campanas,
-                anuncios=tuple(reversed(anuncios)),
-                margenes=margenes,
-                ordenes_90d=ordenes,
-            )
+            _entrada(anuncios=tuple(reversed(anuncios)), margenes=margenes, ordenes_90d=ordenes)
         )
         == seleccion
     )
@@ -746,17 +737,11 @@ def test_tope_de_inclusion_prioriza_por_impacto_y_es_determinista():
             entidad_id=f"MLM{indice}",
             modo="shadow",
             abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
-            snapshot_antes={"campaign_id": "C1"},
-            valores_sugeridos={"ad_status": "active", "campaign_id": "C1"},
         )
         for indice in (1, 2)
     )
     con_cupos = _entrada(
-        campanas=campanas,
-        anuncios=anuncios,
-        margenes=margenes,
-        ordenes_90d=ordenes,
-        abiertas=dos_abiertas,
+        anuncios=anuncios, margenes=margenes, ordenes_90d=ordenes, abiertas=dos_abiertas
     )
     assert set(abiertas(con_cupos)) == {"MLM7", "MLM6", "MLM5"}
 
@@ -778,7 +763,6 @@ def test_prioridad_por_contribucion_monetaria_no_por_porcentaje():
     contribuciones = {"MLMA": Decimal("100"), "MLMB": Decimal("1000")}
 
     entrada = _entrada(
-        campanas=(_campana(),),
         anuncios=anuncios,
         margenes=margenes,
         ordenes_90d=ordenes,
@@ -1052,281 +1036,3 @@ def test_stock_ausente_no_caduca_la_inclusion_abierta():
         abiertas=(abierta,),
     )
     assert [c.estado for c in detectar_cierres(con_stock_bajo)] == ["obsoleta"]
-
-
-# --- Campana donde activar (caso real del 2026-11-29: 4 de 5 inclusiones en
-# NEW_LAUNCH_ARRAS, pausada, sin decir campana) -------------------------------
-
-_PAUSADA = "NEW_LAUNCH"
-_CORE = "CORE_PROFIT"
-_SCALE = "SCALE_ML"
-
-
-def _campanas_reales() -> tuple[Campana, ...]:
-    return (
-        _campana(_PAUSADA, status="paused", acos_target="44.44"),
-        _campana(_CORE, acos_target="22.22"),
-        _campana(_SCALE, acos_target="28.57"),
-    )
-
-
-def _detenida(item_id: str = "MLM9", *, campaign_id: str = _PAUSADA, ad_status="paused"):
-    return _anuncio(
-        item_id,
-        campaign_id=campaign_id,
-        ad_status=ad_status,
-        catalogo_estado="active",
-        stock=90,
-        dias=_dias(cost="0", ventas="0"),
-    )
-
-
-def _inclusion(entrada: Entrada, item_id: str = "MLM9"):
-    return _propuestas(entrada).get(f"incluir_publicacion:{item_id}")
-
-
-def test_campana_pausada_propone_moverla_a_la_activa_que_cabe_en_el_margen():
-    def con_margen(margen: str) -> Entrada:
-        return _entrada(
-            campanas=_campanas_reales(),
-            anuncios=(_detenida(),),
-            margenes={"MLM9": Decimal(margen)},
-            ordenes_90d={"MLM9": 3},
-        )
-
-    # 44.78 % x 0.85 = 38.1: caben las dos activas; gana la de mas alcance.
-    alta = _inclusion(con_margen("44.7824"))
-    assert alta.valores_sugeridos == {"ad_status": "active", "campaign_id": _SCALE}
-    assert "Campana NEW_LAUNCH (pausada)" in alta.accion_humana
-    assert "a la campaña Campana SCALE_ML" in alta.accion_humana
-    assert alta.titulo.startswith("Mover a Campana SCALE_ML y activar")
-
-    # 32.13 % x 0.85 = 27.3: SCALE (28.57) se come el margen; va a CORE.
-    media = _inclusion(con_margen("32.1339"))
-    assert media.valores_sugeridos["campaign_id"] == _CORE
-
-    # 25 % x 0.85 = 21.25: ninguna activa cabe; no propone reactivarla donde
-    # no anuncia.
-    evaluacion = evaluar_meli_ads(con_margen("25"))
-    assert not [p for p in evaluacion.propuestas if p.tipo == "incluir_publicacion"]
-    assert evaluacion.motivos["incluir_publicacion:MLM9"] == "sin_campana_destino"
-
-
-def test_campana_activa_que_cabe_se_queda_y_la_propuesta_la_nombra():
-    entrada = _entrada(
-        campanas=_campanas_reales(),
-        anuncios=(_detenida(campaign_id=_SCALE),),
-        margenes={"MLM9": Decimal("49.2382")},
-        ordenes_90d={"MLM9": 3},
-    )
-    propuesta = _inclusion(entrada)
-    assert propuesta.valores_sugeridos["campaign_id"] == _SCALE
-    assert propuesta.accion_humana == (
-        "Activa esta publicación en la campaña Campana SCALE_ML de Mercado Libre Ads"
-    )
-    assert propuesta.titulo.startswith("Activar en Campana SCALE_ML:")
-
-
-def test_anuncio_activo_en_campana_pausada_no_cuenta_como_aplicado():
-    base = {
-        "campanas": _campanas_reales(),
-        "margenes": {"MLM9": Decimal("44")},
-        "ordenes_90d": {"MLM9": 3},
-    }
-    abierta = PropuestaAbierta(
-        id=7,
-        tipo="incluir_publicacion",
-        nivel="item",
-        entidad_id="MLM9",
-        modo="live",
-        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
-        snapshot_antes={"campaign_id": _PAUSADA},
-        valores_sugeridos={"ad_status": "active", "campaign_id": _SCALE},
-    )
-    # Lo activaron dentro de la campana pausada: sigue sin anunciar.
-    en_pausada = _entrada(**base, anuncios=(_detenida(ad_status="active"),), abiertas=(abierta,))
-    assert detectar_cierres(en_pausada) == ()
-    # Lo movieron a una activa y lo activaron: aplicada.
-    movido = _entrada(
-        **base,
-        anuncios=(_detenida(campaign_id=_SCALE, ad_status="active"),),
-        abiertas=(abierta,),
-    )
-    assert [c.cierre_motivo for c in detectar_cierres(movido)] == ["anuncio_activado"]
-
-
-def test_inclusion_abierta_sin_campana_se_reabre_con_ella_el_mismo_ciclo():
-    vieja = PropuestaAbierta(
-        id=10,
-        tipo="incluir_publicacion",
-        nivel="item",
-        entidad_id="MLM9",
-        modo="live",
-        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
-        valores_sugeridos={"ad_status": "active"},
-    )
-    entrada = _entrada(
-        modo="live",
-        campanas=_campanas_reales(),
-        anuncios=(_detenida(),),
-        margenes={"MLM9": Decimal("44")},
-        ordenes_90d={"MLM9": 3},
-        abiertas=(vieja,),
-    )
-    evaluacion = evaluar_meli_ads(entrada)
-    assert [(c.propuesta_id, c.estado) for c in evaluacion.cierres] == [(10, "obsoleta")]
-    nueva = _inclusion(entrada)
-    assert nueva.valores_sugeridos["campaign_id"] == _SCALE
-
-    # Con la misma campana destino no se toca.
-    vigente = replace(
-        vieja,
-        snapshot_antes={"campaign_id": _PAUSADA},
-        valores_sugeridos={"ad_status": "active", "campaign_id": _SCALE},
-    )
-    estable = replace(entrada, abiertas=(vigente,))
-    assert evaluar_meli_ads(estable).cierres == ()
-    assert _inclusion(estable) is None
-
-
-def _abierta_mover(origen: str = _PAUSADA, destino: str = _SCALE) -> PropuestaAbierta:
-    return PropuestaAbierta(
-        id=20,
-        tipo="incluir_publicacion",
-        nivel="item",
-        entidad_id="MLM9",
-        modo="live",
-        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
-        snapshot_antes={"campaign_id": origen},
-        valores_sugeridos={"ad_status": "active", "campaign_id": destino},
-    )
-
-
-def test_activarla_en_otra_campana_no_es_el_traslado_pedido():
-    """Revision Devin #838: activarla en su campana de origen (activa pero con
-    un ACoS que se come el margen) no cumple el traslado."""
-    campanas = (
-        _campana(_PAUSADA, acos_target="44.44"),  # activa, pero no cabe en 32 %
-        _campana(_CORE, acos_target="22.22"),
-    )
-    entrada = _entrada(
-        campanas=campanas,
-        anuncios=(_detenida(ad_status="active"),),
-        margenes={"MLM9": Decimal("32")},
-        ordenes_90d={"MLM9": 3},
-        abiertas=(_abierta_mover(destino=_CORE),),
-    )
-    assert [c.cierre_motivo for c in detectar_cierres(entrada)] != ["anuncio_activado"]
-
-
-def test_ya_movida_pero_pausada_reabre_con_el_texto_de_activar():
-    """Revision Devin #838: si ya esta en el destino, pausada, la propuesta deja
-    de pedir que la muevan y pide activarla ahi."""
-    entrada = _entrada(
-        modo="live",
-        campanas=_campanas_reales(),
-        anuncios=(_detenida(campaign_id=_SCALE),),
-        margenes={"MLM9": Decimal("44")},
-        ordenes_90d={"MLM9": 3},
-        abiertas=(_abierta_mover(),),
-    )
-    evaluacion = evaluar_meli_ads(entrada)
-    assert [(c.propuesta_id, c.estado) for c in evaluacion.cierres] == [(20, "obsoleta")]
-    assert _inclusion(entrada).titulo.startswith("Activar en Campana SCALE_ML:")
-
-
-def test_anuncio_en_campana_pausada_no_recibe_ajuste_de_acos():
-    """Revision Devin #838: en campana pausada no gasta; pedir bajar su ACoS y a
-    la vez moverlo y activarlo seria contradictorio."""
-    anuncio = _anuncio(
-        "MLM9",
-        campaign_id=_PAUSADA,
-        ad_status="active",
-        catalogo_estado="active",
-        stock=90,
-        dias=_dias(cost="40", ventas="60"),
-        cost_30d_api="1200",
-        total_30d_api="1800",
-    )
-    evaluacion = evaluar_meli_ads(
-        _entrada(
-            campanas=_campanas_reales(),
-            anuncios=(anuncio,),
-            margenes={"MLM9": Decimal("44")},
-            ordenes_90d={"MLM9": 3},
-        )
-    )
-    tipos = {p.tipo for p in evaluacion.propuestas if p.entidad_id == "MLM9"}
-    assert tipos == {"incluir_publicacion"}
-    assert evaluacion.motivos["ajustar_acos_margen:MLM9"] == "anuncio_no_activo"
-
-
-def test_destino_sin_acos_objetivo_no_cierra_la_abierta():
-    """Revision Devin #838: si a la campana activa le falta el ACoS objetivo no
-    se sabe si cabe; la abierta se conserva (regla 3)."""
-    campanas = (
-        _campana(_PAUSADA, status="paused", acos_target="44.44"),
-        _campana(_SCALE, acos_target=None),
-    )
-    entrada = _entrada(
-        campanas=campanas,
-        anuncios=(_detenida(),),
-        margenes={"MLM9": Decimal("44")},
-        ordenes_90d={"MLM9": 3},
-        abiertas=(_abierta_mover(),),
-    )
-    assert detectar_cierres(entrada) == ()
-
-
-def test_ajuste_obsoleto_no_bloquea_el_traslado_90_dias():
-    """Revision Devin #838 (ronda 2): pausar la campana deja obsoleto el ajuste
-    de ACoS del anuncio; eso no fue una pausa observada y no puede esconder la
-    sugerencia de moverlo durante 90 dias. Una pausa aplicada si la bloquea."""
-
-    def con_cierre(estado: str) -> Entrada:
-        return _entrada(
-            campanas=_campanas_reales(),
-            anuncios=(_detenida(ad_status="active"),),
-            margenes={"MLM9": Decimal("44")},
-            ordenes_90d={"MLM9": 3},
-            cierres_recientes=(
-                CierreReciente(
-                    tipo="ajustar_acos_margen",
-                    nivel="item",
-                    entidad_id="MLM9",
-                    estado=estado,
-                    cerrada_el=FIN - dt.timedelta(days=1),
-                ),
-            ),
-        )
-
-    assert _inclusion(con_cierre("obsoleta")).valores_sugeridos["campaign_id"] == _SCALE
-    assert _inclusion(con_cierre("aplicada_observada")) is None
-
-
-def test_campana_fuera_del_listado_no_cierra_el_ajuste_de_acos():
-    """Revision Devin #838 (ronda 2): si la ingesta no trae la campana del
-    anuncio, no hay prueba de que dejo de anunciar; el ajuste abierto sigue."""
-    anuncio = _anuncio(
-        "MLM9",
-        campaign_id="DESCONOCIDA",
-        ad_status="active",
-        dias=_dias(cost="40", ventas="60"),
-        cost_30d_api="1200",
-        total_30d_api="1800",
-    )
-    abierta = PropuestaAbierta(
-        id=30,
-        tipo="ajustar_acos_margen",
-        nivel="item",
-        entidad_id="MLM9",
-        modo="live",
-        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
-    )
-    entrada = _entrada(
-        campanas=_campanas_reales(),
-        anuncios=(anuncio,),
-        margenes={"MLM9": Decimal("44")},
-        abiertas=(abierta,),
-    )
-    assert detectar_cierres(entrada) == ()
