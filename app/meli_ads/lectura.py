@@ -55,12 +55,16 @@ SELECT fecha_corte
  LIMIT 1
 """
 _SQL_ABIERTAS = """
-SELECT id, tipo, nivel, entidad_id, titulo, accion_humana, resumen,
-       dinero_en_juego, moneda::text AS moneda, valores_sugeridos, contexto,
-       abierta_el
-  FROM meli_ads_propuesta
- WHERE estado = 'abierta' AND modo = 'live'
- ORDER BY abierta_el DESC, id DESC
+SELECT p.id, p.tipo, p.nivel, p.entidad_id, p.titulo, p.accion_humana, p.resumen,
+       p.dinero_en_juego, p.moneda::text AS moneda, p.valores_sugeridos, p.contexto,
+       p.abierta_el, a.campaign_id AS campana_id, c.nombre AS campana_nombre,
+       c.status AS campana_status
+  FROM meli_ads_propuesta p
+  LEFT JOIN v_meli_ads_anuncio_estado_actual a
+         ON p.nivel = 'item' AND a.item_id = p.entidad_id
+  LEFT JOIN v_meli_ads_campana_estado_actual c ON c.campaign_id = a.campaign_id
+ WHERE p.estado = 'abierta' AND p.modo = 'live'
+ ORDER BY p.abierta_el DESC, p.id DESC
 """
 _SQL_HISTORIAL = """
 SELECT id, tipo, nivel, entidad_id, titulo, resumen, estado, dinero_en_juego,
@@ -151,8 +155,25 @@ def _contexto(fila: dict) -> dict:
     return contexto if isinstance(contexto, dict) else {}
 
 
+ESTADO_CAMPANA = {"active": "activa", "paused": "pausada"}
+
+
+def _campana_actual(fila: dict) -> str | None:
+    """Campana de hoy de la publicacion, con su estado en palabras.
+
+    Sale de la foto vigente y no de la propuesta: una propuesta de publicacion
+    vieja tambien dice donde vive el anuncio. Sin foto queda `None`.
+    """
+    if fila["nivel"] != "item" or not fila.get("campana_id"):
+        return None
+    nombre = fila.get("campana_nombre") or fila["campana_id"]
+    estado = ESTADO_CAMPANA.get(fila.get("campana_status") or "", "sin estado conocido")
+    return f"{nombre} ({estado})"
+
+
 def _propuesta_abierta(fila: dict) -> dict:
     return {
+        "campana_actual": _campana_actual(fila),
         "id": int(fila["id"]),
         "tipo": fila["tipo"],
         "tipo_texto": etiqueta(fila["tipo"], "tipo_propuesta_meli"),

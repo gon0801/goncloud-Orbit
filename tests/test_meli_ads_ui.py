@@ -562,3 +562,56 @@ def test_cortes_js_descarta_propuestas_de_meli_con_el_token():
     assert "data-descartar-meli" in cortes_js
     assert "/api/ads-optimizer/meli-ads/propuestas/" in cortes_js
     assert "/descartar" in cortes_js
+
+
+@_skip_db
+def test_live_dice_en_que_campana_vive_la_publicacion(monkeypatch):
+    """Caso real del 2026-11-29: la tarjeta pedia activar una publicacion sin
+    decir que su campana (NEW_LAUNCH_ARRAS) estaba pausada. La campana sale de
+    la foto vigente, asi que tambien la ven las propuestas abiertas antes del
+    arreglo; una propuesta de campana no lleva la linea."""
+    with db_desde_template("orbit_meli_ui_campana", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _dsn,
+    ):
+        _config(conn, "live")
+        run_id = conn.execute(
+            "INSERT INTO ingest_run (source) VALUES ('meli_ads_detalle') RETURNING id"
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE ingest_run SET ok = true, finished_at = %s WHERE id = %s", (AHORA, run_id)
+        )
+        conn.execute(
+            "INSERT INTO meli_ads_campana_estado_obs (campaign_id, observed_at, nombre, status,"
+            " ingest_run_id) VALUES ('356150422', %s, 'NEW_LAUNCH_ARRAS', 'paused', %s)",
+            (AHORA, run_id),
+        )
+        conn.execute(
+            "INSERT INTO meli_ads_anuncio_estado_obs (item_id, observed_at, campaign_id,"
+            " ad_status, ingest_run_id) VALUES ('MLM4766746790', %s, '356150422', 'paused', %s)",
+            (AHORA, run_id),
+        )
+        evaluacion = _evaluacion(conn)
+        de_item = _propuesta(
+            conn,
+            evaluacion,
+            tipo="incluir_publicacion",
+            nivel="item",
+            entidad_id="MLM4766746790",
+            titulo="Activar publicacion: Arras Matrimoniales Oro 24k",
+            dinero=None,
+        )
+        de_campana = _propuesta(conn, evaluacion, entidad_id="356150422")
+
+        cliente = _cliente(conn, monkeypatch)
+        por_id = {
+            prop["id"]: prop
+            for prop in _datos_meli(cliente.get("/api/dashboard/cortes").json())["abiertas"]
+        }
+        assert por_id[de_item]["campana_actual"] == "NEW_LAUNCH_ARRAS (pausada)"
+        assert por_id[de_campana]["campana_actual"] is None
+
+        html = cliente.get("/cortes").text
+        seccion = html[html.index("data-meli-ads") : html.index('class="oportunidad-detalle"')]
+        assert "Campaña actual: <span data-dato-libre>NEW_LAUNCH_ARRAS (pausada)</span>" in seccion
+        assert seccion.count("data-meli-campana") == 1
