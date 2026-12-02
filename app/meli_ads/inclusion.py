@@ -10,12 +10,12 @@ campana activa sin ACoS objetivo no se puede medir: solo vale si ya es la suya.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from app.meli_ads.politica import Anuncio, Campana
+    from app.meli_ads.politica import Anuncio, Campana, PropuestaAbierta, PropuestaNueva
 
 
 def campana_de(campanas: Sequence[Campana], campaign_id: str | None) -> Campana | None:
@@ -32,20 +32,41 @@ def anuncia(campanas: Sequence[Campana], anuncio: Anuncio) -> bool:
 
 def campana_destino(
     campanas: Sequence[Campana], actual: Campana | None, margen: Decimal, paso: Decimal
-) -> Campana | None:
+) -> tuple[Campana | None, str | None]:
+    """(destino, None) o (None, motivo). Sin destino porque a una campana activa le
+    falta el ACoS objetivo, el motivo es indeterminado: un dato ausente no cierra."""
     tope = margen * paso
     if (
         actual is not None
         and actual.status == "active"
         and (actual.acos_target is None or actual.acos_target <= tope)
     ):
-        return actual
-    aptas = [
-        c
-        for c in campanas
-        if c.status == "active" and c.acos_target is not None and c.acos_target <= tope
-    ]
-    return max(aptas, key=lambda c: (c.acos_target, c.campaign_id), default=None)
+        return actual, None
+    activas = [c for c in campanas if c.status == "active"]
+    aptas = [c for c in activas if c.acos_target is not None and c.acos_target <= tope]
+    if aptas:
+        return max(aptas, key=lambda c: (c.acos_target, c.campaign_id)), None
+    if any(c.acos_target is None for c in activas):
+        return None, "acos_destino_no_disponible"
+    return None, "sin_campana_destino"
+
+
+def misma_instruccion(nueva: PropuestaNueva, abierta: PropuestaAbierta) -> bool:
+    """La abierta sigue diciendo lo mismo: mismo destino y misma campana de origen.
+
+    Si ya la movieron al destino (aunque siga pausada) o el destino cambio, el
+    texto guardado quedo viejo y la propuesta se reabre con el correcto.
+    """
+    return all(
+        getattr(nueva, campo).get("campaign_id") == getattr(abierta, campo).get("campaign_id")
+        for campo in ("valores_sugeridos", "snapshot_antes")
+    )
+
+
+def activada(campanas: Sequence[Campana], anuncio: Anuncio, valores: Mapping[str, Any]) -> bool:
+    """El anuncio corre en la campana que pidio la propuesta (cualquiera, si es vieja)."""
+    destino = valores.get("campaign_id")
+    return anuncia(campanas, anuncio) and destino in (None, anuncio.campaign_id)
 
 
 def _nombre(campana: Campana) -> str:

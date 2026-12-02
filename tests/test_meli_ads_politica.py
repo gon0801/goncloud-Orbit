@@ -746,6 +746,7 @@ def test_tope_de_inclusion_prioriza_por_impacto_y_es_determinista():
             entidad_id=f"MLM{indice}",
             modo="shadow",
             abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+            snapshot_antes={"campaign_id": "C1"},
             valores_sugeridos={"ad_status": "active", "campaign_id": "C1"},
         )
         for indice in (1, 2)
@@ -1139,6 +1140,7 @@ def test_anuncio_activo_en_campana_pausada_no_cuenta_como_aplicado():
         entidad_id="MLM9",
         modo="live",
         abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
+        snapshot_antes={"campaign_id": _PAUSADA},
         valores_sugeridos={"ad_status": "active", "campaign_id": _SCALE},
     )
     # Lo activaron dentro de la campana pausada: sigue sin anunciar.
@@ -1177,7 +1179,100 @@ def test_inclusion_abierta_sin_campana_se_reabre_con_ella_el_mismo_ciclo():
     assert nueva.valores_sugeridos["campaign_id"] == _SCALE
 
     # Con la misma campana destino no se toca.
-    vigente = replace(vieja, valores_sugeridos={"ad_status": "active", "campaign_id": _SCALE})
+    vigente = replace(
+        vieja,
+        snapshot_antes={"campaign_id": _PAUSADA},
+        valores_sugeridos={"ad_status": "active", "campaign_id": _SCALE},
+    )
     estable = replace(entrada, abiertas=(vigente,))
     assert evaluar_meli_ads(estable).cierres == ()
     assert _inclusion(estable) is None
+
+
+def _abierta_mover(origen: str = _PAUSADA, destino: str = _SCALE) -> PropuestaAbierta:
+    return PropuestaAbierta(
+        id=20,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM9",
+        modo="live",
+        abierta_el=dt.datetime(2026, 11, 29, tzinfo=dt.UTC),
+        snapshot_antes={"campaign_id": origen},
+        valores_sugeridos={"ad_status": "active", "campaign_id": destino},
+    )
+
+
+def test_activarla_en_otra_campana_no_es_el_traslado_pedido():
+    """Revision Devin #838: activarla en su campana de origen (activa pero con
+    un ACoS que se come el margen) no cumple el traslado."""
+    campanas = (
+        _campana(_PAUSADA, acos_target="44.44"),  # activa, pero no cabe en 32 %
+        _campana(_CORE, acos_target="22.22"),
+    )
+    entrada = _entrada(
+        campanas=campanas,
+        anuncios=(_detenida(ad_status="active"),),
+        margenes={"MLM9": Decimal("32")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(_abierta_mover(destino=_CORE),),
+    )
+    assert [c.cierre_motivo for c in detectar_cierres(entrada)] != ["anuncio_activado"]
+
+
+def test_ya_movida_pero_pausada_reabre_con_el_texto_de_activar():
+    """Revision Devin #838: si ya esta en el destino, pausada, la propuesta deja
+    de pedir que la muevan y pide activarla ahi."""
+    entrada = _entrada(
+        modo="live",
+        campanas=_campanas_reales(),
+        anuncios=(_detenida(campaign_id=_SCALE),),
+        margenes={"MLM9": Decimal("44")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(_abierta_mover(),),
+    )
+    evaluacion = evaluar_meli_ads(entrada)
+    assert [(c.propuesta_id, c.estado) for c in evaluacion.cierres] == [(20, "obsoleta")]
+    assert _inclusion(entrada).titulo.startswith("Activar en Campana SCALE_ML:")
+
+
+def test_anuncio_en_campana_pausada_no_recibe_ajuste_de_acos():
+    """Revision Devin #838: en campana pausada no gasta; pedir bajar su ACoS y a
+    la vez moverlo y activarlo seria contradictorio."""
+    anuncio = _anuncio(
+        "MLM9",
+        campaign_id=_PAUSADA,
+        ad_status="active",
+        catalogo_estado="active",
+        stock=90,
+        dias=_dias(cost="40", ventas="60"),
+        cost_30d_api="1200",
+        total_30d_api="1800",
+    )
+    evaluacion = evaluar_meli_ads(
+        _entrada(
+            campanas=_campanas_reales(),
+            anuncios=(anuncio,),
+            margenes={"MLM9": Decimal("44")},
+            ordenes_90d={"MLM9": 3},
+        )
+    )
+    tipos = {p.tipo for p in evaluacion.propuestas if p.entidad_id == "MLM9"}
+    assert tipos == {"incluir_publicacion"}
+    assert evaluacion.motivos["ajustar_acos_margen:MLM9"] == "anuncio_no_activo"
+
+
+def test_destino_sin_acos_objetivo_no_cierra_la_abierta():
+    """Revision Devin #838: si a la campana activa le falta el ACoS objetivo no
+    se sabe si cabe; la abierta se conserva (regla 3)."""
+    campanas = (
+        _campana(_PAUSADA, status="paused", acos_target="44.44"),
+        _campana(_SCALE, acos_target=None),
+    )
+    entrada = _entrada(
+        campanas=campanas,
+        anuncios=(_detenida(),),
+        margenes={"MLM9": Decimal("44")},
+        ordenes_90d={"MLM9": 3},
+        abiertas=(_abierta_mover(),),
+    )
+    assert detectar_cierres(entrada) == ()

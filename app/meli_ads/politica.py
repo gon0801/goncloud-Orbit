@@ -41,7 +41,7 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
-from app.meli_ads.inclusion import anuncia, campana_de, campana_destino, campos_propuesta
+from app.meli_ads import inclusion
 from app.optimizer.productos import Dinero
 
 POLITICA = "meli_ads_v2"
@@ -100,6 +100,7 @@ MOTIVOS_INDETERMINADOS = frozenset(
         "margen_no_disponible",
         "margen_campana_no_disponible",
         "margen_publicacion_no_disponible",
+        "acos_destino_no_disponible",
         "catalogo_no_disponible",
         "ledger_no_disponible",
         "sin_confirmacion_api",
@@ -551,7 +552,7 @@ def _ajustar_acos_anuncio(
 ) -> tuple[PropuestaNueva | None, str | None]:
     if not entrada.margen_disponible:
         return None, "margen_no_disponible"
-    if anuncio.ad_status != "active":
+    if not inclusion.anuncia(entrada.campanas, anuncio):  # en campana pausada no gasta
         return None, "anuncio_no_activo"
     observados = _observados(anuncio.dias)
     cost = _suma(observados, "cost")
@@ -710,7 +711,7 @@ def _incluir_publicacion(
     elif not entrada.ledger_disponible:
         indeterminado = "ledger_no_disponible"
     detenida = anuncio.ad_status in ("paused", "idle", "active", None)
-    if not detenida or anuncia(entrada.campanas, anuncio):
+    if not detenida or inclusion.anuncia(entrada.campanas, anuncio):
         return None, "anuncio_no_detenido"
     margen: Decimal | None = None
     ordenes: int | None = None
@@ -743,11 +744,11 @@ def _incluir_publicacion(
         return None, indeterminado
     if margen is None or ordenes is None:
         return None, "dato_faltante"
-    actual = campana_de(entrada.campanas, anuncio.campaign_id)
-    destino = campana_destino(entrada.campanas, actual, margen, PASO_ACOS_TARGET)
+    actual = inclusion.campana_de(entrada.campanas, anuncio.campaign_id)
+    destino, motivo = inclusion.campana_destino(entrada.campanas, actual, margen, PASO_ACOS_TARGET)
     if destino is None:
-        return None, "sin_campana_destino"
-    campos = campos_propuesta(anuncio, destino, actual, margen, ordenes)
+        return None, motivo
+    campos = inclusion.campos_propuesta(anuncio, destino, actual, margen, ordenes)
     nueva = PropuestaNueva(
         tipo="incluir_publicacion",
         nivel="item",
@@ -869,9 +870,7 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
         # El tope de cinco no se cuenta contra si misma: una abierta solo
         # caduca por elegibilidad, no por ocupar el cupo.
         nueva, motivo = _incluir_publicacion(entrada, anuncio, 0)
-        # Campana destino distinta (o ausente en una propuesta vieja): se reabre hoy.
-        destino = propuesta.valores_sugeridos.get("campaign_id")
-        if nueva is not None and nueva.valores_sugeridos["campaign_id"] != destino:
+        if nueva is not None and not inclusion.misma_instruccion(nueva, propuesta):
             return False
         return _resultado_condicion(nueva, motivo)
     return None
@@ -911,7 +910,9 @@ def _aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str,
         return False, "", {}
     if propuesta.tipo == "incluir_publicacion":
         anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-        if anuncio is not None and anuncia(entrada.campanas, anuncio):
+        if anuncio is not None and inclusion.activada(
+            entrada.campanas, anuncio, propuesta.valores_sugeridos
+        ):
             return True, "anuncio_activado", {"campaign_id": anuncio.campaign_id}
         return False, "", {}
     return False, "", {}
