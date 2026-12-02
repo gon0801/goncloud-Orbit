@@ -843,3 +843,41 @@ def test_ciclo_margen_s4_ignora_legado_s3_y_rechaza_ultima_s4_incompleta():
         ).fetchone()[0]["motivos"]
         assert motivos["subir_presupuesto:C2"] == "margen_campana_no_disponible"
         assert resultado["propuestas"] == 1
+
+
+@_skip_db
+def test_ciclo_reabre_la_inclusion_con_la_campana_activa_donde_moverla():
+    """Produccion 2026-11-29: cuatro de cinco inclusiones pedian activar una
+    publicacion dentro de NEW_LAUNCH_ARRAS, pausada, sin decir campana. El ciclo
+    cierra la abierta vieja y abre, en la MISMA corrida, la que dice a que
+    campana activa moverla; la segunda corrida no toca nada."""
+    with db_desde_template("orbit_meli_c_destino", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _,
+    ):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _campana(conn, run_id, "C_PAUSA", status="paused", acos_target="44.44", cost="0")
+        _campana(conn, run_id, "C_SCALE", acos_target="28.57", cost="0")
+        _anuncio(conn, run_id, "MLM9", campaign_id="C_PAUSA", ad_status="paused", cost="0")
+        listing_id, product_id = _siembra_margen_disponible_meli(
+            conn, "MLM9", contribucion_pct="44.0000"
+        )
+        _catalogo(conn, "MLM9", stock=90)
+        _ledger_venta(conn, product_id, listing_id)
+        vieja = _propuesta(conn, _evaluacion(conn), tipo="incluir_publicacion", entidad_id="MLM9")
+
+        primera = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+        filas = conn.execute(
+            "SELECT id, estado, valores_sugeridos, accion_humana FROM meli_ads_propuesta"
+            " WHERE tipo = 'incluir_publicacion' ORDER BY id"
+        ).fetchall()
+        assert [(f[0], f[1]) for f in filas][0] == (vieja, "obsoleta")
+        assert [f[1] for f in filas[1:]] == ["abierta"]
+        assert filas[1][2] == {"ad_status": "active", "campaign_id": "C_SCALE"}
+        assert "Campana (pausada) a la campaña Campana" in filas[1][3]
+        assert primera["cierres"] == 1
+
+        segunda = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+        assert segunda["cierres"] == 0
+        assert segunda["propuestas"] == 0
