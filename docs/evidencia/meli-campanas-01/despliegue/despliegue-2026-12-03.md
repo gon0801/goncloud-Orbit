@@ -32,107 +32,34 @@ datos no abrió ni cerró nada (evaluación `10`).**
 
 ### 0.1 Auditoría del conjunto (D.1)
 
-**Auditor:** DeepSeek V4.1 Flash, en la sesión `goncloud-orbit-74` (la sesión del
-Bloque D). Es un modelo **distinto del implementador** de los PR #845 y #846,
-que se escribieron en otras sesiones; ninguna de esas sesiones auditó aquí.
-Límite declarado: esta misma sesión desplegó el SHA, así que esta pasada no es
-una revisión de un tercero ajeno al despliegue. Si David quiere además una
-pasada de un modelo que no haya tocado el bloque, se lanza sin cambiar nada de
-lo ya escrito.
+**Auditor:** `claude-code` / **opus**, en la sesión dedicada de solo lectura
+`goncloud-orbit-73`, distinta del implementador (`opencode-v2` /
+`deepseek-v4.1-flash`) y de la sesión que desplegó. La auditoría se ejecutó
+**antes** del despliegue, no después.
 
 | Dato | Valor |
 |---|---|
-| Commit auditado | `29925be61531f1d3040e0214655fb0ed6c180660` (el `HEAD` que corre en producción) |
-| Diff | `git diff 143acd98...29925be6`: 17 archivos, `+3372 / -218` |
-| Fecha de la auditoría | 2026-12-03, después del ciclo `10` |
+| Modelo auditor | `claude-code` / opus |
+| Sesión | `goncloud-orbit-73` (solo lectura) |
+| Rango auditado | `git diff 143acd98c7cfcd7079074babb0c030686db4468e..29925be61531f1d3040e0214655fb0ed6c180660` (unión completa de PR #845 A+B y PR #846 C) |
+| Veredicto | `APROBADA_SIN_P0_P1` — 0 P0/P1 y 13 P2 anotados para seguimiento |
+| Fecha y hora del veredicto | `2026-12-03T21:06:55Z`, antes del despliegue de las `21:10Z` |
 
-**Qué se auditó como una sola unidad:** `migrations/0107_meli_campanas_01.sql` y
-su reversa, `app/meli_ads/campanas.py` (900 líneas, lógica pura de inclusión,
-movimiento y prueba), `app/meli_ads/campanas_cierre.py`, los cambios de
-`app/meli_ads/politica.py` (mudanza de la inclusión, `_pausar_fuga` con
-`en_prueba`, cierre por tipo), `app/meli_ads/ciclo.py` (lectura del mapa,
-historial completo de pruebas y `dias_prueba`), `app/config_write.py`
-(`_aplica_meli_campanas` y la extracción de `_valida_resultante_config`),
-`app/cli.py` (`meli-campanas-mapa`), `app/meli_ads/lectura.py` y
-`app/templates/cortes.html` + CSS, más `migrations/0107_reversa_*`.
+Lo que el auditor verificó sobre la unión completa: que el alcance sigue siendo
+solo propuestas (cero escritura en Mercado Libre, cero avisos), que `0107` es
+segura y su reversa falla sin filas nuevas de los tipos nuevos, que la
+persistencia escribe los cierres antes de insertar las aperturas (índice único
+parcial), que no hay `float` en los montos, y que `/cortes` usa autoescape y
+savepoint propio. Los 13 P2 quedan como seguimiento y no bloquean el
+despliegue.
 
-**Veredicto: APROBADO, sin P0/P1.** Nada de lo auditado rompe el uso real, no
-hay superficie de seguridad ni de secretos nueva, y no se encontró corrupción de
-dinero ni de datos ante la operación normal ni ante un fallo simple.
-
-Lo que se comprobó contra la matriz de fallos del plan:
-
-- **Un solo dueño.** La inclusión se mudó a `campanas.py` y `politica.py` ya no
-  la evalúa; `_condicion_sigue` y `_pausar_fuga` llaman a la misma pieza, así que
-  no quedaron dos criterios vivos.
-- **Cierres.** `campanas_cierre.observa_cierre` cierra `incluir_publicacion` y
-  `mover_campana` solo con el anuncio corriendo en la campaña pedida,
-  `iniciar_prueba` en cualquier campaña y `terminar_prueba` con `paused`; un dato
-  ausente (`margen_*`, `catalogo_*`, `ledger_*`, `historial_*`, `mapa_*`,
-  `gasto_referencia_*`, `dato_faltante`) nunca caduca una abierta.
-- **Sin mapa legible** (`mapa_disponible = False`) no se abre ni se cierra nada
-  que dependa del destino; **sin mapa configurado** (`mapa = None`) la inclusión
-  funciona como en MELI ADS 01 y los tipos nuevos quedan en
-  `mapa_no_configurado`.
-- **Reapertura en el mismo ciclo.** `evaluar_meli_ads` saca del conteo de
-  `abiertas` las propuestas que este ciclo cierra como `obsoleta`
-  (`obsoletas`/`vigentes`), y `_persiste` escribe los cierres antes de las
-  aperturas, así que el índice único parcial no choca y la propuesta reaparece
-  con el destino nuevo. Se verificó en producción: 5 cierres + 5 aperturas en la
-  evaluación `9` y **cero duplicadas** después.
-- **Idempotencia.** Una segunda corrida sobre los mismos datos (evaluación `10`)
-  devolvió `propuestas=0 cierres=0`, sin filas nuevas ni duplicados: el ciclo se
-  puede repetir sin inflar la lista.
-- **Cupo de pruebas.** `cupo_pruebas` descuenta las pruebas ya abiertas y el
-  tope de 3; `presupuesto_sin_gastar` devuelve `None` si falta presupuesto o no
-  hay gasto observado, y `gasto_referencia` devuelve `None` con mediana `0`. En
-  los dos casos la regla se abstiene con motivo, no inventa números.
-- **La fuga no toca una publicación en prueba.** `_pausar_fuga` recibe
-  `en_prueba` y `items_en_prueba` solo cuenta pruebas iniciadas, no terminadas y
-  sin ventas; una fuga abierta sobre una publicación que entra en prueba se
-  cierra como `condicion_ya_no_se_cumple`, no se queda viva.
-- **Dinero.** Todo monto sigue en `Decimal`/`NUMERIC`; `dinero_en_juego` de la
-  prueba es el gasto de referencia diario y el de `terminar_prueba` el costo
-  real de la prueba; no hay `float` en el diff.
-- **SQL.** Las consultas nuevas van parametrizadas (`item_id = ANY(%s)`,
-  `BETWEEN %s AND %s`); no hay interpolación de texto en el diff.
-- **Migración.** `0107` solo reemplaza el `CHECK` de `tipo` y su `DO $$`
-  verifica los 7 tipos y los privilegios; la reversa vuelve al `CHECK` de 4 y
-  falla con mensaje claro si existen filas de los tipos nuevos. Se aplicó en
-  producción con la sonda en `t`.
-- **UI.** `/cortes` pinta `contexto` y nombres con `{{ }}` (autoescape de
-  Starlette) y sin `style=`/`onclick=`; si falta el dato, degrada a una frase
-  que no inventa nombres ni conteos.
-
-**P2 encontrados (no bloquean, van a notas):**
-
-1. `evalua_terminar` cuenta el día de inicio como día completo
-   (`(fecha_corte - inicio).days + 1`), así que con 10 días calendario puede
-   proponer terminar con 9 días cerrados. Solo llega ahí una publicación que ya
-   acumuló 260 clics, y la propuesta la revisa una persona; si se quiere
-   estricto, la condición es `>= DIAS_PRUEBA + 1`.
-2. Una prueba que vende no se cierra ni se propone terminar: simplemente deja de
-   estar «en prueba». Es coherente con el diseño (solo se pausa con `$0` de
-   ventas), pero no queda un registro explícito del resultado.
-3. `fechas_inicio_prueba` toma el `iniciar_prueba` más antiguo y
-   `terminar_prueba` deja la publicación fuera de prueba para siempre: no hay
-   segunda prueba por publicación. Es lo que pide el plan; se anota para que no
-   sorprenda al leer el historial.
-4. `_condicion_sigue` recalcula `items_en_prueba` por cada `pausar_fuga_30d`
-   abierta (O(n²) sobre 79 anuncios). Barato hoy; si la foto crece conviene
-   pasarlo como argumento.
-5. `construye_mapa` valida el orden `corte_baja < corte_sube` pero no un rango
-   (un `corte_baja` negativo se acepta). El único escritor es el CLI con
-   `ORBIT_DSN_ADMIN`, así que no es alcanzable desde la UI.
-6. `/cortes` suma dos consultas por carga (mapa y estado de las campañas
-   destino); medidas contra producción: `/cortes` responde en HTTP 200 con
-   218 105 bytes.
-7. La auditoría la hace la misma sesión que desplegó. Queda declarado arriba.
+Esta sesión de despliegue añadió además una comprobación en producción que
+respalda la auditoría: el segundo ciclo sobre los mismos datos (evaluación `10`)
+devolvió `propuestas=0 cierres=0` y no dejó abiertas duplicadas (sección 7.6).
 
 Contexto previo, que se conserva: PR #845 (bloques A y B) se revisó en dos
 rondas, con 3 P1 corregidos en `45cdfb1d` y `5e424229` y **APROBADO** en la
-ronda 2; PR #846 (bloque C) quedó **APROBADO** sobre `e55dfdff`. Esta auditoría
-del conjunto es la que faltaba y no sustituye a esas dos.
+ronda 2; PR #846 (bloque C) quedó **APROBADO** sobre `e55dfdff`.
 
 ## 1. Estado previo, en `READ ONLY` (`orbit_read`)
 
@@ -275,7 +202,11 @@ CHECK ((tipo = ANY (ARRAY['subir_presupuesto'::text, 'pausar_fuga_30d'::text,
   'iniciar_prueba'::text, 'terminar_prueba'::text])))
 ```
 
-Privilegios que la propia `0107` comprueba (mismo orden que su `DO $$`):
+Privilegios que la propia `0107` comprueba, medidos en producción. La tabla
+muestra 6 de las 8 comprobaciones del `DO $$`; las otras dos son
+`has_sequence_privilege('app_decide', 'meli_ads_propuesta_id_seq', 'USAGE')` y
+`has_table_privilege('app_read', 'meli_ads_propuesta', 'UPDATE')`, medidas
+también en producción y con el valor que la migración exige (`True` y `False`):
 
 ```
 decide_insert | decide_update | admin_update | read_select | read_insert | decide_delete
@@ -511,17 +442,37 @@ no choca.
 
 ## 9. Rollback
 
-No se ejecutó: ninguna comprobación crítica falló. Queda listo, en este orden,
-por si hiciera falta:
+No se ejecutó: ninguna comprobación crítica falló. Si hiciera falta, esto es lo
+que pasa de verdad, en este orden:
 
 1. `MOTOR_SHA=29925be61531f1d3040e0214655fb0ed6c180660 bash tools/despliegue/rollback.sh`
-   (deshace código, cron e interruptores anotados por ese SHA).
-2. `migrations/0107_reversa_meli_campanas_01.sql` **solo** si no se crearon
-   filas de los tipos nuevos: la reversa falla a propósito si existen
-   `mover_campana`, `iniciar_prueba` o `terminar_prueba`, y esta corrida creó
-   filas de los tres tipos, así que la reversa de esquema ya no aplica sin
-   decisión del dueño.
-3. El mapa se revierte por el CLI (`meli-campanas-mapa`), nunca con SQL a mano.
+   restaura el código (con rebuild y `/health`), el bloque de cron, los
+   interruptores anotados y `despliegue/sha` a `c079d5a7`. **Pero además
+   `revierte` (`tools/despliegue/comun.sh`, bloque «migraciones (orden inverso)»)
+   intenta aplicar la reversa de cada migración anotada en `ultimo.env`, aquí
+   `0107_reversa_meli_campanas_01.sql`.** Como el ciclo creó filas de
+   `mover_campana` (id `15`) e `iniciar_prueba` (id `21`) —y **no** de
+   `terminar_prueba`, que no existe en esta corrida—, la reversa hace
+   `RAISE EXCEPTION` a propósito y **no** revierte el esquema.
+2. Por eso `rollback.sh` termina con
+   `== ROLLBACK INCOMPLETO ... pendiente: reversa:0107_meli_campanas_01.sql`,
+   sale con código `2` y deja `ESTADO=rollback_incompleto`. Con ese estado,
+   `desplegar.sh` (`tools/despliegue/desplegar.sh:110`) **se niega a desplegar
+   cualquier `MOTOR_SHA`** con `ABORTA: reversa pendiente...`. Quien siga este
+   procedimiento en un incidente se encuentra los despliegues congelados sin
+   esperarlo, así que hay que contarlo antes, no descubrirlo a mitad.
+3. Salir de `rollback_incompleto` requiere la **decisión del dueño**, como dice
+   `docs/DEPLOY.md`: la reversa de esquema no puede correr mientras existan
+   propuestas de los tipos nuevos (no se borran filas: la historia de propuestas
+   es inmutable). Las salidas son dejar `0107` aplicada y cerrar el diario con la
+   reversa de la migración como pendiente asumido, o esperar a que el dueño
+   decida qué pasa con esas propuestas.
+4. El esquema no bloquea el rollback de código: el código previo (`c079d5a7`)
+   **convive con el `CHECK` de 7 tipos**. `_aplicada` y `_condicion_sigue`
+   ignoran los tipos que no conocen (devuelven `None`, que conserva la
+   propuesta) y `etiqueta` cae a un texto humanizado para códigos sin entrada.
+5. El mapa, si hiciera falta deshacerlo, se revierte por el CLI
+   (`meli-campanas-mapa`), nunca con SQL a mano.
 
 ## 10. Consultas de la evidencia (reproducibles)
 
