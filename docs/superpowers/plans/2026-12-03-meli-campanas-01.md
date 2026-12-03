@@ -98,8 +98,9 @@ despliegue: ninguno
    - El gasto de los últimos 7 días cerrados.
    - Cada lectura nueva se confirma antes con su `SELECT` (regla 8).
 2. **Cierres (con mapa configurado):**
-   - `incluir_publicacion`, `mover_campana` e `iniciar_prueba` quedan `aplicada_observada` solo cuando el anuncio corre en la campaña pedida. Hoy `_aplicada` (`politica.py:919`) da por aplicada una `incluir_publicacion` con cualquier `ad_status == "active"`, y `politica.py:711` cierra como `obsoleta` (`anuncio_no_detenido`) una abierta activada en otra campaña. Esas dos reglas cambian para estos tipos.
-   - Si el anuncio se activó en otra campaña, la abierta pasa a `obsoleta` con motivo `activada_en_otra_campana` y el mismo ciclo abre `mover_campana` hacia la campaña pedida. Si era un `iniciar_prueba`, el `mover_campana` lleva `contexto.prueba = true` y la prueba empieza cuando ese movimiento queda `aplicada_observada`.
+   - `incluir_publicacion` y `mover_campana` quedan `aplicada_observada` solo cuando el anuncio corre en la campaña pedida. Hoy `_aplicada` (`politica.py:919`) da por aplicada una `incluir_publicacion` con cualquier `ad_status == "active"`, y `politica.py:711` cierra como `obsoleta` (`anuncio_no_detenido`) una abierta activada en otra campaña. Esas dos reglas cambian para estos tipos.
+   - Si el anuncio se activó en otra campaña, una `incluir_publicacion` abierta pasa a `obsoleta` con motivo `activada_en_otra_campana` y el mismo ciclo abre `mover_campana` hacia la campaña pedida.
+   - `iniciar_prueba` queda `aplicada_observada` en cuanto el anuncio corre, **en cualquier campaña**: ahí empieza la prueba y desde ahí se cuentan sus clics. Si corre en otra campaña, el mismo ciclo abre un `mover_campana` normal hacia la pedida, y la prueba sigue contando durante y después del movimiento. Así el historial de pruebas solo necesita los cierres de `iniciar_prueba` y `terminar_prueba`, sin marcas en `contexto`.
    - `terminar_prueba` queda `aplicada_observada` cuando el anuncio aparece `paused`.
    - Una abierta cuyo destino ya no coincide con el mapa pasa a `obsoleta` y se reabre en el mismo ciclo con el destino correcto.
    - Sin mapa configurado, `incluir_publicacion` cierra como hoy.
