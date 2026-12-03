@@ -236,7 +236,6 @@ def en_cooldown(entrada: Entrada, tipo: str, nivel: str, entidad_id: str) -> boo
 
 def requisitos(entrada: Entrada, anuncio: Anuncio) -> Requisitos:
     """Estado, catalogo, stock, margen y ordenes, con la precedencia de MELI ADS 01.
-
     Un requisito COMPROBADO como falso gana sobre un dato faltante, pero un
     rechazo solo es definitivo si viene de una fuente FRESCA: las fotos rancias
     de catalogo y margen no pueden cerrar una propuesta (matriz, filas 2 y 3).
@@ -539,9 +538,7 @@ def cupo_pruebas(
     if libre is None:
         return None, "dato_faltante"
     por_presupuesto = 0 if libre <= 0 else int(libre // gasto_ref)
-    # Una prueba ABIERTA ya reclama su lugar del presupuesto libre: el gasto
-    # promedio de 7 dias todavia no la ve (no ha gastado) y, sin descontarla,
-    # se abriria otra cada dia hasta el tope de tres.
+    # Una prueba abierta ya reclama su lugar del presupuesto (aun no gasta).
     cupos = max(0, min(MAX_PRUEBAS_ABIERTAS, por_presupuesto) - prueba_abiertas)
     return cupos, None if cupos > 0 else "sin_presupuesto_libre"
 
@@ -803,6 +800,8 @@ def _reglas_anuncio(
         motivos[f"iniciar_prueba:{item_id}"] = "abierta"
     elif item_id in fechas_prueba:
         motivos[f"iniciar_prueba:{item_id}"] = "prueba_ya_hecha"
+    elif _vencida(entrada, item_id):  # las "demas condiciones" incluyen los 90 dias
+        motivos[f"iniciar_prueba:{item_id}"] = "anti_ping_pong"
     elif en_cooldown(entrada, *clave_prueba):
         motivos[f"iniciar_prueba:{item_id}"] = "cooldown"
     elif margen is None:
@@ -866,6 +865,8 @@ def _con_mapa(
         anuncio = anuncio_de(entrada, item_id)
         if clave in abiertas:
             motivos[f"terminar_prueba:{item_id}"] = "abierta"
+        elif en_cooldown(entrada, *clave):
+            motivos[f"terminar_prueba:{item_id}"] = "cooldown"
         elif anuncio is None or anuncio.ad_status != "active":
             motivos[f"terminar_prueba:{item_id}"] = "anuncio_no_activo"
         else:

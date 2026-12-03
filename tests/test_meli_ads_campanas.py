@@ -765,6 +765,8 @@ def _propuesta(
     cerrada_el: dt.datetime | None = None,
     cierre_motivo: str | None = None,
     abierta_el: dt.datetime | None = None,
+    descartada_por: str | None = None,
+    descartada_hasta: dt.date | None = None,
     valores: dict | None = None,
 ) -> int:
     if estado != "abierta" and cierre_motivo is None:
@@ -778,9 +780,10 @@ def _propuesta(
     return conn.execute(
         "INSERT INTO meli_ads_propuesta (tipo, nivel, entidad_id, modo, estado, titulo,"
         " accion_humana, resumen, dinero_en_juego, moneda, snapshot_antes, valores_sugeridos,"
-        " contexto, evaluacion_id, abierta_el, cerrada_el, cierre_motivo)"
+        " contexto, evaluacion_id, abierta_el, cerrada_el, cierre_motivo, descartada_por,"
+        " descartada_hasta)"
         " VALUES (%s, 'item', %s, %s, %s, 't', 'a', 'r', NULL, 'MXN', '{}', %s, '{}', %s, %s,"
-        " %s, %s) RETURNING id",
+        " %s, %s, %s, %s) RETURNING id",
         (
             tipo,
             entidad_id,
@@ -791,6 +794,8 @@ def _propuesta(
             abierta_el,
             cerrada_el,
             cierre_motivo,
+            descartada_por,
+            descartada_hasta,
         ),
     ).fetchone()[0]
 
@@ -976,6 +981,35 @@ def test_ciclo_no_abre_otra_prueba_si_el_presupuesto_ya_paga_una_abierta():
 
 
 @_skip_db
+def test_ciclo_iniciar_prueba_respeta_el_anti_ping_pong_de_la_fuga():
+    with db_desde_template("orbit_mc_ping_prueba", base=_test_dsn(), autocommit=True) as (conn, _):
+        run_id = _escenario_mapa(conn)
+        _anuncio(
+            conn, run_id, "MLM1", campaign_id=None, ad_status="paused", dias=1, cost="40", stock=20
+        )
+        _margen(conn, "MLM1")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn)
+        _propuesta(
+            conn,
+            evaluacion,
+            tipo="pausar_fuga_30d",
+            entidad_id="MLM1",
+            estado="aplicada_observada",
+            cerrada_el=AHORA - dt.timedelta(days=5),
+            cierre_motivo="anuncio_retirado",
+        )
+        _importa_ciclo()(conn, ahora=AHORA)
+        motivos = conn.execute(
+            "SELECT resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]["motivos"]
+        assert motivos["iniciar_prueba:MLM1"] == "anti_ping_pong"
+        assert "iniciar_prueba:MLM1" not in {
+            f"{tipo}:{item}" for tipo, item, _valores in _abiertas(conn)
+        }
+
+
+@_skip_db
 def test_ciclo_termina_prueba_con_260_clics_y_la_pausa_cierra_aplicada():
     with db_desde_template("orbit_mc_termina", base=_test_dsn(), autocommit=True) as (conn, _):
         run_id = _escenario_mapa(conn)
@@ -1007,6 +1041,49 @@ def test_ciclo_termina_prueba_con_260_clics_y_la_pausa_cierra_aplicada():
             "SELECT estado, cierre_motivo FROM meli_ads_propuesta WHERE tipo = 'terminar_prueba'"
         ).fetchone()
         assert fila == ("aplicada_observada", "anuncio_pausado")
+
+
+@_skip_db
+def test_ciclo_terminar_prueba_descartada_no_se_reabre_y_la_fuga_sigue():
+    with db_desde_template("orbit_mc_descarte", base=_test_dsn(), autocommit=True) as (conn, _):
+        run_id = _escenario_mapa(conn)
+        inicio = AYER - dt.timedelta(days=14)
+        _anuncio(conn, run_id, "MLM1", campaign_id="C_ALTO", dias=0, ad_status="active")
+        _anuncio(conn, run_id, "MLM2", campaign_id="C_ALTO", dias=30, cost="10", clicks=5)
+        _margen(conn, "MLM1")
+        _margen(conn, "MLM2")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn)
+        _propuesta(
+            conn,
+            evaluacion,
+            tipo="iniciar_prueba",
+            entidad_id="MLM1",
+            estado="aplicada_observada",
+            cerrada_el=dt.datetime.combine(inicio, dt.time(18), tzinfo=dt.UTC),
+            cierre_motivo="prueba_iniciada",
+        )
+        _propuesta(
+            conn,
+            evaluacion,
+            tipo="terminar_prueba",
+            entidad_id="MLM1",
+            estado="descartada",
+            cerrada_el=AHORA - dt.timedelta(days=1),
+            cierre_motivo="descartada",
+            descartada_por="dueno",
+            descartada_hasta=FIN + dt.timedelta(days=30),
+        )
+        for indice in range(10):
+            _dia(conn, run_id, "MLM1", inicio + dt.timedelta(days=indice), clicks=26)
+        _importa_ciclo()(conn, ahora=AHORA)
+        motivos = conn.execute(
+            "SELECT resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]["motivos"]
+        abiertas = {(tipo, item) for tipo, item, _valores in _abiertas(conn)}
+        assert motivos["terminar_prueba:MLM1"] == "cooldown"
+        assert ("terminar_prueba", "MLM1") not in abiertas
+        assert ("pausar_fuga_30d", "MLM2") in abiertas
 
 
 @_skip_db
