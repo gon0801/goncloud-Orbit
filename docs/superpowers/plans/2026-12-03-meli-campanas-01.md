@@ -14,7 +14,8 @@
 ## Reglas de AGENTS.md que este plan fija por escrito
 
 - **Regla 2 (un número, una fuente) y regla 3 (faltante = `None`).**
-  - El gasto diario de un anuncio y el presupuesto sin gastar se calculan en cada ciclo con los datos ya leídos. No se copian como constantes.
+  - **Gasto de referencia de un anuncio:** mediana de `cost` de los días con `prints > 0` de todos los anuncios, en los últimos 60 días cerrados (`DIAS_CONTEXTO`). Para eso `_SQL_METRICAS_ANUNCIO` (`app/meli_ads/ciclo.py:62`) agrega la columna `prints` y la fila diaria de `politica.py` (línea 133) agrega el campo `prints`. Hoy da $38 (`prueba.out.txt`, 63 días). Sin días o con mediana 0 vale `None`: motivo `gasto_referencia_no_disponible` y no se abre ninguna prueba.
+  - **Presupuesto sin gastar:** suma de `budget` de las campañas activas menos el gasto promedio de los 7 días cerrados. Se calcula en cada ciclo; no es constante.
   - Si falta un dato, el ciclo se abstiene con un motivo de `MOTIVOS_INDETERMINADOS`.
   - Solo dos números del diseño son constantes con procedencia en un comentario: `CLICS_PRUEBA = 260` (95 % con 1 venta cada 86 clics) y la histéresis 40/36.
 - **Regla 4.**
@@ -28,11 +29,12 @@
   - `docs/evidencia/meli-campanas-01/extraer.sh` ya contiene las consultas de margen, catálogo, anuncios, campañas y ventas.
   - Cada `SELECT` nuevo se pega en el PR.
 - **Regla 9.** Cada prueba de regresión falla primero contra `master`. La salida de ese fallo va en el PR.
-- **Tope de tamaño.**
-  - `politica.py` no crece. La lógica nueva va en `app/meli_ads/campanas.py` (≤ 900 líneas).
-  - `_incluir_publicacion`, `_impacto_inclusion` y su cupo se mudan de `politica.py` a `campanas.py`: ahí queda el único dueño de «qué publicación entra a qué campaña».
-  - El tope de `politica.py` en `tests/test_architecture.py` baja a su nuevo tamaño.
+- **Topes de tamaño (`tests/test_architecture.py`).**
+  - Techos exactos vigentes: `politica.py` 1131, `config_write.py` 918, `etiquetas.py` 1112. Módulo nuevo: hasta 900 (`MAX_LINEAS_MODULO`).
+  - La lógica nueva va en `app/meli_ads/campanas.py`. `_incluir_publicacion`, `_impacto_inclusion` y su cupo se mudan ahí desde `politica.py`: `campanas.py` queda como único dueño de «qué publicación entra a qué campaña», y el techo de `politica.py` baja a su nuevo tamaño.
+  - `config_write.py` (validación del mapa) y `etiquetas.py` (3 tipos nuevos en `TIPO_PROPUESTA_MELI`) crecen. Su techo sube exactamente las líneas agregadas, con el comentario del precedente: «MELI CAMPAÑAS 01: … +N exacto sobre X».
   - `campanas.py` lleva su propio candado de pureza, igual a `test_meli_ads_politica_es_pura`.
+- **Sin mapa configurado** (la clave `meli_campanas` no existe en `config_version`, como hoy en producción y en las pruebas actuales): `Entrada.mapa` vale `None`. La inclusión funciona exactamente como hoy, sin destino. No hay `mover_campana` ni pruebas, y el motivo es `mapa_no_configurado`. Así, las pruebas actuales de `incluir_publicacion` (`tests/test_meli_ads_politica.py`, que llaman `evaluar_meli_ads` sin mapa) siguen verdes sin tocarlas. Un mapa configurado que no se puede leer es distinto: motivo `mapa_no_disponible`, que no abre ni cierra propuestas que dependan del destino.
 
 ## Estructura de archivos
 
@@ -40,6 +42,8 @@
 |---|---|---|
 | `migrations/0107_meli_campanas_01.sql` | Crear | `CHECK` de `meli_ads_propuesta.tipo` con 3 tipos nuevos: `mover_campana`, `iniciar_prueba` y `terminar_prueba`. Lleva `-- sonda-aplicada:` y un `DO $$` que lo comprueba |
 | `migrations/0107_reversa_meli_campanas_01.sql` | Crear | Vuelve al `CHECK` de 4 tipos. Antes falla con un mensaje claro si existen filas de los tipos nuevos |
+| `app/etiquetas.py` | Modificar | `TIPO_PROPUESTA_MELI` suma `mover_campana` («Cambiar de campaña»), `iniciar_prueba` («Probar publicación sin ventas») y `terminar_prueba` («Terminar prueba sin ventas»). Techo +3 exacto |
+| `app/cli.py` | Modificar | Subcomando `meli-campanas-mapa --alto ID:ROAS --medio ID:ROAS [--corte-sube 40 --corte-baja 36]`. Escribe con `ORBIT_DSN_ADMIN` por `guarda_config`, igual que `meli-ads-modo` (`app/cli.py:220`). Es el único escritor del mapa |
 | `app/config_write.py` | Modificar | Clave `meli_campanas` en `config_version`: `{alto: {campaign_id, roas}, medio: {campaign_id, roas}, corte_sube: 40, corte_baja: 36}`. `proxima_config` rechaza: grupo faltante, `campaign_id` vacío o repetido, ROAS fuera de 1 a 35, `corte_baja >= corte_sube` |
 | `app/meli_ads/campanas.py` | Crear | Puro. `asignar(foto, mapa) -> tuple[Destino, ...]`, la inclusión mudada desde `politica.py`, `mover_campana`, `iniciar_prueba` y `terminar_prueba` |
 | `app/meli_ads/politica.py` | Modificar | Pierde la inclusión. `_pausar_fuga` recibe `items_en_prueba` y devuelve `en_prueba` sin proponer. No crece |
@@ -60,7 +64,7 @@ despliegue: ninguno
    - Un tipo nuevo se inserta.
    - Un tipo inventado se rechaza.
    - La reversa vuelve atrás sin filas nuevas y falla con un mensaje claro si existen.
-3. **Mapa en `config_write`.** Agregar la validación y una prueba de rechazo por cada regla de la tabla.
+3. **Mapa en `config_write` y su CLI.** Agregar la validación en `proxima_config` (pura) y el subcomando `meli-campanas-mapa`, que llama a `guarda_config`. Una prueba de rechazo por cada regla de la tabla y una prueba del CLI contra la base de pruebas.
 4. **`campanas.py`.**
    - Mudar la inclusión desde `politica.py` sin cambiar su comportamiento: las pruebas actuales de `incluir_publicacion` siguen verdes.
    - Implementar la sección 6 del diseño:
@@ -86,17 +90,20 @@ lane: codigo
 despliegue: ninguno
 
 1. **`ciclo.py` lee:**
-   - El mapa vigente.
-   - Los clics diarios de cada anuncio desde el inicio de su prueba, con la última foto de cada día cerrado en `America/Mexico_City` (`v_meli_ads_anuncio_latest`).
+   - El mapa vigente, o `None` si la clave no existe.
+   - `prints` en `_SQL_METRICAS_ANUNCIO`, para el gasto de referencia.
+   - Para cada publicación en prueba, sus filas diarias desde el inicio de la prueba **sin el corte de 30/60 días**: `clicks`, `cost`, `total_amount` y `direct_amount`, con la última foto de cada día cerrado en `America/Mexico_City` (`v_meli_ads_anuncio_latest`). Una venta, incluso indirecta, de hace más de 30 días sigue contando: una prueba con una pausa larga por stock no se termina por error.
    - Todos los `iniciar_prueba` y `terminar_prueba` de `meli_ads_propuesta`, sin el corte de 90 días.
    - El presupuesto de las campañas activas (`v_meli_ads_campana_estado_actual`).
    - El gasto de los últimos 7 días cerrados.
    - Cada lectura nueva se confirma antes con su `SELECT` (regla 8).
-2. **Cierres:**
-   - `mover_campana` e `iniciar_prueba` quedan `aplicada_observada` cuando el anuncio corre en la campaña pedida.
+2. **Cierres (con mapa configurado):**
+   - `incluir_publicacion`, `mover_campana` e `iniciar_prueba` quedan `aplicada_observada` solo cuando el anuncio corre en la campaña pedida. Hoy `_aplicada` (`politica.py:919`) da por aplicada una `incluir_publicacion` con cualquier `ad_status == "active"`, y `politica.py:711` cierra como `obsoleta` (`anuncio_no_detenido`) una abierta activada en otra campaña. Esas dos reglas cambian para estos tipos.
+   - Si el anuncio se activó en otra campaña, la abierta pasa a `obsoleta` con motivo `activada_en_otra_campana` y el mismo ciclo abre `mover_campana` hacia la campaña pedida. Si era un `iniciar_prueba`, el `mover_campana` lleva `contexto.prueba = true` y la prueba empieza cuando ese movimiento queda `aplicada_observada`.
    - `terminar_prueba` queda `aplicada_observada` cuando el anuncio aparece `paused`.
    - Una abierta cuyo destino ya no coincide con el mapa pasa a `obsoleta` y se reabre en el mismo ciclo con el destino correcto.
-3. **Motivos indeterminados nuevos:** `historial_no_disponible` y `mapa_no_disponible`. Ninguno abre ni cierra propuestas.
+   - Sin mapa configurado, `incluir_publicacion` cierra como hoy.
+3. **Motivos indeterminados nuevos:** `historial_no_disponible`, `mapa_no_disponible` y `gasto_referencia_no_disponible`. Ninguno abre ni cierra propuestas. `mapa_no_configurado` no es indeterminado: deja la inclusión como hoy.
 4. **Pruebas:** las de la columna (5) de la matriz de la sección 8 del diseño, todas por la entrada real: `ejecutar_ciclo_meli_ads`, `cambia_modo_meli_ads`, `ingestar_meli_ads` y `proxima_config`.
 
 **Acepta:**
@@ -130,7 +137,7 @@ despliegue: tools/despliegue/desplegar.sh
    - `psql --single-transaction -v ON_ERROR_STOP=1`.
    - Verificación como `orbit_read` y desde el contenedor `app`.
 3. **Código:** `tools/despliegue/desplegar.sh` y después `tools/despliegue/checklist.sh`.
-4. **Mapa inicial por `proxima_config`:** alto `356150418`/4.5, medio `356150422`/6.0, cortes 40/36. Nunca con SQL a mano.
+4. **Mapa inicial con el CLI del bloque A:** `meli-campanas-mapa --alto 356150418:4.5 --medio 356150422:6.0`, en el contenedor `app`, con `ORBIT_DSN_ADMIN`. Nunca con SQL a mano.
 5. **Comprobación en el ciclo siguiente**, con lecturas de solo lectura como `orbit_read`:
    - La corrida termina `ok`.
    - Las 5 `incluir_publicacion` abiertas pasaron a `obsoleta` y se reabrieron con su campaña.
