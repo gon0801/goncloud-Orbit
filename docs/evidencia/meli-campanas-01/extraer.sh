@@ -73,4 +73,17 @@ SELECT date_trunc('week', metric_date)::date semana, count(DISTINCT item_id) FIL
        sum(cost) cost, sum(total_amount) ventas
   FROM v_meli_ads_anuncio_latest WHERE metric_date >= date '2026-09-30' GROUP BY 1 ORDER BY 1;
 SQL
+psql_ro > "$DIR/diario.csv" <<'SQL'
+-- Un dia por anuncio (ultima foto del dia): para medir clics por venta, clics por dia y tiempo a la primera venta.
+SELECT item_id, metric_date, campaign_id, prints, clicks, cost, direct_units, indirect_units, direct_amount, indirect_amount
+  FROM v_meli_ads_anuncio_latest ORDER BY item_id, metric_date;
+SQL
+
+psql_ro > "$DIR/ventas_hist.csv" <<'SQL'
+-- Todas las ventas de Mercado Libre por publicacion y dia, desde que existe el ledger (2025-03-14).
+SELECT l.external_id item_id, le.event_date, count(*) ordenes
+  FROM ledger_event le JOIN ledger_event_atribucion a ON a.ledger_event_id=le.id AND a.platform='meli'
+  JOIN listing l ON l.id=a.listing_id AND l.platform='meli'
+ WHERE le.platform='meli' AND le.kind='sale' GROUP BY 1,2 ORDER BY 1,2;
+SQL
 echo "CSV regenerados en $DIR"

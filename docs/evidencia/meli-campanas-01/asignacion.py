@@ -12,7 +12,17 @@ from pathlib import Path
 
 DIR = Path(__file__).parent
 MARGEN_MIN, CORTE_SUBE, CORTE_BAJA, STOCK_MIN = 25.0, 40.0, 36.0, 10
-MAX_EN_PRUEBA = 10  # publicaciones sin ventas corriendo a la vez, entre las dos campanas
+GASTO_DIA_ANUNCIO = 38.0  # gasto mediano por dia de un anuncio que corre (prueba.out.txt)
+
+
+def cupo_prueba() -> int:
+    """Pruebas que paga el presupuesto sin gastar: presupuesto activo menos gasto promedio de 7 dias."""
+    presupuesto = sum(float(c["budget"]) for c in csv.DictReader(open(DIR / "campanas.csv")) if c["status"] == "active")
+    por_dia: dict[str, float] = {}
+    for r in csv.DictReader(open(DIR / "diario.csv")):
+        por_dia[r["metric_date"]] = por_dia.get(r["metric_date"], 0.0) + float(r["cost"] or 0)
+    gasto7 = sum(por_dia[k] for k in sorted(por_dia)[-7:]) / 7
+    return max(0, int((presupuesto - gasto7) // GASTO_DIA_ANUNCIO))
 # Mapa de campanas (en Orbit viviria en config_version): grupo -> (campana, ROAS objetivo).
 MAPA = {
     "alto": ("CORE_PROFIT_ARRAS", 4.5),  # ACoS 22.2 %: la meta que hoy rinde 1.56 por peso
@@ -67,9 +77,11 @@ def main() -> None:
     destinos = {r["item_id"]: destino(r) for r in items}
     # Cupo de prueba: las de mayor contribucion por unidad primero (lo que mas deja si vende).
     en_prueba = sorted((r for r in items if destinos[r["item_id"]][1] == "prueba"), key=lambda r: -float(r["contrib_mxn"] or 0))
+    cupo = cupo_prueba()
+    print(f"cupo de prueba hoy (presupuesto sin gastar / {GASTO_DIA_ANUNCIO:.0f} por dia): {cupo}")
     for k, r in enumerate(en_prueba):
         g, _, motivo = destinos[r["item_id"]]
-        destinos[r["item_id"]] = (g, "entra a prueba" if k < MAX_EN_PRUEBA else "en fila de prueba", motivo)
+        destinos[r["item_id"]] = (g, "entra a prueba" if k < cupo else "en fila de prueba", motivo)
     for r in items:
         g, accion, motivo = destinos[r["item_id"]]
         actual = r["campana"] or ("(sin campana)" if r["ad_status"] == "idle" else f"(fuera del listado: {r['campaign_id']})")

@@ -1,7 +1,8 @@
+cupo de prueba hoy (presupuesto sin gastar / 38 por dia): 1
 por grupo/estado: {'esperar': 25, 'medio': 8, 'alto': 43, 'fuera': 3}
-por accion: {'esperar': 25, 'mover y activar': 16, 'se queda': 1, 'activar aqui': 3, 'fuera': 3, 'entra a prueba': 10, 'en fila de prueba': 21}
-alto   -> CORE_PROFIT_ARRAS  ROAS 4.5 (ACoS 22.2 %) | 43 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 20, 'SCALE_ML_ARRAS': 4, '(sin campana)': 18}; acciones {'se queda': 1, 'entra a prueba': 10, 'en fila de prueba': 18, 'mover y activar': 14}
+por accion: {'esperar': 25, 'mover y activar': 16, 'se queda': 1, 'activar aqui': 3, 'fuera': 3, 'en fila de prueba': 30, 'entra a prueba': 1}
+alto   -> CORE_PROFIT_ARRAS  ROAS 4.5 (ACoS 22.2 %) | 43 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 20, 'SCALE_ML_ARRAS': 4, '(sin campana)': 18}; acciones {'se queda': 1, 'en fila de prueba': 27, 'entra a prueba': 1, 'mover y activar': 14}
 medio  -> NEW_LAUNCH_ARRAS   ROAS 6.0 (ACoS 16.7 %) | 8 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 4, '(sin campana)': 3}; acciones {'mover y activar': 2, 'activar aqui': 3, 'en fila de prueba': 3}
 esperar: {'publicacion paused': 17, 'sin margen S4 vigente': 6, 'publicacion active': 2}
-entra a prueba: 10 por grupo {'alto': 10}
-en fila de prueba: 21 por grupo {'alto': 18, 'medio': 3}
+entra a prueba: 1 por grupo {'alto': 1}
+en fila de prueba: 30 por grupo {'alto': 27, 'medio': 3}

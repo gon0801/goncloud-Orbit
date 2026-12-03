@@ -1,0 +1,21 @@
+== 1. Conversion (63 dias, 79 anuncios)
+toda la cuenta: 14684 clics, 122 ventas propias -> 120 clics por venta; costo por clic 2.95
+anuncios que vendieron (>= 30 clics): 10; clics por venta: mediana 86, rango 31 a 277
+   clics por venta de cada uno: 31 69 72 78 85 88 132 135 176 277
+dias corriendo: 613; por dia, mediana 14 clics y 38 pesos de gasto
+95 % de vender al menos 1 (mediana de las que venden, 1 venta cada 86 clics): 257 clics = 18 dias a 14 clics/dia, costo 759
+95 % de vender al menos 1 (toda la cuenta, 1 venta cada 120 clics): 359 clics = 26 dias a 14 clics/dia, costo 1,061
+
+== Clics hasta la primera venta propia, anuncios que vendieron: 9 18 30 36 45 71 98 112 201 410
+   con 260 clics o menos: 9 de 10
+
+== 2. Anuncios que juntaron N clics sin vender: cuantos vendieron despues
+   50 clics sin venta: 7 anuncios; vendieron despues: 5
+   100 clics sin venta: 4 anuncios; vendieron despues: 2
+   150 clics sin venta: 3 anuncios; vendieron despues: 2
+   200 clics sin venta: 2 anuncios; vendieron despues: 1
+
+== 3. Presupuesto sin gastar
+gasto por dia, ultimos 7: 11-26:877 11-27:875 11-28:933 11-29:609 11-30:636 12-01:304 12-02:196
+presupuesto diario de las campanas activas 708; gasto promedio 7 dias 633; sin gastar 75 -> caben 1 pruebas a 38 pesos por dia cada una
+ultimo dia (2026-12-02): sin gastar 512 -> 13 pruebas
