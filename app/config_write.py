@@ -49,6 +49,7 @@ from app.apply_cuota import KINDS_QUOTA, cap_desde_settings
 from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_META
 from app.envios.estado import CLAVE_DIAS_CIERRE, dias_cierre_desde_settings
 from app.estimacion_universo import universo_de
+from app.meli_ads import campanas as campanas_meli
 from app.optimizer import goals as g
 from app.optimizer import pausa_economica as regla_pausa
 from app.optimizer import productos
@@ -666,6 +667,55 @@ def _aplica_meli_ads_modo(nuevo: dict, cambios: list[str], modo: str | None) -> 
         nuevo[CLAVE_MELI_ADS_MODO] = modo
 
 
+def _aplica_meli_campanas(nuevo: dict, cambios: list[str], crudo: Mapping | None) -> None:
+    """MELI CAMPANAS 01: mapa de las dos campanas por margen (global).
+
+    La validacion y la forma guardada son de `app.meli_ads.campanas` (una sola
+    fuente): grupos alto/medio, `campaign_id` no vacio ni repetido, ROAS entre
+    1 y 35 y `corte_baja < corte_sube`. Valores como string (regla 4).
+    """
+    if crudo is None:
+        return
+    try:
+        blob = campanas_meli.mapa_como_guardado(campanas_meli.construye_mapa(crudo))
+    except ValueError as exc:
+        raise SettingsInvalido(str(exc)) from None
+    if nuevo.get(campanas_meli.CLAVE_MAPA) != blob:
+        antes = _antes(nuevo.get(campanas_meli.CLAVE_MAPA))
+        cambios.append(
+            f"campanas MeLi {antes} -> {blob['alto']['campaign_id']} (alto)"
+            f" / {blob['medio']['campaign_id']} (medio)"
+        )
+        nuevo[campanas_meli.CLAVE_MAPA] = blob
+
+
+def _valida_resultante_config(nuevo: dict, platform: str) -> None:
+    """Relee la config RESULTANTE con los lectores del motor (422 si no cuadra)."""
+    try:
+        g.target_desde_settings(nuevo, platform)
+        g.fraccion_desde_settings(nuevo, platform)
+        g.confianza_recorte_desde_settings(nuevo, platform)
+        g.confianza_subida_desde_settings(nuevo, platform)
+        g.politica_bid_desde_settings(nuevo, platform)
+        g.version_economia_cambio_desde_settings(nuevo, platform)
+        # Mercado Libre no tiene decisiones por producto que releer.
+        if platform in productos.PLATAFORMAS:
+            productos.modos_desde_settings(nuevo, platform)
+            productos.economia_desde_settings(nuevo, platform)
+            productos.limites_pausa_desde_settings(nuevo, platform)
+        subproteccion.activa_desde_settings(nuevo)
+        exige_limites_guardados(nuevo, platform)
+        for kind in KINDS_QUOTA:
+            cap_desde_settings(nuevo, platform, kind)
+        # TEMPORADA 01 A: la resultante se relee con los lectores del motor
+        # para LAS DOS plataformas (la tarjeta es global); aqui sale el
+        # «Para encender la temporada primero guarda los meses.» cuando el
+        # interruptor llega sin calendario guardado.
+        _valida_resultante_temporada(nuevo)
+    except ValueError as exc:
+        raise SettingsInvalido(str(exc)) from None
+
+
 def proxima_config(
     actual: Mapping,
     platform: str,
@@ -699,6 +749,7 @@ def proxima_config(
     ubicacion_max_en_espera: int | None = None,
     pausa_economica_modo: str | None = None,
     meli_ads_propuestas_modo: str | None = None,
+    meli_campanas: Mapping | None = None,
 ) -> tuple[dict, list[str]]:
     """Config NUEVA a partir de la vigente + la lista legible de cambios.
 
@@ -810,32 +861,11 @@ def proxima_config(
     )
     _aplica_pausa_economica(nuevo, cambios, platform, pausa_economica_modo)
     _aplica_meli_ads_modo(nuevo, cambios, meli_ads_propuestas_modo)
+    _aplica_meli_campanas(nuevo, cambios, meli_campanas)
 
     if not cambios:
         raise EdicionVacia("edicion vacia: nada que cambiar")
-    try:
-        g.target_desde_settings(nuevo, platform)
-        g.fraccion_desde_settings(nuevo, platform)
-        g.confianza_recorte_desde_settings(nuevo, platform)
-        g.confianza_subida_desde_settings(nuevo, platform)
-        g.politica_bid_desde_settings(nuevo, platform)
-        g.version_economia_cambio_desde_settings(nuevo, platform)
-        # Mercado Libre no tiene decisiones por producto que releer.
-        if platform in productos.PLATAFORMAS:
-            productos.modos_desde_settings(nuevo, platform)
-            productos.economia_desde_settings(nuevo, platform)
-            productos.limites_pausa_desde_settings(nuevo, platform)
-        subproteccion.activa_desde_settings(nuevo)
-        exige_limites_guardados(nuevo, platform)
-        for kind in KINDS_QUOTA:
-            cap_desde_settings(nuevo, platform, kind)
-        # TEMPORADA 01 A: la resultante se relee con los lectores del motor
-        # para LAS DOS plataformas (la tarjeta es global); aqui sale el
-        # «Para encender la temporada primero guarda los meses.» cuando el
-        # interruptor llega sin calendario guardado.
-        _valida_resultante_temporada(nuevo)
-    except ValueError as exc:
-        raise SettingsInvalido(str(exc)) from None
+    _valida_resultante_config(nuevo, platform)
     # S.2: la resultante se valida con el vocabulario del motor de precios
     # (una corrupcion previa tambien rechaza, como motor_bid con bandas_v1).
     _valida_precio_global(nuevo.get("precio_modo_global"), ausente_ok=True)

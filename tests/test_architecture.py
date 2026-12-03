@@ -107,16 +107,20 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # (tipo_propuesta_meli, estado_propuesta_meli, causa_retencion_meli) y las
     # dos fuentes `meli_ads_detalle`/`meli_ads_backfill` en FUENTE_INGESTA:
     # +35 exacto sobre 1077.
-    "app/etiquetas.py": 1112,
+    # MELI CAMPANAS 01: tres tipos nuevos en tipo_propuesta_meli
+    # (mover_campana, iniciar_prueba y terminar_prueba): +3 exacto sobre 1112.
+    "app/etiquetas.py": 1115,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
-    # MELI ADS 01 M3: techo congelado del motor puro de propuestas (incluye la
-    # reevaluacion tri-estado con precedencia del rechazo definitivo, los
-    # cierres del mismo ciclo y el orden por contribucion monetaria del cupo).
-    "app/meli_ads/politica.py": 1131,
+    # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
+    # quito la inclusion (mudo a `app/meli_ads/campanas.py`): 1024 exacto.
+    "app/meli_ads/politica.py": 1024,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
-    "app/config_write.py": 918,
+    # MELI CAMPANAS 01: la validacion del mapa `meli_campanas` en
+    # `proxima_config` y el reuso del validador de la resultante: +30 exacto
+    # sobre 918.
+    "app/config_write.py": 948,
 }
 
 
@@ -891,6 +895,19 @@ def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
         "app.meli",
         "<import-relativo-nivel-2>",
     } <= violaciones
+
+
+def test_meli_ads_campanas_son_puras():
+    """`campanas.py` y `campanas_cierre.py` deciden sin IO, reloj ni base.
+
+    Mismo candado que la politica: el replay de un ciclo debe ser determinista
+    y la lectura (ciclo.py) es la unica puerta a Postgres.
+    """
+    for nombre in ("campanas.py", "campanas_cierre.py"):
+        ruta = APP / "meli_ads" / nombre
+        assert ruta.is_file(), f"falta app/meli_ads/{nombre}"
+        fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
+        assert not fugas, f"app/meli_ads/{nombre} debe ser puro: {fugas}"
 
 
 # ---------------------------------------------------------------------------

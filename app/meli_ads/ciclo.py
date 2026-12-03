@@ -36,7 +36,7 @@ import psycopg
 from psycopg.types.json import Json
 
 from app.dia_cerrado import dia_local, fin_del_dia
-from app.meli_ads import politica
+from app.meli_ads import campanas, politica
 from app.meli_ads.modo import SQL_CANDADO_MODO, modo_vigente
 
 FUENTE_INGESTA = "meli_ads_detalle"
@@ -55,12 +55,12 @@ SELECT 1 FROM ingest_run
 """
 
 _SQL_METRICAS_CAMPANA = """
-SELECT campaign_id, metric_date, cost, total_amount, clicks
+SELECT campaign_id, metric_date, cost, total_amount, clicks, prints
   FROM v_meli_ads_campana_latest
  WHERE metric_date BETWEEN %s AND %s
 """
 _SQL_METRICAS_ANUNCIO = """
-SELECT item_id, metric_date, cost, total_amount, clicks
+SELECT item_id, metric_date, cost, total_amount, clicks, prints
   FROM v_meli_ads_anuncio_latest
  WHERE metric_date BETWEEN %s AND %s
 """
@@ -172,6 +172,21 @@ SELECT metric_date, cost, total_amount, clicks FROM v_meli_ads_anuncio_latest
  WHERE item_id = %s AND metric_date BETWEEN %s AND %s
  ORDER BY metric_date
 """
+_SQL_DIAS_PRUEBA = """
+SELECT item_id, metric_date, clicks, cost, total_amount, direct_amount
+  FROM v_meli_ads_anuncio_latest
+ WHERE item_id = ANY(%s) AND metric_date BETWEEN %s AND %s
+ ORDER BY item_id, metric_date
+"""
+_SQL_HISTORIAL_PRUEBAS = """
+SELECT tipo, entidad_id, estado,
+       (cerrada_el AT TIME ZONE 'America/Mexico_City')::date
+  FROM meli_ads_propuesta
+ WHERE tipo IN ('iniciar_prueba', 'terminar_prueba')
+   AND estado <> 'abierta' AND cerrada_el IS NOT NULL
+ ORDER BY entidad_id, cerrada_el, id
+"""
+_SQL_SETTINGS = "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
 
 
 def margen_publicacion(
@@ -199,10 +214,10 @@ def _ingesta_cubre(conn: psycopg.Connection, fecha_corte: dt.date) -> bool:
 
 def _metricas(
     conn: psycopg.Connection, sql: str, desde: dt.date, hasta: dt.date
-) -> dict[str, dict[dt.date, tuple[Decimal | None, Decimal | None, int | None]]]:
+) -> dict[str, dict[dt.date, tuple[Decimal | None, Decimal | None, int | None, int | None]]]:
     salida: dict[str, dict[dt.date, tuple]] = {}
-    for entidad, fecha, cost, total, clicks in conn.execute(sql, (desde, hasta)):
-        salida.setdefault(entidad, {})[fecha] = (cost, total, clicks)
+    for entidad, fecha, cost, total, clicks, prints in conn.execute(sql, (desde, hasta)):
+        salida.setdefault(entidad, {})[fecha] = (cost, total, clicks, prints)
     return salida
 
 
@@ -217,7 +232,7 @@ def _serie(
     dias: list[politica.MetricaDia] = []
     fecha = desde
     while fecha <= hasta:
-        cost, total, clicks = metricas.get(fecha, (None, None, None))
+        cost, total, clicks, prints = metricas.get(fecha, (None, None, None, None))
         dias.append(
             politica.MetricaDia(
                 fecha=fecha,
@@ -225,6 +240,7 @@ def _serie(
                 total_amount=total,
                 clicks=clicks,
                 budget_dia=budgets.get(fecha) if con_budget else None,
+                prints=prints,
             )
         )
         fecha += dt.timedelta(days=1)
@@ -285,6 +301,66 @@ def _lee_ledger(
     return ordenes, disponible
 
 
+def _lee_mapa(conn: psycopg.Connection) -> tuple[campanas.Mapa | None, bool]:
+    """Mapa vigente de `config_version`; `None` si no existe, ilegible = no disponible."""
+    fila = conn.execute(_SQL_SETTINGS).fetchone()
+    settings = fila[0] if fila is not None else None
+    try:
+        return campanas.mapa_desde_settings(settings), True
+    except ValueError:
+        return None, False
+
+
+def _lee_historial_pruebas(
+    conn: psycopg.Connection,
+) -> tuple[campanas.PruebaHistorial, ...]:
+    """Todos los cierres de prueba, SIN el corte de 90 dias de los cierres."""
+    return tuple(
+        campanas.PruebaHistorial(tipo=fila[0], entidad_id=fila[1], estado=fila[2], dia=fila[3])
+        for fila in conn.execute(_SQL_HISTORIAL_PRUEBAS)
+    )
+
+
+def _inicios_prueba(
+    historial: tuple[campanas.PruebaHistorial, ...],
+) -> dict[str, dt.date]:
+    """Inicio observado por publicacion (el mas antiguo de sus `iniciar_prueba`)."""
+    inicios: dict[str, dt.date] = {}
+    for fila in historial:
+        if fila.tipo != "iniciar_prueba" or fila.estado != "aplicada_observada" or fila.dia is None:
+            continue
+        previo = inicios.get(fila.entidad_id)
+        if previo is None or fila.dia < previo:
+            inicios[fila.entidad_id] = fila.dia
+    return inicios
+
+
+def _lee_dias_prueba(
+    conn: psycopg.Connection, inicios: dict[str, dt.date], fecha_corte: dt.date
+) -> dict[str, tuple[politica.MetricaDia, ...]]:
+    """Filas diarias desde el inicio de cada prueba, sin el corte de 30/60 dias."""
+    salida: dict[str, list[politica.MetricaDia]] = {}
+    if not inicios:
+        return {}
+    desde = min(inicios.values())
+    for item_id, fecha, clics, cost, total, directo in conn.execute(
+        _SQL_DIAS_PRUEBA, (list(inicios), desde, fecha_corte)
+    ):
+        inicio = inicios.get(item_id)
+        if inicio is None or fecha < inicio or fecha > fecha_corte:
+            continue
+        salida.setdefault(item_id, []).append(
+            politica.MetricaDia(
+                fecha=fecha,
+                clicks=clics,
+                cost=cost,
+                total_amount=total,
+                direct_amount=directo,
+            )
+        )
+    return {item_id: tuple(dias) for item_id, dias in salida.items()}
+
+
 def _lee_entrada(
     conn: psycopg.Connection, ahora: dt.datetime, fecha_corte: dt.date, modo: str
 ) -> politica.Entrada:
@@ -293,16 +369,20 @@ def _lee_entrada(
 
     metricas_campana = _metricas(conn, _SQL_METRICAS_CAMPANA, desde_contexto, fecha_corte)
     metricas_anuncio = _metricas(conn, _SQL_METRICAS_ANUNCIO, desde_contexto, fecha_corte)
+    mapa, mapa_disponible = _lee_mapa(conn)
+    historial_pruebas = _lee_historial_pruebas(conn)
+    inicios_prueba = _inicios_prueba(historial_pruebas)
+    dias_prueba = _lee_dias_prueba(conn, inicios_prueba, fecha_corte)
 
     budgets: dict[str, dict[dt.date, Decimal]] = {}
     for campaign_id, dia, budget in conn.execute(_SQL_BUDGET_HISTORICO, (desde, fecha_corte)):
         if budget is not None:
             budgets.setdefault(campaign_id, {})[dia] = budget
 
-    campanas: list[politica.Campana] = []
+    lista_campanas: list[politica.Campana] = []
     for campaign_id, nombre, status, budget, acos_target in conn.execute(_SQL_ESTADO_CAMPANAS):
         dias = metricas_campana.get(campaign_id, {})
-        campanas.append(
+        lista_campanas.append(
             politica.Campana(
                 campaign_id=campaign_id,
                 nombre=nombre,
@@ -343,6 +423,7 @@ def _lee_entrada(
                 stock=stock,
                 dias=_serie(dias, {}, desde, fecha_corte, con_budget=False),
                 dias_60=_serie(dias, {}, desde_contexto, fecha_corte, con_budget=False),
+                dias_prueba=dias_prueba.get(item_id, ()),
                 cost_30d_api=cost_30d_api,
                 total_amount_30d_api=total_30d_api,
             )
@@ -383,7 +464,7 @@ def _lee_entrada(
     return politica.Entrada(
         fecha_corte=fecha_corte,
         modo=modo,
-        campanas=tuple(campanas),
+        campanas=tuple(lista_campanas),
         anuncios=tuple(anuncios),
         margenes=margenes,
         contribuciones_mxn=contribuciones,
@@ -393,6 +474,9 @@ def _lee_entrada(
         ledger_disponible=ledger_disponible,
         abiertas=abiertas,
         cierres_recientes=cierres,
+        mapa=mapa,
+        mapa_disponible=mapa_disponible,
+        historial_pruebas=historial_pruebas,
     )
 
 
