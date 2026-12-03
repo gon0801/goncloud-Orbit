@@ -40,18 +40,71 @@ datos no abrió ni cerró nada (evaluación `10`).**
 | Dato | Valor |
 |---|---|
 | Modelo auditor | `claude-code` / opus |
-| Sesión | `goncloud-orbit-73` (solo lectura) |
+| Sesión | `goncloud-orbit-73`, «MeLi Campanas 01 - Auditoria Opus» (solo lectura) |
 | Rango auditado | `git diff 143acd98c7cfcd7079074babb0c030686db4468e..29925be61531f1d3040e0214655fb0ed6c180660` (unión completa de PR #845 A+B y PR #846 C) |
 | Veredicto | `APROBADA_SIN_P0_P1` — 0 P0/P1 y 13 P2 anotados para seguimiento |
 | Fecha y hora del veredicto | `2026-12-03T21:06:55Z`, antes del despliegue de las `21:10Z` |
+
+**Dónde está el registro, para que se pueda rastrear.** El veredicto vive en la
+sesión del auditor y se puede releer hoy:
+
+```bash
+ao session get goncloud-orbit-73 --transcript 6 --cap 0
+```
+
+Esa salida trae la entrada `#83` (`2026-12-03T21:07:11Z`), que es el veredicto
+completo con los 13 P2, y la `#81`/`#82`, donde el auditor persistió el reporte
+y avisó al coordinador (`goncloud-orbit-62`). En la app queda como
+`ao://sessions/goncloud-orbit/goncloud-orbit-73`. El commit auditado es
+`29925be6`, el mismo que corre en producción.
 
 Lo que el auditor verificó sobre la unión completa: que el alcance sigue siendo
 solo propuestas (cero escritura en Mercado Libre, cero avisos), que `0107` es
 segura y su reversa falla sin filas nuevas de los tipos nuevos, que la
 persistencia escribe los cierres antes de insertar las aperturas (índice único
 parcial), que no hay `float` en los montos, y que `/cortes` usa autoescape y
-savepoint propio. Los 13 P2 quedan como seguimiento y no bloquean el
-despliegue.
+savepoint propio.
+
+**Los 13 P2 de la auditoría, uno por línea (no bloquean y quedan como
+seguimiento):**
+
+1. `ciclo.py:181`: el historial de pruebas no filtra por modo y el diseño dice
+   que una prueba cuenta solo en el modo vigente; solo importaría al volver de
+   `shadow` a `live`.
+2. `campanas.py:279`: `terminar_prueba` no cuenta como pausa para la espera de
+   90 días, así que una publicación pausada por fin de prueba puede proponerse
+   de nuevo de inmediato.
+3. `campanas_cierre.py:79`: las 5 `incluir_publicacion` viejas se cierran como
+   «ya no aplica» antes de revisar si el anuncio ya corre.
+4. Cupo de pruebas (`campanas.py:514-543`): divide entre 7 aunque falte un día
+   de datos y las pruebas que ya corren no se descuentan hasta que el promedio
+   de 7 días las refleja.
+5. No está implementada la señal de estructura del §6.5 (grupo alto con más de
+   30 anuncios activos); hoy hay unos 15.
+6. `politica.py:745`: si el mapa se vuelve ilegible, una `pausar_fuga_30d` de un
+   anuncio en prueba se cerraría y reabriría en cada ciclo.
+7. Si falla la lectura del historial o de los días de la prueba, se cancela el
+   ciclo entero en vez de marcar `historial_no_disponible`.
+8. La inclusión y la prueba no guardan el grupo, y el cierre de `mover_campana`
+   no revisa el margen: si cruza el corte 40/36 con la propuesta abierta puede
+   quedar un movimiento de más.
+9. Datos con dos fuentes: el inicio de la prueba se calcula en `ciclo.py:324` y
+   en `campanas.py:599`, y la lista de motivos indeterminados existe en dos
+   archivos.
+10. En `/cortes`, el texto de «mover y activar» dice «Activa esta publicación en
+    la campaña X» sin avisar que primero hay que moverla.
+11. Falta una prueba de punta a punta del paso exacto del despliegue (abiertas
+    viejas más el mapa, por `ejecutar_ciclo_meli_ads`); hoy solo está la prueba
+    pura.
+12. Un anuncio activo cuya campaña aparece sin estado podría recibir
+    `mover_campana`, cuando la matriz pide esperar.
+13. Después del primer ciclo que cree tipos nuevos, la reversa de `0107` ya no
+    se podrá aplicar, y eso es lo esperado.
+
+Nota de conciliación: el auditor citó «75.16 sin gastar contra 38.74 de
+referencia» con la foto de aquel momento; el ciclo real midió `38.9100` de gasto
+de referencia (sección 7.3). La diferencia no cambia el cupo: en ambos casos da
+`1`.
 
 Esta sesión de despliegue añadió además una comprobación en producción que
 respalda la auditoría: el segundo ciclo sobre los mismos datos (evaluación `10`)
