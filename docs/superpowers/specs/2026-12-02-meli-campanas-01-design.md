@@ -1,6 +1,6 @@
 # MELI CAMPAÑAS 01: qué campañas de Mercado Libre tener activas y a cuál va cada publicación
 
-Estado: **diseño y prototipo, sin código de Orbit** (v2). Revisión independiente de Gemini 4 Neon: ronda 1 con cambios requeridos; ronda 2 **APROBADO**, sin P0/P1, y sus 2 notas P2 incorporadas. Ronda 3, solo sobre la ventana de lanzamiento: 3 P1 (salida sin fuente de edad, cupo de inclusión que nunca le tocaba, lectura fallida que cerraba abiertas) y 1 P2; corregidos rediseñando la ventana sobre `date_created`. Fue la última ronda permitida: esas correcciones no tienen veredicto de Neon.
+Estado: **diseño y prototipo, sin código de Orbit** (v2). Revisión independiente de Gemini 4 Neon: ronda 1 con cambios requeridos; ronda 2 **APROBADO**, sin P0/P1, y sus 2 notas P2 incorporadas. Ronda 3, solo sobre la ventana de lanzamiento: 3 P1 (salida sin fuente de edad, cupo de inclusión que nunca le tocaba, lectura fallida que cerraba abiertas) y 1 P2; corregidos rediseñando la ventana sobre `date_created`. Después David pidió que también se puedan impulsar las publicaciones sin ventas: la ventana se reemplazó por la prueba de la sección 6, que ya no necesita `date_created`. Ronda 4, solo sobre la prueba: 4 P1 (una pausa genérica que habría cortado a MLM2735443771, que vende de forma indirecta; días sin estado de campaña ni reinicio; pruebas repetidas sin límite; reutilizar `pausar_fuga_30d` cruzaba su cooldown) y 3 P2. Se corrigieron con dos tipos propios, `iniciar_prueba` y `terminar_prueba`. Neon no volvió a revisar esas correcciones: se revisan en el PR del código.
 Datos: lecturas de producción con `orbit_read`, 63 días cerrados (del 2026-09-30 al 2026-12-01).
 
 Prototipo reproducible en `docs/evidencia/meli-campanas-01/`:
@@ -82,8 +82,8 @@ Dos campañas activas. Se reutilizan las existentes por su historia:
 
 | Grupo | Campaña | Quién entra | ROAS (ACoS) | Hoy entran |
 |---|---|---|---|---|
-| Margen alto | CORE_PROFIT_ARRAS (su meta actual) | margen ≥ 40 % | 4.5 (22.2 %) | 24 (15 con ventas y 9 en lanzamiento) |
-| Margen medio | NEW_LAUNCH_ARRAS (se reactiva) | margen de 25 a 36 % | 6.0 (16.7 %) | 5 |
+| Margen alto | CORE_PROFIT_ARRAS (su meta actual) | margen ≥ 40 % | 4.5 (22.2 %) | 15 con ventas, más las que estén en prueba |
+| Margen medio | NEW_LAUNCH_ARRAS (se reactiva) | margen de 25 a 36 % | 6.0 (16.7 %) | 5 con ventas, más las que estén en prueba |
 
 - **SCALE_ML_ARRAS se pausa** cuando sus anuncios pasen a CORE_PROFIT. Sus 3 ganadoras están en `hold` y se mueven al volver a tener stock.
 - **Hot Sale** queda pausada para fechas especiales.
@@ -96,18 +96,22 @@ Asignación de hoy (`asignacion.out.txt`):
 | Publicaciones | Qué pasa |
 |---|---|
 | 15 | al grupo alto: 14 «mover y activar» (8 vienen de NEW_LAUNCH, 4 sin campaña, 2 de SCALE_ML) y 1 «se queda» (MLM2735443771, que ya corre en CORE_PROFIT) |
-| 9 | al grupo alto **en lanzamiento**: publicadas el 2026-11-24, sin campaña, margen 42–51 %, todavía sin ventas. Entran por la ventana de lanzamiento (sección 6) |
 | 5 | al grupo medio (3 «activar aquí», 2 «mover y activar») |
 | 25 | esperan: 17 publicaciones pausadas o sin stock, 6 sin margen S4 vigente, 2 con stock menor que 10 |
-| 22 | tienen stock y margen y existen desde antes del 2026-10-16, pero no registran **ninguna venta en 90 días** (unas 11 visitas al mes en promedio). La regla vigente de MELI ADS 01 no las propone. David decidió no probarlas por ahora (sección 10) |
+| 10 | **entran a prueba** en CORE_PROFIT (sección 6): las 10 sin ventas de mayor contribución por unidad ($797 a $1,119). 5 son de las publicadas el 2026-11-24 y 5 llevan tiempo publicadas sin anunciarse |
+| 21 | **en fila de prueba** (18 del grupo alto y 3 del medio): entran cuando una de las 10 venda o termine su prueba |
 | 3 | fuera: anuncios borrados |
 
 ## 6. Cuándo se mueve cada publicación
 
 1. **Entra a anuncios** si su publicación está activa, tiene stock ≥ 10, margen S4 vigente ≥ 25 % y al menos 1 venta en 90 días, y no tuvo una pausa observada en los últimos 90 días (las mismas condiciones que `incluir_publicacion`).
-   - **Ventana de lanzamiento.** Una publicación nueva no puede tener ventas previas. Mientras tenga 60 días o menos de publicada, entra sin el requisito de la venta, con las demás condiciones iguales, a la campaña que diga su margen. La edad sale de `date_created` de Mercado Libre, que la ingesta de catálogo ya recibe en `/items/{id}` (`app/meli/catalogo.py:189`) y hoy descarta. Un solo umbral para abrir y para seguir abierta: una propuesta de lanzamiento caduca como `obsoleta` al pasar de 60 días sin aplicarse.
-   - **Cupo propio.** El cupo de `incluir_publicacion` (5 abiertas) se ordena por `contribución × órdenes de 90 días`, que vale 0 en una publicación nueva: nunca entraría. Las de lanzamiento tienen su propio cupo de 3 abiertas, ordenadas por menos días restantes de ventana, sin quitarle lugar a las que ya venden.
-   - **Salida.** Si con 90 días de publicada sigue con 0 ventas en 90 días (todos los canales, `ledger_event`) y su anuncio corre, Orbit propone pausarla por `pausar_fuga_30d` con esa segunda condición, sin tipo nuevo. La condición se abre solo entre los 90 y los 120 días de edad, así que no toca anuncios viejos. Si la publicación entró antes del día 60, corrió al menos 30 días. La pausa cuenta para el anti-ping-pong de 90 días, y para entonces la ventana ya cerró: no se repite.
+   - **Prueba para publicaciones sin ventas** (nuevas o viejas). Ninguna de las 31 de hoy tuvo una sola impresión de anuncio en 63 días: nunca tuvieron oportunidad. Entran sin el requisito de la venta, con las demás condiciones iguales, a la campaña que diga su margen. No hay campaña aparte.
+   - **Tipos propios.** La prueba se abre con `iniciar_prueba` y se cierra con `terminar_prueba`, no con `incluir_publicacion` ni `pausar_fuga_30d`. Así cada una tiene su cupo, su cooldown y su historial, y descartar una no silencia la regla de fuga.
+   - **Cuántas a la vez.** Como máximo 10 publicaciones en prueba entre las dos campañas, para no quitarle presupuesto a las que venden y no pasar de los 30 anuncios por campaña que recomienda Mercado Libre. Se abren como máximo `min(3 − abiertas, 10 − corriendo − abiertas)` propuestas de prueba. Entran primero las de mayor contribución por unidad, lo que más deja si venden.
+   - **Cuándo empieza y cómo se cuenta.** Empieza cuando su `iniciar_prueba` se cierra como `aplicada_observada` (el anuncio corre en la campaña pedida). Cuenta solo los días desde ese inicio en que el anuncio estaba `active` (`meli_ads_anuncio_estado_obs`) y su campaña también (`meli_ads_campana_estado_obs`, en la misma corrida `ok`), agrupados por día de `America/Mexico_City`, como el resto de MELI ADS 01. Un día sin corrida `ok` o con el anuncio pausado no cuenta: la prueba se alarga, nunca se acorta.
+   - **Si vende,** la prueba termina sola: ya cumple la regla normal y ya está en su campaña, sin moverla. Vender es cualquiera de tres señales: una orden en `ledger_event`, venta del anuncio en los datos diarios o en el agregado de 30 días del API. Esto incluye la venta indirecta (otro producto comprado tras el clic), como la de MLM2735443771, que tiene $2,489 por anuncios y 0 órdenes propias.
+   - **Si no vende,** con 30 días contados y ninguna de las tres señales, Orbit propone `terminar_prueba` (pausar el anuncio). Solo aplica a publicaciones en prueba: no toca anuncios que entraron por la regla normal. Sin ledger fresco o sin historial legible, se abstiene.
+   - **Cuántas veces.** Como máximo 2 pruebas por publicación, la segunda al menos 90 días después de terminar la primera. El conteo lee todos los `iniciar_prueba` aplicados de esa publicación, sin el corte de 90 días de `DIAS_CIERRES_RECIENTES`. Cada prueba cuenta sus días desde su propio inicio. El gasto sin ventas queda en 2 pruebas de 30 días como máximo, dentro del presupuesto de su campaña.
 2. **Grupo con histéresis:** sube a alto con margen ≥ 40 %, baja a medio con margen < 36 %, y entre ambos se queda donde está. Un anuncio `idle` no tiene grupo actual y entra al que diga su margen.
 3. **Momento del movimiento:**
    - Un anuncio que no está corriendo (`paused`, `idle`, o de vuelta de `hold`) se mueve en cuanto es elegible.
@@ -124,13 +128,13 @@ Se compararon dos formas:
 
 Tipos previstos:
 - `Grupo = Literal["alto", "medio"]`
-- `Destino(item_id, grupo, campaign_id, motivo, accion: Literal["activar_aqui", "mover_y_activar", "se_queda", "esperar", "sin_ventas", "fuera"])`
+- `Destino(item_id, grupo, campaign_id, motivo, accion: Literal["activar_aqui", "mover_y_activar", "se_queda", "esperar", "prueba", "fuera"])`
 
 Lo que implica en MELI ADS 01:
-- **Migración nueva.** El `CHECK` de `meli_ads_propuesta.tipo` admite 4 tipos. Hace falta `mover_campana` para mover un anuncio que corre en la campaña equivocada, con su cierre «aplicada» cuando el anuncio corre en la campaña pedida. `incluir_publicacion` toma su destino del mapa.
+- **Migración nueva.** El `CHECK` de `meli_ads_propuesta.tipo` admite 4 tipos. Hacen falta tres: `mover_campana` para mover un anuncio que corre en la campaña equivocada, con su cierre «aplicada» cuando el anuncio corre en la campaña pedida, e `iniciar_prueba` y `terminar_prueba` (sección 6). `incluir_publicacion` toma su destino del mapa.
 - **Caducidad.** Una abierta cuyo destino ya no coincide con el mapa pasa a `obsoleta` y se reabre en el mismo ciclo con el correcto (la lógica de #838).
-- **Validación y alcance.** El requisito de al menos 1 venta en 90 días aplica solo a `incluir_publicacion`: no saca a un anuncio que ya corre. `proxima_config` rechaza también un mismo `campaign_id` en dos grupos.
-- **Lecturas.** La edad de la publicación necesita guardar `date_created` en la observación de catálogo: una columna nueva en la misma migración. El prototipo usa la primera observación (`altas.csv`) porque esa columna todavía no existe. No hace falta leer precio, porque ya no se parte por precio. Las impresiones (`prints`) ya están en `meli_ads_anuncio_obs`.
+- **Validación y alcance.** Una publicación sin ventas en 90 días no pasa por `incluir_publicacion`: va por `iniciar_prueba`, con su propio cupo. `proxima_config` rechaza también un mismo `campaign_id` en dos grupos.
+- **Lecturas.** Los días de prueba salen de `meli_ads_anuncio_estado_obs` y `meli_ads_campana_estado_obs`, que guardan el estado de cada corrida desde el 2026-11-29 y no se borran. El historial de pruebas sale de `meli_ads_propuesta` completo. No hace falta leer precio, porque ya no se parte por precio. Las impresiones (`prints`) ya están en `meli_ads_anuncio_obs`.
 - **Orbit propone; una persona mueve en el panel.** El endpoint para mover por API no está confirmado.
 
 ## 8. Matriz de fallos
@@ -142,7 +146,7 @@ Lo que implica en MELI ADS 01:
 | Margen S4 | Por publicación: última fila S4 y solo si está `disponible` (como `_SQL_MARGENES`) | No aplica (lectura local) | Margen de más de 48 h: el ciclo se abstiene y las abiertas no caducan | Histéresis 40/36 %: un margen que oscila no hace rebotar | `ejecutar_ciclo_meli_ads` con 39 → 41 → 39 → 35 % (se mueve una vez a alto y una a medio) y con margen viejo (no cierra) |
 | Catálogo y stock | Por publicación | No aplica | Foto de más de 48 h: se abstiene | La vuelta de `hold` a stock es el momento de mover | `ejecutar_ciclo_meli_ads` con `hold` → activa y destino distinto |
 | Ventas de 90 días (`ledger_event`) | Por publicación | No aplica | Ledger de más de 72 h: se abstiene, igual que `incluir_publicacion` hoy | — | `ejecutar_ciclo_meli_ads` con ledger viejo |
-| Edad de la publicación (`date_created`) | Por publicación, en días desde su alta en Mercado Libre | La ingesta de catálogo ya reintenta y sella `ok=false` como hoy. Si `/items/{id}` no trae `date_created`, la columna queda vacía | Sin fecha de alta o con catálogo de más de 48 h: motivo `antiguedad_no_disponible`, agregado a `MOTIVOS_INDETERMINADOS`. No abre propuestas de lanzamiento ni de salida, y no cierra las abiertas | La edad se mide desde la fecha de alta: un reinicio, un día sin ingesta o un cambio de modo no la alargan. Al pasar de `shadow` a `live` las abiertas pasan a `obsoleta`, como hoy, y se reabren en `live` mientras la publicación tenga 60 días o menos. Una republicación con otro `item_id` es nueva para Mercado Libre y también aquí | `ejecutar_ciclo_meli_ads` con: una de 9 días sin ventas (se propone en el cupo de lanzamiento aunque haya 5 abiertas de inclusión); una de 61 días (no se propone y la abierta caduca); una sin `date_created` (ni abre ni cierra); una de 95 días que corre con 0 ventas (se propone pausar); una de 400 días con 0 ventas (no se toca); y `cambia_modo_meli_ads` de `shadow` a `live` con una de lanzamiento abierta |
+| Historial de estado (`meli_ads_anuncio_estado_obs` y `meli_ads_campana_estado_obs`) y de pruebas (`meli_ads_propuesta`) | Por anuncio y por día de `America/Mexico_City`: un día cuenta si el anuncio y su campaña estaban `active` en la misma corrida `ok`, y solo desde el inicio de la prueba en curso | La ingesta ya reintenta y sella `ok=false`. Un día sin corrida `ok` no cuenta: alarga la prueba, nunca la acorta | Historial ilegible o ledger de más de 72 h: motivos `historial_no_disponible` y `ledger_no_disponible`, en `MOTIVOS_INDETERMINADOS`. No abre `iniciar_prueba` ni `terminar_prueba`, y no cierra las abiertas | El conteo sale de los datos: un reinicio da el mismo resultado. Al pasar de `shadow` a `live` las abiertas pasan a `obsoleta`, como hoy, y se reabren en `live`; una prueba cuenta solo si su inicio se observó en el modo vigente | `ejecutar_ciclo_meli_ads` con: una sin ventas y 5 abiertas de inclusión (sale `iniciar_prueba`); 10 en prueba (la 11.ª queda con `tope_prueba`); 30 días contados sin ventas (sale `terminar_prueba`); 29 días (no); venta solo indirecta en el API (no, y la prueba termina por venta); campaña `paused` con anuncio `active` (el día no cuenta); un anuncio normal 30 días sin órdenes (no se toca); segunda prueba 90 días después (cuenta desde 0); tercera (no se propone); `terminar_prueba` descartada (la fuga clásica sigue proponiéndose); ledger viejo e historial ilegible (ni abre ni cierra); y `cambia_modo_meli_ads` de `shadow` a `live` con una prueba abierta |
 | Modo de MELI ADS 01 (`off`, `shadow`, `live`) | Global | — | — | En `off` no hay propuestas. Al pasar de `shadow` a `live`, las abiertas `shadow` pasan a `obsoleta`, como hoy | `cambia_modo_meli_ads` de `shadow` a `live` con un `mover_campana` abierto |
 | Persona que mueve en el panel | Por propuesta | — | — | Se da por aplicada solo si el anuncio corre en la campaña pedida. Una abierta no caduca por un dato ausente | `ejecutar_ciclo_meli_ads` con el anuncio activado en otra campaña (sigue abierta) y en la pedida (aplicada) |
 
@@ -152,8 +156,7 @@ Lo que implica en MELI ADS 01:
 - **La venta indirecta.** El ACoS de Mercado Libre la incluye. Con solo venta directa, la ganancia por peso baja (CORE 1.03, SCALE 0.57), pero el orden entre campañas no cambia.
 - **Si mover reinicia el aprendizaje** en Mercado Libre.
 - **Si existe un endpoint vigente para mover por API.**
-- **Cuánto presupuesto reciben las de lanzamiento.** Entran a CORE_PROFIT, que topa su presupuesto, junto a las que ya venden. Mercado Libre reparte ese presupuesto y puede darles poco mientras no tengan historia. El gasto sin ventas queda dentro del presupuesto de la campaña y termina con la propuesta de pausa a los 90 días de publicada.
-- **Que `/items/{id}` traiga `date_created`.** Es un campo estándar de la publicación, pero Orbit hoy no lo guarda. Si faltara, no hay ventana y la publicación espera a su primera venta, como hoy.
+- **Cuánto presupuesto reciben las de prueba.** Comparten campaña con las que venden, y esas campañas gastan todo su presupuesto. Mercado Libre puede darles pocas impresiones mientras no tengan historia. Se mide con las impresiones (`prints`) de las primeras pruebas: si casi no reciben, la alternativa es darles presupuesto propio reutilizando SCALE_ML, que de todos modos queda libre.
 - **`lost_impression_share_by_budget` no se lee hoy.** Leerlo mediría directo cuándo falta presupuesto.
 
 ## 10. Decisiones de David
@@ -165,9 +168,7 @@ Aprobado el 2026-12-02 («ok sigue pero no implementes todavía»): la direcció
 1. **Dos campañas en lugar de tres.** La v1 partía el grupo alto por precio; eso no aporta y divide el presupuesto.
 2. **CORE_PROFIT es el grupo alto y conserva su meta de 22.2 %.** NEW_LAUNCH se reactiva para el grupo medio (ACoS 16.7 %), y SCALE_ML se pausa cuando sus anuncios pasen a CORE_PROFIT.
 
-**Campaña de prueba para las que no venden: no, por ahora** (David, 2026-12-03). Las 22 publicaciones viejas sin ventas en 90 días se quedan fuera de anuncios.
-
-**Propuesta pendiente de confirmar:** la ventana de lanzamiento de 60 días (sección 6), que responde a la pregunta de David de cómo se impulsa una publicación nueva. Sin ella, la regla vigente nunca la anunciaría. Hoy entrarían 9 publicaciones del 2026-11-24.
+**Publicaciones sin ventas** (David, 2026-12-03): primero «la de prueba no por ahora», sin campaña aparte; después «las publicaciones sin ventas también se deben poder impulsar». El plan las impulsa dentro de las dos campañas confirmadas, con la prueba de la sección 6. Pendiente de confirmar: máximo 10 a la vez, 30 días de prueba y 2 pruebas como máximo por publicación.
 
 Sigue sin implementarse. Nada se toca en Mercado Libre ni en el código de Orbit hasta que David lo pida.
 

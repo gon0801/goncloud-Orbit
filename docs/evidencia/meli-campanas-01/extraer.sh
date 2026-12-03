@@ -73,10 +73,4 @@ SELECT date_trunc('week', metric_date)::date semana, count(DISTINCT item_id) FIL
        sum(cost) cost, sum(total_amount) ventas
   FROM v_meli_ads_anuncio_latest WHERE metric_date >= date '2026-09-30' GROUP BY 1 ORDER BY 1;
 SQL
-psql_ro > "$DIR/altas.csv" <<'SQL'
--- Antiguedad: Orbit no guarda la fecha de alta de Mercado Libre. Usa el primer dia en que la
--- observo (observa todo el catalogo a diario desde el 2026-10-16).
-SELECT item_id, min(metric_date) primera_obs, current_date - min(metric_date) dias_desde_primera
-  FROM meli_publicacion_observation GROUP BY 1 ORDER BY 1;
-SQL
 echo "CSV regenerados en $DIR"
