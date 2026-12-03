@@ -1,7 +1,7 @@
 # Plan de implementación: MeLi Campañas 01 (a qué campaña va cada publicación y prueba para las que no venden)
 
 - **Diseño aprobado:** [docs/superpowers/specs/2026-12-02-meli-campanas-01-design.md](../specs/2026-12-02-meli-campanas-01-design.md). Manda el diseño; este plan lo parte en bloques.
-- **Veredicto independiente previo al código:** ver la sección «Revisión» al final de este archivo.
+- **Veredicto independiente previo al código:** **Gemini 4 Neon: APROBADO** en la ronda 3, sin P0/P1 (sección «Revisión» al final).
 - **Base verificada (2026-12-03):** `origin/master` `4b2dec1a`. Última migración `0106_meli_ads_01.sql`. `app/meli_ads/politica.py` mide 1131 líneas, igual a su tope en `tests/test_architecture.py:116`. Los módulos nuevos tienen tope de 900 (`MAX_LINEAS_MODULO`). En producción, MELI ADS 01 está en `live` desde el 2026-11-29 con 5 `incluir_publicacion`, 1 `pausar_fuga_30d` y 1 `subir_presupuesto` abiertas.
 - **Alcance innegociable:** Orbit **solo propone**, igual que MELI ADS 01. No escribe en Mercado Libre ni manda avisos por Telegram. Una persona aplica cada propuesta en el panel.
 
@@ -152,4 +152,20 @@ despliegue: tools/despliegue/desplegar.sh
 
 ## Revisión
 
-Pendiente del veredicto independiente sobre este plan (se agrega aquí antes de integrarlo).
+**Gemini 4 Neon (`gemini-4-neon`, esfuerzo `xhigh`), autor del plan Claude Opus 5.5. Veredicto: APROBADO en la ronda 3, sin P0/P1.** Revisó el plan contra `AGENTS.md`, la «Compuerta de plan» del coordinador y el código vigente.
+
+- **Ronda 1, CAMBIOS REQUERIDOS (6 P1):**
+  1. Gasto diario sin columna `prints`.
+  2. Techos exactos de `config_write.py` y `etiquetas.py`.
+  3. Cierres de `incluir_publicacion` al activarse en otra campaña.
+  4. Sin CLI para sembrar el mapa.
+  5. Ventas indirectas de más de 30 días.
+  6. Pruebas actuales sin mapa.
+
+  Los 6 se corrigieron en `75a06a35`.
+- **Ronda 2:** los 6 quedan CERRADOS. Abrió 1 P1 nuevo: una marca en `contexto` que el ciclo no lee. Se corrigió en `1b740bbf`.
+- **Ronda 3:** CERRADO, sin P0/P1 nuevos. **APROBADO.**
+
+**Nota P2 para el bloque B:** alinear `_aplicada` y `_condicion_sigue` de `iniciar_prueba` con el mismo criterio de activación (`ad_status == "active"`). Así no se cierra como `obsoleta` si alguien la activa dentro de una campaña pausada.
+
+El diseño tuvo antes cuatro rondas propias con Neon; ver su encabezado.
