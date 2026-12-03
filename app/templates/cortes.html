@@ -250,13 +250,21 @@
     <p class="chip-dx chip-dx-aviso" data-meli-ads-disponible="false">Las propuestas de Mercado Libre no se pudieron leer por ahora: el resto de la pantalla sigue igual.</p>
     {% endif %}
 
+    {% if meli_ads.campanas_pausadas %}
+    <div class="meli-ads-campanas-pausadas" data-meli-campanas-pausadas>
+      {% for campana in meli_ads.campanas_pausadas %}
+      <p class="chip-dx chip-dx-aviso meli-ads-aviso-campana" data-meli-campana-pausada="{{ campana.campaign_id }}">{{ campana.texto }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     {% if meli_ads.abiertas %}
     <div class="meli-ads-lista">
       {% for prop in meli_ads.abiertas %}
       <article class="meli-ads-fila" data-meli-propuesta="{{ prop.id }}" data-tipo="{{ prop.tipo }}">
         <div class="meli-ads-accion">
           <strong>{{ prop.tipo_texto }}</strong>
-          <small class="mutado" data-dato-libre>{{ prop.accion_humana }}</small>
+          <p class="meli-ads-texto" data-meli-texto data-dato-libre>{{ prop.texto }}</p>
         </div>
         <div class="meli-ads-entidad">
           <strong class="fila-compacta-entidad" data-dato-libre>{{ prop.titulo }}</strong>
