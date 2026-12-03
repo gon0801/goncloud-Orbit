@@ -1,0 +1,6 @@
+por destino: {'esperar': 25, 'medio': 8, 'alto_premium': 24, 'fuera': 3, 'alto_accesible': 19}
+por accion: {'esperar': 25, 'se queda': 2, 'mover y activar': 37, 'fuera': 3, 'activar aqui': 12}
+alto_premium    -> SCALE_ML_ARRAS     ROAS 3.5 | 24 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 10, '(sin campana: 301621274)': 10, 'SCALE_ML_ARRAS': 3}
+alto_accesible  -> NEW_LAUNCH_ARRAS   ROAS 3.5 | 19 publicaciones; vienen de {'SCALE_ML_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 10, '(sin campana: 301621274)': 8}
+medio           -> CORE_PROFIT_ARRAS  ROAS 5.5 | 8 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 4, '(sin campana: 301621274)': 3}
+esperar (vuelven al tener stock/margen): 25 Counter({'sin stock suficiente': 19, 'sin margen S4': 6})
