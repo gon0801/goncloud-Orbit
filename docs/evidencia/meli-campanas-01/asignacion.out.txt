@@ -1,6 +1,7 @@
-por grupo/estado: {'esperar': 25, 'medio': 5, 'alto': 15, 'fuera': 3, 'sin_ventas': 31}
-por accion: {'esperar': 25, 'mover y activar': 16, 'se queda': 1, 'activar aqui': 3, 'fuera': 3, 'sin_ventas': 31}
-alto   -> CORE_PROFIT_ARRAS  ROAS 4.5 (ACoS 22.2 %) | 15 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 8, '(sin campana)': 4, 'SCALE_ML_ARRAS': 2}; acciones {'se queda': 1, 'mover y activar': 14}
+por grupo/estado: {'esperar': 25, 'medio': 5, 'alto': 24, 'fuera': 3, 'sin_ventas': 22}
+por accion: {'esperar': 25, 'mover y activar': 25, 'se queda': 1, 'activar aqui': 3, 'fuera': 3, 'sin_ventas': 22}
+alto   -> CORE_PROFIT_ARRAS  ROAS 4.5 (ACoS 22.2 %) | 24 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 8, '(sin campana)': 13, 'SCALE_ML_ARRAS': 2}; acciones {'se queda': 1, 'mover y activar': 23}
 medio  -> NEW_LAUNCH_ARRAS   ROAS 6.0 (ACoS 16.7 %) | 5 publicaciones; vienen de {'CORE_PROFIT_ARRAS': 1, 'NEW_LAUNCH_ARRAS': 3, '(sin campana)': 1}; acciones {'mover y activar': 2, 'activar aqui': 3}
 esperar: {'publicacion paused': 17, 'sin margen S4 vigente': 6, 'publicacion active': 2}
-sin ventas 90 dias (decision aparte): 31
+en lanzamiento (sin ventas aun, dentro de la ventana): 9
+sin ventas 90 dias (decision aparte): 22
