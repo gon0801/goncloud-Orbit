@@ -539,7 +539,10 @@ def cupo_pruebas(
     if libre is None:
         return None, "dato_faltante"
     por_presupuesto = 0 if libre <= 0 else int(libre // gasto_ref)
-    cupos = max(0, min(MAX_PRUEBAS_ABIERTAS - prueba_abiertas, por_presupuesto))
+    # Una prueba ABIERTA ya reclama su lugar del presupuesto libre: el gasto
+    # promedio de 7 dias todavia no la ve (no ha gastado) y, sin descontarla,
+    # se abriria otra cada dia hasta el tope de tres.
+    cupos = max(0, min(MAX_PRUEBAS_ABIERTAS, por_presupuesto) - prueba_abiertas)
     return cupos, None if cupos > 0 else "sin_presupuesto_libre"
 
 

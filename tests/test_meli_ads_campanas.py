@@ -488,6 +488,30 @@ def test_prueba_sin_presupuesto_libre_no_se_abre():
     assert evaluacion.motivos["iniciar_prueba:MLM9"] == "sin_presupuesto_libre"
 
 
+def test_el_cupo_de_pruebas_descuenta_las_abiertas_del_presupuesto():
+    """Libre para UNA prueba y una abierta: no sale otra (regla del diseno).
+
+    Una propuesta abierta todavia no gasta, asi que el promedio de 7 dias no
+    la ve; el cupo tiene que descontarla del presupuesto, no solo del tope 3.
+    """
+    entrada = _entrada_pura(
+        campanas=(
+            _campana_pura("C_ALTO", budget="30", dias=_dias(cost="10")),
+            _campana_pura("C_MEDIO", budget="30", dias=_dias(cost="10")),
+        ),
+        anuncios=(
+            _anuncio_puro(
+                "REF", campaign_id="C_ALTO", dias=_dias(cost="40"), dias_60=_dias(cost="40")
+            ),
+        ),
+    )
+    referencia = campanas.gasto_referencia(entrada)
+    assert campanas.presupuesto_sin_gastar(entrada) == Decimal("40.0000")
+    assert campanas.cupo_pruebas(entrada, 0, referencia) == (1, None)
+    assert campanas.cupo_pruebas(entrada, 1, referencia) == (0, "sin_presupuesto_libre")
+    assert campanas.cupo_pruebas(entrada, 3, referencia) == (0, "sin_presupuesto_libre")
+
+
 # ---------------------------------------------------------------------------
 # Base de datos
 # ---------------------------------------------------------------------------
@@ -917,6 +941,38 @@ def test_ciclo_prueba_respeta_presupuesto_y_gasto_de_referencia():
             "SELECT resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
         ).fetchone()[0]["motivos"]
         assert motivos["iniciar_prueba:MLM_P"] == "gasto_referencia_no_disponible"
+
+
+@_skip_db
+def test_ciclo_no_abre_otra_prueba_si_el_presupuesto_ya_paga_una_abierta():
+    with db_desde_template("orbit_mc_cupo", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn, "shadow", MAPA_CRUDO)
+        run_id = _ingesta(conn)
+        _campana(conn, run_id, "C_ALTO", budget="30", cost="10")
+        _campana(conn, run_id, "C_MEDIO", budget="30", cost="10")
+        _anuncio(
+            conn, run_id, "MLM_P", campaign_id=None, ad_status="idle", dias=1, cost="40", stock=20
+        )
+        _anuncio(conn, run_id, "OTRO", campaign_id=None, ad_status="paused", dias=0, stock=20)
+        _margen(conn, "MLM_P")
+        _margen(conn, "OTRO")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn)
+        _propuesta(
+            conn,
+            evaluacion,
+            tipo="iniciar_prueba",
+            entidad_id="OTRO",
+            valores={"ad_status": "active", "campaign_id": "C_ALTO"},
+        )
+        _importa_ciclo()(conn, ahora=AHORA)
+        motivos = conn.execute(
+            "SELECT resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]["motivos"]
+        assert motivos["iniciar_prueba:MLM_P"] == "sin_presupuesto_libre"
+        assert "iniciar_prueba:MLM_P" not in {
+            f"{tipo}:{item}" for tipo, item, _valores in _abiertas(conn)
+        }
 
 
 @_skip_db
