@@ -35,6 +35,7 @@ import psycopg
 from app.db import cursor_dict
 from app.dia_cerrado import dia_local
 from app.etiquetas import etiqueta
+from app.meli_ads import campanas as campanas_meli
 from app.meli_ads.modo import modo_vigente
 from app.redaction import install_scrub_filter, scrub
 
@@ -77,6 +78,19 @@ SELECT resultado
  ORDER BY id DESC
  LIMIT 1
 """
+_SQL_SETTINGS = "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+_SQL_CAMPANAS_DESTINO = """
+SELECT campaign_id, nombre, status
+  FROM v_meli_ads_campana_estado_actual
+ WHERE campaign_id = ANY(%s)
+"""
+
+# Texto llano por tipo (bloque C): nombra la campana real del contexto. Sin el
+# dato degrada a una frase que no inventa nombres ni conteos (regla 3).
+_INCLUIR_SIN_CAMPANA = "Activa esta publicación en Mercado Libre Ads"
+_MOVER_SIN_DESTINO = "Mueve esta publicación a la campaña que le toca por su margen"
+_PRUEBA_SIN_CAMPANA = "Pruébala: no ha vendido y hay presupuesto sin usar"
+_TERMINAR_SIN_CLICS = "Pausa este anuncio: no vendió durante la prueba"
 
 
 def _vacio(modo: str, *, visible: bool) -> dict:
@@ -91,6 +105,7 @@ def _vacio(modo: str, *, visible: bool) -> dict:
         "abiertas": [],
         "bloqueos": [],
         "historial": [],
+        "campanas_pausadas": [],
         "total_abiertas": 0,
     }
 
@@ -151,6 +166,96 @@ def _contexto(fila: dict) -> dict:
     return contexto if isinstance(contexto, dict) else {}
 
 
+def _nombre(valor: Any) -> str | None:
+    """Nombre real del contexto; vacio o ausente queda `None` (regla 3)."""
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip()
+    return limpio or None
+
+
+def _texto_propuesta(fila: dict) -> str:
+    """Frase que ve el dueno: dice la campana y el motivo en lenguaje llano."""
+    contexto = _contexto(fila)
+    tipo = fila["tipo"]
+    if tipo == "incluir_publicacion":
+        campana = _nombre(contexto.get("campana"))
+        if campana is None:
+            return _INCLUIR_SIN_CAMPANA
+        return f"Activa esta publicación en la campaña {campana}"
+    if tipo == "mover_campana":
+        actual = _nombre(contexto.get("campana_actual"))
+        destino = _nombre(contexto.get("campana_destino")) or _nombre(contexto.get("campana"))
+        if actual is not None and destino is not None:
+            return f"Pásala de {actual} a {destino}"
+        if destino is not None:
+            return f"Mueve esta publicación a la campaña {destino}"
+        return _MOVER_SIN_DESTINO
+    if tipo == "iniciar_prueba":
+        campana = _nombre(contexto.get("campana"))
+        if campana is None:
+            return _PRUEBA_SIN_CAMPANA
+        return f"Pruébala en {campana}: no ha vendido y hay presupuesto sin usar"
+    if tipo == "terminar_prueba":
+        clics = contexto.get("clics_prueba")
+        if isinstance(clics, int) and not isinstance(clics, bool):
+            return f"Pausa este anuncio: recibió {clics} clics y no vendió"
+        return _TERMINAR_SIN_CLICS
+    return fila["accion_humana"]
+
+
+def _roas_texto(valor: Decimal) -> str:
+    """ROAS sin ceros de sobra: 6.0 -> «6», 4.5 -> «4.5»."""
+    return format(valor.normalize(), "f") or "0"
+
+
+def _campanas_pausadas(conn: psycopg.Connection, settings: Any) -> list[dict]:
+    """Campanas destino del mapa que estan pausadas, con su nombre y ROAS reales.
+
+    Solo aparece la linea cuando el mapa existe, la campana esta en la foto y su
+    estado es `paused`; cualquier otro caso degrada sin inventar (regla 3).
+    """
+    try:
+        mapa = campanas_meli.mapa_desde_settings(settings)
+    except ValueError:
+        logger.warning("cortes: mapa de campanas ilegible; sin aviso de campana")
+        return []
+    if mapa is None:
+        return []
+    destinos = (("alto", mapa.alto, mapa.roas_alto), ("medio", mapa.medio, mapa.roas_medio))
+    try:
+        # Savepoint propio: un fallo al leer el estado de las campanas deja sin
+        # aviso, nunca sin propuestas (el llamador conserva su savepoint).
+        with conn.transaction(), cursor_dict(conn) as cur:
+            filas = cur.execute(
+                _SQL_CAMPANAS_DESTINO,
+                ([campaign_id for _grupo, campaign_id, _roas in destinos],),
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001 - la pantalla sigue con las propuestas
+        logger.warning("cortes: estado de campanas destino ilegible: %s", scrub(str(exc)))
+        return []
+    estados = {fila["campaign_id"]: fila for fila in filas}
+    pausadas: list[dict] = []
+    for _grupo, campaign_id, roas in destinos:
+        fila = estados.get(campaign_id)
+        if fila is None or fila["status"] != "paused":
+            continue
+        nombre = _nombre(fila["nombre"]) or campaign_id
+        roas_texto = _roas_texto(roas)
+        pausadas.append(
+            {
+                "campaign_id": campaign_id,
+                "nombre": nombre,
+                "roas": roas_texto,
+                "texto": (
+                    f"{nombre} está pausada: actívala con ROAS {roas_texto} para que"
+                    " Orbit pueda mandar publicaciones ahí."
+                ),
+            }
+        )
+    return pausadas
+
+
 def _propuesta_abierta(fila: dict) -> dict:
     return {
         "id": int(fila["id"]),
@@ -160,6 +265,7 @@ def _propuesta_abierta(fila: dict) -> dict:
         "entidad_id": fila["entidad_id"],
         "titulo": fila["titulo"],
         "accion_humana": fila["accion_humana"],
+        "texto": _texto_propuesta(fila),
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
@@ -245,7 +351,9 @@ def _proyecta(conn: psycopg.Connection, ahora: dt.datetime) -> dict:
         abiertas = cur.execute(_SQL_ABIERTAS).fetchall()
         historial = cur.execute(_SQL_HISTORIAL, (LIMITE_HISTORIAL,)).fetchall()
         ultima = cur.execute(_SQL_BLOQUEOS).fetchone()
+        ajustes = cur.execute(_SQL_SETTINGS).fetchone()
 
+    settings = ajustes["settings"] if ajustes is not None else None
     fecha_corte = fecha["fecha_corte"] if fecha is not None else None
     atraso, aviso = _frescura(fecha_corte, ahora)
     return {
@@ -258,6 +366,7 @@ def _proyecta(conn: psycopg.Connection, ahora: dt.datetime) -> dict:
         "abiertas": [_propuesta_abierta(fila) for fila in abiertas],
         "bloqueos": _bloqueos(ultima["resultado"] if ultima is not None else None),
         "historial": [_cierre(fila) for fila in historial],
+        "campanas_pausadas": _campanas_pausadas(conn, settings),
         "total_abiertas": len(abiertas),
     }
 

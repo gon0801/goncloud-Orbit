@@ -532,6 +532,35 @@ body[data-pantalla="cortes"] .meli-ads-sugerencia {
   font-size: 13px;
 }
 
+/* Bloque C: una linea clara por campana destino pausada. `chip-dx` nace
+   inline-flex y en movil no acota el ancho; aqui se vuelve bloque que envuelve
+   el texto, conservando el color de aviso. */
+body[data-pantalla="cortes"] .meli-ads-campanas-pausadas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 18px 12px;
+}
+
+body[data-pantalla="cortes"] .meli-ads-aviso-campana {
+  display: block;
+  margin: 0;
+  padding: 8px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+/* Bloque C: la frase llana de cada propuesta es el texto principal de la
+   accion; ya nombra la campana destino o el conteo real de clics. */
+body[data-pantalla="cortes"] .meli-ads-texto {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 body[data-pantalla="cortes"] .meli-ads-dinero {
   text-align: right;
 }
