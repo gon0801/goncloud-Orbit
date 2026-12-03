@@ -41,6 +41,8 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
+from app.meli_ads import campanas, campanas_cierre
+from app.meli_ads.campanas import PropuestaNueva
 from app.optimizer.productos import Dinero
 
 POLITICA = "meli_ads_v1"
@@ -61,10 +63,6 @@ GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
 EXCESO_MIN_ACOS = Decimal("300")
 GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
 TOLERANCIA_API = Decimal("1")
-STOCK_MIN_INCLUIR = 10
-MARGEN_MIN_INCLUIR = Decimal("25")
-TOPE_INCLUIR_ABIERTAS = 5
-ANTI_PINGPONG_DIAS = 90
 DIAS_COOLDOWN_DESCARTE = 30
 DIAS_COOLDOWN_APLICADA = 14
 VENTAS_GANADORA = Decimal("1000")
@@ -101,6 +99,11 @@ MOTIVOS_INDETERMINADOS = frozenset(
         "margen_publicacion_no_disponible",
         "catalogo_no_disponible",
         "ledger_no_disponible",
+        # MELI CAMPANAS 01: sin historial de pruebas, sin mapa legible o sin
+        # gasto de referencia, la regla se abstiene y no cierra abiertas.
+        "historial_no_disponible",
+        "mapa_no_disponible",
+        "gasto_referencia_no_disponible",
         "sin_confirmacion_api",
         "sin_contraste_api",
         "desfase_api_gasto",
@@ -135,6 +138,8 @@ class MetricaDia:
     total_amount: Decimal | None = None
     clicks: int | None = None
     budget_dia: Decimal | None = None
+    prints: int | None = None
+    direct_amount: Decimal | None = None
 
     @property
     def observado(self) -> bool:
@@ -163,6 +168,9 @@ class Anuncio:
     stock: int | None = None
     dias: tuple[MetricaDia, ...] = ()
     dias_60: tuple[MetricaDia, ...] = ()
+    # Filas diarias desde el inicio de la prueba, SIN el corte de 30/60 dias:
+    # una venta indirecta de hace mas de 30 dias sigue contando (seccion 6).
+    dias_prueba: tuple[MetricaDia, ...] = ()
     cost_30d_api: Decimal | None = None
     total_amount_30d_api: Decimal | None = None
 
@@ -213,20 +221,11 @@ class Entrada:
     ledger_disponible: bool = False
     abiertas: tuple[PropuestaAbierta, ...] = ()
     cierres_recientes: tuple[CierreReciente, ...] = ()
-
-
-@dataclass(frozen=True)
-class PropuestaNueva:
-    tipo: str
-    nivel: str
-    entidad_id: str
-    titulo: str
-    accion_humana: str
-    resumen: str
-    dinero_en_juego: Decimal | None
-    snapshot_antes: Mapping[str, Any]
-    valores_sugeridos: Mapping[str, Any]
-    contexto: Mapping[str, Any]
+    # MELI CAMPANAS 01: mapa vigente (`None` = clave ausente), su legibilidad y
+    # el historial COMPLETO de pruebas (sin el corte de 90 dias de los cierres).
+    mapa: campanas.Mapa | None = None
+    mapa_disponible: bool = True
+    historial_pruebas: tuple[campanas.PruebaHistorial, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -336,37 +335,6 @@ def margen_ponderado_ventas(
 def _hoy_local(entrada: Entrada) -> dt.date:
     """Dia local de MeLi del ciclo: `fecha_corte` es siempre el dia anterior."""
     return entrada.fecha_corte + dt.timedelta(days=1)
-
-
-def _en_cooldown(entrada: Entrada, tipo: str, nivel: str, entidad_id: str) -> bool:
-    hoy = _hoy_local(entrada)
-    for cierre in entrada.cierres_recientes:
-        if (cierre.tipo, cierre.nivel, cierre.entidad_id) != (tipo, nivel, entidad_id):
-            continue
-        if cierre.estado == CIERRE_DESCARTE:
-            # El vencimiento lo fija el descarte del dueno (dias 1..365).
-            if cierre.descartada_hasta is not None:
-                if hoy <= cierre.descartada_hasta:
-                    return True
-            elif (hoy - cierre.cerrada_el).days < DIAS_COOLDOWN_DESCARTE:
-                return True
-        if cierre.estado == CIERRE_APLICADA and (hoy - cierre.cerrada_el).days < (
-            DIAS_COOLDOWN_APLICADA
-        ):
-            return True
-    return False
-
-
-def _vencida(entrada: Entrada, tipo: str, entidad_id: str) -> bool:
-    """Anti-ping-pong: pausada por fuga o margen en los ultimos 90 dias."""
-    for cierre in entrada.cierres_recientes:
-        if cierre.entidad_id != entidad_id:
-            continue
-        if cierre.tipo not in ("pausar_fuga_30d", "ajustar_acos_margen"):
-            continue
-        if (entrada.fecha_corte - cierre.cerrada_el).days < ANTI_PINGPONG_DIAS:
-            return True
-    return False
 
 
 def _campana_activa(entrada: Entrada, campaign_id: str | None) -> bool:
@@ -487,7 +455,13 @@ def _subir_presupuesto(
     )
 
 
-def _pausar_fuga(entrada: Entrada, anuncio: Anuncio) -> tuple[PropuestaNueva | None, str | None]:
+def _pausar_fuga(
+    entrada: Entrada, anuncio: Anuncio, en_prueba: frozenset[str] = frozenset()
+) -> tuple[PropuestaNueva | None, str | None]:
+    if anuncio.item_id in en_prueba:
+        # La fuga no aplica a una publicacion en prueba: su salida es
+        # `terminar_prueba` (seccion 6 del diseno).
+        return None, "en_prueba"
     if anuncio.ad_status != "active":
         return None, "anuncio_no_activo"
     if not _campana_activa(entrada, anuncio.campaign_id):
@@ -694,82 +668,6 @@ def _ajustar_acos_campana(
     )
 
 
-def _incluir_publicacion(
-    entrada: Entrada, anuncio: Anuncio, abiertas_incluir: int
-) -> tuple[PropuestaNueva | None, str | None]:
-    # Un requisito COMPROBADO como falso gana sobre un dato faltante, PERO un
-    # rechazo solo es definitivo si viene de una fuente FRESCA: los lectores de
-    # catalogo y margen devuelven la ultima foto aunque tenga mas de 48 h, y
-    # una foto rancia no puede cerrar una propuesta (matriz, filas 2 y 3).
-    indeterminado: str | None = None
-    if not entrada.margen_disponible:
-        indeterminado = "margen_no_disponible"
-    elif not entrada.catalogo_disponible:
-        indeterminado = "catalogo_no_disponible"
-    elif not entrada.ledger_disponible:
-        indeterminado = "ledger_no_disponible"
-    if anuncio.ad_status not in ("paused", "idle", None):
-        return None, "anuncio_no_detenido"
-    margen: Decimal | None = None
-    ordenes: int | None = None
-    if entrada.catalogo_disponible:
-        if anuncio.catalogo_estado is not None and anuncio.catalogo_estado != "active":
-            return None, "catalogo_no_activo"
-        if anuncio.catalogo_estado is None:
-            indeterminado = indeterminado or "dato_faltante"
-        if anuncio.stock is not None and anuncio.stock < STOCK_MIN_INCLUIR:
-            return None, "stock_bajo"
-        if anuncio.stock is None:
-            indeterminado = indeterminado or "dato_faltante"
-    if entrada.margen_disponible:
-        margen = entrada.margenes.get(anuncio.item_id)
-        if margen is not None and margen < MARGEN_MIN_INCLUIR:
-            return None, "margen_bajo"
-        if margen is None:
-            indeterminado = indeterminado or "margen_publicacion_no_disponible"
-    if entrada.ledger_disponible:
-        # Con el ledger fresco, una clave ausente son CERO pedidos: la ventana
-        # de 90 dias ya no trae ninguno, no es un dato faltante.
-        ordenes = entrada.ordenes_90d.get(anuncio.item_id, 0)
-        if ordenes < 1:
-            return None, "sin_ventas_90d"
-    if abiertas_incluir >= TOPE_INCLUIR_ABIERTAS:
-        return None, "tope_abiertas"
-    if _vencida(entrada, "incluir_publicacion", anuncio.item_id):
-        return None, "anti_ping_pong"
-    if indeterminado is not None:
-        return None, indeterminado
-    if margen is None or ordenes is None:
-        return None, "dato_faltante"
-    return (
-        PropuestaNueva(
-            tipo="incluir_publicacion",
-            nivel="item",
-            entidad_id=anuncio.item_id,
-            titulo=f"Activar publicacion: {anuncio.titulo or anuncio.item_id}",
-            accion_humana="Activa esta publicacion en Mercado Libre Ads",
-            resumen=(
-                f"Publicacion activa con stock {anuncio.stock} y margen {margen} %:"
-                f" {ordenes} ordenes en 90 dias y sin publicidad."
-            ),
-            dinero_en_juego=None,
-            snapshot_antes={
-                "ad_status": anuncio.ad_status,
-                "catalogo_estado": anuncio.catalogo_estado,
-                "stock": anuncio.stock,
-            },
-            valores_sugeridos={"ad_status": "active"},
-            contexto={
-                "margen_pct": str(margen),
-                "ordenes_90d": ordenes,
-                "stock": anuncio.stock,
-                "permalink": anuncio.permalink,
-            },
-        ),
-        None,
-    )
-
-
 CAUSAS_HOLD = {
     "sin_stock": "sin_stock",
     "paused": "publicacion_pausada",
@@ -783,22 +681,6 @@ def _causa_detenida(anuncio: Anuncio) -> str:
         return "sin_stock"
     causa = CAUSAS_HOLD.get(anuncio.catalogo_estado or "")
     return causa or "hold_revisar_stock"
-
-
-def _impacto_inclusion(entrada: Entrada, anuncio: Anuncio) -> Decimal:
-    """Contribucion estimada de activar la publicacion (pesos, no porcentaje).
-
-    `contribucion × ordenes_90d`: la contribucion monetaria por unidad de los
-    escenarios S4 vigentes. El porcentaje de margen solo es elegibilidad; usar
-    el porcentaje para ordenar el cupo equiparaba bases de venta distintas. Si
-    el monto no esta disponible se cae al porcentaje (aproximacion declarada).
-    """
-    ordenes = entrada.ordenes_90d.get(anuncio.item_id) or 0
-    contribucion = entrada.contribuciones_mxn.get(anuncio.item_id)
-    if contribucion is not None:
-        return contribucion * Decimal(ordenes)
-    margen = entrada.margenes.get(anuncio.item_id) or Decimal(0)
-    return margen * Decimal(ordenes)
 
 
 def _ganadoras_detenidas(entrada: Entrada) -> tuple[Bloqueo, ...]:
@@ -859,7 +741,9 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
             return False
         if anuncio.ad_status is None:
             return None
-        return _resultado_condicion(*_pausar_fuga(entrada, anuncio))
+        return _resultado_condicion(
+            *_pausar_fuga(entrada, anuncio, campanas.items_en_prueba(entrada))
+        )
     if propuesta.tipo == "ajustar_acos_margen":
         if propuesta.nivel == "item":
             anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
@@ -880,7 +764,7 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
             return None
         # El tope de cinco no se cuenta contra si misma: una abierta solo
         # caduca por elegibilidad, no por ocupar el cupo.
-        return _resultado_condicion(*_incluir_publicacion(entrada, anuncio, 0))
+        return _resultado_condicion(*campanas.incluir_publicacion(entrada, anuncio, 0))
     return None
 
 
@@ -928,6 +812,27 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
     """Cierra lo aplicado y lo que dejo de cumplirse; jamas por dato ausente."""
     cierres: list[Cierre] = []
     for propuesta in entrada.abiertas:
+        # MELI CAMPANAS 01: inclusion (con mapa), movimiento y pruebas tienen
+        # sus propias observaciones de cierre; sin mapa legible no se tocan.
+        es_campana = propuesta.tipo in campanas.TIPOS_CAMPANA
+        if es_campana or (
+            propuesta.tipo == "incluir_publicacion"
+            and (entrada.mapa is not None or not entrada.mapa_disponible)
+        ):
+            observacion = campanas_cierre.observa_cierre(entrada, propuesta)
+            if observacion is not None:
+                cierres.append(
+                    Cierre(
+                        propuesta_id=propuesta.id,
+                        estado=observacion.estado,
+                        cierre_motivo=observacion.motivo,
+                        detalle=observacion.detalle,
+                        tipo=propuesta.tipo,
+                        nivel=propuesta.nivel,
+                        entidad_id=propuesta.entidad_id,
+                    )
+                )
+            continue
         aplicada, motivo_aplicada, detalle = _aplicada(entrada, propuesta)
         if aplicada:
             cierres.append(
@@ -1022,15 +927,21 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     )
     efectiva = replace(entrada, cierres_recientes=entrada.cierres_recientes + cierres_del_ciclo)
     cierres = detectar_cierres(efectiva) if cierres_del_ciclo else cierres_previos
+    obsoletas = {cierre.propuesta_id for cierre in cierres if cierre.estado == CIERRE_OBSOLETA}
+    vigentes = [propuesta for propuesta in efectiva.abiertas if propuesta.id not in obsoletas]
     propuestas: list[PropuestaNueva] = []
     motivos: dict[str, str] = {}
-    abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in efectiva.abiertas}
-    incluir_abiertas = sum(1 for p in efectiva.abiertas if p.tipo == "incluir_publicacion")
-    candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]] = []
-
+    abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in vigentes}
+    incluir_abiertas = sum(1 for p in vigentes if p.tipo == "incluir_publicacion")
+    pruebas_abiertas = sum(1 for p in vigentes if p.tipo == "iniciar_prueba")
+    en_prueba = (
+        campanas.items_en_prueba(efectiva)
+        if efectiva.mapa is not None and efectiva.mapa_disponible
+        else frozenset()
+    )
     for campana in efectiva.campanas:
         clave = ("subir_presupuesto", "campaign", campana.campaign_id)
-        if clave in abiertas or _en_cooldown(efectiva, *clave):
+        if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
             continue
         propuesta, motivo = _subir_presupuesto(efectiva, campana)
         if propuesta is not None:
@@ -1040,8 +951,8 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
 
     for anuncio in efectiva.anuncios:
         clave = ("pausar_fuga_30d", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
-            propuesta, motivo = _pausar_fuga(efectiva, anuncio)
+        if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
+            propuesta, motivo = _pausar_fuga(efectiva, anuncio, en_prueba)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:
@@ -1050,40 +961,22 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         # Ajuste de ACoS: primero el anuncio; si no aplica, la campana (su
         # propuesta es por campana y se evalua en su propio lazo abajo).
         clave = ("ajustar_acos_margen", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
+        if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
             propuesta, motivo = _ajustar_acos_anuncio(efectiva, anuncio)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:
                 motivos[f"ajustar_acos_margen:{anuncio.item_id}"] = motivo or "sin_propuesta"
 
-        # La inclusion se evalua SIN el tope y se aplica despues, ordenada por
-        # impacto: con mas de cinco candidatas el cupo no puede depender del
-        # orden en que llego la foto (que cambia entre corridas).
-        clave = ("incluir_publicacion", "item", anuncio.item_id)
-        if clave not in abiertas and not _en_cooldown(efectiva, *clave):
-            propuesta, motivo = _incluir_publicacion(efectiva, anuncio, 0)
-            if propuesta is not None:
-                candidatas_incluir.append(
-                    (_impacto_inclusion(efectiva, anuncio), anuncio.item_id, propuesta)
-                )
-            else:
-                motivos[f"incluir_publicacion:{anuncio.item_id}"] = motivo or "sin_propuesta"
-
-    cupos = max(0, TOPE_INCLUIR_ABIERTAS - incluir_abiertas)
-    for _impacto, item_id, propuesta in sorted(
-        candidatas_incluir, key=lambda fila: (-fila[0], fila[1])
-    )[:cupos]:
-        propuestas.append(propuesta)
-        motivos.pop(f"incluir_publicacion:{item_id}", None)
-    for _impacto, item_id, _propuesta in sorted(
-        candidatas_incluir, key=lambda fila: (-fila[0], fila[1])
-    )[cupos:]:
-        motivos[f"incluir_publicacion:{item_id}"] = "tope_abiertas"
+    de_campanas, motivos_campanas = campanas.reglas(
+        efectiva, abiertas, incluir_abiertas, pruebas_abiertas
+    )
+    propuestas.extend(de_campanas)
+    motivos.update(motivos_campanas)
 
     for campana in efectiva.campanas:
         clave = ("ajustar_acos_margen", "campaign", campana.campaign_id)
-        if clave in abiertas or _en_cooldown(efectiva, *clave):
+        if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
             continue
         propuesta, motivo = _ajustar_acos_campana(efectiva, campana)
         if propuesta is not None:

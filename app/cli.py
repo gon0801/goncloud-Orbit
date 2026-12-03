@@ -257,6 +257,54 @@ def _meli_ads_modo(args) -> int:
     return 0
 
 
+def _meli_campanas_mapa(args) -> int:
+    """`meli-campanas-mapa`: unico escritor del mapa (con `ORBIT_DSN_ADMIN`)."""
+    dsn = os.environ.get("ORBIT_DSN_ADMIN")
+    if not dsn:
+        print("ORBIT_DSN_ADMIN no esta definido (fail-closed)", file=sys.stderr)
+        return 2
+    from app.config_write import (
+        ConfigObsoleta,
+        SettingsInvalido,
+        config_vigente_id,
+        guarda_config,
+    )
+    from app.meli_ads import campanas as campanas_meli
+
+    crudo = {
+        "alto": {"campaign_id": args.alto[0], "roas": args.alto[1]},
+        "medio": {"campaign_id": args.medio[0], "roas": args.medio[1]},
+        "corte_sube": args.corte_sube,
+        "corte_baja": args.corte_baja,
+    }
+    try:
+        campanas_meli.construye_mapa(crudo)
+        conn = connect(dsn)
+        try:
+            base = config_vigente_id(conn)
+            if base is None:
+                print("no hay config_version vigente (exit 2)", file=sys.stderr)
+                return 2
+            resultado = guarda_config(
+                conn,
+                platform="meli",
+                base_config_version_id=base,
+                ahora=dt.datetime.now(dt.UTC),
+                actor=args.actor or f"{socket.gethostname()}:{os.getpid()}",
+                meli_campanas=crudo,
+            )
+        finally:
+            conn.close()
+    except (ValueError, SettingsInvalido, ConfigObsoleta) as exc:
+        print(f"mapa de campanas rechazado (exit 2): {scrub(str(exc))}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - el CLI traduce a exit 1 scrubeado
+        print(f"guardado del mapa fallo: {scrub(str(exc))}", file=sys.stderr)
+        return 1
+    print(f"mapa: {args.alto[0]} / {args.medio[0]} (config {resultado['config_version_id']})")
+    return 0
+
+
 def _reputacion_snapshot(args) -> int:
     """`reputacion snapshot`: ingesta A.2 por el unico camino (app/reputacion).
 
@@ -365,6 +413,17 @@ def _bool_arg(flag: str):
         raise argparse.ArgumentTypeError(f"--{flag} acepta solo true|false, llego {texto!r}")
 
     return _parse
+
+
+def _destino_arg(texto: str) -> tuple[str, Decimal]:
+    """`ID:ROAS` de `meli-campanas-mapa`: campaign_id no vacio y Decimal exacto."""
+    campaign_id, separador, roas = texto.partition(":")
+    if not separador or not campaign_id.strip() or not roas.strip():
+        raise argparse.ArgumentTypeError(f"esperaba ID:ROAS, llego {texto!r}")
+    try:
+        return campaign_id.strip(), Decimal(roas.strip())
+    except ArithmeticError:
+        raise argparse.ArgumentTypeError(f"ROAS invalido en {texto!r}") from None
 
 
 # Orden de impresion de la fila editada (una linea por campo, updated_at
@@ -748,6 +807,16 @@ def _construye_parser() -> argparse.ArgumentParser:
     )
     p_meli_modo.add_argument("--actor", default=None, help="quien firma el cambio")
     p_meli_modo.add_argument("--razon", default=None, help="razon del cambio (queda en el label)")
+    p_mapa = sub.add_parser(
+        "meli-campanas-mapa",
+        help="fija las campanas alto/medio de MeLi Ads (requiere ORBIT_DSN_ADMIN)",
+        allow_abbrev=False,
+    )
+    p_mapa.add_argument("--alto", required=True, type=_destino_arg, help="ID:ROAS del grupo alto")
+    p_mapa.add_argument("--medio", required=True, type=_destino_arg, help="ID:ROAS del grupo medio")
+    p_mapa.add_argument("--corte-sube", type=_decimal_arg("corte-sube"), default=Decimal("40"))
+    p_mapa.add_argument("--corte-baja", type=_decimal_arg("corte-baja"), default=Decimal("36"))
+    p_mapa.add_argument("--actor", default=None, help="quien firma el cambio")
 
     return parser
 
@@ -813,6 +882,7 @@ def main(argv: list[str] | None = None) -> int:
         "precio": _precio,
         "productos-modo": cli_productos.corre,
         "envios-ventana": cli_envios.corre,
+        "meli-campanas-mapa": _meli_campanas_mapa,
     }
     if args.comando in escritores:
         # Escriben decisiones, cambios o config: tokens extra SIEMPRE error

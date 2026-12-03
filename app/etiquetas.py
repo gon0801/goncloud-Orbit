@@ -375,6 +375,9 @@ TIPO_PROPUESTA_MELI: dict[str, str] = {
     "pausar_fuga_30d": "Pausar anuncio sin ventas",
     "ajustar_acos_margen": "Revisar ACoS sobre margen",
     "incluir_publicacion": "Activar publicación",
+    "mover_campana": "Cambiar de campaña",
+    "iniciar_prueba": "Probar publicación sin ventas",
+    "terminar_prueba": "Terminar prueba sin ventas",
 }
 
 ESTADO_PROPUESTA_MELI: dict[str, str] = {
