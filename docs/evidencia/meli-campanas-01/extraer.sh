@@ -8,13 +8,17 @@ psql_ro() { ssh goncloud 'docker exec -i orbit-db-1 psql -U orbit_read -d orbit 
 
 psql_ro > "$DIR/items.csv" <<'SQL'
 WITH m AS (
-  SELECT DISTINCT ON (e.listing_id, COALESCE(e.miembro_product_id,0)) e.listing_id, e.estado, e.contribucion_pct, e.contribucion
+  -- Igual que MELI ADS 01 (app/meli_ads/ciclo.py, _SQL_MARGENES tras #837): la ULTIMA fila S4 de
+  -- cada publicacion; vale solo si esa fila esta `disponible` (nunca cae a una disponible vieja).
+  SELECT DISTINCT ON (e.listing_id) e.listing_id, e.estado, e.contribucion_pct, e.contribucion
     FROM estimacion_escenario e
    WHERE e.platform='meli' AND e.canal='meli' AND e.formula_version='S4'
-   ORDER BY e.listing_id, COALESCE(e.miembro_product_id,0), e.observed_at DESC, e.id DESC
+   ORDER BY e.listing_id, e.observed_at DESC, e.id DESC
 ), marg AS (
-  SELECT l.external_id item_id, bool_and(m.estado='disponible') margen_ok, min(m.contribucion_pct) margen_pct, min(m.contribucion) contrib_mxn
-    FROM m JOIN listing l ON l.id=m.listing_id AND l.platform='meli' GROUP BY 1
+  SELECT l.external_id item_id, (m.estado='disponible') margen_ok,
+         CASE WHEN m.estado='disponible' THEN m.contribucion_pct END margen_pct,
+         CASE WHEN m.estado='disponible' THEN m.contribucion END contrib_mxn
+    FROM m JOIN listing l ON l.id=m.listing_id AND l.platform='meli'
 ), led AS (
   SELECT l.external_id item_id, count(*) ordenes_90d, sum(le.amount) ventas_90d
     FROM ledger_event le JOIN ledger_event_atribucion a ON a.ledger_event_id=le.id AND a.platform='meli'
@@ -52,5 +56,21 @@ SQL
 
 psql_ro > "$DIR/precios.csv" <<'SQL'
 SELECT DISTINCT ON (item_id) item_id, precio, visitas FROM meli_publicacion_observation ORDER BY item_id, observed_at DESC, id DESC;
+SQL
+psql_ro > "$DIR/campanas.csv" <<'SQL'
+-- 63 dias cerrados por campana: gasto, venta (total y directa), clics y presupuesto vigente.
+SELECT c.campaign_id, c.nombre, c.status, c.strategy, c.budget, c.acos_target,
+       count(l.*) dias, sum(l.cost) cost, sum(l.total_amount) ventas, sum(l.direct_amount) directas,
+       sum(l.clicks) clicks, sum(l.units_quantity) unidades
+  FROM v_meli_ads_campana_estado_actual c
+  LEFT JOIN v_meli_ads_campana_latest l ON l.campaign_id = c.campaign_id AND l.metric_date >= date '2026-09-30'
+ GROUP BY 1,2,3,4,5,6 ORDER BY 1;
+SQL
+
+psql_ro > "$DIR/semanas.csv" <<'SQL'
+-- Gasto semanal y publicaciones con gasto (todas las campanas).
+SELECT date_trunc('week', metric_date)::date semana, count(DISTINCT item_id) FILTER (WHERE cost > 0) items_con_gasto,
+       sum(cost) cost, sum(total_amount) ventas
+  FROM v_meli_ads_anuncio_latest WHERE metric_date >= date '2026-09-30' GROUP BY 1 ORDER BY 1;
 SQL
 echo "CSV regenerados en $DIR"

@@ -1,15 +1,39 @@
-publicaciones elegibles (stock >= 10, margen >= 25.0): 51
-margenes: 28 28 28 28 32 32 33 33 42 42 44 45 45 45 46 46 46 46 46 47 47 47 47 47 47 47 47 48 48 49 50 51 51 51 51 52 53 53 53 53 53 53 54 54 55 55 55 55 58 59 59
+== Hechos (63 dias, 2026-09-30 a 2026-12-01)
+venta por anuncios 184,928 de 232,733 (79 %)
+publicaciones que gastaron: 12 de 79; en hold hoy: 10
+venta por anuncios de las que estan en hold: 161,968
+ultima semana: 2026-11-30 gasto 940 publicaciones con gasto 4
+campana SCALE_ML_ARRAS: gasto/dia 444.8 con presupuesto 468; ACoS 28.2 % (solo venta directa 32.4 %), meta 28.6 %
+campana CORE_PROFIT_ARRAS: gasto/dia 240.6 con presupuesto 240; ACoS 17.7 % (solo venta directa 22.3 %), meta 22.2 %
+campana NEW_LAUNCH_ARRAS: paused, gasto 0 en 63 dias
+campana Hot Sale: paused, gasto 0 en 63 dias
+anuncios cuya campana no esta en el listado: {'idle': 21, 'hold': 3}
+ganancia por peso gastado (venta x margen - gasto) / gasto, por campana:
+  SCALE_ML_ARRAS: 0.80 (solo venta directa 0.57)
+  CORE_PROFIT_ARRAS: 1.56 (solo venta directa 1.03)
 
-Perdida contra el optimo por publicacion (una campana por publicacion = 100 %)
-   e | T* tipico |          1 campana |                 2 campanas |                     3 campanas
- 0.3 |     11.5% |  99.3% T=10.5 c=[] |  99.9% T=7.5/11.5 c=[33] | 100.0% T=7.5/10.5/12.5 c=[33, 50]
- 0.6 |     18.8% |  98.2% T=17.0 c=[] |  99.7% T=12.0/18.5 c=[33] |  99.9% T=12.0/17.5/20.0 c=[33, 50]
- 1.0 |     25.0% |  96.5% T=23.0 c=[] |  99.3% T=15.5/25.0 c=[33] |  99.8% T=15.5/23.0/27.0 c=[33, 50]
- 1.5 |     30.0% |  93.8% T=27.5 c=[] |  98.6% T=19.0/30.0 c=[33] |  99.6% T=19.0/27.5/32.0 c=[33, 50]
- 2.5 |     35.7% |  87.0% T=32.5 c=[] |  96.8% T=23.5/36.0 c=[43] |  99.1% T=22.5/33.0/38.5 c=[33, 50]
+publicaciones con margen S4 vigente: 70; elegibles hoy (stock >= 10, margen >= 25): 51
+margenes elegibles: 28 28 28 28 32 32 33 33 42 42 44 45 45 45 46 46 46 46 46 47 47 47 47 47 47 47 47 48 48 49 50 51 51 51 51 52 53 53 53 53 53 53 54 54 55 55 55 55 58 59 59
 
-Una sola campana excluyendo margen < 40 (los 28-33 % fuera de anuncios):
-  e=0.6:  87.1% del optimo (T=18.5)
-  e=1.0:  88.7% del optimo (T=25.0)
-  e=1.5:  90.1% del optimo (T=30.0)
+== Sin tope de presupuesto: % de la ganancia del optimo por publicacion
+-- elegibles, peso con piso (51 publicaciones)
+  e=0.6: 1:  98.3% T=17.5 corte=[] | 2:  99.6% T=11.5/18.5 corte=[33] | 3:  99.9% T=11.5/17.5/20.0 corte=[33, 50]
+  e=1.0: 1:  96.7% T=23.0 corte=[] | 2:  99.3% T=15.5/25.0 corte=[33] | 3:  99.8% T=15.5/23.0/27.0 corte=[33, 50]
+  e=1.5: 1:  94.1% T=27.5 corte=[] | 2:  98.6% T=18.5/30.0 corte=[33] | 3:  99.6% T=18.5/27.5/32.0 corte=[33, 50]
+  e=2.5: 1:  87.7% T=33.0 corte=[] | 2:  96.8% T=23.5/36.0 corte=[43] | 3:  99.1% T=22.5/33.0/38.5 corte=[33, 50]
+-- elegibles, pesos iguales (51 publicaciones)
+  e=0.6: 1:  98.5% T=17.5 corte=[] | 2:  99.6% T=11.5/18.5 corte=[33] | 3:  99.9% T=11.5/17.5/20.0 corte=[33, 50]
+  e=1.0: 1:  97.1% T=23.5 corte=[] | 2:  99.3% T=15.0/25.0 corte=[33] | 3:  99.8% T=15.0/23.0/27.0 corte=[33, 50]
+  e=1.5: 1:  94.8% T=28.0 corte=[] | 2:  98.6% T=18.5/30.0 corte=[33] | 3:  99.6% T=18.5/27.5/32.0 corte=[33, 50]
+  e=2.5: 1:  89.1% T=33.5 corte=[] | 2:  96.8% T=22.0/35.5 corte=[33] | 3:  99.1% T=22.0/33.0/38.5 corte=[33, 50]
+-- con ganadoras sin stock, peso observado (70 publicaciones)
+  e=0.6: 1:  99.1% T=18.0 corte=[] | 2:  99.8% T=12.0/19.0 corte=[33] | 3: 100.0% T=12.0/18.0/20.0 corte=[33, 50]
+  e=1.0: 1:  98.2% T=24.0 corte=[] | 2:  99.6% T=16.5/25.0 corte=[33] | 3:  99.9% T=16.5/24.0/27.0 corte=[33, 51]
+  e=1.5: 1:  96.8% T=29.0 corte=[] | 2:  99.3% T=19.5/30.0 corte=[33] | 3:  99.9% T=19.5/29.0/32.5 corte=[33, 51]
+  e=2.5: 1:  93.2% T=34.5 corte=[] | 2:  98.4% T=23.5/36.0 corte=[43] | 3:  99.7% T=23.0/34.5/38.5 corte=[33, 51]
+
+== Con tope: presupuesto = fraccion del gasto optimo sin tope de 1 campana
+  e=1.0 tope 50 %: 1:  96.8% T=16.0 corte=[] | 2:  98.9% T=12.0/17.0 corte=[33]
+  e=1.0 tope 80 %: 1:  96.5% T=20.0 corte=[] | 2:  99.3% T=13.0/22.0 corte=[33]
+  e=1.5 tope 50 %: 1:  93.0% T=20.0 corte=[] | 2:  98.7% T=14.0/22.0 corte=[33]
+  e=1.5 tope 80 %: 1:  94.7% T=25.0 corte=[] | 2:  98.7% T=17.0/27.0 corte=[43]

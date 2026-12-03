@@ -1,7 +1,14 @@
 # MELI CAMPAÑAS 01: qué campañas de Mercado Libre tener activas y a cuál va cada publicación
 
-Estado: **diseño y prototipo, sin código de Orbit**. Fecha de los datos: 2026-12-02 (lecturas de producción con `orbit_read`).
-Prototipo reproducible en `docs/evidencia/meli-campanas-01/`. `extraer.sh` regenera los CSV de solo lectura; esos CSV no se versionan porque son datos de producción por publicación. Después se corren `prototipo.py` y `asignacion.py`; sus salidas del 2026-12-02 están en los `.out.txt`.
+Estado: **diseño y prototipo, sin código de Orbit** (v2, tras la revisión de Gemini 4 Neon del 2026-12-02).
+Datos: lecturas de producción con `orbit_read`, 63 días cerrados (del 2026-09-30 al 2026-12-01).
+
+Prototipo reproducible en `docs/evidencia/meli-campanas-01/`:
+1. `extraer.sh` regenera los CSV en solo lectura. Esos CSV no se versionan: son datos de producción por publicación.
+2. `prototipo.py` imprime cada hecho y cada porcentaje que cita este plan.
+3. `asignacion.py` asigna cada publicación a su campaña.
+
+Las salidas del 2026-12-02 están en los `.out.txt`. El margen se lee igual que en MELI ADS 01 (`_SQL_MARGENES` tras #837): la última fila S4 de cada publicación, solo si está `disponible`.
 
 ## 1. Qué decide este plan
 
@@ -9,129 +16,149 @@ Prototipo reproducible en `docs/evidencia/meli-campanas-01/`. `extraer.sh` regen
 2. A qué campaña va cada publicación y en qué momento se mueve.
 3. Si conviene una sola campaña.
 
-El PR #838 (revertido en #840) elegía una campaña destino entre las que ya existían, sin un plan de campañas detrás. Este diseño fija primero la estructura. La regla de destino que use Orbit después saldrá de aquí.
+El PR #838 (revertido en #840) elegía una campaña destino entre las existentes sin un plan detrás. Este diseño fija primero la estructura.
 
-## 2. Hechos medidos (63 días cerrados, 2026-09-30 a 2026-12-01)
+## 2. Hechos medidos (todos salen de `prototipo.out.txt`)
 
-| Hecho | Dato | Fuente |
-|---|---|---|
-| Peso de los anuncios en la venta | $184,928 de $232,733 (79 %) vinieron por anuncios | `v_meli_ads_anuncio_latest` contra `ledger_event` |
-| Publicaciones que gastaron | 12 de 79 | `v_meli_ads_anuncio_latest` |
-| Ganadoras hoy | 9 de esas 12 están en `hold` por stock 0; la semana del 30-nov solo 4 gastaron ($940) | `meli_publicacion_observation`, serie semanal |
-| Presupuesto | CORE_PROFIT gastó $240.6/día con presupuesto de $240; SCALE_ML $445/día de $468 (95 %) | `v_meli_ads_campana_latest` |
-| ACoS logrado | CORE_PROFIT 17.7 % (meta 22.2 %); SCALE_ML 28.2 % (meta 28.6 %) | ídem |
-| Campañas inactivas | NEW_LAUNCH_ARRAS: 37 anuncios, $0 en 63 días. Hot Sale: 0 anuncios. Campaña 301621274: 24 anuncios `idle`, fuera del listado | `v_meli_ads_campana_estado_actual`, `v_meli_ads_anuncio_estado_actual` |
-| Catálogo sin anunciar | 51 publicaciones con stock ≥ 10 y margen S4; solo 2 corren anuncios hoy | `items.csv` (de `extraer.sh`) |
-| Margen de las 51 | dos grupos claros: 8 entre 28 y 33 %, 43 entre 42 y 59 %; nada entre 33 y 42 % | `prototipo.out.txt` |
-| Precio del grupo alto | 19 entre $745 y $1,189; 24 entre $1,488 y $1,989 | `precios.csv` (de `extraer.sh`) |
+| Hecho | Dato |
+|---|---|
+| Peso de los anuncios | $184,928 de $232,733 de venta en Mercado Libre (79 %) vinieron por anuncios |
+| Publicaciones que gastaron | 12 de 79; **10 de esas 12 están hoy en `hold`** (sin stock) y explican $161,968 de la venta por anuncios |
+| Última semana (desde el 30-nov) | $940 de gasto, 4 publicaciones con gasto |
+| SCALE_ML_ARRAS | $444.8/día con presupuesto de $468; ACoS 28.2 % (32.4 % contando solo venta directa); meta 28.6 % |
+| CORE_PROFIT_ARRAS | $240.6/día con presupuesto de $240; ACoS 17.7 % (22.3 % solo directa); meta 22.2 % |
+| Ganancia por peso gastado | CORE_PROFIT **1.56** (1.03 solo directa); SCALE_ML **0.80** (0.57 solo directa) |
+| NEW_LAUNCH_ARRAS y Hot Sale | pausadas, $0 en 63 días |
+| Anuncios cuya campaña no está en el listado (301621274) | 21 `idle` (según Mercado Libre, sin campaña) y 3 `hold` |
+| Margen S4 vigente | 70 publicaciones; 51 elegibles hoy (stock ≥ 10, margen ≥ 25 %) |
+| Margen de las 51 | 8 entre 28 y 33 %, 43 entre 42 y 59 %, ninguna entre 33 y 42 % |
 
-Lectura: hoy el gasto está frenado por presupuesto y por stock, no por la estructura. Aun así, la estructura decide adónde va cada peso cuando haya stock y presupuesto. Hoy está desordenada: CORE_PROFIT, con meta de ACoS baja, tiene sobre todo productos de margen 47 a 55 %. NEW_LAUNCH está pausada con 37 anuncios. Y 24 anuncios no están en ninguna campaña.
+Lectura:
+- **El presupuesto topa.** Las dos campañas activas gastaron todo su presupuesto. La de meta baja (CORE_PROFIT, sobre productos de margen 47 a 55 %) dejó el doble de ganancia por peso que la de meta alta.
+- **El freno mayor hoy es el stock**, no la estructura.
+- **La estructura está desordenada:** las metas no siguen al margen, NEW_LAUNCH está pausada con 37 anuncios y 21 anuncios no están en ninguna campaña.
 
 ## 3. Reglas de Mercado Libre que condicionan el diseño
 
-Leídas en las páginas oficiales; las URL y las copias están en el informe de la investigación (scratchpad de la sesión del 2026-12-02).
+Fuentes oficiales leídas el 2026-12-02 (vendedores.mercadolibre.com.mx «aprender» y developers.mercadolibre.com.mx «product-ads … lectura»).
 
-- Una publicación está en **una sola campaña** a la vez. Se mueve en el panel con «Mover a una campaña» (sellers.mercadolibre.com, learning-center «how to create advertising campaigns»).
-- El ACoS objetivo se reemplazó por **ROAS objetivo** (1x a 35x); `acos_target` solo se publicó hasta el 30-mar-2026. Mercado Libre puja solo según el ROAS y la relevancia; el vendedor no fija la puja.
-- El presupuesto es el **promedio diario de un presupuesto mensual**: lo que no se gasta un día se usa los días siguientes del mes. La API expone `lost_impression_share_by_budget`, la parte de impresiones perdidas por falta de presupuesto.
-- Recomendación oficial: campañas manuales de **15 a 30 anuncios de precio y margen parecidos**, y mantener una campaña unos **30 días** para que se estabilice.
-- La campaña automática maneja el ROAS por su cuenta.
-- **No confirmado:** si mover una publicación reinicia su aprendizaje, y si existe un endpoint vigente para moverla por API. Los GET heredados de `/advertising/product_ads/items` dan 404 desde el 27-may-2026.
+- **Campañas y movimientos.** Una publicación está en una sola campaña. Se mueve en el panel con «Mover a una campaña».
+- **Meta de la campaña.** Hoy se fija un ROAS objetivo de 1x a 35x, que reemplazó al ACoS; `acos_target` solo se publicó hasta el 30-mar-2026. Mercado Libre puja solo, según el ROAS y la relevancia.
+- **Presupuesto.** Es el promedio diario de un presupuesto mensual. La API expone `lost_impression_share_by_budget`.
+- **Recomendación oficial:** campañas manuales de 15 a 30 anuncios de precio y margen parecidos, y unos 30 días para que una campaña se estabilice.
+- **Estados de un anuncio:**
+  - `idle`: disponible, pero en ninguna campaña.
+  - `hold`: detenido por la publicación, en general por falta de stock.
+- **No confirmado:**
+  - Si mover una publicación reinicia su aprendizaje.
+  - Si hay un endpoint vigente para moverla por API. Los GET heredados de `/advertising/product_ads/items` dan 404 desde el 27-may-2026.
 
 ## 4. Opciones comparadas
 
-Modelo del prototipo (`prototipo.py`): la venta por anuncios de cada publicación crece con el ACoS objetivo según una elasticidad `e`, y la ganancia es `venta × (margen − ACoS)`. De ahí sale que el ACoS óptimo de cada publicación es `margen × e / (1 + e)`, **proporcional a su margen**. Agrupar por margen es la forma natural. Lo que falta decidir es cuántos grupos y cuánto se pierde por redondear.
+Modelo (`prototipo.py`): la venta por anuncios crece con el ACoS objetivo según una elasticidad `e`, y la ganancia es `venta × (margen − ACoS)`.
+- **Sin tope de presupuesto**, el ACoS óptimo de cada publicación es `margen × e / (1 + e)`, proporcional a su margen.
+- **Con el presupuesto topado**, conviene la meta más baja que todavía gaste el presupuesto. Cada peso rinde `margen / ACoS − 1`, así que subir la meta solo encarece cada venta.
 
-`e` no se conoce. Por eso el prototipo prueba de 0.3 a 2.5 y mide qué parte de la ganancia ideal logra cada estructura (ideal = una campaña por publicación):
+`e` no se conoce, así que se prueba entre 0.6 y 2.5. El porcentaje es la parte de la ganancia ideal que logra cada estructura; ideal = una meta a la medida de cada publicación, con el mismo presupuesto.
 
-| e (ACoS óptimo típico) | 1 campaña | 2 por margen | 3 por margen | 1 sola, sin los de margen < 40 % |
+| Escenario | 1 campaña | 2 por margen | 3 por margen |
+|---|---|---|---|
+| Sin tope, 51 elegibles, peso con piso | 87.7–98.3 % | 96.8–99.6 % | 99.1–99.9 % |
+| Sin tope, pesos iguales | 89.1–98.5 % | 96.8–99.6 % | 99.1–99.9 % |
+| Sin tope, incluyendo las 10 ganadoras sin stock (peso observado, sin piso) | 93.2–99.1 % | 98.4–99.8 % | 99.7–100 % |
+| **Con tope** (presupuesto = 50 % y 80 % del gasto óptimo sin tope; e = 1 y 1.5) | 93.0–96.8 % | **98.7–99.3 %** | — |
+
+El corte de 2 grupos cae en 33 %. Las excepciones son e = 2.5, y el tope de 80 % con e = 1.5, donde cae en 43 %. En los dos casos el corte separa los mismos dos grupos de margen, porque no hay publicaciones entre 33 y 42 %.
+
+Descartes:
+- **Una sola campaña:** pierde de 1 a 12 % según el escenario. Con una sola meta, Mercado Libre reparte el gasto por ROAS sin saber del margen.
+- **Sacar de anuncios los productos de margen bajo:** también se descarta. El set con cofre (33 %) vendió $20,471 con ACoS de 17 %.
+- **Partir el grupo alto por precio** (lo proponía la v1 de este plan): no cambia la meta y divide un presupuesto que ya topa. En el modelo aporta 0. Solo se haría si el grupo pasa de 30 anuncios activos (sección 6).
+- **Campaña automática:** maneja el ROAS por su cuenta y no conoce nuestro margen.
+
+## 5. Recomendación (v2)
+
+Dos campañas activas. Se reutilizan las existentes por su historia:
+
+| Grupo | Campaña | Quién entra | ROAS (ACoS) | Hoy entran |
 |---|---|---|---|---|
-| 0.6 (19 %) | 98.2 % | 99.7 % | 99.9 % | 87.1 % |
-| 1.0 (25 %) | 96.5 % | 99.3 % | 99.8 % | 88.7 % |
-| 1.5 (30 %) | 93.8 % | 98.6 % | 99.6 % | 90.1 % |
-| 2.5 (36 %) | 87.0 % | 96.8 % | 99.1 % | — |
+| Margen alto | CORE_PROFIT_ARRAS (su meta actual) | margen ≥ 40 % | 4.5 (22.2 %) | 14 |
+| Margen medio | NEW_LAUNCH_ARRAS (se reactiva) | margen de 25 a 36 % | 6.0 (16.7 %) | 5 |
 
-En todos los casos el corte óptimo de 2 grupos cae en 33 %, justo en el hueco entre los dos grupos de margen.
+- **SCALE_ML_ARRAS se pausa** cuando sus anuncios pasen a CORE_PROFIT. Sus 3 ganadoras están en `hold` y se mueven al volver a tener stock.
+- **Hot Sale** queda pausada para fechas especiales.
+- **Por qué CORE_PROFIT para el grupo alto:** su meta de 22.2 % sobre productos de margen alto es la que más ganancia dejó por peso (1.56 contra 0.80). Con el presupuesto topado, el modelo pide metas de 12 a 17 % para el grupo medio y de 17 a 27 % para el alto.
+- **Las metas solo suben si una campaña deja de gastar todo su presupuesto.** La palanca es el presupuesto. La regla `subir_presupuesto` de MELI ADS 01 ya lo sube un 20 % cuando la campaña topa con un ACoS bajo su margen.
+- **Presupuesto inicial:** los $708 diarios de hoy, unos $600 al grupo alto y $100 al medio.
 
-- **Una sola campaña:** pierde de 2 a 13 % de la ganancia alcanzable, y más cuanto más responde la venta al ACoS. O le da demasiado ACoS a los productos de 28 a 33 %, o muy poco a los de 50 %. **Se descarta.**
-- **Sacar de anuncios los de margen bajo:** pierde de 10 a 13 %. Los 8 productos de 28 a 33 % sí dejan ganancia con un ACoS cercano a 18 %; el set con cofre (MLM3249053848) vendió $20,471 con ACoS de 17 %. **Se descarta.**
-- **2 grupos por margen:** captura de 96.8 a 99.7 %.
-- **Un tercer grupo de margen:** suma como mucho 2 puntos. Lo que sí pesa es la recomendación de Mercado Libre de 15 a 30 anuncios por campaña con precio parecido: el grupo alto tiene 43 publicaciones y dos rangos de precio separados. Partirlo por precio no cambia el ROAS (ambas mitades llevan el mismo); solo separa presupuestos, para que los sets premium no se coman a los «solo arras» de $745 a $1,189, ni al revés.
-- **Campaña automática de Mercado Libre:** maneja el ROAS por su cuenta y no puede saber nuestro margen. **Se descarta** para el catálogo principal.
+Asignación de hoy (`asignacion.out.txt`):
 
-## 5. Recomendación
-
-Tres campañas activas. Se reutilizan las que ya existen para no perder su historia:
-
-| Campaña | Reutiliza | Quién entra | ROAS objetivo (ACoS) | Publicaciones elegibles hoy |
-|---|---|---|---|---|
-| Margen alto premium | SCALE_ML_ARRAS | margen ≥ 40 % y precio ≥ $1,200 | 3.5 (28.6 %), igual que hoy | 24 |
-| Margen alto accesible | NEW_LAUNCH_ARRAS (hoy pausada, se reactiva y se renombra) | margen ≥ 40 % y precio < $1,200 | 3.5 (28.6 %) | 19 |
-| Margen medio | CORE_PROFIT_ARRAS | margen de 25 a 36 % | 5.5 (18 %); hoy 4.5 (22.2 %) | 8 |
-
-Hot Sale queda pausada para fechas especiales. La campaña 301621274 no existe en el listado: sus anuncios se reparten entre las tres.
-
-Por qué estos ROAS: con `e` entre 1 y 1.5, el óptimo del grupo alto cae entre 25 y 30 % de ACoS, y la meta actual de 28.6 % ya está ahí. El grupo medio cae entre 15.5 y 19 %; su meta actual de 22.2 % le da a esos productos más ACoS del que pueden pagar.
-
-Presupuesto inicial: el mismo total de hoy ($708 al día) repartido por gasto esperado. A partir de ahí lo ajusta la regla `subir_presupuesto` que ya existe en MELI ADS 01: campaña que topa su presupuesto con un ACoS bajo su margen.
-
-Resultado del prototipo de asignación (`asignacion.out.txt`):
-- 24 al grupo premium, 19 al accesible y 8 al medio.
-- 25 esperan: 19 por falta de stock y 6 sin margen S4.
-- 3 quedan fuera (anuncios borrados).
-- Acciones: 37 «mover y activar», 12 «activar aquí» y 2 «se queda». De los 37 movimientos, 21 son anuncios que hoy no tienen campaña.
+| Publicaciones | Qué pasa |
+|---|---|
+| 14 | al grupo alto, todas «mover y activar» (8 vienen de NEW_LAUNCH, 4 sin campaña, 2 de SCALE_ML) |
+| 5 | al grupo medio (3 «activar aquí», 2 «mover y activar») |
+| 25 | esperan: 17 publicaciones pausadas o sin stock, 6 sin margen S4 vigente, 2 con stock menor que 10 |
+| 32 | tienen stock y margen pero **ninguna venta en 90 días**. La regla vigente de MELI ADS 01 no las propone (decisión del 2026-11-28/29). Si se prueban, es una decisión aparte (sección 10) |
+| 3 | fuera: anuncios borrados |
 
 ## 6. Cuándo se mueve cada publicación
 
-1. **Entra a anuncios** cuando su publicación está activa, tiene stock ≥ 10, margen S4 vigente ≥ 25 % y no tuvo una pausa observada por fuga o margen en los últimos 90 días.
-2. **Grupo con histéresis:** pasa a alto con margen ≥ 40 % y baja a medio con margen < 36 %. Entre 36 y 40 % se queda donde está, para que un cambio de precio o de comisión no la haga rebotar. Dentro del grupo alto, el precio decide premium o accesible, con el corte en $1,200.
-3. **Momento del movimiento:** solo en tres eventos.
-   - Al activarse por primera vez.
-   - Al volver de `hold` a stock. Ese día ya no está corriendo, así que no se pierde nada.
-   - Cuando la histéresis la cambia de grupo. En ese caso, como máximo una vez cada 30 días por publicación, por el aprendizaje de 30 días que recomienda Mercado Libre.
-4. **Sale de anuncios** si su margen baja de 25 %, o por las reglas de MELI ADS 01: fuga sin ventas, o ACoS sobre margen. Con stock 0, Mercado Libre la pone en `hold` solo; Orbit no hace nada.
-5. **Señal para revisar la estructura:** si una campaña pasa de 30 anuncios activos, o si en 14 días una publicación activa recibe menos de 10 % de las impresiones de la mediana de su campaña, Orbit lo propone para revisar. No crea campañas por su cuenta.
+1. **Entra a anuncios** si su publicación está activa, tiene stock ≥ 10, margen S4 vigente ≥ 25 % y al menos 1 venta en 90 días, y no tuvo una pausa observada en los últimos 90 días (las mismas condiciones que `incluir_publicacion`).
+2. **Grupo con histéresis:** sube a alto con margen ≥ 40 %, baja a medio con margen < 36 %, y entre ambos se queda donde está. Un anuncio `idle` no tiene grupo actual y entra al que diga su margen.
+3. **Momento del movimiento:**
+   - Un anuncio que no está corriendo (`paused`, `idle`, o de vuelta de `hold`) se mueve en cuanto es elegible.
+   - Uno que está corriendo se mueve solo si la histéresis le cambió el grupo, y como máximo una vez cada 30 días. La fuente son los cierres `aplicada_observada` de la propia propuesta, que el ciclo ya lee 90 días hacia atrás (`DIAS_CIERRES_RECIENTES`).
+4. **Sale de anuncios** por las reglas de MELI ADS 01: fuga sin ventas, o ACoS sobre margen. Con stock 0, Mercado Libre la pone en `hold` solo.
+5. **Señal de estructura:** si el grupo alto pasa de 30 anuncios activos, el ciclo lo anota en sus motivos (sin aviso, como todo MELI ADS 01) para decidir si se parte por precio.
 
 ## 7. Forma técnica (para cuando se implemente)
 
 Se compararon dos formas:
 
-- **A (elegida): un mapa explícito de campañas en `config_version`.** Por ejemplo `meli_campanas: {alto_premium: {campaign_id, roas}, alto_accesible: {...}, medio: {...}}`, más los cortes (40/36 %, $1,200, stock 10). Una función pura `asignar(foto, mapa) -> tuple[Destino, ...]` decide grupo y destino. La regla `incluir_publicacion` de MELI ADS 01 usa ese destino en vez de adivinarlo. El estado tiene un solo dueño (el mapa) y la política no infiere nada de los nombres ni de las metas de las campañas.
-- **B: inferir el destino en cada ciclo** a partir del ACoS objetivo de las campañas activas. Es lo que hacía #838. **Se descarta:** el destino cambia si alguien toca una meta en el panel, depende de que el dato de meta exista, y mezcla la estrategia con la foto del día.
+- **A (elegida): un mapa explícito en `config_version`**, por ejemplo `meli_campanas: {alto: {campaign_id, roas}, medio: {...}}` más los cortes (40/36 %). Se escribe por `config_write.proxima_config`. Una función pura `asignar(foto, mapa) -> tuple[Destino, ...]` decide grupo y destino, bajo el mismo candado de pureza que `politica.py`.
+- **B: inferir el destino en cada ciclo** a partir de las metas de las campañas activas. Es lo que hacía #838. Se descarta: el destino cambia si alguien toca una meta en el panel, y mezcla la estrategia con la foto del día.
 
 Tipos previstos:
-- `Grupo = Literal["alto_premium", "alto_accesible", "medio"]`
-- `Destino(item_id, grupo, campaign_id, motivo, accion: Literal["activar_aqui", "mover_y_activar", "se_queda", "esperar", "fuera"])`
-- La función `asignar` es pura (mismo candado de pureza que `politica.py`).
+- `Grupo = Literal["alto", "medio"]`
+- `Destino(item_id, grupo, campaign_id, motivo, accion: Literal["activar_aqui", "mover_y_activar", "se_queda", "esperar", "sin_ventas", "fuera"])`
 
-Orbit **propone; no escribe en Mercado Libre**. El endpoint para mover por API no está confirmado, así que el movimiento lo hace una persona en el panel y Orbit observa el efecto, como ya hace MELI ADS 01.
+Lo que implica en MELI ADS 01:
+- **Migración nueva.** El `CHECK` de `meli_ads_propuesta.tipo` admite 4 tipos. Hace falta `mover_campana` para mover un anuncio que corre en la campaña equivocada, con su cierre «aplicada» cuando el anuncio corre en la campaña pedida. `incluir_publicacion` toma su destino del mapa.
+- **Caducidad.** Una abierta cuyo destino ya no coincide con el mapa pasa a `obsoleta` y se reabre en el mismo ciclo con el correcto (la lógica de #838).
+- **Lecturas.** No hace falta leer precio, porque ya no se parte por precio. Las impresiones (`prints`) ya están en `meli_ads_anuncio_obs`.
+- **Orbit propone; una persona mueve en el panel.** El endpoint para mover por API no está confirmado.
 
 ## 8. Matriz de fallos
 
-| Frontera | (1) Nivel y por qué | (2) Timeout, 429/500, 401/403, respuesta vacía | (3) Pieza vecina apagada o lectura fallida | (4) Cambio de modo, cierre del día, reinicio | (5) Prueba que lo demuestra |
+| Frontera | (1) Nivel y por qué | (2) Timeout, 429/500, 401/403, respuesta vacía | (3) Pieza vecina apagada o lectura fallida | (4) Cambio de modo, cierre del día, reinicio | (5) Prueba (función de entrada real) |
 |---|---|---|---|---|---|
-| Foto de Product Ads (anuncios y campañas) | Por publicación y por campaña, con la última corrida `ok` | Lo maneja la ingesta de MELI ADS 01: reintenta lo transitorio, se detiene ante 401/403 y una respuesta vacía no sobrescribe | Si falta la campaña de un anuncio o su estado, no se da por detenida (regla 3): se espera | Lee solo la última corrida `ok`; un reinicio repite la misma asignación porque es pura | Prueba de `asignar` con campaña ausente o sin estado: «esperar», nunca «mover» |
-| Mapa de campañas en `config_version` | Por grupo | — | Mapa ausente o con un `campaign_id` que no está en la foto: no propone movimientos y avisa una vez | El cambio de mapa se aplica en el siguiente ciclo, sin reabrir lo ya aplicado | Prueba con mapa incompleto y con campaña inexistente |
-| Margen S4 | Por publicación (última fila S4 por miembro) | — | Si tiene más de 48 h, se abstiene y no mueve | La histéresis evita rebotes con márgenes que oscilan | Prueba de histéresis 39 → 41 → 39 → 35 |
-| Catálogo y stock | Por publicación | — | Si tiene más de 48 h, se abstiene | La vuelta de `hold` es el momento de mover | Prueba de `hold` → activa con destino distinto |
-| Persona que mueve en el panel | Por propuesta | — | — | Se da por aplicada solo si el anuncio corre en la campaña pedida | Prueba de cierre por efecto observado |
+| Foto de Product Ads (anuncios y campañas) | Por publicación y por campaña, con la última corrida `ok` (vistas `*_estado_actual`) | La ingesta reintenta lo transitorio con `max(Retry-After, 2^k)` hasta 90 s. Ante 401/403 se detiene sin marcar nada. Una respuesta vacía o incompleta sella `ok=false` y la asignación sigue con la última corrida `ok` | Si un anuncio activo trae una campaña ausente del listado o sin estado, no se da por detenido: espera, sin moverlo. Un anuncio `idle` sí se asigna (Mercado Libre dice que no tiene campaña) | Sin corrida `ok` del día D-1, el ciclo no propone ni cierra nada. Un reinicio repite la misma asignación porque es pura | `ingestar_meli_ads` con 429, 401 y una respuesta vacía; `ejecutar_ciclo_meli_ads` con una campaña ausente (espera) y con un anuncio `idle` (se propone) |
+| Mapa de campañas (`config_version`) | Por grupo | No aplica (lectura local). Si el mapa falta o no se puede leer, no hay propuestas de movimiento | Si un grupo apunta a una campaña que no está en la foto o está `paused`, no se proponen movimientos a ese grupo y queda el motivo `campana_destino_no_activa` | Un mapa nuevo vale desde el siguiente ciclo. Las abiertas con otro destino pasan a `obsoleta` y se reabren con el correcto | `proxima_config` rechaza un mapa sin `campaign_id` o con un grupo repetido; `ejecutar_ciclo_meli_ads` con un mapa que apunta a una campaña pausada |
+| Margen S4 | Por publicación: última fila S4 y solo si está `disponible` (como `_SQL_MARGENES`) | No aplica (lectura local) | Margen de más de 48 h: el ciclo se abstiene y las abiertas no caducan | Histéresis 40/36 %: un margen que oscila no hace rebotar | `ejecutar_ciclo_meli_ads` con 39 → 41 → 39 → 35 % (se mueve una vez a alto y una a medio) y con margen viejo (no cierra) |
+| Catálogo y stock | Por publicación | No aplica | Foto de más de 48 h: se abstiene | La vuelta de `hold` a stock es el momento de mover | `ejecutar_ciclo_meli_ads` con `hold` → activa y destino distinto |
+| Ventas de 90 días (`ledger_event`) | Por publicación | No aplica | Ledger de más de 72 h: se abstiene, igual que `incluir_publicacion` hoy | — | `ejecutar_ciclo_meli_ads` con ledger viejo |
+| Modo de MELI ADS 01 (`off`, `shadow`, `live`) | Global | — | — | En `off` no hay propuestas. Al pasar de `shadow` a `live`, las abiertas `shadow` pasan a `obsoleta`, como hoy | `cambia_modo_meli_ads` de `shadow` a `live` con un `mover_campana` abierto |
+| Persona que mueve en el panel | Por propuesta | — | — | Se da por aplicada solo si el anuncio corre en la campaña pedida. Una abierta no caduca por un dato ausente | `ejecutar_ciclo_meli_ads` con el anuncio activado en otra campaña (sigue abierta) y en la pedida (aplicada) |
 
 ## 9. Lo que no está comprobado
 
-- **La elasticidad `e`.** La estructura no depende de ella: 2 o 3 grupos ganan en todo el rango. Los ROAS sí. El de medio se ajusta con la medición de 14 días que ya existe (antes y después). No hace falta esperar para decidir la estructura.
-- Si mover una publicación reinicia su aprendizaje en Mercado Libre. Por eso solo se mueve en los tres eventos del punto 6.
-- Si existe un endpoint vigente para mover por API. Por eso Orbit solo propone.
-- `lost_impression_share_by_budget` no se lee hoy. Leerlo mediría directo cuándo falta presupuesto, en vez de inferirlo de «gastó todo».
+- **La elasticidad `e`.** La estructura gana en todo el rango probado, con y sin tope. Las metas sí dependen de `e`, pero mientras el presupuesto tope conviene la meta baja que gaste todo.
+- **La venta indirecta.** El ACoS de Mercado Libre la incluye. Con solo venta directa, la ganancia por peso baja (CORE 1.03, SCALE 0.57), pero el orden entre campañas no cambia.
+- **Si mover reinicia el aprendizaje** en Mercado Libre.
+- **Si existe un endpoint vigente para mover por API.**
+- **`lost_impression_share_by_budget` no se lee hoy.** Leerlo mediría directo cuándo falta presupuesto.
 
-## 10. Decisiones de David (2026-12-02)
+## 10. Decisiones de David
 
-David aprobó con «ok sigue pero no implementes todavía»:
+Aprobado el 2026-12-02 («ok sigue pero no implementes todavía»): la dirección del plan (agrupar por margen en lugar de una sola campaña) y pedir la revisión de otro modelo antes de escribir código.
 
-1. Tres campañas (alto premium, alto accesible, medio) en lugar de una sola.
-2. Bajar la meta de CORE_PROFIT de ROAS 4.5 a 5.5 (de 22.2 % a 18 % de ACoS) y moverle los productos de margen alto.
-3. Reactivar NEW_LAUNCH_ARRAS como «margen alto accesible».
-4. Subir este plan y pedir la revisión de otro modelo antes de escribir código.
+**Cambios de la v2 que David debe confirmar.** La revisión de Neon y el análisis con el presupuesto topado cambiaron dos puntos de la v1:
 
-Sigue sin implementarse. No se toca Mercado Libre ni el código de Orbit hasta que David lo pida. Que Orbit proponga los movimientos y una persona los haga en el panel es parte del diseño (sección 7).
+1. **Dos campañas en lugar de tres.** La v1 partía el grupo alto por precio; eso no aporta y divide el presupuesto.
+2. **CORE_PROFIT pasa a ser el grupo alto y conserva su meta de 22.2 %.** La v1 la bajaba a 18 % para el grupo medio. NEW_LAUNCH se reactiva para el grupo medio (ACoS 16.7 %), y SCALE_ML se pausa cuando sus anuncios pasen a CORE_PROFIT.
 
-Aparte de anuncios: 9 de las 12 ganadoras están sin stock. Ese es hoy el freno mayor de la venta por anuncios.
+**Decisión abierta:** las 32 publicaciones con stock y margen pero sin ventas en 90 días. La regla vigente no las anuncia. Probarlas sería una campaña de prueba con presupuesto propio y chico, fuera de este plan.
+
+Sigue sin implementarse. Nada se toca en Mercado Libre ni en el código de Orbit hasta que David lo pida.
+
+Aparte de anuncios: 10 de las 12 ganadoras están sin stock. Es el freno mayor de la venta por anuncios.
