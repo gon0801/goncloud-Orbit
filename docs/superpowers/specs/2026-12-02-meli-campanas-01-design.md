@@ -1,6 +1,6 @@
 # MELI CAMPAÑAS 01: qué campañas de Mercado Libre tener activas y a cuál va cada publicación
 
-Estado: **diseño y prototipo, sin código de Orbit** (v2, tras la revisión de Gemini 4 Neon del 2026-12-02).
+Estado: **diseño y prototipo, sin código de Orbit** (v2). Revisión independiente de Gemini 4 Neon: ronda 1 con cambios requeridos; ronda 2 **APROBADO**, sin P0/P1, y sus 2 notas P2 incorporadas.
 Datos: lecturas de producción con `orbit_read`, 63 días cerrados (del 2026-09-30 al 2026-12-01).
 
 Prototipo reproducible en `docs/evidencia/meli-campanas-01/`:
@@ -68,7 +68,7 @@ Modelo (`prototipo.py`): la venta por anuncios crece con el ACoS objetivo según
 | Sin tope, incluyendo las 10 ganadoras sin stock (peso observado, sin piso) | 93.2–99.1 % | 98.4–99.8 % | 99.7–100 % |
 | **Con tope** (presupuesto = 50 % y 80 % del gasto óptimo sin tope; e = 1 y 1.5) | 93.0–96.8 % | **98.7–99.3 %** | — |
 
-El corte de 2 grupos cae en 33 %. Las excepciones son e = 2.5, y el tope de 80 % con e = 1.5, donde cae en 43 %. En los dos casos el corte separa los mismos dos grupos de margen, porque no hay publicaciones entre 33 y 42 %.
+El corte de 2 grupos cae en 33 %. Las excepciones son e = 2.5, y el tope de 80 % con e = 1.5, donde cae en 43 %. Con el corte en 43 %, las 2 publicaciones de 42 % caen al grupo medio, así que no es idéntico al de 33 %. El plan usa la histéresis 40/36 % (sección 6), que las deja en el grupo alto.
 
 Descartes:
 - **Una sola campaña:** pierde de 1 a 12 % según el escenario. Con una sola meta, Mercado Libre reparte el gasto por ROAS sin saber del margen.
@@ -82,7 +82,7 @@ Dos campañas activas. Se reutilizan las existentes por su historia:
 
 | Grupo | Campaña | Quién entra | ROAS (ACoS) | Hoy entran |
 |---|---|---|---|---|
-| Margen alto | CORE_PROFIT_ARRAS (su meta actual) | margen ≥ 40 % | 4.5 (22.2 %) | 14 |
+| Margen alto | CORE_PROFIT_ARRAS (su meta actual) | margen ≥ 40 % | 4.5 (22.2 %) | 15 |
 | Margen medio | NEW_LAUNCH_ARRAS (se reactiva) | margen de 25 a 36 % | 6.0 (16.7 %) | 5 |
 
 - **SCALE_ML_ARRAS se pausa** cuando sus anuncios pasen a CORE_PROFIT. Sus 3 ganadoras están en `hold` y se mueven al volver a tener stock.
@@ -95,10 +95,10 @@ Asignación de hoy (`asignacion.out.txt`):
 
 | Publicaciones | Qué pasa |
 |---|---|
-| 14 | al grupo alto, todas «mover y activar» (8 vienen de NEW_LAUNCH, 4 sin campaña, 2 de SCALE_ML) |
+| 15 | al grupo alto: 14 «mover y activar» (8 vienen de NEW_LAUNCH, 4 sin campaña, 2 de SCALE_ML) y 1 «se queda» (MLM2735443771, que ya corre en CORE_PROFIT) |
 | 5 | al grupo medio (3 «activar aquí», 2 «mover y activar») |
 | 25 | esperan: 17 publicaciones pausadas o sin stock, 6 sin margen S4 vigente, 2 con stock menor que 10 |
-| 32 | tienen stock y margen pero **ninguna venta en 90 días**. La regla vigente de MELI ADS 01 no las propone (decisión del 2026-11-28/29). Si se prueban, es una decisión aparte (sección 10) |
+| 31 | tienen stock y margen, no se anuncian y no registran **ninguna venta en 90 días**. La regla vigente de MELI ADS 01 no las propone (decisión del 2026-11-28/29). Si se prueban, es una decisión aparte (sección 10) |
 | 3 | fuera: anuncios borrados |
 
 ## 6. Cuándo se mueve cada publicación
@@ -125,6 +125,7 @@ Tipos previstos:
 Lo que implica en MELI ADS 01:
 - **Migración nueva.** El `CHECK` de `meli_ads_propuesta.tipo` admite 4 tipos. Hace falta `mover_campana` para mover un anuncio que corre en la campaña equivocada, con su cierre «aplicada» cuando el anuncio corre en la campaña pedida. `incluir_publicacion` toma su destino del mapa.
 - **Caducidad.** Una abierta cuyo destino ya no coincide con el mapa pasa a `obsoleta` y se reabre en el mismo ciclo con el correcto (la lógica de #838).
+- **Validación y alcance.** El requisito de al menos 1 venta en 90 días aplica solo a `incluir_publicacion`: no saca a un anuncio que ya corre. `proxima_config` rechaza también un mismo `campaign_id` en dos grupos.
 - **Lecturas.** No hace falta leer precio, porque ya no se parte por precio. Las impresiones (`prints`) ya están en `meli_ads_anuncio_obs`.
 - **Orbit propone; una persona mueve en el panel.** El endpoint para mover por API no está confirmado.
 
@@ -157,7 +158,7 @@ Aprobado el 2026-12-02 («ok sigue pero no implementes todavía»): la direcció
 1. **Dos campañas en lugar de tres.** La v1 partía el grupo alto por precio; eso no aporta y divide el presupuesto.
 2. **CORE_PROFIT pasa a ser el grupo alto y conserva su meta de 22.2 %.** La v1 la bajaba a 18 % para el grupo medio. NEW_LAUNCH se reactiva para el grupo medio (ACoS 16.7 %), y SCALE_ML se pausa cuando sus anuncios pasen a CORE_PROFIT.
 
-**Decisión abierta:** las 32 publicaciones con stock y margen pero sin ventas en 90 días. La regla vigente no las anuncia. Probarlas sería una campaña de prueba con presupuesto propio y chico, fuera de este plan.
+**Decisión abierta:** las 31 publicaciones con stock y margen pero sin ventas en 90 días. La regla vigente no las anuncia. Probarlas sería una campaña de prueba con presupuesto propio y chico, fuera de este plan.
 
 Sigue sin implementarse. Nada se toca en Mercado Libre ni en el código de Orbit hasta que David lo pida.
 

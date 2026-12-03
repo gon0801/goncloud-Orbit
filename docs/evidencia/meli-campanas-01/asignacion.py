@@ -44,13 +44,14 @@ def destino(r: dict) -> tuple[str, str, str]:
         return "fuera", "fuera", f"margen {m:.0f} % < 25 %"
     if r["cat_estado"] != "active" or stock < STOCK_MIN:
         return "esperar", "esperar", f"publicacion {r['cat_estado'] or 'sin foto'}, stock {stock}"
-    if int(r["ordenes_90d"] or 0) < 1:
+    corre = r["ad_status"] == "active" and r["camp_status"] == "active"
+    # La regla de >= 1 venta en 90 dias es de incluir_publicacion: no saca a un anuncio que ya corre.
+    if int(r["ordenes_90d"] or 0) < 1 and not corre:
         return "sin_ventas", "sin_ventas", "sin ventas en 90 dias (regla vigente de MELI ADS 01)"
     # idle = el anuncio no esta en ninguna campana: se asigna sin "esperar".
     actual = GRUPO_ACTUAL.get(r["campana"] or "") if r["ad_status"] != "idle" else None
     g = grupo(m, actual)
     campana = MAPA[g][0]
-    corre = r["ad_status"] == "active" and r["camp_status"] == "active"
     if r["campana"] == campana:
         accion = "se queda" if corre else "activar aqui"
     else:
