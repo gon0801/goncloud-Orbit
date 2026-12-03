@@ -16,7 +16,8 @@ por `meli-campanas-mapa` en `config_version` `79` sin tocar otra clave (el modo
 `live` de MELI ADS 01 sigue `live`), y el ciclo siguiente terminó `ok` con `7`
 propuestas, `5` cierres, las `5` inclusiones heredadas en `obsoleta` por
 `destino_cambio`, `1` prueba abierta (la que paga el presupuesto sin gastar) y
-`0` fugas sobre publicaciones en prueba.**
+`0` fugas sobre publicaciones en prueba, y un segundo ciclo sobre los mismos
+datos no abrió ni cerró nada (evaluación `10`).**
 
 ## 0. Base y encuadre
 
@@ -29,20 +30,109 @@ propuestas, `5` cierres, las `5` inclusiones heredadas en `obsoleta` por
 | Migración nueva | `migrations/0107_meli_campanas_01.sql` (con `0107_reversa_meli_campanas_01.sql`) |
 | Servidor | `goncloud`, `/mnt/data/appdata/orbit`, contenedores `orbit-db-1` y `orbit-app-1` |
 
-**Auditoría del conjunto (D.1).** Los dos PR del encargo quedaron revisados por
-un modelo distinto al implementador antes de este despliegue:
+### 0.1 Auditoría del conjunto (D.1)
 
-- PR #845 (`feat/meli-campanas-01-motor`, bloques A y B): ronda 1 con 3 P1 en
-  línea, corregidos en `45cdfb1d` y `5e424229`; ronda 2 **APROBADO** sobre
-  `5e424229` contra la base `143acd98`.
-- PR #846 (`feat/meli-campanas-01-ui`, bloque C): **APROBADO** sobre
-  `e55dfdff` contra la base `b914edaf`.
+**Auditor:** DeepSeek V4.1 Flash, en la sesión `goncloud-orbit-74` (la sesión del
+Bloque D). Es un modelo **distinto del implementador** de los PR #845 y #846,
+que se escribieron en otras sesiones; ninguna de esas sesiones auditó aquí.
+Límite declarado: esta misma sesión desplegó el SHA, así que esta pasada no es
+una revisión de un tercero ajeno al despliegue. Si David quiere además una
+pasada de un modelo que no haya tocado el bloque, se lanza sin cambiar nada de
+lo ya escrito.
 
-El diff de código de ambos PR es la unión `143acd98..e55dfdff`: entre
-`143acd98` y `bfe22376` solo hay commits de planificación (`docs/`), que ninguna
-de las dos revisiones tenía que auditar como código. No se corrió una auditoría
-conjunta aparte; la cobertura es la de esas dos revisiones, anotada aquí para
-que se pueda rastrear.
+| Dato | Valor |
+|---|---|
+| Commit auditado | `29925be61531f1d3040e0214655fb0ed6c180660` (el `HEAD` que corre en producción) |
+| Diff | `git diff 143acd98...29925be6`: 17 archivos, `+3372 / -218` |
+| Fecha de la auditoría | 2026-12-03, después del ciclo `10` |
+
+**Qué se auditó como una sola unidad:** `migrations/0107_meli_campanas_01.sql` y
+su reversa, `app/meli_ads/campanas.py` (900 líneas, lógica pura de inclusión,
+movimiento y prueba), `app/meli_ads/campanas_cierre.py`, los cambios de
+`app/meli_ads/politica.py` (mudanza de la inclusión, `_pausar_fuga` con
+`en_prueba`, cierre por tipo), `app/meli_ads/ciclo.py` (lectura del mapa,
+historial completo de pruebas y `dias_prueba`), `app/config_write.py`
+(`_aplica_meli_campanas` y la extracción de `_valida_resultante_config`),
+`app/cli.py` (`meli-campanas-mapa`), `app/meli_ads/lectura.py` y
+`app/templates/cortes.html` + CSS, más `migrations/0107_reversa_*`.
+
+**Veredicto: APROBADO, sin P0/P1.** Nada de lo auditado rompe el uso real, no
+hay superficie de seguridad ni de secretos nueva, y no se encontró corrupción de
+dinero ni de datos ante la operación normal ni ante un fallo simple.
+
+Lo que se comprobó contra la matriz de fallos del plan:
+
+- **Un solo dueño.** La inclusión se mudó a `campanas.py` y `politica.py` ya no
+  la evalúa; `_condicion_sigue` y `_pausar_fuga` llaman a la misma pieza, así que
+  no quedaron dos criterios vivos.
+- **Cierres.** `campanas_cierre.observa_cierre` cierra `incluir_publicacion` y
+  `mover_campana` solo con el anuncio corriendo en la campaña pedida,
+  `iniciar_prueba` en cualquier campaña y `terminar_prueba` con `paused`; un dato
+  ausente (`margen_*`, `catalogo_*`, `ledger_*`, `historial_*`, `mapa_*`,
+  `gasto_referencia_*`, `dato_faltante`) nunca caduca una abierta.
+- **Sin mapa legible** (`mapa_disponible = False`) no se abre ni se cierra nada
+  que dependa del destino; **sin mapa configurado** (`mapa = None`) la inclusión
+  funciona como en MELI ADS 01 y los tipos nuevos quedan en
+  `mapa_no_configurado`.
+- **Reapertura en el mismo ciclo.** `evaluar_meli_ads` saca del conteo de
+  `abiertas` las propuestas que este ciclo cierra como `obsoleta`
+  (`obsoletas`/`vigentes`), y `_persiste` escribe los cierres antes de las
+  aperturas, así que el índice único parcial no choca y la propuesta reaparece
+  con el destino nuevo. Se verificó en producción: 5 cierres + 5 aperturas en la
+  evaluación `9` y **cero duplicadas** después.
+- **Idempotencia.** Una segunda corrida sobre los mismos datos (evaluación `10`)
+  devolvió `propuestas=0 cierres=0`, sin filas nuevas ni duplicados: el ciclo se
+  puede repetir sin inflar la lista.
+- **Cupo de pruebas.** `cupo_pruebas` descuenta las pruebas ya abiertas y el
+  tope de 3; `presupuesto_sin_gastar` devuelve `None` si falta presupuesto o no
+  hay gasto observado, y `gasto_referencia` devuelve `None` con mediana `0`. En
+  los dos casos la regla se abstiene con motivo, no inventa números.
+- **La fuga no toca una publicación en prueba.** `_pausar_fuga` recibe
+  `en_prueba` y `items_en_prueba` solo cuenta pruebas iniciadas, no terminadas y
+  sin ventas; una fuga abierta sobre una publicación que entra en prueba se
+  cierra como `condicion_ya_no_se_cumple`, no se queda viva.
+- **Dinero.** Todo monto sigue en `Decimal`/`NUMERIC`; `dinero_en_juego` de la
+  prueba es el gasto de referencia diario y el de `terminar_prueba` el costo
+  real de la prueba; no hay `float` en el diff.
+- **SQL.** Las consultas nuevas van parametrizadas (`item_id = ANY(%s)`,
+  `BETWEEN %s AND %s`); no hay interpolación de texto en el diff.
+- **Migración.** `0107` solo reemplaza el `CHECK` de `tipo` y su `DO $$`
+  verifica los 7 tipos y los privilegios; la reversa vuelve al `CHECK` de 4 y
+  falla con mensaje claro si existen filas de los tipos nuevos. Se aplicó en
+  producción con la sonda en `t`.
+- **UI.** `/cortes` pinta `contexto` y nombres con `{{ }}` (autoescape de
+  Starlette) y sin `style=`/`onclick=`; si falta el dato, degrada a una frase
+  que no inventa nombres ni conteos.
+
+**P2 encontrados (no bloquean, van a notas):**
+
+1. `evalua_terminar` cuenta el día de inicio como día completo
+   (`(fecha_corte - inicio).days + 1`), así que con 10 días calendario puede
+   proponer terminar con 9 días cerrados. Solo llega ahí una publicación que ya
+   acumuló 260 clics, y la propuesta la revisa una persona; si se quiere
+   estricto, la condición es `>= DIAS_PRUEBA + 1`.
+2. Una prueba que vende no se cierra ni se propone terminar: simplemente deja de
+   estar «en prueba». Es coherente con el diseño (solo se pausa con `$0` de
+   ventas), pero no queda un registro explícito del resultado.
+3. `fechas_inicio_prueba` toma el `iniciar_prueba` más antiguo y
+   `terminar_prueba` deja la publicación fuera de prueba para siempre: no hay
+   segunda prueba por publicación. Es lo que pide el plan; se anota para que no
+   sorprenda al leer el historial.
+4. `_condicion_sigue` recalcula `items_en_prueba` por cada `pausar_fuga_30d`
+   abierta (O(n²) sobre 79 anuncios). Barato hoy; si la foto crece conviene
+   pasarlo como argumento.
+5. `construye_mapa` valida el orden `corte_baja < corte_sube` pero no un rango
+   (un `corte_baja` negativo se acepta). El único escritor es el CLI con
+   `ORBIT_DSN_ADMIN`, así que no es alcanzable desde la UI.
+6. `/cortes` suma dos consultas por carga (mapa y estado de las campañas
+   destino); medidas contra producción: `/cortes` responde en HTTP 200 con
+   218 105 bytes.
+7. La auditoría la hace la misma sesión que desplegó. Queda declarado arriba.
+
+Contexto previo, que se conserva: PR #845 (bloques A y B) se revisó en dos
+rondas, con 3 P1 corregidos en `45cdfb1d` y `5e424229` y **APROBADO** en la
+ronda 2; PR #846 (bloque C) quedó **APROBADO** sobre `e55dfdff`. Esta auditoría
+del conjunto es la que faltaba y no sustituye a esas dos.
 
 ## 1. Estado previo, en `READ ONLY` (`orbit_read`)
 
@@ -384,6 +474,29 @@ Amazon intacto, medido después del despliegue (`21:10` UTC):
 | `apply_queue` por estado | `applied 20`, `discarded 66`, `vetoed 4` (sin cambios) |
 | Ciclos Amazon de hoy | `amazon_us` `09:40:03Z` `done`, 0 decisiones; `amazon_mx` `09:41:02Z` `done`, 1 decisión (previos al despliegue) |
 
+### 7.6 Segundo ciclo: idempotencia
+
+Se corrió `meli-ads-evaluar` una segunda vez sobre los mismos datos para
+comprobar que el ciclo se puede repetir sin duplicar propuestas ni cerrar lo que
+acaba de abrir:
+
+```
+== Propuestas de Mercado Libre Ads (modo live) ==
+fecha_corte=2026-12-02 evaluacion_id=10
+propuestas=0 cierres=0 mediciones_14d=0
+exit=0
+```
+
+| Comprobación | Resultado |
+|---|---|
+| Evaluación `9` / `10` | `7` propuestas y `5` cierres / `0` y `0` |
+| Abiertas después de la `10` | `incluir_publicacion` 5, `iniciar_prueba` 1, `mover_campana` 1, `pausar_fuga_30d` 1, `subir_presupuesto` 1 |
+| Abiertas duplicadas por `(tipo, nivel, entidad, modo)` | `0` filas |
+
+Esto también respalda el punto de la auditoría sobre el índice único parcial:
+los cierres se escriben antes que las aperturas y una reapertura del mismo ciclo
+no choca.
+
 ## 8. Sin escritura a Mercado Libre y sin avisos
 
 - El ciclo solo insertó en `meli_ads_evaluacion` (`id=9`) y en
@@ -450,4 +563,8 @@ SELECT sum(budget) FROM v_meli_ads_campana_estado_actual WHERE status = 'active'
 SELECT sum(l.cost) FROM v_meli_ads_campana_latest l
   JOIN v_meli_ads_campana_estado_actual c ON c.campaign_id = l.campaign_id
  WHERE c.status = 'active' AND l.metric_date BETWEEN DATE '2026-11-26' AND DATE '2026-12-02';
+
+-- idempotencia del ciclo (7.6)
+SELECT tipo, nivel, entidad_id, modo, count(*) FROM meli_ads_propuesta
+ WHERE estado = 'abierta' GROUP BY tipo, nivel, entidad_id, modo HAVING count(*) > 1;
 ```
