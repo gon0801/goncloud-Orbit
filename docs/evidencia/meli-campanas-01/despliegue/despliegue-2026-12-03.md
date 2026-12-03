@@ -72,10 +72,11 @@ seguimiento):**
    que una prueba cuenta solo en el modo vigente; solo importaría al volver de
    `shadow` a `live`.
 2. `campanas.py:279`: `terminar_prueba` no cuenta como pausa para la espera de
-   90 días, así que una publicación pausada por fin de prueba puede proponerse
-   de nuevo de inmediato.
+   90 días; si una publicación pausada por fin de prueba vende por fuera de los
+   anuncios, se propone reactivarla de inmediato.
 3. `campanas_cierre.py:79`: las 5 `incluir_publicacion` viejas se cierran como
-   «ya no aplica» antes de revisar si el anuncio ya corre.
+   `destino_cambio` antes de revisar si el anuncio ya corre (pierde la medición
+   de 14 días si se activó antes del primer ciclo con mapa).
 4. Cupo de pruebas (`campanas.py:514-543`): divide entre 7 aunque falte un día
    de datos y las pruebas que ya corren no se descuentan hasta que el promedio
    de 7 días las refleja.
@@ -98,8 +99,8 @@ seguimiento):**
     pura.
 12. Un anuncio activo cuya campaña aparece sin estado podría recibir
     `mover_campana`, cuando la matriz pide esperar.
-13. Después del primer ciclo que cree tipos nuevos, la reversa de `0107` ya no
-    se podrá aplicar, y eso es lo esperado.
+13. Tras el primer ciclo que cree tipos nuevos, la reversa de `0107` ya no se
+    podrá aplicar (es lo esperado; hay que ajustar la expectativa del plan D.5).
 
 Nota de conciliación: el auditor citó «75.16 sin gastar contra 38.74 de
 referencia» con la foto de aquel momento; el ciclo real midió `38.9100` de gasto
@@ -521,11 +522,18 @@ que pasa de verdad, en este orden:
    reversa de la migración como pendiente asumido, o esperar a que el dueño
    decida qué pasa con esas propuestas.
 4. El esquema no bloquea el rollback de código: el código previo (`c079d5a7`)
-   **convive con el `CHECK` de 7 tipos**. `_aplicada` y `_condicion_sigue`
-   ignoran los tipos que no conocen (devuelven `None`, que conserva la
-   propuesta) y `etiqueta` cae a un texto humanizado para códigos sin entrada.
+   **convive con el `CHECK` de 7 tipos**. Frente a un `tipo` que no conoce,
+   `_aplicada` devuelve `(False, "", {})` (no lo da por aplicado) y solo
+   `_condicion_sigue` devuelve `None`; el efecto es el mismo, la propuesta se
+   queda abierta y no se cierra por accidente. `etiqueta` cae a un texto
+   humanizado para códigos sin entrada.
 5. El mapa, si hiciera falta deshacerlo, se revierte por el CLI
-   (`meli-campanas-mapa`), nunca con SQL a mano.
+   (`meli-campanas-mapa`), nunca con SQL a mano. Ojo: **tras `rollback.sh` ese
+   CLI ya no existe**, porque el código previo (`c079d5a7`) es anterior a MELI
+   CAMPANAS 01. El mapa no se pierde ni se corrompe: `proxima_config` parte de
+   `nuevo = dict(actual)` (copia la configuración completa) y conserva
+   `meli_campanas` intacto; solo queda sin escritor propio hasta volver a
+   desplegar el SHA con el CLI.
 
 ## 10. Consultas de la evidencia (reproducibles)
 
