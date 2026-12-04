@@ -216,14 +216,20 @@ destino de cada una sigue siendo el mismo (`CORE_PROFIT_ARRAS`, campaña
 ### 3.3 `grupo` en las propuestas nuevas
 
 Los ciclos no abrieron ninguna propuesta nueva (`propuestas=0`), así que
-no hay fila nueva que inspeccionar. El código desplegado sí escribe
-`grupo` en `valores_sugeridos` para las dos familias que lo requieren:
-`app/meli_ads/campanas.py` (`valores["grupo"] = destino.grupo`, en
-`incluir_publicacion` y en `mover_campana`) y `app/meli_ads/pruebas.py`
-(`"grupo": destino.grupo` en `iniciar_prueba` y `terminar_prueba`). Las
-abiertas heredadas de MELI CAMPANAS 01 que ya lo traen lo confirman
-(`15` a `20` con `"grupo":"alto"`); la `21`, abierta antes de este
-despliegue, no lo trae y no se toca.
+no hay fila nueva que inspeccionar. De las abiertas heredadas, en
+`valores_sugeridos` **solo la `15` (`mover_campana`) trae `grupo`**; de la
+`16` a la `20` (`incluir_publicacion`) y la `21` (`iniciar_prueba`) no lo
+traen porque se abrieron con el código de MELI CAMPANAS 01, antes de este
+despliegue. En `contexto`, en cambio, las siete (de la `15` a la `21`) sí
+traen `grupo` (ver §1.1).
+
+La escritura nueva de `grupo` en `valores_sugeridos` queda respaldada por
+el código desplegado, no por filas de producción: el diff contra
+`a0b02e6b` agrega `valores["grupo"] = destino.grupo` en
+`incluir_publicacion` (`app/meli_ads/campanas.py:495`; `mover_campana` ya
+lo traía) y `app/meli_ads/pruebas.py` escribe `"grupo": destino.grupo` en
+`iniciar_prueba` y `terminar_prueba`. Las filas abiertas de esta corrida
+no lo demuestran porque no hubo ninguna nueva.
 
 ### 3.4 Ninguna `pausar_fuga_30d` sobre una publicación en prueba
 
