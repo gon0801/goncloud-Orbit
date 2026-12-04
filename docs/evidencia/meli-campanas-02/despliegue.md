@@ -228,7 +228,7 @@ el código desplegado, no por filas de producción: el diff contra
 `a0b02e6b` agrega `valores["grupo"] = destino.grupo` en
 `incluir_publicacion` (`app/meli_ads/campanas.py:495`; `mover_campana` ya
 lo traía) y `app/meli_ads/pruebas.py` escribe `"grupo": destino.grupo` en
-`iniciar_prueba` y `terminar_prueba`. Las filas abiertas de esta corrida
+`iniciar_prueba` (`propuesta_prueba`). Las filas abiertas de esta corrida
 no lo demuestran porque no hubo ninguna nueva.
 
 ### 3.4 Ninguna `pausar_fuga_30d` sobre una publicación en prueba
