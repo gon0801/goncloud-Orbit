@@ -346,6 +346,20 @@ def _grupo_objetivo(mapa: Mapa, anuncio: Anuncio, margen: Decimal) -> Grupo:
     return "alto" if margen >= mapa.corte_sube else "medio"
 
 
+def _espera_destino(entrada: Entrada, item_id: str, grupo: Grupo, target: str) -> Destino:
+    """Espera cuando la campana destino no prueba que este activa.
+
+    Si la campana destino EXISTE en la foto con `status` nulo, el motivo es
+    `dato_faltante` (indeterminado): no se mueve ni se cierra nada (regla 3,
+    misma ley que el detalle 12 para la campana actual). Si falta de la foto o
+    esta pausada, queda `campana_destino_no_activa`, como manda la matriz.
+    """
+    campana = _campana_de(entrada, target)
+    if campana is not None and campana.status is None:
+        return Destino(item_id, grupo, target, "dato_faltante", "esperar")
+    return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+
+
 def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
     """Clasifica una publicacion: grupo, campana destino, motivo y accion."""
     item_id = anuncio.item_id
@@ -373,7 +387,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
         if anuncio.campaign_id == target:
             return Destino(item_id, grupo, target, "ya_en_campana", "se_queda")
         if not _activa(entrada, target):
-            return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+            return _espera_destino(entrada, item_id, grupo, target)
         return Destino(item_id, grupo, target, "grupo_distinto", "mover")
     req = requisitos(entrada, anuncio)
     if req.rechazo is not None:
@@ -390,7 +404,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
     grupo = _grupo_objetivo(mapa, anuncio, req.margen)
     target = mapa.campana_de(grupo)
     if not _activa(entrada, target):
-        return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+        return _espera_destino(entrada, item_id, grupo, target)
     if req.ordenes >= 1:
         accion = "activar_aqui" if anuncio.campaign_id == target else "mover_y_activar"
         return Destino(item_id, grupo, target, "lista_para_activar", accion)

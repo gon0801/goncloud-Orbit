@@ -1849,6 +1849,67 @@ def test_campana_sin_estado_hace_esperar_y_conserva_mover():
     assert detectar_cierres(con_abierta) == ()
 
 
+def test_campana_destino_sin_estado_conserva_mover_iniciar_e_incluir():
+    """P2 de revision: campana DESTINO con `status` nulo = dato faltante (regla 3)."""
+    from app.meli_ads.politica import detectar_cierres
+
+    campanas_estado = (
+        _campana_pura("C_ALTO", status=None, dias=_dias(cost="0")),
+        _campana_pura("C_MEDIO", dias=_dias(cost="0")),
+    )
+
+    def abierta(id_propuesta: int, tipo: str, entidad_id: str) -> PropuestaAbierta:
+        return PropuestaAbierta(
+            id=id_propuesta,
+            tipo=tipo,
+            nivel="item",
+            entidad_id=entidad_id,
+            modo="shadow",
+            abierta_el=AHORA,
+            valores_sugeridos={
+                "ad_status": "active",
+                "campaign_id": "C_ALTO",
+                "grupo": "alto",
+            },
+        )
+
+    activo = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_MEDIO"),),
+        margenes={"MLM1": Decimal("45")},
+        abiertas=(abierta(1, "mover_campana", "MLM1"),),
+    )
+    assert detectar_cierres(activo) == ()
+    assert "mover_campana:MLM1" not in _propuestas(activo)
+
+    sin_ventas = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(
+            _anuncio_puro(
+                "MLM2", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM2": Decimal("45")},
+        ordenes_90d={"MLM2": 0},
+        abiertas=(abierta(2, "iniciar_prueba", "MLM2"),),
+    )
+    assert detectar_cierres(sin_ventas) == ()
+    assert "iniciar_prueba:MLM2" not in _propuestas(sin_ventas)
+
+    con_venta = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(
+            _anuncio_puro(
+                "MLM3", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM3": Decimal("45")},
+        ordenes_90d={"MLM3": 1},
+        abiertas=(abierta(3, "incluir_publicacion", "MLM3"),),
+    )
+    assert detectar_cierres(con_venta) == ()
+
+
 def _importa_ciclo():
     from app.meli_ads.ciclo import ejecutar_ciclo_meli_ads
 
