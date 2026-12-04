@@ -499,6 +499,14 @@ no choca.
 No se ejecutó: ninguna comprobación crítica falló. Si hiciera falta, esto es lo
 que pasa de verdad, en este orden:
 
+> **Expectativa corregida (MELI CAMPANAS 02, detalle 13).** Después del primer
+> ciclo que cree un tipo nuevo, la reversa de `0107` ya no se puede aplicar y
+> **eso es lo esperado**: la marcha atrás es solo de código con
+> `rollback.sh` y el `CHECK` ampliado se queda. El código anterior es
+> compatible con ese `CHECK` (no crea esos tipos) y deja abiertas, sin
+> tocarlas, las propuestas de tipos que no conoce. Lo que sigue describe ese
+> estado tal como quedó en la corrida.
+
 1. `MOTOR_SHA=29925be61531f1d3040e0214655fb0ed6c180660 bash tools/despliegue/rollback.sh`
    restaura el código (con rebuild y `/health`), el bloque de cron, los
    interruptores anotados y `despliegue/sha` a `c079d5a7`. **Pero además

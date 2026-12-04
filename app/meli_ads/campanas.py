@@ -13,16 +13,15 @@ Mapa configurado e ilegible = `Entrada.mapa_disponible = False`: motivo
 cierres observados viven en `app.meli_ads.campanas_cierre`, tambien puros.
 
 Reglas (diseno, secciones 6 y 7): histeresis 40/36; una publicacion que no
-corre se mueve en cuanto es elegible y una que corre como maximo cada 30 dias;
-la prueba usa `CLICS_PRUEBA = 260`, 10 dias de maduracion con el dia en curso
-descartado, `$0` confirmado contra el agregado 30d del API, una sola prueba por
-publicacion y la fuga no aplica mientras esta en prueba.
+corre se mueve en cuanto es elegible y una que corre como maximo cada 30 dias.
+La prueba de publicaciones sin ventas (260 clics, 10 dias de maduracion, `$0`
+confirmado contra el agregado 30d del API, una sola prueba por publicacion) vive
+en `app.meli_ads.pruebas`; aqui solo se elige a quien aplica.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -38,16 +37,9 @@ Accion = Literal[
     "activar_aqui", "mover_y_activar", "mover", "se_queda", "esperar", "prueba", "fuera"
 ]
 
-# Numeros con procedencia (seccion 6; una sola fuente por numero). 260 clics:
-# lo que necesita una publicacion que convierte como la mediana de las que ya
-# venden (1 venta cada 86 clics) para vender al menos una vez con 95 % de
-# probabilidad (`docs/evidencia/meli-campanas-01/prueba.out.txt`).
-CLICS_PRUEBA = 260
-DIAS_PRUEBA = 10  # regla 6: 10 dias cerrados, el dia en curso descartado
-DIAS_REFERENCIA_GASTO = 60
-DIAS_GASTO_SIN_USAR = 7
+# Numeros con procedencia (seccion 6; una sola fuente por numero). La logica de
+# la prueba (gasto, cupo, inicios, cierre) vive en `app.meli_ads.pruebas`.
 DIAS_ENTRE_MOVIMIENTOS = 30
-MAX_PRUEBAS_ABIERTAS = 3
 TOPE_ANUNCIOS_CAMPANA = 30
 HISTERESIS_SUBE = Decimal("40")
 HISTERESIS_BAJA = Decimal("36")
@@ -62,6 +54,31 @@ DIAS_COOLDOWN_APLICADA = 14
 CIERRE_DESCARTE = "descartada"
 CIERRE_APLICADA = "aplicada_observada"
 TIPOS_CAMPANA = ("mover_campana", "iniciar_prueba", "terminar_prueba")
+
+# Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
+# desfase con el API). UNICO dueno (detalle 9 de MELI CAMPANAS 02): `politica`
+# y `campanas_cierre` lo importan de aqui. Una propuesta abierta NO caduca por
+# estos motivos (regla 3).
+MOTIVOS_INDETERMINADOS = frozenset(
+    {
+        "margen_no_disponible",
+        "margen_campana_no_disponible",
+        "margen_publicacion_no_disponible",
+        "catalogo_no_disponible",
+        "ledger_no_disponible",
+        "historial_no_disponible",
+        "mapa_no_disponible",
+        "gasto_referencia_no_disponible",
+        "sin_confirmacion_api",
+        "sin_contraste_api",
+        "desfase_api_gasto",
+        "desfase_api_ventas",
+        "dato_faltante",
+        "cobertura_insuficiente",
+        "cobertura_margen_baja",
+        "semana_incompleta",
+    }
+)
 
 
 def _texto(valor: Decimal) -> str:
@@ -206,6 +223,27 @@ def _nombre(entrada: Entrada, campaign_id: str | None) -> str:
     return (campana.nombre if campana is not None and campana.nombre else campaign_id) or "?"
 
 
+def _campana_actual(entrada: Entrada, anuncio: Anuncio, destino: Destino | None) -> str | None:
+    """Nombre real de la campana donde corre el anuncio, si hay que moverlo.
+
+    MELI CAMPANAS 02 (detalle 10): solo se guarda cuando las cuatro condiciones
+    se cumplen: no es `idle`, su `campaign_id` existe y es distinto del destino,
+    la campana esta en la foto y tiene nombre no vacio. Asi nunca se muestra el
+    numero de una campana fantasma (`301621274`).
+    """
+    if destino is None or destino.campaign_id is None or anuncio.campaign_id is None:
+        return None
+    if anuncio.ad_status == "idle":
+        return None
+    if anuncio.campaign_id == destino.campaign_id:
+        return None
+    campana = _campana_de(entrada, anuncio.campaign_id)
+    if campana is None:
+        return None
+    nombre = (campana.nombre or "").strip()
+    return nombre or None
+
+
 def _activa(entrada: Entrada, campaign_id: str | None) -> bool:
     campana = _campana_de(entrada, campaign_id)
     return campana is not None and campana.status == "active"
@@ -272,11 +310,18 @@ def requisitos(entrada: Entrada, anuncio: Anuncio) -> Requisitos:
 
 
 def _vencida(entrada: Entrada, item_id: str) -> bool:
-    """Anti-ping-pong de 90 dias: pausada por fuga o margen."""
+    """Anti-ping-pong de 90 dias: pausada por fuga, margen o fin de prueba.
+
+    MELI CAMPANAS 02 (detalle 2): `terminar_prueba` tambien cuenta como pausa,
+    pero solo en `aplicada_observada`: un descarte no fue una pausa.
+    """
     for cierre in entrada.cierres_recientes:
         if cierre.entidad_id != item_id:
             continue
-        if cierre.tipo not in ("pausar_fuga_30d", "ajustar_acos_margen"):
+        es_pausa = cierre.tipo in ("pausar_fuga_30d", "ajustar_acos_margen") or (
+            cierre.tipo == "terminar_prueba" and cierre.estado == CIERRE_APLICADA
+        )
+        if not es_pausa:
             continue
         if (entrada.fecha_corte - cierre.cerrada_el).days < ANTI_PINGPONG_DIAS:
             return True
@@ -301,12 +346,32 @@ def _grupo_objetivo(mapa: Mapa, anuncio: Anuncio, margen: Decimal) -> Grupo:
     return "alto" if margen >= mapa.corte_sube else "medio"
 
 
+def _espera_destino(entrada: Entrada, item_id: str, grupo: Grupo, target: str) -> Destino:
+    """Espera cuando la campana destino no prueba que este activa.
+
+    Si la campana destino EXISTE en la foto con `status` nulo, el motivo es
+    `dato_faltante` (indeterminado): no se mueve ni se cierra nada (regla 3,
+    misma ley que el detalle 12 para la campana actual). Si falta de la foto o
+    esta pausada, queda `campana_destino_no_activa`, como manda la matriz.
+    """
+    campana = _campana_de(entrada, target)
+    if campana is not None and campana.status is None:
+        return Destino(item_id, grupo, target, "dato_faltante", "esperar")
+    return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+
+
 def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
     """Clasifica una publicacion: grupo, campana destino, motivo y accion."""
     item_id = anuncio.item_id
     if anuncio.ad_status == "active":
-        if _campana_de(entrada, anuncio.campaign_id) is None:
+        campana_actual = _campana_de(entrada, anuncio.campaign_id)
+        if campana_actual is None:
             return Destino(item_id, None, None, "campana_desconocida", "esperar")
+        if campana_actual.status is None:
+            # MELI CAMPANAS 02 (detalle 12): una campana sin estado no prueba
+            # que el anuncio este detenido. La matriz pide esperar (dato
+            # faltante = indeterminado: no se mueve ni se cierra nada).
+            return Destino(item_id, None, None, "dato_faltante", "esperar")
         margen = entrada.margenes.get(item_id) if entrada.margen_disponible else None
         if margen is None:
             motivo = (
@@ -322,7 +387,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
         if anuncio.campaign_id == target:
             return Destino(item_id, grupo, target, "ya_en_campana", "se_queda")
         if not _activa(entrada, target):
-            return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+            return _espera_destino(entrada, item_id, grupo, target)
         return Destino(item_id, grupo, target, "grupo_distinto", "mover")
     req = requisitos(entrada, anuncio)
     if req.rechazo is not None:
@@ -339,7 +404,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
     grupo = _grupo_objetivo(mapa, anuncio, req.margen)
     target = mapa.campana_de(grupo)
     if not _activa(entrada, target):
-        return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
+        return _espera_destino(entrada, item_id, grupo, target)
     if req.ordenes >= 1:
         accion = "activar_aqui" if anuncio.campaign_id == target else "mover_y_activar"
         return Destino(item_id, grupo, target, "lista_para_activar", accion)
@@ -409,18 +474,25 @@ def incluir_publicacion(
     if destino is not None and not _activa(entrada, destino.campaign_id):
         return None, "campana_destino_no_activa"
     campana = None if destino is None else _nombre(entrada, destino.campaign_id)
+    campana_actual = _campana_actual(entrada, anuncio, destino)
+    accion_humana = "Activa esta publicacion en Mercado Libre Ads"
+    if campana_actual is not None:
+        accion_humana = f"Muevela a la campana {campana} y activala en Mercado Libre Ads"
     contexto: dict[str, Any] = {
         "margen_pct": str(req.margen),
         "ordenes_90d": req.ordenes,
         "stock": anuncio.stock,
         "permalink": anuncio.permalink,
     }
+    if campana_actual is not None:
+        contexto["campana_actual"] = campana_actual
     valores: dict[str, Any] = {"ad_status": "active"}
     if destino is not None:
         contexto.update(
             {"campana_id": destino.campaign_id, "campana": campana, "grupo": destino.grupo}
         )
         valores["campaign_id"] = destino.campaign_id
+        valores["grupo"] = destino.grupo
     resumen = (
         f"Publicacion activa con stock {anuncio.stock} y margen {req.margen} %:"
         f" {req.ordenes} ordenes en 90 dias y sin publicidad."
@@ -432,7 +504,7 @@ def incluir_publicacion(
             "incluir_publicacion",
             anuncio,
             titulo=f"Activar publicacion: {anuncio.titulo or anuncio.item_id}",
-            accion_humana="Activa esta publicacion en Mercado Libre Ads",
+            accion_humana=accion_humana,
             resumen=resumen,
             dinero=None,
             snapshot={
@@ -498,187 +570,11 @@ def propuesta_mover(
     )
 
 
-def gasto_referencia(entrada: Entrada) -> Decimal | None:
-    costes = [
-        dia.cost
-        for anuncio in entrada.anuncios
-        for dia in anuncio.dias_60
-        if dia.prints is not None and dia.prints > 0 and dia.cost is not None
-    ]
-    if not costes:
-        return None
-    mediana = statistics.median(costes)
-    return None if mediana <= 0 else mediana
-
-
-def presupuesto_sin_gastar(entrada: Entrada) -> Decimal | None:
-    activas = [campana for campana in entrada.campanas if campana.status == "active"]
-    if not activas or any(campana.budget is None for campana in activas):
-        return None
-    desde = entrada.fecha_corte - dt.timedelta(days=DIAS_GASTO_SIN_USAR - 1)
-    gasto = Decimal(0)
-    observado = False
-    for campana in activas:
-        for dia in campana.dias:
-            if desde <= dia.fecha <= entrada.fecha_corte and dia.cost is not None:
-                gasto += dia.cost
-                observado = True
-    if not observado:
-        return None
-    total = sum((campana.budget for campana in activas if campana.budget is not None), Decimal(0))
-    return total - gasto / Decimal(DIAS_GASTO_SIN_USAR)
-
-
-def cupo_pruebas(
-    entrada: Entrada, prueba_abiertas: int, gasto_ref: Decimal | None
-) -> tuple[int | None, str | None]:
-    if gasto_ref is None or gasto_ref <= 0:
-        return None, "gasto_referencia_no_disponible"
-    libre = presupuesto_sin_gastar(entrada)
-    if libre is None:
-        return None, "dato_faltante"
-    por_presupuesto = 0 if libre <= 0 else int(libre // gasto_ref)
-    # Una prueba abierta ya reclama su lugar del presupuesto (aun no gasta).
-    cupos = max(0, min(MAX_PRUEBAS_ABIERTAS, por_presupuesto) - prueba_abiertas)
-    return cupos, None if cupos > 0 else "sin_presupuesto_libre"
-
-
-def contribucion_prueba(entrada: Entrada, anuncio: Anuncio) -> Decimal:
-    contribucion = entrada.contribuciones_mxn.get(anuncio.item_id)
-    if contribucion is not None:
-        return contribucion
-    return entrada.margenes.get(anuncio.item_id) or Decimal(0)
-
-
 def activos_en_campana(entrada: Entrada, campaign_id: str) -> int:
     return sum(
         1
         for anuncio in entrada.anuncios
         if anuncio.ad_status == "active" and anuncio.campaign_id == campaign_id
-    )
-
-
-def propuesta_prueba(
-    entrada: Entrada,
-    anuncio: Anuncio,
-    destino: Destino,
-    margen: Decimal,
-    gasto_ref: Decimal,
-) -> PropuestaNueva:
-    campana = _nombre(entrada, destino.campaign_id)
-    return _propuesta(
-        "iniciar_prueba",
-        anuncio,
-        titulo=f"Probar publicacion sin ventas: {anuncio.titulo or anuncio.item_id}",
-        accion_humana=f"Activa esta publicacion en la campana {campana} en Mercado Libre Ads",
-        resumen=(
-            f"No vendio en 90 dias, tiene stock {anuncio.stock} y margen {margen} %:"
-            " hay presupuesto sin usar."
-        ),
-        dinero=_q(gasto_ref),
-        snapshot={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "catalogo_estado": anuncio.catalogo_estado,
-            "stock": anuncio.stock,
-        },
-        valores={"ad_status": "active", "campaign_id": destino.campaign_id},
-        contexto={
-            "margen_pct": str(margen),
-            "stock": anuncio.stock,
-            "contribucion_mxn": _texto(contribucion_prueba(entrada, anuncio)),
-            "gasto_referencia_dia": _texto(gasto_ref),
-            "campana_id": destino.campaign_id,
-            "campana": campana,
-            "grupo": destino.grupo,
-            "permalink": anuncio.permalink,
-        },
-    )
-
-
-def fechas_inicio_prueba(entrada: Entrada) -> dict[str, dt.date]:
-    fechas: dict[str, dt.date] = {}
-    for fila in entrada.historial_pruebas:
-        if fila.tipo != "iniciar_prueba" or fila.estado != CIERRE_APLICADA or fila.dia is None:
-            continue
-        previa = fechas.get(fila.entidad_id)
-        if previa is None or fila.dia < previa:
-            fechas[fila.entidad_id] = fila.dia
-    return fechas
-
-
-def _vendio(entrada: Entrada, anuncio: Anuncio, *, desde: bool = False) -> bool:
-    if (entrada.ordenes_90d.get(anuncio.item_id) or 0) > 0:
-        return True
-    dias = anuncio.dias_prueba if desde else anuncio.dias
-    for dia in dias:
-        if dia.total_amount is not None and dia.total_amount > 0:
-            return True
-    return anuncio.total_amount_30d_api is not None and anuncio.total_amount_30d_api > 0
-
-
-def items_en_prueba(entrada: Entrada) -> frozenset[str]:
-    iniciadas = fechas_inicio_prueba(entrada)
-    terminadas = {
-        fila.entidad_id
-        for fila in entrada.historial_pruebas
-        if fila.tipo == "terminar_prueba" and fila.estado == CIERRE_APLICADA
-    }
-    en_prueba: set[str] = set()
-    for item_id in iniciadas:
-        anuncio = anuncio_de(entrada, item_id)
-        if item_id in terminadas:
-            continue
-        if anuncio is not None and _vendio(entrada, anuncio, desde=True):
-            continue
-        en_prueba.add(item_id)
-    return frozenset(en_prueba)
-
-
-def evalua_terminar(entrada: Entrada, anuncio: Anuncio) -> EvaluacionTerminar:
-    if not entrada.ledger_disponible:
-        return EvaluacionTerminar(None, "ledger_no_disponible")
-    inicio = fechas_inicio_prueba(entrada).get(anuncio.item_id)
-    if inicio is None:
-        return EvaluacionTerminar(None, "historial_no_disponible")
-    filas = anuncio.dias_prueba
-    if any(fila.clicks is None or fila.cost is None for fila in filas):
-        return EvaluacionTerminar(None, "historial_no_disponible")
-    clics = sum((fila.clicks or 0 for fila in filas), 0)
-    cost = sum((fila.cost for fila in filas if fila.cost is not None), Decimal(0))
-    if _vendio(entrada, anuncio, desde=True):
-        return EvaluacionTerminar(False, "vendio", clics, _q(cost))
-    if clics < CLICS_PRUEBA:
-        return EvaluacionTerminar(False, "pocos_clics", clics, _q(cost))
-    if (entrada.fecha_corte - inicio).days + 1 < DIAS_PRUEBA:
-        return EvaluacionTerminar(False, "prueba_joven", clics, _q(cost))
-    if anuncio.total_amount_30d_api is None:
-        return EvaluacionTerminar(None, "sin_confirmacion_api", clics, _q(cost))
-    if anuncio.total_amount_30d_api > 0:
-        return EvaluacionTerminar(False, "vendio", clics, _q(cost))
-    return EvaluacionTerminar(True, "clics_sin_venta", clics, _q(cost))
-
-
-def propuesta_terminar(
-    entrada: Entrada, anuncio: Anuncio, evaluacion: EvaluacionTerminar
-) -> PropuestaNueva:
-    inicio = fechas_inicio_prueba(entrada).get(anuncio.item_id)
-    return _propuesta(
-        "terminar_prueba",
-        anuncio,
-        titulo=f"Terminar prueba sin ventas: {anuncio.titulo or anuncio.item_id}",
-        accion_humana="Pausa este anuncio en Mercado Libre Ads",
-        resumen=f"Recibio {evaluacion.clics} clics desde el inicio de la prueba y no vendio.",
-        dinero=evaluacion.cost,
-        snapshot={"ad_status": anuncio.ad_status, "campaign_id": anuncio.campaign_id},
-        valores={"ad_status": "paused"},
-        contexto={
-            "clics_prueba": evaluacion.clics,
-            "cost_prueba": None if evaluacion.cost is None else str(evaluacion.cost),
-            "iniciada_el": None if inicio is None else inicio.isoformat(),
-            "campana": _nombre(entrada, anuncio.campaign_id),
-            "campana_id": anuncio.campaign_id,
-        },
     )
 
 
@@ -716,40 +612,6 @@ def _mapa_ilegible(entrada: Entrada) -> dict[str, str]:
     return motivos
 
 
-def _selecciona_pruebas(
-    entrada: Entrada,
-    candidatas: Sequence[tuple[Decimal, str, PropuestaNueva, str]],
-    pruebas_abiertas: int,
-) -> tuple[list[PropuestaNueva], dict[str, str]]:
-    motivos: dict[str, str] = {}
-    gasto_ref = gasto_referencia(entrada)
-    cupos, motivo_cupo = cupo_pruebas(entrada, pruebas_abiertas, gasto_ref)
-    elegidas: list[PropuestaNueva] = []
-    if not candidatas:
-        return elegidas, motivos
-    if cupos is None:
-        for _contrib, item_id, _propuesta, _campana in candidatas:
-            motivos[f"iniciar_prueba:{item_id}"] = motivo_cupo or "dato_faltante"
-        return elegidas, motivos
-    usados: dict[str, int] = {}
-    for _contrib, item_id, propuesta, campaign_id in sorted(
-        candidatas, key=lambda fila: (-fila[0], fila[1])
-    ):
-        clave = f"iniciar_prueba:{item_id}"
-        if cupos <= 0:
-            motivos[clave] = "sin_presupuesto_libre"
-            continue
-        activos = activos_en_campana(entrada, campaign_id) + usados.get(campaign_id, 0)
-        if activos >= TOPE_ANUNCIOS_CAMPANA:
-            motivos[clave] = "tope_campana"
-            continue
-        motivos.pop(clave, None)
-        elegidas.append(propuesta)
-        usados[campaign_id] = usados.get(campaign_id, 0) + 1
-        cupos -= 1
-    return elegidas, motivos
-
-
 def _reglas_anuncio(
     entrada: Entrada,
     anuncio: Anuncio,
@@ -763,6 +625,8 @@ def _reglas_anuncio(
     motivos: dict[str, str],
 ) -> None:
     """Inclusion, movimiento y prueba de UNA publicacion (motivos incluidos)."""
+    from app.meli_ads import pruebas
+
     item_id = anuncio.item_id
     clave = ("incluir_publicacion", "item", item_id)
     if destino.accion in ("activar_aqui", "mover_y_activar"):
@@ -793,7 +657,11 @@ def _reglas_anuncio(
     else:
         propuestas.append(propuesta_mover(entrada, anuncio, destino, margen))
     clave_prueba = ("iniciar_prueba", "item", item_id)
-    if destino.accion != "prueba":
+    if not entrada.historial_disponible:
+        # Detalle 7: sin historial legible la regla se abstiene y ninguna
+        # abierta de prueba se cierra.
+        motivos[f"iniciar_prueba:{item_id}"] = "historial_no_disponible"
+    elif destino.accion != "prueba":
         motivo = "prueba_ya_hecha" if item_id in fechas_prueba else destino.motivo
         motivos[f"iniciar_prueba:{item_id}"] = motivo
     elif clave_prueba in abiertas:
@@ -807,15 +675,15 @@ def _reglas_anuncio(
     elif margen is None:
         motivos[f"iniciar_prueba:{item_id}"] = "margen_no_disponible"
     else:
-        gasto = gasto_referencia(entrada)
+        gasto = pruebas.gasto_referencia(entrada)
         if gasto is None:
             motivos[f"iniciar_prueba:{item_id}"] = "gasto_referencia_no_disponible"
         else:
             candidatas_prueba.append(
                 (
-                    contribucion_prueba(entrada, anuncio),
+                    pruebas.contribucion_prueba(entrada, anuncio),
                     item_id,
-                    propuesta_prueba(entrada, anuncio, destino, margen, gasto),
+                    pruebas.propuesta_prueba(entrada, anuncio, destino, margen, gasto),
                     destino.campaign_id or "",
                 )
             )
@@ -831,10 +699,17 @@ def _con_mapa(
     fechas_prueba: Mapping[str, dt.date],
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Reglas con el mapa vigente: inclusion, movimiento y pruebas."""
+    from app.meli_ads import pruebas
+
     propuestas: list[PropuestaNueva] = []
     motivos: dict[str, str] = {}
     candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]] = []
     candidatas_prueba: list[tuple[Decimal, str, PropuestaNueva, str]] = []
+    # MELI CAMPANAS 02 (detalle 5, diseno 6.5): si el grupo alto pasa de 30
+    # anuncios activos se anota la senal de estructura, sin abrir propuesta ni
+    # aviso. `/cortes` y `evaluacion_como_json` la aceptan como una clave mas.
+    if activos_en_campana(entrada, mapa.alto) > TOPE_ANUNCIOS_CAMPANA:
+        motivos[f"senal_estructura:{mapa.alto}"] = "grupo_alto_mas_de_30"
     destinos = {destino.item_id: destino for destino in asignar(entrada, mapa)}
     for anuncio in entrada.anuncios:
         _reglas_anuncio(
@@ -857,8 +732,10 @@ def _con_mapa(
         motivos.pop(f"incluir_publicacion:{item_id}", None)
     for item_id, motivo in fuera.items():
         motivos[f"incluir_publicacion:{item_id}"] = motivo
-    pruebas, motivos_prueba = _selecciona_pruebas(entrada, candidatas_prueba, pruebas_abiertas)
-    propuestas.extend(pruebas)
+    pruebas_elegidas, motivos_prueba = pruebas.selecciona_pruebas(
+        entrada, candidatas_prueba, pruebas_abiertas
+    )
+    propuestas.extend(pruebas_elegidas)
     motivos.update(motivos_prueba)
     for item_id in sorted(en_prueba):
         clave = ("terminar_prueba", "item", item_id)
@@ -870,9 +747,9 @@ def _con_mapa(
         elif anuncio is None or anuncio.ad_status != "active":
             motivos[f"terminar_prueba:{item_id}"] = "anuncio_no_activo"
         else:
-            evaluacion = evalua_terminar(entrada, anuncio)
+            evaluacion = pruebas.evalua_terminar(entrada, anuncio)
             if evaluacion.propone:
-                propuestas.append(propuesta_terminar(entrada, anuncio, evaluacion))
+                propuestas.append(pruebas.propuesta_terminar(entrada, anuncio, evaluacion))
             else:
                 motivos[f"terminar_prueba:{item_id}"] = evaluacion.motivo
     return propuestas, motivos
@@ -885,6 +762,8 @@ def reglas(
     pruebas_abiertas: int,
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Propuestas de campana y motivos, segun el mapa vigente."""
+    from app.meli_ads import pruebas
+
     if not entrada.mapa_disponible:
         return [], _mapa_ilegible(entrada)
     if entrada.mapa is None:
@@ -895,6 +774,6 @@ def reglas(
         abiertas,
         incluir_abiertas,
         pruebas_abiertas,
-        items_en_prueba(entrada),
-        fechas_inicio_prueba(entrada),
+        pruebas.items_en_prueba(entrada),
+        pruebas.inicios_prueba(entrada.historial_pruebas),
     )

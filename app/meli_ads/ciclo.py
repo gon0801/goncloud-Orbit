@@ -36,7 +36,7 @@ import psycopg
 from psycopg.types.json import Json
 
 from app.dia_cerrado import dia_local, fin_del_dia
-from app.meli_ads import campanas, politica
+from app.meli_ads import campanas, politica, pruebas
 from app.meli_ads.modo import SQL_CANDADO_MODO, modo_vigente
 
 FUENTE_INGESTA = "meli_ads_detalle"
@@ -184,6 +184,7 @@ SELECT tipo, entidad_id, estado,
   FROM meli_ads_propuesta
  WHERE tipo IN ('iniciar_prueba', 'terminar_prueba')
    AND estado <> 'abierta' AND cerrada_el IS NOT NULL
+   AND modo = %s
  ORDER BY entidad_id, cerrada_el, id
 """
 _SQL_SETTINGS = "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
@@ -312,27 +313,17 @@ def _lee_mapa(conn: psycopg.Connection) -> tuple[campanas.Mapa | None, bool]:
 
 
 def _lee_historial_pruebas(
-    conn: psycopg.Connection,
+    conn: psycopg.Connection, modo: str
 ) -> tuple[campanas.PruebaHistorial, ...]:
-    """Todos los cierres de prueba, SIN el corte de 90 dias de los cierres."""
+    """Todos los cierres de prueba del modo vigente, SIN el corte de 90 dias.
+
+    MELI CAMPANAS 02 (detalle 1): una prueba solo cuenta en el modo donde
+    ocurrio; al volver de `shadow` a `live` no arrastra el historial de shadow.
+    """
     return tuple(
         campanas.PruebaHistorial(tipo=fila[0], entidad_id=fila[1], estado=fila[2], dia=fila[3])
-        for fila in conn.execute(_SQL_HISTORIAL_PRUEBAS)
+        for fila in conn.execute(_SQL_HISTORIAL_PRUEBAS, (modo,))
     )
-
-
-def _inicios_prueba(
-    historial: tuple[campanas.PruebaHistorial, ...],
-) -> dict[str, dt.date]:
-    """Inicio observado por publicacion (el mas antiguo de sus `iniciar_prueba`)."""
-    inicios: dict[str, dt.date] = {}
-    for fila in historial:
-        if fila.tipo != "iniciar_prueba" or fila.estado != "aplicada_observada" or fila.dia is None:
-            continue
-        previo = inicios.get(fila.entidad_id)
-        if previo is None or fila.dia < previo:
-            inicios[fila.entidad_id] = fila.dia
-    return inicios
 
 
 def _lee_dias_prueba(
@@ -370,9 +361,20 @@ def _lee_entrada(
     metricas_campana = _metricas(conn, _SQL_METRICAS_CAMPANA, desde_contexto, fecha_corte)
     metricas_anuncio = _metricas(conn, _SQL_METRICAS_ANUNCIO, desde_contexto, fecha_corte)
     mapa, mapa_disponible = _lee_mapa(conn)
-    historial_pruebas = _lee_historial_pruebas(conn)
-    inicios_prueba = _inicios_prueba(historial_pruebas)
-    dias_prueba = _lee_dias_prueba(conn, inicios_prueba, fecha_corte)
+    # MELI CAMPANAS 02 (detalle 7): el historial y los dias de prueba van en un
+    # savepoint. Si la lectura falla, el ROLLBACK ocurre al salir del `with`
+    # (ANTES del `except`) y la misma `conn` sigue usable para el resto del
+    # ciclo, que corre con `historial_no_disponible`.
+    historial_disponible = True
+    try:
+        with conn.transaction():
+            historial_pruebas = _lee_historial_pruebas(conn, modo)
+            inicios_prueba = pruebas.inicios_prueba(historial_pruebas)
+            dias_prueba = _lee_dias_prueba(conn, inicios_prueba, fecha_corte)
+    except psycopg.Error:
+        historial_pruebas = ()
+        dias_prueba = {}
+        historial_disponible = False
 
     budgets: dict[str, dict[dt.date, Decimal]] = {}
     for campaign_id, dia, budget in conn.execute(_SQL_BUDGET_HISTORICO, (desde, fecha_corte)):
@@ -477,6 +479,7 @@ def _lee_entrada(
         mapa=mapa,
         mapa_disponible=mapa_disponible,
         historial_pruebas=historial_pruebas,
+        historial_disponible=historial_disponible,
     )
 
 

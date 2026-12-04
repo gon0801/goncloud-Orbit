@@ -24,25 +24,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from app.meli_ads import campanas
+from app.meli_ads import campanas, pruebas
 
 if TYPE_CHECKING:
     from app.meli_ads.politica import Entrada, PropuestaAbierta
 
 CIERRE_APLICADA = "aplicada_observada"
 OBSOLETA = "obsoleta"
-MOTIVOS_INDETERMINADOS = frozenset(
-    {
-        "margen_no_disponible",
-        "margen_publicacion_no_disponible",
-        "catalogo_no_disponible",
-        "ledger_no_disponible",
-        "historial_no_disponible",
-        "mapa_no_disponible",
-        "gasto_referencia_no_disponible",
-        "dato_faltante",
-    }
-)
+ACCIONES_INCLUSION = ("activar_aqui", "mover_y_activar")
 
 
 @dataclass(frozen=True)
@@ -72,38 +61,62 @@ def _destino_cambio(propuesta: PropuestaAbierta, mapa: campanas.Mapa) -> bool:
     return pedida != mapa.alto and pedida != mapa.medio
 
 
+def _cierre_destino(
+    entrada: Entrada,
+    propuesta: PropuestaAbierta,
+    anuncio,
+    mapa: campanas.Mapa,
+    acciones: tuple[str, ...],
+) -> Observacion | None:
+    """Cierra una abierta si el destino de HOY ya no es el que pidio (detalle 8).
+
+    Se calcula con la foto de hoy, despues de las revisiones de "ya corre" y de
+    `_destino_cambio`. Un motivo indeterminado conserva la propuesta (regla 3).
+    Si la accion sigue siendo la misma pero la campana es otra, caduca por
+    `destino_cambio`; si la accion ya no es esa, por `condicion_ya_no_se_cumple`.
+    """
+    destino = campanas.destino_de(entrada, mapa, anuncio)
+    if destino.motivo in campanas.MOTIVOS_INDETERMINADOS:
+        return None
+    if destino.accion not in acciones:
+        return Observacion(OBSOLETA, "condicion_ya_no_se_cumple")
+    pedida = _campana_pedida(propuesta)
+    if pedida is not None and destino.campaign_id is not None and destino.campaign_id != pedida:
+        return Observacion(OBSOLETA, "destino_cambio")
+    return None
+
+
 def _cierre_inclusion(
     entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
 ) -> Observacion | None:
-    pedida = _campana_pedida(propuesta)
-    if pedida is None:
-        # Abierta antes del mapa (o sin destino): caduca y se reabre con el
-        # destino correcto en el mismo ciclo (seccion 7 del diseno).
-        return Observacion(OBSOLETA, "destino_cambio")
+    # MELI CAMPANAS 02 (detalle 3): si el anuncio YA corre, se cierra aplicada
+    # ANTES de mirar si la propuesta tiene campana pedida. Asi una inclusion
+    # vieja sin `campaign_id` conserva su medicion de 14 dias. Solo si no corre
+    # caduca por `destino_cambio`.
     if anuncio.ad_status == "active":
+        pedida = _campana_pedida(propuesta)
         detalle: dict[str, Any] = {"campaign_id": anuncio.campaign_id}
         if pedida is None or anuncio.campaign_id == pedida:
             return Observacion(CIERRE_APLICADA, "anuncio_activado", detalle)
         detalle["pedida"] = pedida
         return Observacion(OBSOLETA, "activada_en_otra_campana", detalle)
+    if _campana_pedida(propuesta) is None:
+        return Observacion(OBSOLETA, "destino_cambio")
     if _destino_cambio(propuesta, mapa):
         return Observacion(OBSOLETA, "destino_cambio")
-    destino = campanas.destino_de(entrada, mapa, anuncio)
-    if destino.accion in ("activar_aqui", "mover_y_activar"):
-        return None
-    if destino.motivo in MOTIVOS_INDETERMINADOS:
-        return None
-    return Observacion(OBSOLETA, "condicion_ya_no_se_cumple")
+    return _cierre_destino(entrada, propuesta, anuncio, mapa, ACCIONES_INCLUSION)
 
 
-def _cierre_mover(propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa) -> Observacion | None:
+def _cierre_mover(
+    entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
+) -> Observacion | None:
     pedida = _campana_pedida(propuesta)
     if anuncio.ad_status == "active" and pedida is not None and anuncio.campaign_id == pedida:
         detalle = {"campaign_id": anuncio.campaign_id}
         return Observacion(CIERRE_APLICADA, "anuncio_en_campana", detalle)
     if _destino_cambio(propuesta, mapa):
         return Observacion(OBSOLETA, "destino_cambio")
-    return None
+    return _cierre_destino(entrada, propuesta, anuncio, mapa, ("mover",))
 
 
 def _cierre_iniciar(
@@ -116,18 +129,13 @@ def _cierre_iniciar(
         return Observacion(CIERRE_APLICADA, "prueba_iniciada", detalle)
     if _destino_cambio(propuesta, mapa):
         return Observacion(OBSOLETA, "destino_cambio")
-    requisitos = campanas.requisitos(entrada, anuncio)
-    if requisitos.indeterminado is not None:
-        return None
-    if requisitos.rechazo is not None or (requisitos.ordenes or 0) >= 1:
-        return Observacion(OBSOLETA, "condicion_ya_no_se_cumple")
-    return None
+    return _cierre_destino(entrada, propuesta, anuncio, mapa, ("prueba",))
 
 
 def _cierre_terminar(entrada: Entrada, anuncio) -> Observacion | None:
     if anuncio.ad_status == "paused":
         return Observacion(CIERRE_APLICADA, "anuncio_pausado")
-    evaluacion = campanas.evalua_terminar(entrada, anuncio)
+    evaluacion = pruebas.evalua_terminar(entrada, anuncio)
     if evaluacion.propone is False:
         detalle = {"motivo": evaluacion.motivo}
         return Observacion(OBSOLETA, "condicion_ya_no_se_cumple", detalle)
@@ -137,6 +145,13 @@ def _cierre_terminar(entrada: Entrada, anuncio) -> Observacion | None:
 def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion | None:
     """Cierre de un tipo de campana; `None` conserva la propuesta abierta."""
     if not entrada.mapa_disponible:
+        return None
+    # Detalle 7: sin historial legible no se cierra nada de prueba; el resto
+    # de los tipos sigue su camino normal.
+    if not entrada.historial_disponible and propuesta.tipo in (
+        "iniciar_prueba",
+        "terminar_prueba",
+    ):
         return None
     mapa = entrada.mapa
     if propuesta.tipo == "incluir_publicacion" and mapa is None:
@@ -153,7 +168,7 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
     if mapa is None:
         return None
     if propuesta.tipo == "mover_campana":
-        return _cierre_mover(propuesta, anuncio, mapa)
+        return _cierre_mover(entrada, propuesta, anuncio, mapa)
     if propuesta.tipo == "iniciar_prueba":
         return _cierre_iniciar(entrada, propuesta, anuncio, mapa)
     if propuesta.tipo == "terminar_prueba":

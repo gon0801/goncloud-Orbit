@@ -146,7 +146,13 @@ despliegue: tools/despliegue/desplegar.sh
    - No hay ninguna `pausar_fuga_30d` sobre una publicación en prueba.
    - `/cortes` muestra la campaña.
    - La evidencia queda en `docs/evidencia/meli-campanas-01/despliegue/`.
-   - Si una comprobación falla, se revierte con `tools/despliegue/rollback.sh` y la reversa de 0107.
+   - **Reversión esperada (MELI CAMPANAS 02, detalle 13).** Antes del primer
+     ciclo que cree un tipo nuevo, la reversión es `tools/despliegue/rollback.sh`
+     más la reversa de `0107`. Después de ese ciclo, la reversa de `0107` se
+     niega a correr y eso es lo esperado: la marcha atrás es **solo de código**
+     con `rollback.sh` y el `CHECK` ampliado se queda. El código anterior es
+     compatible con ese `CHECK` (no crea esos tipos) y deja abiertas, sin
+     tocarlas, las propuestas de tipos que no conoce.
 
 **Acepta:** el checklist pasa y la evidencia del ciclo posterior queda en el repo.
 

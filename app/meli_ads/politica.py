@@ -41,8 +41,8 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
-from app.meli_ads import campanas, campanas_cierre
-from app.meli_ads.campanas import PropuestaNueva
+from app.meli_ads import campanas, campanas_cierre, pruebas
+from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS, PropuestaNueva
 from app.optimizer.productos import Dinero
 
 POLITICA = "meli_ads_v1"
@@ -91,29 +91,8 @@ ESTADOS_RETIRADOS = ("paused", "hold", "idle", "deleted")
 
 # Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
 # desfase con el API). Una propuesta abierta NO caduca por estos: se espera a
-# que la fuente vuelva a permitir la reevaluacion (regla 3).
-MOTIVOS_INDETERMINADOS = frozenset(
-    {
-        "margen_no_disponible",
-        "margen_campana_no_disponible",
-        "margen_publicacion_no_disponible",
-        "catalogo_no_disponible",
-        "ledger_no_disponible",
-        # MELI CAMPANAS 01: sin historial de pruebas, sin mapa legible o sin
-        # gasto de referencia, la regla se abstiene y no cierra abiertas.
-        "historial_no_disponible",
-        "mapa_no_disponible",
-        "gasto_referencia_no_disponible",
-        "sin_confirmacion_api",
-        "sin_contraste_api",
-        "desfase_api_gasto",
-        "desfase_api_ventas",
-        "dato_faltante",
-        "cobertura_insuficiente",
-        "cobertura_margen_baja",
-        "semana_incompleta",
-    }
-)
+# que la fuente vuelva a permitir la reevaluacion (regla 3). MELI CAMPANAS 02
+# (detalle 9): el conjunto vive SOLO en `campanas.py`; se importa de ahi.
 
 
 def _q(valor: Decimal, lugares: str = "0.0001") -> Decimal:
@@ -226,6 +205,9 @@ class Entrada:
     mapa: campanas.Mapa | None = None
     mapa_disponible: bool = True
     historial_pruebas: tuple[campanas.PruebaHistorial, ...] = ()
+    # MELI CAMPANAS 02 (detalle 7): `False` si la lectura del historial o de
+    # los dias de prueba fallo; las reglas de prueba y la fuga se abstienen.
+    historial_disponible: bool = True
 
 
 @dataclass(frozen=True)
@@ -456,8 +438,12 @@ def _subir_presupuesto(
 
 
 def _pausar_fuga(
-    entrada: Entrada, anuncio: Anuncio, en_prueba: frozenset[str] = frozenset()
+    entrada: Entrada, anuncio: Anuncio, en_prueba: frozenset[str] | None = frozenset()
 ) -> tuple[PropuestaNueva | None, str | None]:
+    if en_prueba is None:
+        # Detalle 7: sin historial legible la fuga se abstiene y sus abiertas
+        # no se cierran.
+        return None, "historial_no_disponible"
     if anuncio.item_id in en_prueba:
         # La fuga no aplica a una publicacion en prueba: su salida es
         # `terminar_prueba` (seccion 6 del diseno).
@@ -741,9 +727,13 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
             return False
         if anuncio.ad_status is None:
             return None
-        return _resultado_condicion(
-            *_pausar_fuga(entrada, anuncio, campanas.items_en_prueba(entrada))
-        )
+        protegidas = pruebas.protegidas_por_prueba(entrada)
+        # MELI CAMPANAS 02 (detalle 6): la misma regla que impide ABRIR la
+        # fuga sobre una publicacion en prueba impide CERRAR su abierta. La
+        # fuga no aplica, pero la condicion no "dejo de cumplirse": se conserva.
+        if protegidas is None or anuncio.item_id in protegidas:
+            return None
+        return _resultado_condicion(*_pausar_fuga(entrada, anuncio, protegidas))
     if propuesta.tipo == "ajustar_acos_margen":
         if propuesta.nivel == "item":
             anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
@@ -934,11 +924,7 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in vigentes}
     incluir_abiertas = sum(1 for p in vigentes if p.tipo == "incluir_publicacion")
     pruebas_abiertas = sum(1 for p in vigentes if p.tipo == "iniciar_prueba")
-    en_prueba = (
-        campanas.items_en_prueba(efectiva)
-        if efectiva.mapa is not None and efectiva.mapa_disponible
-        else frozenset()
-    )
+    en_prueba = pruebas.protegidas_por_prueba(efectiva)
     for campana in efectiva.campanas:
         clave = ("subir_presupuesto", "campaign", campana.campaign_id)
         if clave in abiertas or campanas.en_cooldown(efectiva, *clave):

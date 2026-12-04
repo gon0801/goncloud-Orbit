@@ -180,8 +180,13 @@ def _texto_propuesta(fila: dict) -> str:
     tipo = fila["tipo"]
     if tipo == "incluir_publicacion":
         campana = _nombre(contexto.get("campana"))
+        actual = _nombre(contexto.get("campana_actual"))
         if campana is None:
             return _INCLUIR_SIN_CAMPANA
+        if actual is not None:
+            # MELI CAMPANAS 02 (detalle 10): primero hay que moverla; el aviso
+            # nombra las dos campanas reales.
+            return f"Pásala de {actual} a {campana} y actívala"
         return f"Activa esta publicación en la campaña {campana}"
     if tipo == "mover_campana":
         actual = _nombre(contexto.get("campana_actual"))

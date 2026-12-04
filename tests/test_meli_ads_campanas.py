@@ -18,7 +18,7 @@ from helpers.pg import db_desde_template, dsn_base, pg_disponible
 from psycopg.types.json import Json
 
 from app.config_write import SettingsInvalido, proxima_config
-from app.meli_ads import campanas
+from app.meli_ads import campanas, pruebas
 from app.meli_ads.politica import (
     Anuncio,
     Campana,
@@ -303,8 +303,8 @@ def _prueba(clics: int, *, inicio: dt.date = FIN - dt.timedelta(days=15)) -> Ent
 
 
 def test_prueba_termina_con_260_clics_y_no_con_259():
-    assert campanas.evalua_terminar(_prueba(259), _prueba(259).anuncios[0]).propone is False
-    evaluacion = campanas.evalua_terminar(_prueba(260), _prueba(260).anuncios[0])
+    assert pruebas.evalua_terminar(_prueba(259), _prueba(259).anuncios[0]).propone is False
+    evaluacion = pruebas.evalua_terminar(_prueba(260), _prueba(260).anuncios[0])
     assert evaluacion.propone is True
     assert evaluacion.clics == 260
 
@@ -337,7 +337,7 @@ def test_prueba_120_clics_pausa_por_stock_y_140_mas_si_termina():
             ),
         ),
     )
-    evaluacion = campanas.evalua_terminar(entrada, entrada.anuncios[0])
+    evaluacion = pruebas.evalua_terminar(entrada, entrada.anuncios[0])
     assert (evaluacion.propone, evaluacion.clics) == (True, 260)
 
 
@@ -404,7 +404,7 @@ def test_prueba_no_termina_con_venta_indirecta_del_api():
             "total_amount_30d_api": Decimal("100"),
         }
     )
-    evaluacion = campanas.evalua_terminar(entrada, anuncio)
+    evaluacion = pruebas.evalua_terminar(entrada, anuncio)
     assert evaluacion.propone is False
     assert evaluacion.motivo == "vendio"
 
@@ -505,11 +505,11 @@ def test_el_cupo_de_pruebas_descuenta_las_abiertas_del_presupuesto():
             ),
         ),
     )
-    referencia = campanas.gasto_referencia(entrada)
-    assert campanas.presupuesto_sin_gastar(entrada) == Decimal("40.0000")
-    assert campanas.cupo_pruebas(entrada, 0, referencia) == (1, None)
-    assert campanas.cupo_pruebas(entrada, 1, referencia) == (0, "sin_presupuesto_libre")
-    assert campanas.cupo_pruebas(entrada, 3, referencia) == (0, "sin_presupuesto_libre")
+    referencia = pruebas.gasto_referencia(entrada)
+    assert pruebas.presupuesto_sin_gastar(entrada) == Decimal("40.0000")
+    assert pruebas.cupo_pruebas(entrada, 0, referencia) == (1, None)
+    assert pruebas.cupo_pruebas(entrada, 1, referencia) == (0, "sin_presupuesto_libre")
+    assert pruebas.cupo_pruebas(entrada, 3, referencia) == (0, "sin_presupuesto_libre")
 
 
 # ---------------------------------------------------------------------------
@@ -548,6 +548,7 @@ def _campana(
     *,
     dias: int = 30,
     cost: str = "10",
+    total: str = "0",
     status: str = "active",
     budget: str = "240",
     fin: dt.date = AYER,
@@ -559,15 +560,16 @@ def _campana(
             "INSERT INTO meli_ads_campana_obs (campaign_id, metric_date, observed_at, nombre,"
             " cost, direct_amount, indirect_amount, total_amount, clicks, prints,"
             " units_quantity, organic_units_quantity, sov, moneda, ingest_run_id, huella_fila)"
-            " VALUES (%s, %s, %s, %s, %s, 0, 0, 0, 1, 100, 0, 0, 0, 'MXN', %s, %s)",
+            " VALUES (%s, %s, %s, %s, %s, 0, 0, %s, 1, 100, 0, 0, 0, 'MXN', %s, %s)",
             (
                 campaign_id,
                 fecha,
                 AHORA,
                 campaign_id,
                 Decimal(cost),
+                Decimal(total),
                 run_id,
-                _huella(f"c:{campaign_id}:{fecha}:{cost}:{run_id}"),
+                _huella(f"c:{campaign_id}:{fecha}:{cost}:{total}:{run_id}"),
             ),
         )
     conn.execute(
@@ -727,7 +729,9 @@ def _ledger_fresco(conn: psycopg.Connection, observed_at: dt.datetime = AHORA) -
     )
 
 
-def _venta_atribuida(conn: psycopg.Connection, item_id: str, ordenes: int = 1) -> None:
+def _venta_atribuida(
+    conn: psycopg.Connection, item_id: str, ordenes: int = 1, *, amount: str = "500"
+) -> None:
     product_id, listing_id = _producto_listing(conn, item_id)
     run_id = conn.execute(
         "INSERT INTO ingest_run (source) VALUES ('prueba_ledger') RETURNING id"
@@ -736,8 +740,8 @@ def _venta_atribuida(conn: psycopg.Connection, item_id: str, ordenes: int = 1) -
         evento = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity, amount,"
             " amount_currency, observed_at, ingest_run_id)"
-            " VALUES ('meli', 'sale', %s, %s, 1, 500, 'MXN', %s, %s) RETURNING id",
-            (AYER, product_id, AHORA, run_id),
+            " VALUES ('meli', 'sale', %s, %s, 1, %s, 'MXN', %s, %s) RETURNING id",
+            (AYER, product_id, Decimal(amount), AHORA, run_id),
         ).fetchone()[0]
         conn.execute(
             "INSERT INTO ledger_event_atribucion (ledger_event_id, platform, listing_id,"
@@ -904,11 +908,13 @@ def test_ciclo_idle_se_propone_con_su_campana_y_abre_prueba_sin_ventas():
         assert (
             "incluir_publicacion",
             "MLM_A",
-            {"ad_status": "active", "campaign_id": "C_ALTO"},
+            {"ad_status": "active", "campaign_id": "C_ALTO", "grupo": "alto"},
         ) in [(tipo, item, valores) for tipo, item, valores in abiertas]
-        assert ("iniciar_prueba", "MLM_P", {"ad_status": "active", "campaign_id": "C_ALTO"}) in [
-            (tipo, item, valores) for tipo, item, valores in abiertas
-        ]
+        assert (
+            "iniciar_prueba",
+            "MLM_P",
+            {"ad_status": "active", "campaign_id": "C_ALTO", "grupo": "alto"},
+        ) in [(tipo, item, valores) for tipo, item, valores in abiertas]
         assert "MLM_N" not in {item for _tipo, item, _valores in abiertas}
         assert resultado["propuestas"] >= 2
 
@@ -1326,6 +1332,582 @@ def test_ingesta_429_401_y_respuesta_vacia_son_el_mismo_camino_real():
         pytest.raises(FuenteMeliAdsError, match="vacia"),
     ):
         ingestar_meli_ads(conn, ApiFalsa(), ahora=AHORA, dias=1, dormir=lambda _s: None)
+
+
+def _anuncio_con_fuga(item_id: str = "MLM1", **extra) -> Anuncio:
+    base = _anuncio_puro(item_id, campaign_id="C_ALTO", dias=_dias(cost="0"))
+    datos = {
+        **base.__dict__,
+        "dias": _dias(cost="10", ventas="0", clicks=5),
+        "dias_60": _dias(cost="10", ventas="0", clicks=5),
+        "cost_30d_api": Decimal("300"),
+        "total_amount_30d_api": Decimal("0"),
+    }
+    datos.update(extra)
+    return Anuncio(**datos)
+
+
+def _historial_inicio(item_id: str = "MLM1", *, dias: int = 15) -> campanas.PruebaHistorial:
+    return campanas.PruebaHistorial(
+        tipo="iniciar_prueba",
+        entidad_id=item_id,
+        estado="aplicada_observada",
+        dia=FIN - dt.timedelta(days=dias),
+    )
+
+
+# --- Detalle 2: terminar_prueba cuenta para la espera de 90 dias --------------
+
+
+def test_terminar_prueba_aplicada_cuenta_para_la_espera_de_90_dias():
+    anuncio = _anuncio_puro(
+        "MLM1", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+    )
+
+    def entrada(estado: str) -> Entrada:
+        return _entrada_pura(
+            anuncios=(anuncio,),
+            margenes={"MLM1": Decimal("45")},
+            ordenes_90d={"MLM1": 1},
+            cierres_recientes=(
+                CierreReciente(
+                    tipo="terminar_prueba",
+                    nivel="item",
+                    entidad_id="MLM1",
+                    estado=estado,
+                    cerrada_el=FIN - dt.timedelta(days=20),
+                ),
+            ),
+        )
+
+    aplicada = evaluar_meli_ads(entrada("aplicada_observada"))
+    assert "incluir_publicacion:MLM1" not in {
+        f"{p.tipo}:{p.entidad_id}" for p in aplicada.propuestas
+    }
+    assert aplicada.motivos["incluir_publicacion:MLM1"] == "anti_ping_pong"
+
+    descartada = evaluar_meli_ads(entrada("descartada"))
+    assert "incluir_publicacion:MLM1" in {f"{p.tipo}:{p.entidad_id}" for p in descartada.propuestas}
+
+
+# --- Detalle 3: una inclusion vieja con el anuncio ya activo queda aplicada ---
+
+
+def test_inclusion_vieja_sin_campana_con_anuncio_activo_cierra_aplicada():
+    from app.meli_ads.politica import detectar_cierres
+
+    abierta = PropuestaAbierta(
+        id=1,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+        valores_sugeridos={"ad_status": "active"},
+    )
+    entrada = _entrada_pura(
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_ALTO"),),
+        margenes={"MLM1": Decimal("45")},
+        abiertas=(abierta,),
+    )
+    assert [(c.estado, c.cierre_motivo) for c in detectar_cierres(entrada)] == [
+        ("aplicada_observada", "anuncio_activado")
+    ]
+
+
+# --- Detalle 4: el cupo de pruebas mide bien el presupuesto libre --------------
+
+
+def test_presupuesto_sin_gastar_promedia_entre_los_dias_observados():
+    dias = tuple(
+        MetricaDia(fecha=FIN - dt.timedelta(days=5 - indice), cost=Decimal("10"))
+        for indice in range(6)
+    )
+    entrada = _entrada_pura(
+        campanas=(_campana_pura("C_ALTO", budget="30", dias=dias),),
+    )
+    # 30 - (60 / 6) = 20; dividir entre 7 daria 21.4286.
+    assert pruebas.presupuesto_sin_gastar(entrada) == Decimal("20")
+
+
+def test_campana_sin_dias_aporta_cero_al_presupuesto_libre():
+    dias = tuple(
+        MetricaDia(fecha=FIN - dt.timedelta(days=6 - indice), cost=Decimal("10"))
+        for indice in range(7)
+    )
+    entrada = _entrada_pura(
+        campanas=(
+            _campana_pura("C_ALTO", budget="30", dias=dias),
+            _campana_pura("C_MEDIO", budget="50", dias=()),
+        ),
+    )
+    assert pruebas.presupuesto_sin_gastar(entrada) == Decimal("20")
+
+
+def test_prueba_que_empezo_hace_menos_de_7_dias_descuenta_cupo():
+    dias_camp = tuple(
+        MetricaDia(fecha=FIN - dt.timedelta(days=6 - indice), cost=Decimal("0"))
+        for indice in range(7)
+    )
+    referencia = _anuncio_puro(
+        "REF",
+        campaign_id="C_ALTO",
+        dias=_dias(cost="10", prints=100),
+        dias_60=_dias(cost="10", prints=100),
+    )
+
+    def entrada(inicio: dt.date) -> Entrada:
+        return _entrada_pura(
+            campanas=(
+                _campana_pura("C_ALTO", budget="30", dias=dias_camp),
+                _campana_pura("C_MEDIO", budget="30", dias=dias_camp),
+            ),
+            anuncios=(referencia,),
+            historial_pruebas=(
+                campanas.PruebaHistorial(
+                    tipo="iniciar_prueba",
+                    entidad_id="MLM_P",
+                    estado="aplicada_observada",
+                    dia=inicio,
+                ),
+            ),
+        )
+
+    gasto = pruebas.gasto_referencia(entrada(FIN))
+    assert pruebas.cupo_pruebas(entrada(FIN - dt.timedelta(days=3)), 0, gasto) == (2, None)
+    assert pruebas.cupo_pruebas(entrada(FIN - dt.timedelta(days=8)), 0, gasto) == (3, None)
+
+
+# --- Detalle 5: la senal de estructura del diseno (seccion 6.5) ---------------
+
+
+def test_senal_de_estructura_solo_con_mas_de_30_anuncios_activos_en_alto():
+    from app.meli_ads.politica import evaluacion_como_json
+
+    def entrada(n: int) -> Entrada:
+        anuncios = tuple(
+            _anuncio_puro(f"MLM{indice}", campaign_id="C_ALTO", dias=_dias(cost="0"))
+            for indice in range(n)
+        )
+        return _entrada_pura(
+            anuncios=anuncios,
+            margenes={f"MLM{indice}": Decimal("45") for indice in range(n)},
+        )
+
+    con_31 = evaluar_meli_ads(entrada(31))
+    assert con_31.motivos["senal_estructura:C_ALTO"] == "grupo_alto_mas_de_30"
+    assert evaluacion_como_json(con_31)["motivos"]["senal_estructura:C_ALTO"] == (
+        "grupo_alto_mas_de_30"
+    )
+
+    con_30 = evaluar_meli_ads(entrada(30))
+    assert "senal_estructura:C_ALTO" not in con_30.motivos
+
+
+# --- Detalle 6: una sola regla para "publicacion protegida por estar en prueba"
+
+
+def _entrada_mapa_ilegible_con_prueba() -> Entrada:
+    return _entrada_pura(
+        mapa=None,
+        mapa_disponible=False,
+        anuncios=(_anuncio_con_fuga(),),
+        margenes={"MLM1": Decimal("45")},
+        historial_pruebas=(_historial_inicio(),),
+    )
+
+
+def test_mapa_ilegible_la_fuga_no_cae_sobre_una_publicacion_en_prueba():
+    entrada = _entrada_mapa_ilegible_con_prueba()
+    evaluacion = evaluar_meli_ads(entrada)
+    assert "pausar_fuga_30d:MLM1" not in {f"{p.tipo}:{p.entidad_id}" for p in evaluacion.propuestas}
+    assert evaluacion.motivos["pausar_fuga_30d:MLM1"] == "en_prueba"
+
+
+def test_mapa_ilegible_no_hace_rebotar_la_fuga_abierta_de_una_prueba():
+    base = _entrada_mapa_ilegible_con_prueba()
+    abierta = PropuestaAbierta(
+        id=7,
+        tipo="pausar_fuga_30d",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+    )
+    entrada = Entrada(**{**base.__dict__, "abiertas": (abierta,)})
+    for _ciclo in range(2):
+        evaluacion = evaluar_meli_ads(entrada)
+        assert "pausar_fuga_30d:MLM1" not in {
+            f"{p.tipo}:{p.entidad_id}" for p in evaluacion.propuestas
+        }
+        assert [c for c in evaluacion.cierres if c.tipo == "pausar_fuga_30d"] == []
+
+
+def test_mapa_no_configurado_la_fuga_aplica_normal():
+    entrada = _entrada_pura(
+        mapa=None,
+        anuncios=(_anuncio_con_fuga(campaign_id="C_MEDIO"),),
+        margenes={"MLM1": Decimal("45")},
+    )
+    evaluacion = evaluar_meli_ads(entrada)
+    assert "pausar_fuga_30d:MLM1" in {f"{p.tipo}:{p.entidad_id}" for p in evaluacion.propuestas}
+
+
+# --- Detalle 1: el historial de pruebas filtra por modo -----------------------
+
+
+@_skip_db
+def test_ciclo_solo_cuenta_pruebas_del_modo_vigente():
+    with db_desde_template("orbit_mc_modo_prueba", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn, "live", MAPA_CRUDO)
+        run_id = _ingesta(conn)
+        _campana(conn, run_id, "C_ALTO")
+        _campana(conn, run_id, "C_MEDIO")
+        _anuncio(
+            conn, run_id, "MLM1", campaign_id=None, ad_status="paused", dias=1, cost="40", stock=20
+        )
+        _margen(conn, "MLM1")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn, modo="shadow")
+        _propuesta(
+            conn,
+            evaluacion,
+            tipo="iniciar_prueba",
+            entidad_id="MLM1",
+            modo="shadow",
+            estado="aplicada_observada",
+            cerrada_el=AHORA - dt.timedelta(days=20),
+            cierre_motivo="prueba_iniciada",
+            valores={"ad_status": "active", "campaign_id": "C_ALTO", "grupo": "alto"},
+        )
+        _importa_ciclo()(conn, ahora=AHORA)
+        abiertas = {(tipo, item): valores for tipo, item, valores in _abiertas(conn)}
+        assert ("iniciar_prueba", "MLM1") in abiertas
+        assert abiertas[("iniciar_prueba", "MLM1")]["grupo"] == "alto"
+
+
+# --- Detalle 7: si falla la lectura del historial, el resto del ciclo sigue ---
+
+
+@_skip_db
+def test_ciclo_sigue_si_la_lectura_del_historial_falla(monkeypatch):
+    from app.meli_ads import ciclo
+
+    with db_desde_template("orbit_mc_historial_roto", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _,
+    ):
+        _config(conn, "shadow", MAPA_CRUDO)
+        run_id = _ingesta(conn)
+        # Campana que topa su presupuesto con ACoS bajo su margen.
+        _campana(conn, run_id, "C_ALTO", budget="240", cost="240", total="2000")
+        _campana(conn, run_id, "C_MEDIO")
+        _anuncio(conn, run_id, "MLM_S", campaign_id="C_ALTO", dias=30, cost="0", ventas="2000")
+        _anuncio(conn, run_id, "MLM_N", campaign_id="C_ALTO", dias=30, cost="0", clicks=0)
+        _margen(conn, "MLM_S")
+        _margen(conn, "MLM_N")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn)
+        prueba_abierta = _propuesta(
+            conn,
+            evaluacion,
+            tipo="iniciar_prueba",
+            entidad_id="MLM_N",
+            valores={"ad_status": "active", "campaign_id": "C_ALTO", "grupo": "alto"},
+        )
+        # Error SQL REAL en Postgres: la tabla no existe. El `%s` hace que
+        # psycopg lo mande al servidor (`nota P2` del plan).
+        monkeypatch.setattr(
+            ciclo,
+            "_SQL_HISTORIAL_PRUEBAS",
+            "SELECT 1 FROM tabla_que_no_existe WHERE modo = %s",
+        )
+        resultado = _importa_ciclo()(conn, ahora=AHORA)
+        assert resultado["abstiene"] is None
+        assert resultado["evaluacion_id"] is not None
+        assert ("subir_presupuesto", "C_ALTO") in {
+            (tipo, item) for tipo, item, _valores in _abiertas(conn)
+        }
+        assert _cierres(conn)[prueba_abierta][0] == "abierta"
+
+
+# --- Detalle 8: cada propuesta guarda su grupo y se cierra si su destino cambia
+
+
+def test_mover_abierto_cierra_por_destino_cuando_el_margen_cruza_el_corte():
+    from app.meli_ads.politica import detectar_cierres
+
+    abierta = PropuestaAbierta(
+        id=1,
+        tipo="mover_campana",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+        valores_sugeridos={"campaign_id": "C_ALTO", "grupo": "alto"},
+    )
+    campanas_estado = (
+        _campana_pura("C_ALTO", dias=_dias(cost="0")),
+        _campana_pura("C_MEDIO", dias=_dias(cost="0")),
+        _campana_pura("C_OTRA", dias=_dias(cost="0")),
+    )
+    en_medio = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_MEDIO"),),
+        margenes={"MLM1": Decimal("35")},
+        abiertas=(abierta,),
+    )
+    assert [(c.estado, c.cierre_motivo) for c in detectar_cierres(en_medio)] == [
+        ("obsoleta", "condicion_ya_no_se_cumple")
+    ]
+    en_tercera = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_OTRA"),),
+        margenes={"MLM1": Decimal("35")},
+        abiertas=(abierta,),
+    )
+    assert [(c.estado, c.cierre_motivo) for c in detectar_cierres(en_tercera)] == [
+        ("obsoleta", "destino_cambio")
+    ]
+
+
+def test_inclusion_abierta_hacia_alto_se_cierra_y_reabre_hacia_medio():
+    abierta = PropuestaAbierta(
+        id=1,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+        valores_sugeridos={"ad_status": "active", "campaign_id": "C_ALTO", "grupo": "alto"},
+    )
+    entrada = _entrada_pura(
+        anuncios=(
+            _anuncio_puro(
+                "MLM1", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM1": Decimal("30")},
+        ordenes_90d={"MLM1": 1},
+        abiertas=(abierta,),
+    )
+    evaluacion = evaluar_meli_ads(entrada)
+    assert [(c.estado, c.cierre_motivo) for c in evaluacion.cierres] == [
+        ("obsoleta", "destino_cambio")
+    ]
+    propuestas = {f"{p.tipo}:{p.entidad_id}": p for p in evaluacion.propuestas}
+    reabierta = propuestas["incluir_publicacion:MLM1"]
+    assert reabierta.valores_sugeridos["campaign_id"] == "C_MEDIO"
+    assert reabierta.valores_sugeridos["grupo"] == "medio"
+
+
+def test_abierta_sin_grupo_con_destino_vigente_se_conserva():
+    abierta = PropuestaAbierta(
+        id=1,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+        valores_sugeridos={"ad_status": "active", "campaign_id": "C_ALTO"},
+    )
+    entrada = _entrada_pura(
+        anuncios=(
+            _anuncio_puro(
+                "MLM1", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM1": Decimal("45")},
+        ordenes_90d={"MLM1": 1},
+        abiertas=(abierta,),
+    )
+    assert evaluar_meli_ads(entrada).cierres == ()
+
+
+# --- Detalle 10: el texto de "mover y activar" --------------------------------
+
+
+def test_inclusion_guarda_campana_actual_solo_con_campana_real():
+    entrada = _entrada_pura(
+        anuncios=(
+            _anuncio_puro(
+                "MLM1", campaign_id="C_MEDIO", ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM1": Decimal("45")},
+        ordenes_90d={"MLM1": 1},
+    )
+    propuesta = _propuestas(entrada)["incluir_publicacion:MLM1"]
+    assert propuesta.contexto["campana_actual"] == "C_MEDIO"
+    assert "Muevela a la campana C_ALTO" in propuesta.accion_humana
+
+    # El anuncio idle real trae `campaign_id = '301621274'`, que no es campana.
+    fantasma = _entrada_pura(
+        anuncios=(
+            _anuncio_puro(
+                "MLM2",
+                campaign_id="301621274",
+                ad_status="idle",
+                stock=20,
+                dias=_dias(cost="0"),
+            ),
+        ),
+        margenes={"MLM2": Decimal("45")},
+        ordenes_90d={"MLM2": 1},
+    )
+    sin_campana = _propuestas(fantasma)["incluir_publicacion:MLM2"]
+    assert "campana_actual" not in sin_campana.contexto
+    assert "301621274" not in sin_campana.accion_humana
+    assert not any(caracter.isdigit() for caracter in sin_campana.accion_humana)
+
+
+# --- Detalle 11: paso exacto del despliegue, de punta a punta ------------------
+
+
+@_skip_db
+def test_paso_exacto_del_despliegue_y_segundo_ciclo_sin_cambios():
+    with db_desde_template("orbit_mc_despliegue", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn, "shadow", MAPA_CRUDO)
+        run_id = _ingesta(conn)
+        _campana(conn, run_id, "C_ALTO")
+        _campana(conn, run_id, "C_MEDIO", status="paused")
+        _anuncio(conn, run_id, "MLM_ACT", campaign_id="C_ALTO", dias=0, ad_status="active")
+        for indice, (item, margen) in enumerate(
+            (
+                ("MLM_A1", "45"),
+                ("MLM_A2", "45"),
+                ("MLM_A3", "45"),
+                ("MLM_M1", "30"),
+            )
+        ):
+            _anuncio(conn, run_id, item, campaign_id=None, ad_status="paused", dias=0, stock=20)
+            _margen(conn, item, margen)
+            _venta_atribuida(conn, item, amount=str(500 + indice))
+        _margen(conn, "MLM_ACT")
+        _ledger_fresco(conn)
+        evaluacion = _evaluacion(conn)
+        ids = {
+            item: _propuesta(
+                conn,
+                evaluacion,
+                tipo="incluir_publicacion",
+                entidad_id=item,
+                valores={"ad_status": "active"},
+            )
+            for item in ("MLM_ACT", "MLM_A1", "MLM_A2", "MLM_A3", "MLM_M1")
+        }
+
+        primero = _importa_ciclo()(conn, ahora=AHORA)
+        assert primero["cierres"] == 5
+        assert primero["propuestas"] == 3
+        cierres = _cierres(conn)
+        assert cierres[ids["MLM_ACT"]] == ("aplicada_observada", "anuncio_activado")
+        for item in ("MLM_A1", "MLM_A2", "MLM_A3", "MLM_M1"):
+            assert cierres[ids[item]] == ("obsoleta", "destino_cambio")
+
+        abiertas = {(tipo, item): valores for tipo, item, valores in _abiertas(conn)}
+        for item in ("MLM_A1", "MLM_A2", "MLM_A3"):
+            clave = ("incluir_publicacion", item)
+            assert clave in abiertas
+            assert abiertas[clave]["campaign_id"] == "C_ALTO"
+            assert abiertas[clave]["grupo"] == "alto"
+        assert ("incluir_publicacion", "MLM_M1") not in abiertas
+
+        segundo = _importa_ciclo()(conn, ahora=AHORA)
+        assert segundo["propuestas"] == 0
+        assert segundo["cierres"] == 0
+
+
+# --- Detalle 12: una campana con estado desconocido hace esperar ---------------
+
+
+def test_campana_sin_estado_hace_esperar_y_conserva_mover():
+    from app.meli_ads.politica import detectar_cierres
+
+    entrada = _entrada_pura(
+        campanas=(
+            _campana_pura("C_ALTO", dias=_dias(cost="0")),
+            _campana_pura("C_MEDIO", status=None, dias=_dias(cost="0")),
+        ),
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_MEDIO"),),
+        margenes={"MLM1": Decimal("45")},
+    )
+    evaluacion = evaluar_meli_ads(entrada)
+    assert "mover_campana:MLM1" not in {f"{p.tipo}:{p.entidad_id}" for p in evaluacion.propuestas}
+    assert evaluacion.motivos["mover_campana:MLM1"] == "dato_faltante"
+
+    abierta = PropuestaAbierta(
+        id=1,
+        tipo="mover_campana",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=AHORA,
+        valores_sugeridos={"campaign_id": "C_ALTO", "grupo": "alto"},
+    )
+    con_abierta = Entrada(**{**entrada.__dict__, "abiertas": (abierta,)})
+    assert detectar_cierres(con_abierta) == ()
+
+
+def test_campana_destino_sin_estado_conserva_mover_iniciar_e_incluir():
+    """P2 de revision: campana DESTINO con `status` nulo = dato faltante (regla 3)."""
+    from app.meli_ads.politica import detectar_cierres
+
+    campanas_estado = (
+        _campana_pura("C_ALTO", status=None, dias=_dias(cost="0")),
+        _campana_pura("C_MEDIO", dias=_dias(cost="0")),
+    )
+
+    def abierta(id_propuesta: int, tipo: str, entidad_id: str) -> PropuestaAbierta:
+        return PropuestaAbierta(
+            id=id_propuesta,
+            tipo=tipo,
+            nivel="item",
+            entidad_id=entidad_id,
+            modo="shadow",
+            abierta_el=AHORA,
+            valores_sugeridos={
+                "ad_status": "active",
+                "campaign_id": "C_ALTO",
+                "grupo": "alto",
+            },
+        )
+
+    activo = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(_anuncio_puro("MLM1", campaign_id="C_MEDIO"),),
+        margenes={"MLM1": Decimal("45")},
+        abiertas=(abierta(1, "mover_campana", "MLM1"),),
+    )
+    assert detectar_cierres(activo) == ()
+    assert "mover_campana:MLM1" not in _propuestas(activo)
+
+    sin_ventas = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(
+            _anuncio_puro(
+                "MLM2", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM2": Decimal("45")},
+        ordenes_90d={"MLM2": 0},
+        abiertas=(abierta(2, "iniciar_prueba", "MLM2"),),
+    )
+    assert detectar_cierres(sin_ventas) == ()
+    assert "iniciar_prueba:MLM2" not in _propuestas(sin_ventas)
+
+    con_venta = _entrada_pura(
+        campanas=campanas_estado,
+        anuncios=(
+            _anuncio_puro(
+                "MLM3", campaign_id=None, ad_status="paused", stock=20, dias=_dias(cost="0")
+            ),
+        ),
+        margenes={"MLM3": Decimal("45")},
+        ordenes_90d={"MLM3": 1},
+        abiertas=(abierta(3, "incluir_publicacion", "MLM3"),),
+    )
+    assert detectar_cierres(con_venta) == ()
 
 
 def _importa_ciclo():
