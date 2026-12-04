@@ -181,6 +181,60 @@ def test_lectura_nombra_la_campana_en_cada_tipo_de_propuesta():
 
 
 @_skip_db
+def test_lectura_inclusion_con_campana_actual_dice_pasala(monkeypatch):
+    """Detalle 10: si hay que mover, el texto avisa que primero va la mudanza."""
+    with db_desde_template("orbit_meli_campanas_actual", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _dsn,
+    ):
+        _config(conn)
+        evaluacion = _evaluacion(conn)
+        _propuesta(
+            conn,
+            evaluacion,
+            "incluir_publicacion",
+            entidad_id="MLM1",
+            contexto={
+                "campana": NOMBRE_ALTO,
+                "campana_id": "C_ALTO",
+                "grupo": "alto",
+                "campana_actual": NOMBRE_MEDIO,
+            },
+        )
+        datos = leer_propuestas_meli(conn, ahora=AHORA)
+        assert datos["abiertas"][0]["texto"] == (
+            f"Pásala de {NOMBRE_MEDIO} a {NOMBRE_ALTO} y actívala"
+        )
+
+
+@_skip_db
+def test_cortes_acepta_la_senal_de_estructura_sin_romperse():
+    """Detalle 5: `senal_estructura:<campo>` es una clave mas de motivos."""
+    with db_desde_template("orbit_meli_campanas_senal", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _dsn,
+    ):
+        _config(conn)
+        conn.execute(
+            "INSERT INTO meli_ads_evaluacion (fecha_corte, decided_at, modo, politica,"
+            " entrada, resultado) VALUES (%s, %s, 'live', 'meli_ads_v1', '{}', %s)",
+            (
+                AHORA.date(),
+                AHORA,
+                Json(
+                    {
+                        "motivos": {"senal_estructura:C_ALTO": "grupo_alto_mas_de_30"},
+                        "bloqueos": [],
+                    }
+                ),
+            ),
+        )
+        datos = leer_propuestas_meli(conn, ahora=AHORA)
+        assert datos["visible"] is True
+        assert datos["disponible"] is True
+
+
+@_skip_db
 def test_api_y_html_muestran_el_texto_y_el_aviso_de_campana_pausada(monkeypatch):
     with db_desde_template("orbit_meli_campanas_html", base=_test_dsn(), autocommit=True) as (
         conn,

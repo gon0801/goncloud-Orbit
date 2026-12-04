@@ -113,8 +113,10 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
-    # quito la inclusion (mudo a `app/meli_ads/campanas.py`): 1024 exacto.
-    "app/meli_ads/politica.py": 1024,
+    # quito la inclusion (mudo a `app/meli_ads/campanas.py`). MELI CAMPANAS 02:
+    # `MOTIVOS_INDETERMINADOS` se mudo a `campanas.py` y la logica de prueba a
+    # `pruebas.py`: 1010 exacto.
+    "app/meli_ads/politica.py": 1010,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
     # MELI CAMPANAS 01: la validacion del mapa `meli_campanas` en
@@ -898,16 +900,34 @@ def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
 
 
 def test_meli_ads_campanas_son_puras():
-    """`campanas.py` y `campanas_cierre.py` deciden sin IO, reloj ni base.
+    """`campanas.py`, `campanas_cierre.py` y `pruebas.py` deciden sin IO.
 
     Mismo candado que la politica: el replay de un ciclo debe ser determinista
-    y la lectura (ciclo.py) es la unica puerta a Postgres.
+    y la lectura (ciclo.py) es la unica puerta a Postgres. `pruebas.py` es el
+    dueno de la prueba de publicaciones sin ventas (MELI CAMPANAS 02).
     """
-    for nombre in ("campanas.py", "campanas_cierre.py"):
+    for nombre in ("campanas.py", "campanas_cierre.py", "pruebas.py"):
         ruta = APP / "meli_ads" / nombre
         assert ruta.is_file(), f"falta app/meli_ads/{nombre}"
         fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
         assert not fugas, f"app/meli_ads/{nombre} debe ser puro: {fugas}"
+
+
+def test_motivos_indeterminados_viven_en_un_solo_modulo():
+    """MELI CAMPANAS 02 (detalle 9): una sola fuente para los motivos.
+
+    `MOTIVOS_INDETERMINADOS` se define SOLO en `campanas.py`; `politica` y
+    `campanas_cierre` lo importan. Dos copias divergen y una propuesta que
+    deberia esperar quedaria cerrada por dato faltante.
+    """
+    apariciones = [
+        p.relative_to(RAIZ).as_posix()
+        for p in (APP / "meli_ads").rglob("*.py")
+        if "MOTIVOS_INDETERMINADOS = " in p.read_text(encoding="utf-8")
+    ]
+    assert apariciones == ["app/meli_ads/campanas.py"], (
+        f"MOTIVOS_INDETERMINADOS debe definirse una sola vez: {apariciones}"
+    )
 
 
 # ---------------------------------------------------------------------------
