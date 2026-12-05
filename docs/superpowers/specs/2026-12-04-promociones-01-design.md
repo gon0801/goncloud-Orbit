@@ -219,7 +219,7 @@ Son unas 270 filas por día en Mercado Libre: 99 por promoción y 173 por public
 
 ### 6.4 Lectura de cada plataforma
 
-**Mercado Libre** (`python -m app.cli ingest promos --platform meli`, diario a las 12:58 UTC: después de la estimación de las 12:45 y antes de la corrida de precios de las 13:10):
+**Mercado Libre** (`python -m app.promos ingest --platform meli`, diario a las 12:58 UTC: después de la estimación de las 12:45 y antes de la corrida de precios de las 13:10):
 1. `GET /seller-promotions/users/{seller}?app_version=v2`, paginado.
 2. `GET /seller-promotions/promotions/{id}/items?promotion_type=…`, en los estados `candidate`, `pending` y `started`, paginado con `search_after`. Es la única lectura que ve publicaciones sin mapear en Orbit, y la que trae los porcentajes de las co-fondeadas [docs].
 3. `GET /seller-promotions/items/{id}?app_version=v2` (lista), para cada publicación **activa** según la última observación `active` del catálogo. Hoy son 71. Es la única lectura que trae `PRICE_DISCOUNT`, y trajo 3 relámpagos que la 2 no trajo.
@@ -230,7 +230,7 @@ Reintentos y fallos:
 - **Fallo aislado de una publicación** en la lectura 3 (404, o 400 por no elegible): va a `rows_skipped` con `skip_reason`.
 - Pasa a fatal si fallan más de 5 seguidas o más del 20 %.
 
-**Amazon** (`ingest promos --platform amazon_mx|amazon_us`, diario):
+**Amazon** (`python -m app.promos ingest --platform amazon_mx|amazon_us`, diario):
 1. `searchPromotions` en dos llamadas:
    - `PROCESSING,UPCOMING,RUNNING,CANCELLING` sin filtro de fecha.
    - `EXPIRED,CANCELLED,FAILED` con `updateDateAfter` igual a la última corrida ok (en la primera corrida, sin filtro).
@@ -294,13 +294,17 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 
 **`promo_accion`** (migración 0110):
 - **Columnas:** `accion IN ('aceptar','salir')`, la oferta (`platform`, `promo_ref`, `clave_oferta`, `externo`), `precio_pedido money_amount` + `precio_pedido_currency currency` (Regla 4: los dos nulos en `salir`, con CHECK de pareja) y el modo.
-- **Estados:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar`. Las transiciones las sella un trigger.
+- **Estados:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar | superada`. Las transiciones las sella un trigger.
+  - **Índices y cierre (precisión del plan de implementación, 2026-12-04):**
+    - Índice 1: `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado = 'pendiente'`. Impide dos llamadas en vuelo sobre la misma oferta.
+    - Índice 2: `UNIQUE (platform, promo_ref, clave_oferta, externo, accion) WHERE estado IN ('pendiente','aceptada','enviada_sin_acuse')`. Impide el doble «Aplicar» o el doble «Salir».
+    - Un «Salir» sobre un `aceptar` `pendiente` huérfano (más de 5 minutos): `app_admin` lo cierra `terminada_sin_observar` antes de insertar el «Salir». Si el `pendiente` es más joven, la llamada sigue en vuelo y «Salir» responde «esperando confirmación».
+    - «Salir» siempre puede insertarse sobre un `aceptar` en `aceptada` o `enviada_sin_acuse` (P2 #1 del relevo).
+    - Al sellar `aceptada` una acción, `app_admin` pasa a `superada` la acción contraria anterior de la misma oferta (P2 #2).
+    - Solo la última acción efectiva se juzga contra la observación (P2 #3).
+    - El detalle está en P6 de `docs/superpowers/plans/2026-12-04-promociones-01.md`.
   - **Huérfanas:** una fila `pendiente` con más de 5 minutos, porque el proceso murió entre el INSERT y el sello, también la cierra la lectura por observación (`pendiente → observada_* | terminada_sin_observar`). Así un reinicio a la mitad nunca deja una oferta atorada. Es el espejo de `cerrar_huerfanas`.
 - **Roles:** `app_admin` inserta y sella el acuse; `app_ingest` cierra por observación, también las huérfanas.
-- **Dos índices únicos parciales**, en lugar de uno:
-  - `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado IN ('pendiente','enviada_sin_acuse')`: no hay dos acciones en vuelo, ni un «Salir» mientras no se sabe si la aceptación llegó. La pantalla dice «esperando confirmación».
-  - `UNIQUE (platform, promo_ref, clave_oferta, externo, accion) WHERE estado IN ('pendiente','aceptada','enviada_sin_acuse')`: impide el doble «Aplicar» o el doble «Salir», pero **deja «Salir» de inmediato sobre una aceptación `aceptada`** (la reversa no espera a la lectura del día siguiente).
-- **Cierre por observación de un par aceptar-salir del mismo día:** si la oferta se ve activa, se cierra `aceptar` como `observada_activa` y `salir` como `observada_no_activa`, lo que la deja en estado de reversa fallida y visible en pantalla. Si no se ve activa, `aceptar` queda `observada_no_activa` y `salir` `observada_activa`, porque salir era el objetivo y se cumplió.
 - **Promoción corta:** un relámpago que empieza y termina entre dos lecturas, cuyo `fin` ya pasó al observar, cierra como `terminada_sin_observar`.
 
 **Protocolo** (mismo orden inmutable que `precio_cambio`):
