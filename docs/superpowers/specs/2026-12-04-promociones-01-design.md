@@ -289,21 +289,21 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 ## 8. Escritura con aprobación (v2)
 
 **Qué se puede aplicar desde Orbit:**
-- Mercado Libre:
+- Mercado Libre (PROMOCIONES 02, decisión 3: **solo `DEAL`**, el único tipo sellado por S5; el resto se abre uno por uno con su propia sonda):
   - Aceptar: `POST /seller-promotions/items/{id}?app_version=v2`, con el cuerpo de cada tipo en el registro.
-  - Salir: `DELETE /seller-promotions/items/{id}`, con `promotion_type` y `promotion_id` en `params=` (la ruta sigue con `prohibir_query=True`).
+  - Salir: `DELETE /seller-promotions/items/{id}`, con `promotion_type` y `promotion_id` en `params=` (la ruta sigue con `prohibir_query=True`). El tipo sale SIEMPRE de la observación, nunca del cuerpo HTTP.
   - Las rutas y los cuerpos se sellan en la sonda del bloque 5.
 - Amazon, precio rebajado con fechas: bloque 7 (decisión 2: sí).
 - **Amazon, cupones y ofertas: no hay API para crearlos.** Orbit los simula, David los crea en Seller Central y Orbit los lee.
 
 **`promo_accion`** (migración 0110):
-- **Columnas:** `accion IN ('aceptar','salir')`, la oferta (`platform`, `promo_ref`, `clave_oferta`, `externo`), `precio_pedido money_amount` + `precio_pedido_currency currency` (Regla 4: los dos nulos en `salir`, con CHECK de pareja) y el modo.
+- **Columnas:** `accion IN ('aceptar','salir')`, la oferta (`platform`, `promo_ref`, `clave_oferta`, `externo`), `precio_pedido money_amount` + `precio_pedido_currency currency` (Regla 4: los dos nulos en `salir`, con CHECK de pareja), el modo y `actor` (0111; opcional, no vacío, inmutable y NULL en las filas anteriores).
 - **Estados:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar | superada`. Las transiciones las sella un trigger.
   - **Índices y cierre (precisión del plan de implementación, 2026-12-04):**
     - Índice 1: `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado = 'pendiente'`. Impide dos llamadas en vuelo sobre la misma oferta.
     - Índice 2: `UNIQUE (platform, promo_ref, clave_oferta, externo, accion) WHERE estado IN ('pendiente','aceptada','enviada_sin_acuse')`. Impide el doble «Aplicar» o el doble «Salir».
-    - Un «Salir» sobre un `aceptar` `pendiente` huérfano (más de 5 minutos): `app_admin` lo cierra `terminada_sin_observar` antes de insertar el «Salir». Si el `pendiente` es más joven, la llamada sigue en vuelo y «Salir» responde «esperando confirmación».
-    - «Salir» siempre puede insertarse sobre un `aceptar` en `aceptada` o `enviada_sin_acuse` (P2 #1 del relevo).
+    - Una `pendiente` de **cualquier** acción (no solo `aceptar`) bloquea el siguiente clic de esa oferta mientras tenga menos de 5 minutos (`esperando confirmación`, 409); a los 5 minutos el siguiente clic la cierra `terminada_sin_observar` (huérfana). Es la única dueña de las `pendiente` de la oferta (`_prepara_oferta`, PROMOCIONES 02 A4).
+    - «Salir» siempre puede insertarse sobre un `aceptar` en `aceptada` o `enviada_sin_acuse` (P2 #1 del relevo). Además, si la última `salir` de la oferta quedó `enviada_sin_acuse`, el nuevo «Salir» la marca `superada` (sin tocar `sellada_en`) antes de insertar: reintentar la reversa no tiene costo. Un `aceptar` `enviada_sin_acuse` **no** se reintenta solo y sigue bloqueando el «Aplicar» hasta la lectura.
     - Al sellar `aceptada` una acción, `app_admin` pasa a `superada` la acción contraria anterior de la misma oferta (P2 #2).
     - Solo la última acción efectiva se juzga contra la observación (P2 #3).
     - El detalle está en P6 de `docs/superpowers/plans/2026-12-04-promociones-01.md`.
@@ -326,9 +326,11 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 | 429 | Un reintento honrando `Retry-After` |
 | 5xx o timeout | `enviada_sin_acuse`, sin reintento |
 
+La tabla se aplica por el estado HTTP y el cuerpo sellado, aunque la respuesta venga vacía (Ola 4 #6: la matriz decía `enviada_sin_acuse` «sin cuerpo», pero el código sigue la tabla; una respuesta fuera de la tabla cae en `enviada_sin_acuse`). Si el rechazado es un **reintento de Salir** (el primero pudo llegar y solo se perdió la respuesta), la pantalla dice «puede que ya hayas salido; la lectura siguiente lo confirma».
+
 **Modos** (escritos solo por `app/config_write.py`, con su candado transaccional; sube el techo de tamaño):
-- **Aplicar** solo funciona en `live`.
-- **Salir** (la reversa, Regla 7) funciona en `off` y en `live`, y su botón se ve en los dos.
+- **Aplicar** solo funciona en `live`; el precio pedido debe ser un descuento dentro del tope de 30 % sobre el precio de referencia (PROMOCIONES 02 A1).
+- **Salir** (la reversa, Regla 7) funciona en `off` y en `live`, y su botón se ve en los dos, para `DEAL`. Al pasar de `live` a `off`, el cierre de huérfanas y el reintento tras `enviada_sin_acuse` siguen funcionando igual para «Salir».
 - `MeliPromoWriteClient` recibe el permiso por operación: `aceptar` exige `live`; `salir` no.
 
 **Bloque 7, Amazon** (decisión 2: sí):

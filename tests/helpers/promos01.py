@@ -106,6 +106,16 @@ def cuenta(
             " VALUES (%s, 'meli', '', %s, %s, true, %s)",
             (listing_id, sku, product_id, observada_en),
         )
+        # PROMOCIONES 02 A1: la publicacion deja su precio de lista como
+        # referencia del tope de descuento (precio_original_estado = ninguno).
+        conn.execute(
+            "INSERT INTO meli_publicacion_observation"
+            " (item_id, metric_date, observed_at, estado, precio, moneda,"
+            "  precio_original_estado, ingest_run_id)"
+            " VALUES (%s, %s, %s, 'active', %s, %s, 'ninguno', %s)"
+            " ON CONFLICT (item_id, observed_at) DO NOTHING",
+            (external_id, observada_en.date(), observada_en, precio, moneda, run),
+        )
     politica_id = conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"

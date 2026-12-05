@@ -30,7 +30,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Json
 
-from app.promos import acciones
+from app.promos import acciones, acciones_amazon
 from app.promos.amazon_escritura import construir_cuerpo_merge
 from app.promos.modelo import moneda_de
 from app.spapi.client import MERCADOS, SpapiClient
@@ -141,8 +141,9 @@ def _escritor(red: _Red, *, modo: str = "live") -> SpapiWriteClient:
 
 
 def _aceptar(conn, *, precio: Decimal = PRECIO) -> int:
-    return acciones.crea_aceptar_amazon(
+    return acciones_amazon.crea_aceptar_amazon(
         conn,
+        actor="prueba",
         plataforma=PLATAFORMA,
         externo=SKU,
         precio=precio,
@@ -252,7 +253,8 @@ def test_rechaza_el_clic_si_hay_un_aceptar_abierto_del_mismo_sku(base):
     conn = base
     _config(conn, "live")
     _lista(conn)
-    _aceptar(conn)
+    accion_id = _aceptar(conn)
+    acciones.aplicar_accion(conn, accion_id, cliente=_escritor(_Red([ACEPTADO])))
     with pytest.raises(acciones.AccionDuplicada, match="Aplicar"):
         _aceptar(conn)
 
@@ -268,8 +270,9 @@ def test_rechaza_el_clic_si_la_lectura_de_listings_tiene_mas_de_36_horas(base):
 def test_salir_manda_discounted_price_none(base):
     conn = base
     _lista(conn)
-    accion_id = acciones.crea_salir_amazon(
+    accion_id = acciones_amazon.crea_salir_amazon(
         conn,
+        actor="prueba",
         plataforma=PLATAFORMA,
         externo=SKU,
         ahora=AHORA,
@@ -290,7 +293,9 @@ def test_en_off_aplicar_se_rechaza_y_salir_pasa_por_el_permiso_de_reversa(base):
     with pytest.raises(acciones.AccionNoPermitida, match="modo apagado"):
         _aceptar(conn)
 
-    salir_id = acciones.crea_salir_amazon(conn, plataforma=PLATAFORMA, externo=SKU, ahora=AHORA)
+    salir_id = acciones_amazon.crea_salir_amazon(
+        conn, actor="prueba", plataforma=PLATAFORMA, externo=SKU, ahora=AHORA
+    )
     red = _Red([ACEPTADO])
     resultado = acciones.aplicar_accion(conn, salir_id, cliente=_escritor(red, modo="off"))
     assert resultado["estado"] == "aceptada"
@@ -351,8 +356,8 @@ def test_durabilidad_autocommit_false_leida_desde_otra_conexion():
             assert estado == "aceptada"
             assert acuse is not None
 
-            salir_id = acciones.crea_salir_amazon(
-                conn, plataforma=PLATAFORMA, externo=SKU, ahora=AHORA
+            salir_id = acciones_amazon.crea_salir_amazon(
+                conn, actor="prueba", plataforma=PLATAFORMA, externo=SKU, ahora=AHORA
             )
             assert (
                 observador.execute(

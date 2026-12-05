@@ -68,6 +68,21 @@ def _siembra(conn) -> None:
         fin=AHORA + dt.timedelta(hours=3),
         observed_at=HACE_2H,
     )
+    # PROMOCIONES 02 A2: solo DEAL pinta «Salir»; esta oferta activa es DEAL.
+    promo(
+        conn,
+        run_id=run,
+        promo_ref="P-MELI-DEAL-ACTIVA",
+        tipo="DEAL",
+        nombre="Oferta del día en curso",
+        externo="MLM1",
+        listing_id=lid,
+        estado="activa",
+        precio_promo="900.00",
+        inicio=AHORA - dt.timedelta(hours=1),
+        fin=AHORA + dt.timedelta(hours=3),
+        observed_at=HACE_2H,
+    )
 
 
 def _boton(html: str, atributo: str) -> str:

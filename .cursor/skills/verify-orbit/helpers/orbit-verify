@@ -764,6 +764,15 @@ def _sembrar_promociones(conn) -> dict:
                 " VALUES (%s, 'meli', '', %s, %s, true, %s)",
                 (listing_id, sku, product_id, observada),
             )
+            # PROMOCIONES 02 A1: precio de referencia del tope.
+            conn.execute(
+                "INSERT INTO meli_publicacion_observation"
+                " (item_id, metric_date, observed_at, estado, precio, moneda,"
+                "  precio_original_estado, ingest_run_id)"
+                " VALUES (%s, %s, %s, 'active', %s, %s, 'ninguno', %s)"
+                " ON CONFLICT (item_id, observed_at) DO NOTHING",
+                (external, observada.date(), observada, precio, moneda, run_cuentas),
+            )
         conn.execute(
             "INSERT INTO sku_cost"
             " (product_id, cost_amount, cost_currency, includes_tax, valid_from, ingest_run_id)"
@@ -893,6 +902,19 @@ def _sembrar_promociones(conn) -> dict:
     lid_amazon = cuenta("amazon_mx", "B0VERIFY01", "VERIFY-AMZ-1", "Producto de Amazon", "1000")
 
     corrida_promos = run("promos_meli", "meli", ahora - timedelta(hours=2))
+    corrida_amazon = run("promos_amazon_mx", "amazon_mx", ahora - timedelta(hours=2))
+
+    # PROMOCIONES 02 A1: una publicacion sin `meli_publicacion_observation`
+    # para el caso «sin referencia» (el boton debe salir deshabilitado).
+    product_sin_ref = conn.execute(
+        "INSERT INTO product (odoo_sku, name) VALUES ('VERIFY-SIN-REF', 'Sin referencia')"
+        " RETURNING id"
+    ).fetchone()[0]
+    lid_sin_ref = conn.execute(
+        "INSERT INTO listing (product_id, platform, external_id, seller_sku)"
+        " VALUES (%s, 'meli', 'MLM-VERIFY-3', 'VERIFY-SKU-3') RETURNING id",
+        (product_sin_ref,),
+    ).fetchone()[0]
 
     def promo(
         promo_ref: str,
@@ -940,6 +962,36 @@ def _sembrar_promociones(conn) -> dict:
             ),
         )
 
+    def promo_amazon(
+        promo_ref: str,
+        tipo: str,
+        fuente: str,
+        nombre: str,
+        precio_promo: str,
+    ) -> None:
+        conn.execute(
+            "INSERT INTO promo_observacion"
+            " (ingest_run_id, platform, fuente, promo_ref, clave_oferta, tipo, es_invitacion,"
+            "  nombre, inicio, fin, limite_aceptar, externo, listing_id, estado, moneda,"
+            "  precio_lista, precio_promo, precio_min, precio_max, precio_sugerido,"
+            "  paga, crudo, observed_at)"
+            " VALUES (%s, 'amazon_mx', %s, %s, '', %s, false, %s, %s, %s, NULL,"
+            "  'VERIFY-AMZ-1', %s, 'activa', 'MXN', '1000', %s, NULL, NULL, NULL,"
+            "  'vendedor', '{}'::jsonb, %s)",
+            (
+                corrida_amazon,
+                fuente,
+                promo_ref,
+                tipo,
+                nombre,
+                ahora - timedelta(hours=1),
+                ahora + timedelta(days=2),
+                lid_amazon,
+                precio_promo,
+                ahora - timedelta(hours=2),
+            ),
+        )
+
     promo("P-VERIFY-DEAL", "DEAL", "MLM-VERIFY-1", lid1)
     promo(
         "P-VERIFY-DEAL",
@@ -950,6 +1002,29 @@ def _sembrar_promociones(conn) -> dict:
         minimo="376.00",
         maximo="1786",
         sugerido="1692",
+    )
+    promo(
+        "P-VERIFY-SIN-REF",
+        "DEAL",
+        "MLM-VERIFY-3",
+        lid_sin_ref,
+        precio_lista="500",
+        minimo="100",
+        maximo="450",
+        sugerido="400",
+    )
+    # PROMOCIONES 02 A2: «Corriendo ahora» pinta «Salir» solo para DEAL. El
+    # relampago se conserva para comprobar que un tipo sin sonda no tiene
+    # botones y remite al panel.
+    promo(
+        "P-VERIFY-DEAL-ACTIVA",
+        "DEAL",
+        "MLM-VERIFY-1",
+        lid1,
+        estado="pendiente",
+        nombre="Oferta del día aceptada",
+        precio_promo="900.00",
+        fin=ahora + timedelta(hours=3),
     )
     promo(
         "LGH-VERIFY-1",
@@ -968,6 +1043,26 @@ def _sembrar_promociones(conn) -> dict:
         lid1,
         es_invitacion=False,
         nombre=None,
+    )
+    # PROMOCIONES 02 A8: una fila `amazon_listings` con «Salir» y una de
+    # `amazon_promociones` que remite a Seller Central.
+    promo_amazon("discounted_price", "PRICE_DISCOUNT", "amazon_listings", "Precio rebajado", "900")
+    promo_amazon("CUPON-VERIFY", "COUPON", "amazon_promociones", "Cupón de prueba", "900")
+
+    # PROMOCIONES 02 A9: un `aceptar` efectivo deja la invitacion como
+    # «Aplicada, esperando confirmación» con «Salir» en vez de «Aplicar».
+    accion_id = conn.execute(
+        "INSERT INTO promo_accion"
+        " (platform, promo_ref, clave_oferta, externo, accion, estado, modo,"
+        "  precio_pedido, precio_pedido_currency, creada_en)"
+        " VALUES ('meli', 'P-VERIFY-DEAL', '', 'MLM-VERIFY-1', 'aceptar', 'pendiente',"
+        "         'live', 980, 'MXN', %s) RETURNING id",
+        (ahora - timedelta(hours=1),),
+    ).fetchone()[0]
+    conn.execute(
+        "UPDATE promo_accion SET estado = 'aceptada', acuse = '{}'::jsonb, sellada_en = %s"
+        " WHERE id = %s",
+        (ahora - timedelta(hours=1), accion_id),
     )
     return {
         "meli_run": corrida_promos,
@@ -3247,6 +3342,14 @@ def cmd_drive_promociones(args: argparse.Namespace) -> None:
         "salir_habilitado": bool(
             re.search(r"<button[^>]*data-accion-salir(?![^>]*disabled)[^>]*>", texto)
         ),
+        "lightning_sin_botones": "promo-no-aplicable" in texto
+        and "todavía no se puede aplicar desde Orbit" in texto,
+        "tope_visible": "Tope: 30 %" in texto,
+        "sin_referencia_visible": "sin precio de referencia reciente: no se puede aplicar desde aquí"
+        in texto,
+        "invitacion_aceptada_salir": "Aplicada, esperando confirmación." in texto
+        and 'data-promo-ref="P-VERIFY-DEAL"' in texto
+        and 'data-accion="salir"' in texto,
         "token_escritura": 'id="promos-token"' in texto,
     }
 
@@ -3314,6 +3417,11 @@ def cmd_drive_promociones(args: argparse.Namespace) -> None:
         re.search(r"<button[^>]*data-accion-salir(?![^>]*disabled)[^>]*>", texto_amz)
     )
     checks["amazon_aviso_seller_central"] = "Seller Central" in texto_amz
+    checks["amazon_salir_solo_listings"] = (
+        texto_amz.count('class="promo-accion-form promo-salir"') == 1
+        and "/amazon_mx/precio-rebajado/salir" in texto_amz
+    )
+    checks["amazon_cupon_sin_boton"] = "Cancélala desde Seller Central." in texto_amz
 
     checks["screenshot"] = _chrome_screenshot(
         base + "/promociones",

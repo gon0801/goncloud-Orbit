@@ -161,7 +161,6 @@
       promo_ref: accion.dataset.promoRef,
       clave_oferta: accion.dataset.claveOferta || "",
       externo: accion.dataset.externo,
-      tipo: accion.dataset.tipo,
       actor: "pantalla-promociones",
     };
     if (accion.dataset.accion === "aplicar") {
@@ -179,7 +178,10 @@
         if (respuesta.ok) {
           var final = (respuesta.data && respuesta.data.estado) || "pendiente";
           if (estado) estado.textContent = "Pedido enviado: " + final + ".";
-          avisoEscritura("La plataforma respondió; la próxima lectura confirma el resultado.");
+          var motivo = respuesta.data && respuesta.data.motivo;
+          avisoEscritura(
+            motivo || "La plataforma respondió; la próxima lectura confirma el resultado."
+          );
         } else if (estado) {
           estado.textContent = detalleError(respuesta);
         }
@@ -189,12 +191,60 @@
       });
   }
 
+  // PROMOCIONES 02 A1: tope de descuento en el formulario de MeLi. Quien
+  // manda es el servidor; aqui solo se muestra la cuenta y se deshabilita el
+  // boton fuera del tope o sin referencia.
+  function actualizaTopeMeli(form) {
+    var campo = form.elements.precio;
+    var boton = form.querySelector("[data-accion-aplicar]");
+    var aviso = form.querySelector("[data-tope-precio]");
+    if (!campo || !boton) return;
+    var referencia = parseFloat(form.dataset.precioReferencia || "");
+    var tope = parseFloat(form.dataset.topePct || "30");
+    if (!isFinite(referencia) || referencia <= 0) {
+      if (aviso) {
+        aviso.textContent = "sin precio de referencia reciente: no se puede aplicar desde aquí";
+      }
+      boton.disabled = true;
+      return;
+    }
+    var valor = parseFloat(campo.value);
+    if (!isFinite(valor) || valor <= 0) {
+      if (aviso) {
+        aviso.textContent =
+          "Tope: " + tope + " % de descuento sobre $" + referencia + ".";
+      }
+      boton.disabled = campo.disabled;
+      return;
+    }
+    var descuento = (1 - valor / referencia) * 100;
+    if (aviso) {
+      aviso.textContent =
+        descuento.toFixed(1) +
+        " % de descuento sobre $" +
+        referencia +
+        " (tope " +
+        tope +
+        " %).";
+    }
+    boton.disabled = campo.disabled || valor >= referencia || descuento > tope + 1e-9;
+  }
+
   if (typeof document.querySelectorAll === "function") {
     document.querySelectorAll("form.promo-accion-form").forEach(function (accion) {
       accion.addEventListener("submit", function (evento) {
         evento.preventDefault();
         enviaAccion(accion);
       });
+      if (accion.dataset.accion === "aplicar") {
+        var campo = accion.elements.precio;
+        if (campo) {
+          campo.addEventListener("input", function () {
+            actualizaTopeMeli(accion);
+          });
+        }
+        actualizaTopeMeli(accion);
+      }
     });
   }
 
@@ -203,6 +253,47 @@
   // "Salir" manda solo el SKU y quita todas las ventanas (tambien las de
   // Seller Central).
   var formAmazon = document.getElementById("promos-amazon-form");
+
+  // PROMOCIONES 02 A1: el tope del precio rebajado de Amazon se calcula contra
+  // la referencia del SKU elegido (la misma que valida el servidor).
+  function actualizaTopeAmazon() {
+    if (!formAmazon) return;
+    var productoAmazon = document.getElementById("promos-amazon-producto");
+    var precioAmazon = document.getElementById("promos-amazon-precio");
+    var boton = formAmazon.querySelector("[data-accion-aplicar]");
+    var aviso = document.getElementById("promos-amazon-tope");
+    if (!productoAmazon || !precioAmazon || !boton || !aviso) return;
+    var tope = parseFloat(formAmazon.dataset.topePct || "30");
+    var modoLive = formAmazon.dataset.modoEscritura === "live";
+    var opcion =
+      productoAmazon.selectedOptions && productoAmazon.selectedOptions[0];
+    var referencia = opcion
+      ? parseFloat(opcion.dataset.precioReferencia || "")
+      : NaN;
+    if (!isFinite(referencia) || referencia <= 0) {
+      aviso.textContent =
+        "sin precio de referencia reciente: no se puede aplicar desde aquí";
+      boton.disabled = true;
+      return;
+    }
+    var valor = parseFloat(precioAmazon.value);
+    if (!isFinite(valor) || valor <= 0) {
+      aviso.textContent =
+        "Tope: " + tope + " % de descuento sobre $" + referencia + ".";
+      boton.disabled = !modoLive;
+      return;
+    }
+    var descuento = (1 - valor / referencia) * 100;
+    aviso.textContent =
+      descuento.toFixed(1) +
+      " % de descuento sobre $" +
+      referencia +
+      " (tope " +
+      tope +
+      " %).";
+    boton.disabled =
+      !modoLive || valor >= referencia || descuento > tope + 1e-9;
+  }
 
   function isoDeLocal(valor) {
     if (!valor) return null;
@@ -249,7 +340,11 @@
       .then(function (respuesta) {
         if (respuesta.ok) {
           var final = (respuesta.data && respuesta.data.estado) || "pendiente";
-          avisoEscritura("Amazon respondió: " + final + ". La próxima lectura confirma el resultado.");
+          var motivo = respuesta.data && respuesta.data.motivo;
+          avisoEscritura(
+            motivo ||
+              "Amazon respondió: " + final + ". La próxima lectura confirma el resultado."
+          );
         } else {
           avisoEscritura(detalleError(respuesta));
         }
@@ -271,5 +366,13 @@
         enviaAmazon("salir");
       });
     }
+    var productoAmazon = document.getElementById("promos-amazon-producto");
+    var precioAmazon = document.getElementById("promos-amazon-precio");
+    [productoAmazon, precioAmazon].forEach(function (nodo) {
+      if (!nodo) return;
+      nodo.addEventListener("change", actualizaTopeAmazon);
+      nodo.addEventListener("input", actualizaTopeAmazon);
+    });
+    actualizaTopeAmazon();
   }
 })();

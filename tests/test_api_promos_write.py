@@ -141,13 +141,14 @@ def test_salir_usa_el_mismo_camino(tmp_path, monkeypatch):
     monkeypatch.setattr(api_promos_write.acciones, "aplicar_accion", _aplica)
     respuesta = cliente.post(
         "/api/promos/meli/salir",
-        json={"promo_ref": "P-1", "externo": "MLM1", "tipo": "DEAL", "actor": "dueno"},
+        json={"promo_ref": "P-1", "externo": "MLM1", "actor": "dueno"},
         headers={"x-orbit-token": TOKEN},
     )
     assert respuesta.status_code == 200
     assert capturado["accion_id"] == 7
     assert capturado["externo"] == "MLM1"
-    assert capturado["tipo"] == "DEAL"
+    assert capturado["actor"] == "dueno"
+    assert "tipo" not in capturado
 
 
 def test_la_query_string_no_autentica(tmp_path, monkeypatch):
@@ -209,7 +210,7 @@ def test_amazon_modo_apagado_409(tmp_path, monkeypatch):
     def _apagado(*_args, **_kwargs):
         raise api_promos_write.acciones.AccionNoPermitida("modo apagado: Aplicar no se abre")
 
-    monkeypatch.setattr(api_promos_write.acciones, "crea_aceptar_amazon", _apagado)
+    monkeypatch.setattr(api_promos_write.acciones_amazon, "crea_aceptar_amazon", _apagado)
     respuesta = cliente.post(
         "/api/promos/amazon_mx/precio-rebajado",
         json=CUERPO_AMAZON,
@@ -232,7 +233,7 @@ def test_amazon_salir_usa_el_mismo_camino(tmp_path, monkeypatch):
         capturado["accion_id"] = accion_id
         return {"accion_id": accion_id, "estado": "aceptada"}
 
-    monkeypatch.setattr(api_promos_write.acciones, "crea_salir_amazon", _crea)
+    monkeypatch.setattr(api_promos_write.acciones_amazon, "crea_salir_amazon", _crea)
     monkeypatch.setattr(api_promos_write.acciones, "aplicar_accion", _aplica)
     respuesta = cliente.post(
         "/api/promos/amazon_us/precio-rebajado/salir",
@@ -243,3 +244,4 @@ def test_amazon_salir_usa_el_mismo_camino(tmp_path, monkeypatch):
     assert capturado["accion_id"] == 9
     assert capturado["externo"] == "SKU-1"
     assert capturado["plataforma"] == "amazon_us"
+    assert capturado["actor"] == "dueno"

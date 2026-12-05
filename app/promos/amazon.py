@@ -41,7 +41,7 @@ import psycopg
 
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.promos import store
-from app.promos.acciones import cerrar_acciones_amazon_por_observacion
+from app.promos.acciones_amazon import cerrar_acciones_amazon_por_observacion
 from app.promos.modelo import (
     Financiamiento,
     OfertaPromo,
