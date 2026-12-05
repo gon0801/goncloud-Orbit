@@ -1,0 +1,27 @@
+== PROMOCIONES 01 S7: sonda de merge de precio rebajado de Amazon MX (EN VIVO) ==
+[candidatas] 10 SKUs activos con poca venta, precio estable y descuento_estado=ninguno; se prueba de menor a mayor venta
+[paso1] GET /listings/2021-08-01/items/A29XRL07YRN0L/9C-IXLT-VNZQ includedData=attributes,summaries -> HTTP 200
+[paso1] productType(listings)=STORAGE_BOX status=BUYABLE,DISCOVERABLE lastUpdatedDate=2026-08-01T20:19:57.653Z
+[paso1] our_price=768.90 MXN descuento_estado=ninguno ventanas=0
+[candidata] listing=1320 sku=9C-IXLT-VNZQ asin=B0D89WBJCX product_type=STORAGE_BOX unid_180d=0 unid_total=0 our_price=768.90 MXN
+[plan] ventana futura 2026-12-06T06:00:00Z -> 2026-12-07T06:00:00Z (UTC)
+[plan] descuento 768.90 -> 767.90 (-1.00, 0.13%)
+[plan] productType de los cuerpos=PRODUCT (el mismo del motor; listings reporta STORAGE_BOX)
+[plan] PATCH 1/4 merge ventana = {"patches": [{"op": "merge", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "discounted_price": [{"schedule": [{"end_at": "2026-12-07T06:00:00Z", "start_at": "2026-12-06T06:00:00Z", "value_with_tax": "767.90"}]}], "marketplace_id": "A1AM78C64UM0Y8"}]}], "productType": "PRODUCT"}
+[plan] PATCH 2/4 replace subida = {"patches": [{"op": "replace", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "marketplace_id": "A1AM78C64UM0Y8", "our_price": [{"schedule": [{"value_with_tax": "768.91"}]}]}]}], "productType": "PRODUCT"}
+[plan] PATCH 3/4 replace vuelta = {"patches": [{"op": "replace", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "marketplace_id": "A1AM78C64UM0Y8", "our_price": [{"schedule": [{"value_with_tax": "768.90"}]}]}]}], "productType": "PRODUCT"}
+[plan] PATCH 4/4 merge null = {"patches": [{"op": "merge", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "discounted_price": null, "marketplace_id": "A1AM78C64UM0Y8"}]}], "productType": "PRODUCT"}
+[paso2] PATCH cuerpo={"patches": [{"op": "merge", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "discounted_price": [{"schedule": [{"end_at": "2026-12-07T06:00:00Z", "start_at": "2026-12-06T06:00:00Z", "value_with_tax": "767.90"}]}], "marketplace_id": "A1AM78C64UM0Y8"}]}], "productType": "PRODUCT"}
+[paso2] HTTP 200 aceptado=True respuesta={"issues": [], "sku": "9C-IXLT-VNZQ", "status": "ACCEPTED", "submissionId": "5bc42466000f419898f444b5577fc84d"}
+[paso2] sondeo 1 t=0s our_price=768.90 MXN descuento_estado=vigente_o_futuro ventanas=1 -> OK
+[paso3-subida] PATCH cuerpo={"patches": [{"op": "replace", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "marketplace_id": "A1AM78C64UM0Y8", "our_price": [{"schedule": [{"value_with_tax": "768.91"}]}]}]}], "productType": "PRODUCT"}
+[paso3-subida] HTTP 200 aceptado=True respuesta={"issues": [], "sku": "9C-IXLT-VNZQ", "status": "ACCEPTED", "submissionId": "86407e9cad7e4a499f65a1fc14cc59aa"}
+[paso3] sondeo 1 t=0s our_price=768.91 MXN descuento_estado=vigente_o_futuro ventanas=1 -> OK
+[paso3-vuelta] PATCH cuerpo={"patches": [{"op": "replace", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "marketplace_id": "A1AM78C64UM0Y8", "our_price": [{"schedule": [{"value_with_tax": "768.90"}]}]}]}], "productType": "PRODUCT"}
+[paso3-vuelta] HTTP 200 aceptado=True respuesta={"issues": [], "sku": "9C-IXLT-VNZQ", "status": "ACCEPTED", "submissionId": "eb6fed16d48a4f6b9bc3871f9df6f55e"}
+[paso3-vuelta] sondeo 1 t=0s our_price=768.90 MXN descuento_estado=vigente_o_futuro ventanas=1 -> OK
+[paso4] PATCH cuerpo={"patches": [{"op": "merge", "path": "/attributes/purchasable_offer", "value": [{"audience": "ALL", "currency": "MXN", "discounted_price": null, "marketplace_id": "A1AM78C64UM0Y8"}]}], "productType": "PRODUCT"}
+[paso4] HTTP 200 aceptado=True respuesta={"issues": [], "sku": "9C-IXLT-VNZQ", "status": "ACCEPTED", "submissionId": "93920d32e22b4a91ae5a7bb151783d68"}
+[paso4] sondeo 1 t=0s our_price=768.90 MXN descuento_estado=ninguno ventanas=0 -> OK
+[final] our_price=768.90 MXN y sin discounted_price: estado identico al inicial
+== RESULTADO: OK (exit 0) ==
