@@ -70,11 +70,29 @@ for plataforma in $PLATAFORMAS; do
         | sed -E 's/data-promocion="([^"]*)" data-estado="candidata" data-ofertas="([0-9]*)"/\1|\2/' \
         | sort >"$TMP/${plataforma}.pagina"
 
+    # La misma fusion que `app/promos/lectura.py` (fusionar): una oferta por
+    # (promo_ref, clave_oferta, externo) con el estado mas vivo. Sin esto, una
+    # oferta leida por las dos rutas de MeLi (una `candidata` y otra `activa`)
+    # contaria en la pagina como 0 (el estado fusionado no es candidata) pero en
+    # SQL como 1, y el script daria un falso negativo.
     q <<SQL | sort >"$TMP/${plataforma}.db"
+WITH fusionada AS (
+    SELECT DISTINCT ON (promo_ref, clave_oferta, externo)
+           promo_ref, clave_oferta, externo, estado, es_invitacion
+      FROM v_promo_vigente
+     WHERE platform = '${plataforma}'
+     ORDER BY promo_ref, clave_oferta, externo,
+              CASE estado
+                  WHEN 'activa' THEN 5
+                  WHEN 'pendiente' THEN 4
+                  WHEN 'candidata' THEN 3
+                  WHEN 'terminada' THEN 2
+                  ELSE 1
+              END DESC
+)
 SELECT promo_ref || '|' || count(DISTINCT clave_oferta || '|' || externo)
-  FROM v_promo_vigente
- WHERE platform = '${plataforma}'
-   AND es_invitacion
+  FROM fusionada
+ WHERE es_invitacion
    AND estado = 'candidata'
  GROUP BY promo_ref;
 SQL
