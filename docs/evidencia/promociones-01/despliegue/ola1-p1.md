@@ -199,11 +199,12 @@ RESULTADO: OK
 3. **Rendimiento:** MX 93.08 s contra mediana 77.86 s (+19.5 %), US 45.87 s contra 40.17 s (+14.2 %); ambos dentro del +20 %.
 4. `p1.sh` no ejecutó `extraer.sh` ni `listings_descuentos.sh` (no se sobrescribió ninguna salida versionada).
 
-## 9. Marcha atrás disponible
+## 9. Marcha atrás
 
-- La 0108 es aditiva y su reversa se niega con datos; todavía no hay filas con datos de PROMOCIONES 01 (la última corrida de MeLi es `74/74 ninguno` y las ventanas de Amazon están `solo_vencidos`, sin `vigente_o_futuro`).
-- Antes de que algún job nuevo escriba: `MOTOR_SHA=9a735a83b45dbadaabdeb707b0dbde0b52e5870f bash tools/despliegue/rollback.sh` (código + reversa).
-- Respaldo del esquema previo a la 0108 en `backups/schema-pre-0108-2026-12-04.sql` y respaldo del código en `despliegue/predeploy-20261205-044106`.
+- **Las ingestas del despliegue ya escribieron en las columnas de la 0108**, así que la vía «código + reversa» **ya no está disponible**: la última corrida de MeLi dejó 74 filas con `precio_original_estado='ninguno'` (no nulo) y las de Amazon 408 filas con `descuento_estado` no nulo, 400 de ellas con `our_price`. `migrations/0108_reversa_promociones01_lista.sql` cuenta exactamente esas columnas (`precio_original`/`precio_original_estado` y `our_price`/`our_price_currency`/`descuentos`/`descuento_estado`), así que hoy aborta con `restrict_violation`. No es un defecto: la historia de las observaciones es inmutable (`prohibir_mutacion`) y no se borra.
+- **No usar `rollback.sh` con este `MOTOR_SHA`.** Si se corre, `revierte` (`tools/despliegue/comun.sh:384-406`) restaura el código pero deja `ESTADO=rollback_incompleto`; cada `desplegar.sh` posterior abortaría en `desplegar.sh:110-112` («reversa pendiente»), y esa reversa nunca puede terminar porque las observaciones son inmutables. Eso bloquearía también la vía correcta de solo código, y con ella P2 y P3.
+- **La marcha atrás es solo de código**, como fija el plan («Marcha atrás», `docs/superpowers/plans/2026-12-04-promociones01.md:91-94`): `git revert` del PR #853 y después `desplegar.sh`. La 0108 se queda aplicada; sus columnas son nulables y el código anterior no las lee, así que es compatible.
+- Respaldos disponibles por si hicieran falta como referencia: esquema previo a la 0108 en `backups/schema-pre-0108-2026-12-04.sql` y código en `despliegue/predeploy-20261205-044106`. Restaurar el esquema completo no es la marcha atrás de la 0108 (revertiría escrituras ajenas posteriores).
 
 ## 10. Resumen
 
