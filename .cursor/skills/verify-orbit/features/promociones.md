@@ -26,9 +26,11 @@ P7) y el simulador pide su cuenta por `GET`.
   N %»), la fecha límite en hora de México y el conteo de productos. Solo entran tipos con
   `es_invitacion` y ofertas `candidata`; `PRICE_DISCOUNT` no es una invitación.
 - `promociones-producto` dentro de cada grupo: nombre y SKU, precio hoy, y una cuenta por
-  precio («Al precio que sugiere …» y «Al precio mínimo que acepta …») con el veredicto
-  («Te cuesta poco», «Te cuesta mucho», «Pierdes dinero», «Sin datos»), el motivo cuando
-  falta un dato, la ganancia por pieza hoy y con la promoción, y la venta extra necesaria.
+  precio («Al precio que sugiere …» y «Con el descuento mínimo que acepta …») con el
+  veredicto («Te cuesta poco», «Te cuesta mucho», «Pierdes dinero», «Sin datos»), el
+  motivo cuando falta un dato, la ganancia por pieza hoy y con la promoción, y la venta
+  extra necesaria. La caja del descuento mínimo usa `max_discounted_price` (el 5 % del
+  diseño), no `min_discounted_price` (el descuento más profundo, 60–80 %).
 - `promociones-corriendo` `section[aria-label="Corriendo ahora"]`: ofertas `activa` y
   `pendiente` (una aceptada de Mercado Libre que aún no empieza también corre), incluido el
   descuento propio y el precio rebajado de Amazon, con su fecha de fin y la misma cuenta.

@@ -718,8 +718,6 @@ def _sembrar_promociones(conn) -> dict:
     """
     from psycopg.types.json import Jsonb
 
-    from app.promos.modelo import moneda_de
-
     ahora = datetime.now(UTC)
     observada = ahora - timedelta(hours=1)
     validado = observada - timedelta(hours=1)
@@ -746,7 +744,7 @@ def _sembrar_promociones(conn) -> dict:
         isr: str = "20.0000",
         ret_iva: str = "19.5200",
     ) -> int:
-        moneda = moneda_de(platform)  # type: ignore[arg-type]
+        moneda = {"meli": "MXN", "amazon_mx": "MXN", "amazon_us": "USD"}[platform]
         canal = "meli" if platform == "meli" else "fba"
         run_cuentas = run(f"cuentas_verify_{platform}", platform, observada)
         product_id = conn.execute(
@@ -906,7 +904,7 @@ def _sembrar_promociones(conn) -> dict:
         es_invitacion: bool = True,
         precio_lista: str = "1189",
         precio_promo: str | None = None,
-        minimo: str | None = "1129.54",
+        minimo: str | None = "470.84",
         maximo: str | None = "1129.54",
         sugerido: str | None = "980.00",
         paga: str = "vendedor",
@@ -948,8 +946,8 @@ def _sembrar_promociones(conn) -> dict:
         "MLM-VERIFY-2",
         lid2,
         precio_lista="1880",
-        minimo="1786",
-        maximo="1692",
+        minimo="376.00",
+        maximo="1786",
         sugerido="1692",
     )
     promo(

@@ -255,7 +255,7 @@ def promo(
     es_invitacion: bool = True,
     precio_lista: str | None = "1189",
     precio_promo: str | None = None,
-    precio_min: str | None = "1129.54",
+    precio_min: str | None = "470.84",
     precio_max: str | None = "1129.54",
     precio_sugerido: str | None = "980.00",
     inicio: dt.datetime | None = None,

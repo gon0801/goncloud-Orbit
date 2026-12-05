@@ -291,13 +291,18 @@ def carga_promociones(
         for oferta in grupo["ofertas"]:
             base = cuentas.get(oferta.listing_id or -1)
             rango = oferta.rango
+            # `max_discounted_price` es el precio con el descuento MINIMO que
+            # acepta la invitacion (el 5 % del diseno); `min_discounted_price`
+            # es el mas bajo (el descuento maximo permitido, 60-80 %). La caja
+            # «descuento minimo» evalua el primero, como el prototipo.
+            precio_descuento_minimo = rango.maximo if rango else None
             filas.append(
                 {
                     "producto": _producto(oferta, nombres),
                     "estado": oferta.estado,
                     "precio_lista": _texto_decimal(oferta.precio_lista),
                     "precio_sugerido": _texto_decimal(rango.sugerido if rango else None),
-                    "precio_minimo": _texto_decimal(rango.minimo if rango else None),
+                    "precio_minimo": _texto_decimal(precio_descuento_minimo),
                     "evaluacion_sugerido": _evaluar(
                         oferta,
                         base,
@@ -308,7 +313,7 @@ def carga_promociones(
                     "evaluacion_minimo": _evaluar(
                         oferta,
                         base,
-                        rango.minimo if rango else None,
+                        precio_descuento_minimo,
                         ahora=ahora,
                         umbral=umbral,
                     ),

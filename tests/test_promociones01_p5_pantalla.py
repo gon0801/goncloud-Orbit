@@ -83,8 +83,8 @@ def _siembra(conn) -> dict:
         externo="MLM2",
         listing_id=lid2,
         precio_lista="1880",
-        precio_min="1786",
-        precio_max="1692",
+        precio_min="376.00",
+        precio_max="1786",
         precio_sugerido="1692",
         observed_at=HACE_2H,
         limite_aceptar=AHORA + dt.timedelta(days=20),
@@ -205,12 +205,40 @@ def test_carga_promociones_agrupa_invitaciones_y_corriendo(base):
     primera = next(f for f in grupo["ofertas"] if f["producto"]["externo"] == "MLM1")
     assert primera["evaluacion_sugerido"]["veredicto"] == "te_cuesta_mucho"
     assert primera["evaluacion_minimo"]["veredicto"] == "te_cuesta_poco"
+    # La caja «descuento minimo» usa `max_discounted_price` (5 %): 1129.54.
+    # `min_discounted_price` (470.84, 60 %) NO es el precio que se evalua ahi.
+    assert Decimal(primera["precio_minimo"]) == Decimal("1129.54")
+    assert Decimal(primera["evaluacion_minimo"]["precio"]) == Decimal("1129.54")
+    segunda = next(f for f in grupo["ofertas"] if f["producto"]["externo"] == "MLM2")
+    assert Decimal(segunda["precio_minimo"]) == Decimal("1786")
     # Corriendo incluye el pending de MeLi (P2 #5 del relevo).
     assert [c["estado"] for c in datos["corriendo"]] == ["pendiente"]
     assert datos["corriendo"][0]["tipo"] == "LIGHTNING"
     assert datos["leido"]["horas"] == 2
     assert datos["leido"]["aviso"] is False
     assert {p["listing_id"] for p in datos["productos"]} == {semilla["lid1"], semilla["lid2"]}
+
+
+def test_caja_de_descuento_minimo_usa_max_discounted_price(base):
+    """`max_discounted_price` es el precio del descuento MINIMO (5 %).
+
+    MeLi entrega `min_discounted_price` (el mas bajo, 60-80 % de descuento) y
+    `max_discounted_price` (el mas alto, 5 %). La caja del diseno evalua el 5 %,
+    como el bloque «precio descuento minimo» de `prototipo.py`.
+    """
+    conn, _cliente = base
+    _siembra(conn)
+    datos = carga_promociones(conn, "meli", ahora=AHORA)
+    fila = next(
+        f
+        for grupo in datos["invitaciones"]
+        for f in grupo["ofertas"]
+        if f["producto"]["externo"] == "MLM1"
+    )
+    assert Decimal(fila["precio_minimo"]) == Decimal("1129.54")
+    assert Decimal(fila["evaluacion_minimo"]["precio"]) == Decimal("1129.54")
+    assert fila["evaluacion_minimo"]["veredicto"] == "te_cuesta_poco"
+    assert Decimal(fila["precio_minimo"]) != Decimal("470.84")
 
 
 def test_aviso_arriba_pasadas_36_horas(base):
@@ -345,6 +373,8 @@ def test_pantalla_promociones_muestra_invitaciones_y_simulador(base):
     assert 'data-ofertas="2"' in html
     assert "Te cuesta mucho" in html
     assert "Te cuesta poco" in html
+    assert "Con el descuento mínimo que acepta ($1,129.54)" in html
+    assert "470.84" not in html
     assert "Corriendo ahora" in html
     assert "Aceptada, por empezar" in html
     assert 'id="promos-simulador"' in html

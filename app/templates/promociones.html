@@ -91,7 +91,7 @@
           {{ cuenta(fila.evaluacion_sugerido, "Al precio que sugiere " ~ plataforma_nombre ~ " (" ~ (fila.precio_sugerido | dinero_miles_ui) ~ ")") }}
           {% endif %}
           {% if fila.precio_minimo is not none %}
-          {{ cuenta(fila.evaluacion_minimo, "Al precio mínimo que acepta (" ~ (fila.precio_minimo | dinero_miles_ui) ~ ")") }}
+          {{ cuenta(fila.evaluacion_minimo, "Con el descuento mínimo que acepta (" ~ (fila.precio_minimo | dinero_miles_ui) ~ ")") }}
           {% endif %}
           {% if fila.precio_sugerido is none and fila.precio_minimo is none %}
           <p class="leyenda">Esta invitación no trae un precio sugerido ni un mínimo.</p>
