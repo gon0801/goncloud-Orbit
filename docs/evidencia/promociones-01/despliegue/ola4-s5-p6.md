@@ -312,10 +312,17 @@ ssh goncloud "curl -sS http://127.0.0.1:8010/promociones" \
 ### 8.2 Revertir el codigo
 
 ```bash
-git revert d904a40aa30fe27aaffe6c8f104a15d68934d45d   # o revertir el PR #863
+# d904a40a es un commit de merge: padres 7b3869f9 (master antes de P6) y 83b5bfe0
+# (rama de P6). Sin `-m` git aborta con «is a merge but no -m option was given».
+git revert -m 1 d904a40aa30fe27aaffe6c8f104a15d68934d45d
 # luego, con el SHA de la reversa ya en master:
 unset OPENCODE_CONFIG_CONTENT && MOTOR_SHA=<sha-de-la-reversa> bash tools/despliegue/desplegar.sh
 ```
+
+`-m 1` toma el **padre 1** (`7b3869f9`, master antes de P6), asi que el revert quita P6 completo,
+incluidos los archivos de la 0110. Es solo codigo: **no desaplica la migracion ya aplicada** (para
+eso, `rollback.sh` y el limite de 8.3). Si mas adelante hay que volver a subir P6, hace falta un
+revert del revert, no re-aplicar la 0110.
 
 `rollback.sh` (`MOTOR_SHA=<el del diario> bash tools/despliegue/rollback.sh`) deshace **solo lo
 anotado** en `ultimo.env` para ese SHA. En esta corrida lo anotado es
