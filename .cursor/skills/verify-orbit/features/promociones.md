@@ -2,8 +2,9 @@
 
 Promociones muestra las invitaciones abiertas de Mercado Libre, Amazon MX y Amazon US, lo
 que corre ahora y lo que costaría cada descuento, con un simulador que recalcula sin
-guardar nada. Es solo lectura: no hay botones de aplicar ni de salir (esos llegan en P6 y
-P7) y el simulador pide su cuenta por `GET`.
+guardar nada. En Mercado Libre suma los botones de escritura de P6: «Aplicar» una
+invitación y «Salir» de una promoción; Amazon sigue sin escritura (llega en P7). El
+simulador pide su cuenta por `GET`.
 
 ## Sub-features
 
@@ -42,6 +43,16 @@ P7) y el simulador pide su cuenta por `GET`.
   el evaluador del backend es el mismo de la pantalla.
 - `promociones-pie` `footer.promos-pie`: «Leído hace X horas» y la última lectura, tomados
   de `ingest_run`.
+- `promociones-escritura` `section.promos-escritura[data-modo-escritura]` solo en Mercado
+  Libre: pide el token de escritura (`input#promos-token`, viaja en `x-orbit-token`) y
+  muestra el modo efectivo de `promos_escritura.meli` (la ausencia es `off`).
+  - En `off`, cada `button[data-accion-aplicar]` sale `disabled` con
+    `aria-describedby="promos-modo-apagado"` y el motivo «Modo apagado»; el botón
+    `button[data-accion-salir]` sigue habilitado. En `live`, «Aplicar» se habilita con un
+    `input[name="precio"]` cuyo `min`/`max` es el rango de la invitación.
+  - «Aplicar» manda `POST /api/promos/meli/aplicar` y «Salir»
+    `POST /api/promos/meli/salir`; el resultado se pinta en `#promos-write-resultado`.
+    Amazon no tiene esta sección ni estos botones en P6.
 - `promociones-css-js` el diseño vive en `static/css/promociones.css` y el simulador en
   `static/js/promociones.js` (cargado con `asset_version`). La CSP `default-src 'self'`
   prohíbe el JS en línea: el único `<script>` sin `src` es el JSON inerte
@@ -71,6 +82,9 @@ Preconditions:
 - **Abrir Promociones.** `curl -sS "$BASE/promociones"` → 200, `data-pantalla="promociones"`,
   `article.promo-grupo[data-promocion="P-VERIFY-DEAL"]` con `data-ofertas="2"`, los textos
   «Te cuesta mucho» y «Te cuesta poco», y «Corriendo ahora» con «Aceptada, por empezar».
+- **Botones en modo apagado.** La misma respuesta trae `data-modo-escritura="off"`, el
+  motivo «Modo apagado», un `button[data-accion-aplicar]` con `disabled` y un
+  `button[data-accion-salir]` sin `disabled` en la promoción que corre.
 - **Elegir plataforma.** `curl -sS "$BASE/promociones?plataforma=amazon_mx"` → 200 con el
   campo del cargo del cupón (`#sim-cargo`) y «Hoy no hay invitaciones abiertas en Amazon MX».
   `?plataforma=ebay` → 422.
@@ -82,7 +96,8 @@ Preconditions:
 
 ## Gotchas
 
-- La pantalla no escribe: no hay POST, ni botones de aplicar o salir, ni token.
+- La pantalla no aplica en `off`: el botón «Aplicar» sale deshabilitado con su motivo y
+  «Salir» sigue habilitado (la reversa de la Regla 7). Sin token, el JS no manda nada.
 - «Invitaciones abiertas» solo muestra tipos con `es_invitacion`; el descuento propio vive
   en el simulador y en «Corriendo ahora» cuando está activo.
 - Una cuenta de más de 48 h da «Sin datos» con el motivo; no se inventa una ganancia.
@@ -92,5 +107,5 @@ Preconditions:
   fijo y el envío, hay que recotizar.
 - El simulador de Amazon usa el cupón cuando el cargo capturado es mayor que cero y el
   precio rebajado cuando es cero o vacío.
-- `/promociones` no es la ficha de escritura de P6/P7: esa amplía esta misma pantalla con
-  «Aplicar» y «Salir».
+- `/promociones` es la ficha de escritura de P6 para Mercado Libre; la de Amazon llega en
+  P7.

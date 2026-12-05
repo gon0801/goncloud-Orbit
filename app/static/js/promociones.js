@@ -6,7 +6,7 @@
 (function () {
   var datosNodo = document.getElementById("datos-promociones");
   var form = document.getElementById("promos-simulador");
-  if (!datosNodo || !form) return;
+  if (!datosNodo) return;
 
   var datos;
   try {
@@ -124,12 +124,77 @@
       });
   }
 
-  form.addEventListener("submit", function (evento) {
-    evento.preventDefault();
-    recalcula();
-  });
-  [producto, descuento, cargo].forEach(function (nodo) {
-    if (!nodo) return;
-    nodo.addEventListener("change", recalcula);
-  });
+  if (form) {
+    form.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      recalcula();
+    });
+    [producto, descuento, cargo].forEach(function (nodo) {
+      if (!nodo) return;
+      nodo.addEventListener("change", recalcula);
+    });
+  }
+
+  // PROMOCIONES 01 P6: "Aplicar" y "Salir" de Mercado Libre. El token va SOLO
+  // en la cabecera x-orbit-token (la CSP no permite JS en linea). "Aplicar"
+  // solo existe cuando el modo esta encendido y su precio cae en el rango;
+  // "Salir" siempre puede mandarse.
+  var token = document.getElementById("promos-token");
+  var salidaEscritura = document.getElementById("promos-write-resultado");
+
+  function avisoEscritura(texto) {
+    if (salidaEscritura) salidaEscritura.textContent = texto;
+  }
+
+  function detalleError(respuesta) {
+    if (respuesta && respuesta.data && respuesta.data.detail) return respuesta.data.detail;
+    return "No se pudo mandar la acción (HTTP " + (respuesta ? respuesta.status : "?") + ").";
+  }
+
+  function enviaAccion(accion) {
+    if (!token || !token.value.trim()) {
+      avisoEscritura("Escribe el token de escritura para mandar la acción.");
+      if (token) token.focus();
+      return;
+    }
+    var cuerpo = {
+      promo_ref: accion.dataset.promoRef,
+      clave_oferta: accion.dataset.claveOferta || "",
+      externo: accion.dataset.externo,
+      tipo: accion.dataset.tipo,
+      actor: "pantalla-promociones",
+    };
+    if (accion.dataset.accion === "aplicar") {
+      var precio = accion.elements.precio;
+      if (!precio || !precio.value) {
+        avisoEscritura("Elige el precio que vas a pedir.");
+        return;
+      }
+      cuerpo.precio = precio.value;
+    }
+    var estado = accion.querySelector("[data-estado-accion]");
+    if (estado) estado.textContent = "Enviando…";
+    Orbit.postJson(accion.dataset.endpoint, cuerpo, token.value)
+      .then(function (respuesta) {
+        if (respuesta.ok) {
+          var final = (respuesta.data && respuesta.data.estado) || "pendiente";
+          if (estado) estado.textContent = "Pedido enviado: " + final + ".";
+          avisoEscritura("La plataforma respondió; la próxima lectura confirma el resultado.");
+        } else if (estado) {
+          estado.textContent = detalleError(respuesta);
+        }
+      })
+      .catch(function () {
+        if (estado) estado.textContent = "Error de red al mandar la acción.";
+      });
+  }
+
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll("form.promo-accion-form").forEach(function (accion) {
+      accion.addEventListener("submit", function (evento) {
+        evento.preventDefault();
+        enviaAccion(accion);
+      });
+    });
+  }
 })();

@@ -117,7 +117,9 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # PROMOCIONES 01 P5: cuatro vocabularios de la pantalla /promociones
     # (paga_promo, veredicto_promo, motivo_promo y estado_oferta_promo):
     # +47 exacto sobre 1119.
-    "app/etiquetas.py": 1166,
+    # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
+    # registro y la entrada del dominio): +14 exacto sobre 1166.
+    "app/etiquetas.py": 1180,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
@@ -130,7 +132,10 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # MELI CAMPANAS 01: la validacion del mapa `meli_campanas` en
     # `proxima_config` y el reuso del validador de la resultante: +30 exacto
     # sobre 918.
-    "app/config_write.py": 948,
+    # PROMOCIONES 01 P6: la clave `promos_escritura` por plataforma (constantes,
+    # validador, fusion con `off` = ausencia y lector fail-closed): +71 exacto
+    # sobre 948.
+    "app/config_write.py": 1019,
 }
 
 

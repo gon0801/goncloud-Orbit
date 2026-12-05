@@ -1,0 +1,42 @@
+== PROMOCIONES 01 P6: Regla 9 (las pruebas nuevas fallan antes y pasan despues) ==
+
+Base: 7b3869f9e477ad530e831ed3d7abc87a45d3bfc6 (origin/master)
+Rama: feat/promociones-01-p6
+Entorno: WSL Ubuntu, /tmp/orbit-venv/bin/python, ORBIT_TEST_DSN=postgresql://orbit@127.0.0.1:55449/postgres
+Comando (mismo en las dos corridas):
+
+  python -m pytest -q --continue-on-collection-errors \
+    tests/test_promociones01_p6_esquema.py \
+    tests/test_promociones01_p6_aplicar.py \
+    tests/test_promociones01_p6_cierre.py \
+    tests/test_promociones01_p6_pantalla.py \
+    tests/test_api_promos_write.py
+
+-------------------------------------------------------------------------------
+ANTES (worktree limpio en 7b3869f9, con SOLO los archivos de prueba copiados)
+-------------------------------------------------------------------------------
+
+ERROR collecting tests/test_promociones01_p6_aplicar.py
+  ModuleNotFoundError: No module named 'app.meli.promo_write_client'
+ERROR collecting tests/test_promociones01_p6_cierre.py
+  ModuleNotFoundError: No module named 'app.promos.acciones'
+ERROR collecting tests/test_api_promos_write.py
+  ModuleNotFoundError: No module named 'app.api_promos_write'
+tests/test_promociones01_p6_esquema.py: 17 fallos
+  UndefinedTable: no existe la tabla `promo_accion` (la migracion 0110 no esta)
+tests/test_promociones01_p6_pantalla.py:
+  test_off_deshabilita_aplicar_con_motivo_y_deja_salir:
+    assert 'data-modo-escritura="off"' in html  -> False
+  test_live_habilita_aplicar_dentro_del_rango:
+    assert 'data-modo-escritura="live"' in html -> False
+
+19 failed, 1 passed, 3 errors in 17.66s
+
+(El unico test que pasaba es `test_amazon_no_tiene_escritura_en_p6`, trivial
+sobre la base porque la pantalla aun no tiene ningun boton.)
+
+-------------------------------------------------------------------------------
+DESPUES (rama feat/promociones-01-p6)
+-------------------------------------------------------------------------------
+
+57 passed, 1 warning in 21.95s

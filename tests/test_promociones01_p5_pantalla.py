@@ -410,7 +410,10 @@ def test_pantalla_promociones_muestra_invitaciones_y_simulador(base):
     assert "Te cuesta mucho" in html
     assert "Te cuesta poco" in html
     assert "Con el descuento mínimo que acepta ($1,129.54)" in html
-    assert "470.84" not in html
+    # El precio mas bajo (470.84) NO se usa como cuenta; solo aparece como el
+    # `min` del input de Aplicar que agrega P6.
+    assert 'min="470.84"' in html
+    assert html.count("470.84") == 1
     assert "Corriendo ahora" in html
     assert "Aceptada, por empezar" in html
     assert 'id="promos-simulador"' in html

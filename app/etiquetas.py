@@ -95,6 +95,7 @@ Dominio = Literal[
     "veredicto_promo",
     "motivo_promo",
     "estado_oferta_promo",
+    "estado_accion_promo",
 ]
 
 _SUBIDA_SIN_ECONOMIA = "Subida de puja frenada: las visitas de más no pagaron el gasto extra"
@@ -1030,6 +1031,18 @@ ESTADO_OFERTA_PROMO: dict[str, str] = {
     "rechazada": "Rechazada",
 }
 
+# PROMOCIONES 01 P6: el estado de cada accion pedida a la plataforma.
+ESTADO_ACCION_PROMO: dict[str, str] = {
+    "pendiente": "Esperando respuesta",
+    "aceptada": "Aceptada",
+    "rechazada": "Rechazada",
+    "enviada_sin_acuse": "Enviada sin acuse",
+    "observada_activa": "Corriendo (confirmada)",
+    "observada_no_activa": "Ya no corre",
+    "terminada_sin_observar": "Terminada sin observar",
+    "superada": "Superada por otra acción",
+}
+
 ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "plataforma": PLATAFORMA,
     "motivo_decision": MOTIVO_DECISION,
@@ -1107,6 +1120,7 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "veredicto_promo": VEREDICTO_PROMO,
     "motivo_promo": MOTIVO_PROMO,
     "estado_oferta_promo": ESTADO_OFERTA_PROMO,
+    "estado_accion_promo": ESTADO_ACCION_PROMO,
 }
 
 

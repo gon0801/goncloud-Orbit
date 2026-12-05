@@ -145,6 +145,64 @@
   padding-top: 8px;
 }
 
+/* PROMOCIONES 01 P6: formularios de "Aplicar" y "Salir". */
+.promo-accion-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.promo-accion-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.promo-accion-form input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 180px;
+}
+
+.promo-accion-form button[disabled] {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.promo-accion-form .promo-accion-estado {
+  flex-basis: 100%;
+}
+
+.promos-escritura label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  max-width: 360px;
+}
+
+.promos-escritura input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.promo-salir {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 720px) {
   .promo-corriendo-encabezado {
     display: none;
@@ -164,5 +222,18 @@
   .promos-simulador-form {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .promo-accion-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .promo-accion-form input {
+    max-width: none;
+  }
+
+  .promo-accion-form button {
+    width: 100%;
   }
 }

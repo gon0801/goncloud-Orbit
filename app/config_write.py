@@ -69,6 +69,16 @@ CLAVE_RESUMEN_ACOS = "resumen_acos_objetivo"
 CLAVE_MELI_ADS_MODO = "meli_ads_propuestas_modo"
 MODOS_MELI_ADS = ("off", "shadow", "live")
 
+# PROMOCIONES 01 P6: permiso de escritura a plataformas de promociones.
+# Vive en `config_version.settings` como objeto por plataforma
+# (`{"meli": "live"}`); su unico escritor es `python -m app.promos modo`, que
+# despacha a `guarda_config`. La AUSENCIA de la clave (o de la plataforma) es
+# `off` por diseno: fail-closed. Solo hay dos valores, `off` y `live`; `off`
+# se escribe QUITANDO la llave, como los demas interruptores.
+CLAVE_PROMOS_ESCRITURA = "promos_escritura"
+MODOS_PROMOS_ESCRITURA = ("off", "live")
+PLATAFORMAS_PROMOS_ESCRITURA = ("meli", "amazon_mx", "amazon_us")
+
 ADVERTENCIA_RESPALDO = (
     "este valor NO gobierna mientras el target por margen este encendido;"
     " queda de respaldo para cuando lo apagues"
@@ -667,9 +677,67 @@ def _aplica_meli_ads_modo(nuevo: dict, cambios: list[str], modo: str | None) -> 
         nuevo[CLAVE_MELI_ADS_MODO] = modo
 
 
+def _valida_promos_escritura(valor, *, ausente_ok: bool) -> None:
+    """Objeto plataforma -> `off|live` del permiso de escritura de promociones."""
+    if valor is None:
+        if ausente_ok:
+            return
+        raise SettingsInvalido(f"config sin {CLAVE_PROMOS_ESCRITURA}")
+    if not isinstance(valor, Mapping):
+        raise SettingsInvalido(
+            f"{CLAVE_PROMOS_ESCRITURA} debe ser objeto plataforma -> off|live: {valor!r}"
+        )
+    for plataforma, modo in valor.items():
+        if plataforma not in PLATAFORMAS_PROMOS_ESCRITURA:
+            raise SettingsInvalido(
+                f"{CLAVE_PROMOS_ESCRITURA}: plataforma fuera del universo: {plataforma!r}"
+            )
+        if modo not in MODOS_PROMOS_ESCRITURA:
+            raise SettingsInvalido(
+                f"{CLAVE_PROMOS_ESCRITURA}[{plataforma}] debe ser off o live, llego {modo!r}"
+            )
+
+
+def _aplica_promos_escritura(
+    nuevo: dict, cambios: list[str], entrante: Mapping[str, str] | None
+) -> None:
+    """Fusion por plataforma; `off` quita la llave (la ausencia es el apagado)."""
+    if entrante is None:
+        return
+    _valida_promos_escritura(entrante, ausente_ok=False)
+    vigente = nuevo.get(CLAVE_PROMOS_ESCRITURA)
+    fusionado = dict(vigente) if isinstance(vigente, Mapping) else {}
+    for plataforma, modo in entrante.items():
+        if modo == "off":
+            if plataforma in fusionado:
+                cambios.append(
+                    f"escritura de promociones {plataforma} {fusionado.pop(plataforma)} -> ausente"
+                )
+            continue
+        if fusionado.get(plataforma) != modo:
+            cambios.append(
+                f"escritura de promociones {plataforma}"
+                f" {_antes(fusionado.get(plataforma))} -> {modo}"
+            )
+            fusionado[plataforma] = modo
+    if fusionado:
+        nuevo[CLAVE_PROMOS_ESCRITURA] = fusionado
+    else:
+        nuevo.pop(CLAVE_PROMOS_ESCRITURA, None)
+
+
+def modo_promos_escritura(settings: Mapping | None, plataforma: str) -> str:
+    """Modo efectivo de escritura de promociones; ausencia o basura = `off`."""
+    if plataforma not in PLATAFORMAS_PROMOS_ESCRITURA:
+        return "off"
+    crudo = settings.get(CLAVE_PROMOS_ESCRITURA) if isinstance(settings, Mapping) else None
+    mapa = crudo if isinstance(crudo, Mapping) else {}
+    valor = mapa.get(plataforma)
+    return "live" if valor == "live" else "off"
+
+
 def _aplica_meli_campanas(nuevo: dict, cambios: list[str], crudo: Mapping | None) -> None:
     """MELI CAMPANAS 01: mapa de las dos campanas por margen (global).
-
     La validacion y la forma guardada son de `app.meli_ads.campanas` (una sola
     fuente): grupos alto/medio, `campaign_id` no vacio ni repetido, ROAS entre
     1 y 35 y `corte_baja < corte_sube`. Valores como string (regla 4).
@@ -750,6 +818,7 @@ def proxima_config(
     pausa_economica_modo: str | None = None,
     meli_ads_propuestas_modo: str | None = None,
     meli_campanas: Mapping | None = None,
+    promos_escritura: Mapping[str, str] | None = None,
 ) -> tuple[dict, list[str]]:
     """Config NUEVA a partir de la vigente + la lista legible de cambios.
 
@@ -862,10 +931,12 @@ def proxima_config(
     _aplica_pausa_economica(nuevo, cambios, platform, pausa_economica_modo)
     _aplica_meli_ads_modo(nuevo, cambios, meli_ads_propuestas_modo)
     _aplica_meli_campanas(nuevo, cambios, meli_campanas)
+    _aplica_promos_escritura(nuevo, cambios, promos_escritura)
 
     if not cambios:
         raise EdicionVacia("edicion vacia: nada que cambiar")
     _valida_resultante_config(nuevo, platform)
+    _valida_promos_escritura(nuevo.get(CLAVE_PROMOS_ESCRITURA), ausente_ok=True)
     # S.2: la resultante se valida con el vocabulario del motor de precios
     # (una corrupcion previa tambien rechaza, como motor_bid con bandas_v1).
     _valida_precio_global(nuevo.get("precio_modo_global"), ausente_ok=True)
