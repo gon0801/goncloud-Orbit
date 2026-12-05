@@ -1,0 +1,28 @@
+== Mercado Libre: promociones y candidatas
+LGH-MLM1000 LIGHTNING "" limite=- candidatas=29 meli_pct=-
+P-MLM18011020 SMART "Crece tus ventas con Mercado Libre" limite=2027-03-03T06:50:00Z candidatas=0 meli_pct=-
+P-MLM18013026 PRICE_MATCHING "Ajuste ganador con MeLi" limite=2027-03-03T06:50:00Z candidatas=0 meli_pct=-
+P-MLM18117190 DEAL "Descuentos Navideños" limite=2027-01-06T05:59:00Z candidatas=70 meli_pct=-
+== Mercado Libre por publicacion activa
+publicaciones 71 http {'200': 173}
+filas por tipo/estado {('PRICE_DISCOUNT', 'candidate'): 71, ('DEAL', 'candidate'): 70, ('LIGHTNING', 'candidate'): 32}
+con original_price no nulo 0
+ref_id en 32 filas; meli_pct en 0 filas
+relampago: ref_id igual en ambas lecturas 29 de 29 (por promocion) y 32 (por publicacion)
+== Motor de precios (precio_cambio)
+platform,aplicado,estado,n,ultimo
+amazon_mx,f,confirmado,10,2026-10-17 01:44:16.837776+00
+amazon_mx,t,confirmado,27,2026-11-03 13:10:18.989055+00
+amazon_us,f,confirmado,14,2026-12-04 13:10:15.3669+00
+amazon_us,t,confirmado,10,2026-10-31 13:10:54.90684+00
+== Amazon
+promociones amazon_mx: HTTP 200 tasa=0.1 {"promotions":[],"totalResults":0}
+promociones amazon_us: HTTP 200 tasa=0.1 {"promotions":[],"totalResults":0}
+purchasable_offer: ['audience', 'automated_pricing_merchandising_rule_plan', 'currency', 'discounted_price', 'end_at', 'map_price', 'marketplace_id', 'maximum_seller_allowed_price', 'minimum_seller_allowed_price', 'our_price', 'start_at']
+discounted_price.schedule requiere: ['end_at', 'start_at', 'value_with_tax']
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_us: HTTP 404 entradas=0 []
+listings amazon_us: HTTP 200 entradas=2 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False), ('B2B', ['audience', 'currency', 'our_price'], False)]
+listings amazon_us: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
