@@ -293,9 +293,11 @@ ok: Aplicar deshabilitado
 Si aparece `FALLA: promo_accion no esta vacia…` junto a esos cinco `ok`, el apagado esta bien y
 no hay que escalar ni revertir codigo. `p6-encendido.sh` **no** sirve para esto: exige `live`.
 
-Comprobacion directa que no depende del ledger (solo lectura). La primera linea imprime la
-clave vigente y la segunda el atributo que pinta la pantalla; tras apagar deben dar `off` y
-`data-modo-escritura="off"`:
+Comprobacion directa que no depende del ledger (solo lectura). Tras apagar, la primera linea
+imprime **`ausente`**, que **equivale a `off`**: `off` se guarda quitando la llave
+(`config_write._aplica_promos_escritura` hace `pop` de la plataforma y, si no queda ninguna, quita
+tambien `promos_escritura`; `modo_promos_escritura` trata la ausencia como `off`). La segunda
+imprime `data-modo-escritura="off"`:
 
 ```bash
 ssh goncloud "docker exec -i orbit-db-1 psql -U orbit_read -d orbit -X -A -t" <<'SQL'
@@ -306,8 +308,10 @@ ssh goncloud "curl -sS http://127.0.0.1:8010/promociones" \
   | grep -o 'data-modo-escritura="[a-z]*"' | head -n1
 ```
 
-(Verificado en esta corrida, con MeLi encendido: imprime `live` y
-`data-modo-escritura="live"`; con el modo apagado imprimen `off`.)
+(Con MeLi encendido, el estado de esta corrida, imprime `live` y `data-modo-escritura="live"`);
+eso si se ejecuto aqui. El caso apagado **no** se ejecuto en esta corrida y no se afirma medido:
+se deduce del codigo (`off` quita la llave y la ausencia se lee como `off`) y es el mismo criterio
+con el que `p6.sh` decide el modo.
 
 ### 8.2 Revertir el codigo
 
