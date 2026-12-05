@@ -584,6 +584,7 @@ MOTIVO_PRECIO: dict[str, str] = {
     "sin_listing": "sin publicación",
     "catalogo_desactualizado": "catalogo desactualizado",
     "no_a_la_venta": "no esta a la venta",
+    "en_promocion": "en promoción: no se mueve el precio",
     "canal_sin_dato": "canal sin dato",
     "desconocido": "desconocido",
     "universo_apagado": "motor apagado en este canal",

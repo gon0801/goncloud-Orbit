@@ -29,6 +29,7 @@ __all__ = [
     "RefsAuditoria",
     "Cotizacion",
     "Acuse",
+    "EstadoVivo",
     "PrecioVivoAusente",
     "EscrituraNoDisponible",
     "Vitrina",
@@ -151,6 +152,22 @@ class Acuse:
     cuerpo: Mapping[str, Any]
 
 
+@dataclass(frozen=True)
+class EstadoVivo:
+    """Lo que el motor necesita saber del precio vivo ANTES de escribir.
+
+    `precio` es el precio de venta leido ahora; `precio_lista` es el precio de
+    lista (MeLi `original_price`, Amazon `our_price`) cuando la fuente lo
+    publica; `en_promocion` es verdadero si hay un descuento vigente,
+    programado o ilegible. Con `en_promocion` el motor no escribe ni revierte:
+    primero se sale de la promocion (diseno 11.1).
+    """
+
+    precio: Importe
+    precio_lista: Importe | None
+    en_promocion: bool
+
+
 class PrecioVivoAusente(Exception):
     """No hay precio propio legible: no se escribe nada."""
 
@@ -237,9 +254,12 @@ class Mercado(Vitrina, Protocol):
         """Reusa una cotizacion ya persistida hoy para el mismo intento, o None."""
         ...
 
-    def precio_vivo(self, unidad: UnidadPrecio) -> Importe:
-        """Precio propio leido ahora. Levanta `PrecioVivoAusente`."""
-        ...
+    def estado_vivo(self, unidad: UnidadPrecio) -> EstadoVivo:
+        """Precio propio, precio de lista y si hay promocion, leidos ahora.
+
+        Levanta `PrecioVivoAusente` si la lectura falla: el motor cae en
+        `sin_precio_vivo` (como hoy) y no escribe nada.
+        """
 
     def escribir(self, unidad: UnidadPrecio, precio: Importe) -> Acuse:
         """Pide a la plataforma que el precio sea `precio`. No toca la base."""
@@ -276,6 +296,7 @@ class Lectura:
     cotizable: object
     fees_escenario: Fees | str
     historia: HistoriaUnidad | None = None
+    en_promocion: bool = False
 
 
 def miembro_que_manda(

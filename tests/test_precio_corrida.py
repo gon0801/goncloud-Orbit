@@ -503,6 +503,37 @@ def _price_obs(
     )
 
 
+def _listing_obs(
+    conn,
+    *,
+    sku,
+    platform="amazon_mx",
+    our_price=None,
+    descuento_estado="ninguno",
+    dia=None,
+):
+    """Fila en `spapi_listing_estado_observation` (PROMOCIONES 01 P2).
+
+    El cierre `no_confirmado` exige esta lectura dentro de la ventana; con
+    `our_price` nulo el precio de lista cae al observado de Pricing.
+    """
+    dia = dia or conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
+    monto = Decimal(our_price) if our_price is not None else None
+    conn.execute(
+        "INSERT INTO spapi_listing_estado_observation (seller_sku, platform, status,"
+        " api_version, observed_at, our_price, our_price_currency, descuento_estado)"
+        " VALUES (%s, %s, 'BUYABLE', '2021-08-01', %s, %s, %s, %s)",
+        (
+            sku,
+            platform,
+            datetime(dia.year, dia.month, dia.day, 12, tzinfo=UTC),
+            monto,
+            "MXN" if monto is not None else None,
+            descuento_estado,
+        ),
+    )
+
+
 def _cuenta_decisiones(conn) -> int:
     return conn.execute("SELECT count(*) FROM precio_decision").fetchone()[0]
 
@@ -598,7 +629,15 @@ class _RedFalsa:
     """Pricing + PATCH + Fees por `MockTransport`; cuenta cada verbo."""
 
     def __init__(
-        self, *, precio_vivo="116.00", ofertas=None, patch=(202, None), fee_time=None, skus=None
+        self,
+        *,
+        precio_vivo="116.00",
+        ofertas=None,
+        patch=(202, None),
+        fee_time=None,
+        skus=None,
+        listing_descuento=None,
+        listing_our_price=None,
     ):
         self.precio_vivo = precio_vivo
         self.ofertas = ofertas
@@ -607,6 +646,9 @@ class _RedFalsa:
         # oferta (determinista; `now` real corre riesgo de microcarrera).
         self.fee_time = fee_time
         self.skus = dict(skus or {})
+        # PROMOCIONES 01 P2: lectura viva de Listings (`estado_vivo`).
+        self.listing_descuento = listing_descuento
+        self.listing_our_price = listing_our_price
         self.n_get = 0
         self.n_patch = 0
         self.n_fees = 0
@@ -618,6 +660,15 @@ class _RedFalsa:
         path = request.url.path
         if path == "/auth/o2/token":
             return httpx.Response(200, json={"access_token": "tok-a5", "expires_in": 3600})
+        if request.method == "GET" and "/listings/" in path:
+            entrada: dict = {"audience": "ALL", "currency": self.skus.get("moneda", "MXN")}
+            if self.listing_our_price is not None:
+                entrada["our_price"] = [
+                    {"schedule": [{"value_with_tax": str(self.listing_our_price)}]}
+                ]
+            if self.listing_descuento is not None:
+                entrada["discounted_price"] = self.listing_descuento
+            return httpx.Response(200, json={"attributes": {"purchasable_offer": [entrada]}})
         if request.method == "GET" and "offers" in path:
             self.n_get += 1
             # El ASIN se extrae de la ruta (el parser lo exige igual al pedido).
@@ -958,6 +1009,7 @@ def test_enviado_de_ayer_se_cierra_antes_de_decidir():
     with _db() as (conn, _dsn):
         datos = _cadena(conn, mode="live")
         _price_obs(conn)
+        _listing_obs(conn, sku=datos["sku"])
         _otro, dec_b = _andamio_hoy(conn, sku="SKU-EC-B", ext="B0A50000EC")
         ayer = datetime.now(UTC) - timedelta(days=1)
         cid = _cambio_historia(conn, dec_b, datos["listing"], estado="enviado", dia=ayer)
@@ -3662,6 +3714,7 @@ def test_s2_global_off_limpia_y_no_decide(monkeypatch):
         datos = _cadena(conn, mode="live")
         _config_modos(conn, global_="off")
         _price_obs(conn)
+        _listing_obs(conn, sku=datos["sku"])
         llamadas = []
         real = corrida_mod._decidir_pendientes
 
@@ -4130,11 +4183,16 @@ class _MercadoErrorSiempre:
     def observado(self, conn, unidad, *, despues_de, hasta):
         return None
 
-    def precio_vivo(self, unidad):
+    def estado_vivo(self, unidad):
+        from app.precio.puerto import EstadoVivo
         from app.precio.tipos import Importe
 
         # Vivo = p_actual sembrado (100): el compare-and-set pasa y escribe.
-        return Importe(Decimal("100.00"), "MXN")
+        return EstadoVivo(
+            precio=Importe(Decimal("100.00"), "MXN"),
+            precio_lista=None,
+            en_promocion=False,
+        )
 
     def escribir(self, unidad, destino):
         from app.precio.puerto import Acuse
@@ -4975,14 +5033,18 @@ class _VivoFijo:
 
         return MercadoAmazon("amazon_mx").unidades(conn, listing_ids)
 
-    def precio_vivo(self, unidad):
-        from app.precio.puerto import PrecioVivoAusente
+    def estado_vivo(self, unidad):
+        from app.precio.puerto import EstadoVivo, PrecioVivoAusente
         from app.precio.tipos import Importe
 
         self.lecturas += 1
         if self.vivo is None:
             raise PrecioVivoAusente("sin oferta propia")
-        return Importe(Decimal(self.vivo[0]), self.vivo[1])
+        return EstadoVivo(
+            precio=Importe(Decimal(self.vivo[0]), self.vivo[1]),
+            precio_lista=None,
+            en_promocion=False,
+        )
 
 
 def _pendiente_huerfana(conn):

@@ -42,6 +42,10 @@ ORDEN_M4 = (
     "0054_precio02_base.sql",
     "0055_precio02_escenario_exige.sql",
     "0073_precio02_meli_miembro_costo.sql",
+    # PROMOCIONES 01 P1: precio_original de MeLi, que P2 lee (0108). La 0108
+    # tambien altera `spapi_listing_estado_observation` (0035).
+    "0035_spapi_listings_inventario.sql",
+    "0108_promociones01_lista.sql",
 )
 
 _skip_sin_pg = pytest.mark.skipif(
@@ -343,7 +347,7 @@ def test_vitrina_sin_clientes_solo_lee():
         MercadoMeli("amazon_mx")
     unidad = _unidad(1, 2, [Miembro(2, "SKU-X", "v-x")])
     with pytest.raises(RuntimeError, match="sin clientes"):
-        mercado.precio_vivo(unidad)
+        mercado.estado_vivo(unidad)
     with pytest.raises(RuntimeError, match="sin clientes"):
         mercado.cotizar(None, None, Importe(Decimal("1"), "MXN"))
     with pytest.raises(RuntimeError, match="sin clientes"):
@@ -790,7 +794,7 @@ def test_cotizar_error_y_moneda_distinta(tmp_path):
 
 
 @_skip_sin_pg
-def test_precio_vivo_ok_y_ausente(tmp_path):
+def test_estado_vivo_ok_y_ausente(tmp_path):
     m3 = _m3()
     with _db() as conn:
         pa = m3._producto(conn, "SKU-M4-A")
@@ -802,15 +806,36 @@ def test_precio_vivo_ok_y_ausente(tmp_path):
             return httpx.Response(200, json={"id": "MLM1", "price": 979.11, "currency_id": "MXN"})
 
         mercado = _mercado_con_red(handler_ok, handler_ok, tmp_path)
-        assert mercado.precio_vivo(unidad) == Importe(Decimal("979.11"), "MXN")
+        estado = mercado.estado_vivo(unidad)
+        assert estado.precio == Importe(Decimal("979.11"), "MXN")
+        assert estado.precio_lista is None
+        assert estado.en_promocion is False
         mercado.cerrar()
+
+        def handler_promo(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "id": "MLM1",
+                    "price": 880.0,
+                    "currency_id": "MXN",
+                    "original_price": 979.11,
+                },
+            )
+
+        mercado_promo = _mercado_con_red(handler_promo, handler_promo, tmp_path)
+        estado_promo = mercado_promo.estado_vivo(unidad)
+        assert estado_promo.precio == Importe(Decimal("880.0"), "MXN")
+        assert estado_promo.precio_lista == Importe(Decimal("979.11"), "MXN")
+        assert estado_promo.en_promocion is True
+        mercado_promo.cerrar()
 
         def handler_404(request: httpx.Request) -> httpx.Response:
             return httpx.Response(404, json={"message": "not found"})
 
         mercado404 = _mercado_con_red(handler_404, handler_404, tmp_path)
         with pytest.raises(PrecioVivoAusente):
-            mercado404.precio_vivo(unidad)
+            mercado404.estado_vivo(unidad)
         mercado404.cerrar()
 
 

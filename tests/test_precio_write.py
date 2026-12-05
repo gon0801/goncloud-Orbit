@@ -187,13 +187,29 @@ def _cambio_enviado(
     return cid
 
 
-def _observacion(conn, *, asin=ASIN, fecha="2026-09-18", precio="100.00", moneda="MXN"):
+def _observacion(conn, *, asin=ASIN, fecha="2026-09-18", precio="100.00", moneda="MXN", lista=None):
     conn.execute(
         "INSERT INTO spapi_price_observation (asin, platform, metric_date, observed_at,"
         " own_listing_price, own_listing_currency)"
         " VALUES (%s, 'amazon_mx', %s, %s, %s, %s)",
         (asin, fecha, f"{fecha}T12:00:00+00", precio, moneda),
     )
+    # PROMOCIONES 01 P2: el cierre `no_confirmado` de Amazon exige una lectura
+    # de Listings en la ventana del cambio; su `our_price` es el precio de
+    # lista con el que se compara (`lista`, por defecto el observado).
+    sku = conn.execute(
+        "SELECT seller_sku FROM listing WHERE external_id = %s AND platform = 'amazon_mx'",
+        (asin,),
+    ).fetchone()
+    if sku is not None:
+        monto_lista = precio if lista is None else lista
+        conn.execute(
+            "INSERT INTO spapi_listing_estado_observation (seller_sku, asin, platform,"
+            " status, api_version, observed_at, our_price, our_price_currency,"
+            " descuento_estado)"
+            " VALUES (%s, %s, 'amazon_mx', 'BUYABLE', '2021-08-01', %s, %s, %s, 'ninguno')",
+            (sku[0], asin, f"{fecha}T12:00:00+00", monto_lista, moneda),
+        )
 
 
 def _ofertas_body(precio, moneda="MXN", seller=PROPIO, asin=ASIN):
@@ -249,6 +265,10 @@ class _RedFalsa:
             if isinstance(body, bytes):
                 return httpx.Response(status, content=body)
             return httpx.Response(status, json=body)
+        if request.method == "GET" and "/listings/" in path:
+            # PROMOCIONES 01 P2: `estado_vivo` lee Listings ademas de Pricing.
+            # Sin `attributes` utiles: sin precio de lista y sin promocion.
+            return httpx.Response(200, json={"attributes": {}})
         if request.method == "GET" and "offers" in path:
             self.n_get += 1
             status, body = self.gets_ofertas.pop(0)
@@ -1345,6 +1365,9 @@ def _red_cuenta_pendientes(dsn_db, pares=8, precio=110.0):
         if request.method == "GET" and "competitivePrice" in path:
             status, body = competitivos.pop(0)
             return httpx.Response(status, json=body)
+        if request.method == "GET" and "/listings/" in path:
+            # PROMOCIONES 01 P2: `estado_vivo` lee Listings; sin promocion.
+            return httpx.Response(200, json={"attributes": {}})
         if request.method == "PATCH":
             visto["n_patch"] += 1
             otra = psycopg.connect(dsn_db, autocommit=True)
@@ -2112,14 +2135,16 @@ class _MercadoLote:
 
             raise PublicacionSinSku("listing_sin_sku: sin seller_sku no hay ruta que escribir")
 
-    def precio_vivo(self, unidad):
-        from app.precio.puerto import Importe, PrecioVivoAusente
+    def estado_vivo(self, unidad):
+        from app.precio.puerto import EstadoVivo, Importe, PrecioVivoAusente
 
         self.lecturas += 1
         if unidad.listing_id not in self.vivos:
             raise PrecioVivoAusente("sin oferta propia")
         valor, moneda = self.vivos[unidad.listing_id]
-        return Importe(Decimal(valor), moneda)
+        return EstadoVivo(
+            precio=Importe(Decimal(valor), moneda), precio_lista=None, en_promocion=False
+        )
 
     def escribir(self, unidad, precio):
         from app.precio.puerto import Acuse

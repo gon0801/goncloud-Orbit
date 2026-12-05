@@ -215,7 +215,7 @@ def test_puerto_expone_vitrina_y_mercado():
         "validar_destino",
         "cotizar",
         "cotizacion_guardada",
-        "precio_vivo",
+        "estado_vivo",
         "escribir",
         "cerrar",
     ):
@@ -478,6 +478,7 @@ def test_motivos_no_evaluado_es_estimacion_mas_los_propios_del_motor():
         "fx_desactualizado",
         "cotizacion_de_otro_goal",
         "no_a_la_venta",
+        "en_promocion",
     }
     assert set(MOTIVOS_NO_EVALUADO) == set(MOTIVOS_ESTIMACION) | propios
     assert len(MOTIVOS_NO_EVALUADO) == len(set(MOTIVOS_NO_EVALUADO))

@@ -285,7 +285,7 @@ def _ejecutar_cas[R](
         return resultado_fn(None, "saltado", "listing_con_cambio_abierto")
 
     try:
-        vivo = mercado.precio_vivo(unidad)
+        estado = mercado.estado_vivo(unidad)
     except Exception as exc:
         logger.info(
             "%s %s %s=sin_precio_vivo (%s)",
@@ -295,6 +295,12 @@ def _ejecutar_cas[R](
             type(exc).__name__,
         )
         return resultado_fn(None, estado_sin_vivo, "sin_precio_vivo")
+    if estado.en_promocion:
+        # PROMOCIONES 01 P2: no se escribe precio sobre una promocion, ni
+        # para revertir. Sin fila, sin cortacircuito y sin freno_por_error.
+        logger.info("%s %s saltado=en_promocion", origen, etiqueta_id)
+        return resultado_fn(None, "saltado", "en_promocion")
+    vivo = estado.precio
 
     if saltar_si_ya_destino and (vivo.valor, vivo.moneda) == (destino.valor, destino.moneda):
         logger.info("%s %s saltado=ya_aplicado", origen, etiqueta_id)
@@ -574,10 +580,14 @@ def cerrar_huerfanas(conn: psycopg.Connection, mercado) -> int:
     for cid, lid, antes, antes_moneda, despues, despues_moneda, _sku, _asin, _pid in huerfanas:
         unidad = _unidad(mercado, conn, lid)
         try:
-            vivo = mercado.precio_vivo(unidad)
+            estado = mercado.estado_vivo(unidad)
         except Exception as exc:
             logger.info("huerfana cambio=%s vivo_ilegible (%s)", cid, type(exc).__name__)
-            vivo = None
+            estado = None
+        # PROMOCIONES 01 P2: se compara contra el precio de LISTA
+        # (`lista_viva = precio_lista or precio`); el precio de venta con
+        # descuento no prueba nada sobre el cambio de lista.
+        vivo = estado.precio_lista or estado.precio if estado is not None else None
         if vivo is not None and (vivo.valor, vivo.moneda) == (antes, antes_moneda):
             _sellar(conn, cid, estado="error", error_code="huerfana_sin_efecto")
             logger.info("huerfana cambio=%s error=huerfana_sin_efecto", cid)
@@ -623,13 +633,20 @@ def cerrar_por_observacion(conn: psycopg.Connection, vitrina, hoy) -> dict:
     for cid, lid, estado, antes, antes_moneda, despues, despues_moneda, dia_envio in abiertos:
         unidad = _unidad(vitrina, conn, lid)
         obs = vitrina.observado(conn, unidad, despues_de=dia_envio, hasta=hoy)
-        visto = None if obs is None else (obs.precio.valor, obs.precio.moneda)
-        if visto is None:
-            cierre = None
-        elif visto == (despues, despues_moneda):
+        if obs is None:
+            cuenta["intactos"] += 1
+            continue
+        # PROMOCIONES 01 P2: se compara contra el precio de LISTA de la
+        # observacion, nunca con un O entre lista y venta (ese O confirmaria
+        # cambios que no se aplicaron). Sin precio de lista se usa el observado.
+        lista = obs.precio_lista if obs.precio_lista is not None else obs.precio
+        visto = (lista.valor, lista.moneda)
+        if visto == (despues, despues_moneda):
             cierre = "confirmado"
         elif estado == "enviado":
-            cierre = "no_confirmado"
+            # Amazon: sin lectura de Listings en la ventana del cambio no se
+            # puede afirmar que no entro; queda intacto hasta la siguiente.
+            cierre = "no_confirmado" if obs.lectura_lista else None
         elif visto == (antes, antes_moneda):
             cierre = "sin_efecto"
         else:

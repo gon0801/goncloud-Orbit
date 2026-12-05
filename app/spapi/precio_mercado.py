@@ -8,7 +8,7 @@ La corrida recibe esta clase duck-typed: no implementa todavia el Protocol
 estricto del puerto (eso llega con S/F), pero ya entrega cotizaciones
 `puerto.Cotizacion` con los fees partidos y escribe por `Acuse`.
 
-Sin clientes (`lector is None`) es solo vitrina: `precio_vivo`, `escribir`
+Sin clientes (`lector is None`) es solo vitrina: `estado_vivo`, `escribir`
 y `cotizar` levantan `RuntimeError` (la pantalla lee catalogo/insumos/
 observado solamente).
 """
@@ -16,6 +16,7 @@ observado solamente).
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -37,6 +38,7 @@ from app.precio_mercado_base import (
     detalle_fee_desde_dict,
     dia_utc,
     disponibilidad_estricta,
+    lectura_en_promocion,
     lectura_error,
     leer_trafico_min_y_rachas,
     suma_top,
@@ -44,7 +46,16 @@ from app.precio_mercado_base import (
 )
 from app.redaction import install_scrub_filter
 from app.spapi import precio_write as _precio_write
-from app.spapi.client import SpapiAuthError, construir_ruta_listings
+from app.spapi._ingesta import llamar_json_spapi
+from app.spapi.client import (
+    MERCADOS,
+    VENDEDORES_PROPIOS,
+    CuboTasa,
+    SpapiAuthError,
+    SpapiError,
+    construir_ruta_listings,
+)
+from app.spapi.listings import parsear_descuento, parsear_our_price
 from app.spapi.precio_write import (
     PublicacionSinSku,
     _ack_saneado,
@@ -240,6 +251,7 @@ class MercadoAmazon:
         escritor=None,
         fees: ProductFeesClient | None = None,
         limitador=None,
+        limitador_listings: CuboTasa | None = None,
         construir_cuerpo=None,
     ) -> None:
         if clave not in ("amazon_mx", "amazon_us"):
@@ -255,6 +267,12 @@ class MercadoAmazon:
         self._escritor = escritor
         self._fees = fees
         self._limitador = limitador
+        # PROMOCIONES 01 P2: Listings tiene su propio cubo (5/s) y jamas
+        # consume el de Pricing (0.5/s). `cli.py` no cambia: sin inyeccion,
+        # el mercado arma el suyo.
+        self._limitador_listings = limitador_listings or CuboTasa(
+            sleep=time.sleep, clock=time.monotonic, capacidad=5, tasa=5.0
+        )
         self._construir_cuerpo = construir_cuerpo
         self._ruta_error: str | None = None
 
@@ -345,10 +363,36 @@ class MercadoAmazon:
                 ([u.externo for u in unidades], self.clave, hoy),
             ).fetchall()
         }
+        # PROMOCIONES 01 P2: la lectura de Listings del dia decide la promocion
+        # de cada SKU (descuento vigente, programado o ilegible) y su precio de
+        # lista. Las filas de antes de la 0108 (estado NULL) no frenan.
+        skus = sorted({m.seller_sku for u in unidades for m in u.miembros})
+        listings_por_sku = {
+            fila[0]: fila
+            for fila in conn.execute(
+                "SELECT DISTINCT ON (seller_sku) seller_sku, descuento_estado, our_price,"
+                " our_price_currency"
+                " FROM spapi_listing_estado_observation"
+                " WHERE seller_sku = ANY(%s) AND platform = %s"
+                " AND (observed_at AT TIME ZONE 'UTC')::date = %s"
+                " ORDER BY seller_sku, observed_at DESC, id DESC",
+                (skus, self.clave, hoy),
+            ).fetchall()
+        }
         cubierto_lote = ledger_cubierto_hasta(conn, self.clave)
         lecturas: dict[int, Lectura] = {}
         for unidad in unidades:
             meta = metas[unidad.listing_id]
+            en_promocion = any(
+                (listings_por_sku.get(m.seller_sku) or (None, None))[1]
+                in ("vigente_o_futuro", "ilegible")
+                for m in unidad.miembros
+            )
+            if en_promocion:
+                lecturas[unidad.listing_id] = lectura_en_promocion(
+                    "en_promocion", "publicacion con descuento vigente, programado o ilegible"
+                )
+                continue
             try:
                 cuenta = leer_cuenta(conn, unidad.listing_id, as_of=ahora)
             except ValueError as exc:
@@ -364,6 +408,7 @@ class MercadoAmazon:
                     ahora=ahora,
                     config=config,
                     pricing_por_asin=pricing_por_asin,
+                    listings_por_sku=listings_por_sku,
                     racha_por_lid=racha_por_lid,
                     trafico_min=trafico_min,
                     cubierto_hasta=cubierto_lote,
@@ -385,6 +430,7 @@ class MercadoAmazon:
         ahora,
         config,
         pricing_por_asin,
+        listings_por_sku,
         racha_por_lid,
         trafico_min,
         cubierto_hasta: object = _SIN_CACHE_LEDGER,
@@ -416,9 +462,15 @@ class MercadoAmazon:
         buy_box = None
         fila_pricing = pricing_por_asin.get(unidad.externo)
         if fila_pricing is not None:
+            sku = unidad.miembros[0].seller_sku if unidad.miembros else ""
+            fila_lista = listings_por_sku.get(sku)
+            precio_lista = None
+            if fila_lista is not None and fila_lista[2] is not None and fila_lista[3]:
+                precio_lista = Importe(Decimal(fila_lista[2]), fila_lista[3])
             observacion = ObservacionPricing(
                 precio=Importe(Decimal(fila_pricing[1]), fila_pricing[2]),
                 observada_en=fila_pricing[3],
+                precio_lista=precio_lista,
             )
             buy_box = fila_pricing[4]
         historia = historia_unidad(
@@ -454,7 +506,13 @@ class MercadoAmazon:
     def observado(
         self, conn, unidad: puerto.UnidadPrecio, *, despues_de: date, hasta: date
     ) -> ObservacionPricing | None:
-        """La observacion propia mas reciente en `(despues_de, hasta]`."""
+        """La observacion propia mas reciente en `(despues_de, hasta]`.
+
+        PROMOCIONES 01 P2: adjunta el `our_price` (precio de lista) y si hubo
+        una lectura de Listings en la ventana. Sin esa lectura, un cambio
+        `enviado` no se marca `no_confirmado`: queda intacto hasta la
+        siguiente (diseno 11.1).
+        """
         fila = conn.execute(
             "SELECT own_listing_price, own_listing_currency, observed_at"
             " FROM spapi_price_observation"
@@ -465,7 +523,25 @@ class MercadoAmazon:
         ).fetchone()
         if fila is None:
             return None
-        return ObservacionPricing(precio=Importe(Decimal(fila[0]), fila[1]), observada_en=fila[2])
+        sku = unidad.miembros[0].seller_sku if unidad.miembros else ""
+        fila_lista = conn.execute(
+            "SELECT our_price, our_price_currency"
+            " FROM spapi_listing_estado_observation"
+            " WHERE seller_sku = %s AND platform = %s"
+            " AND (observed_at AT TIME ZONE 'UTC')::date > %s"
+            " AND (observed_at AT TIME ZONE 'UTC')::date <= %s"
+            " ORDER BY observed_at DESC, id DESC LIMIT 1",
+            (sku, self.clave, despues_de, hasta),
+        ).fetchone()
+        precio_lista = None
+        if fila_lista is not None and fila_lista[0] is not None and fila_lista[1]:
+            precio_lista = Importe(Decimal(fila_lista[0]), fila_lista[1])
+        return ObservacionPricing(
+            precio=Importe(Decimal(fila[0]), fila[1]),
+            observada_en=fila[2],
+            precio_lista=precio_lista,
+            lectura_lista=fila_lista is not None,
+        )
 
     def cotizar(self, conn, oferta, precio: Importe) -> puerto.Cotizacion:
         """Fees reales a `precio` via ProductFees; ya partidos y conciliados."""
@@ -524,13 +600,60 @@ class MercadoAmazon:
         detalles_q = tuple(_detalle_fee(nodo) for nodo in (detalles or []))
         return cid, _cotizacion_de_arbol(precio, Decimal(total), detalles_q, None, None)
 
-    def precio_vivo(self, unidad: puerto.UnidadPrecio) -> Importe:
-        """Precio propio leido ahora (GET de ofertas de Pricing)."""
+    def estado_vivo(self, unidad: puerto.UnidadPrecio) -> puerto.EstadoVivo:
+        """Precio de Pricing + lectura de Listings (su propio cubo).
+
+        PROMOCIONES 01 P2: `discounted_price` vigente, programado o ilegible
+        es promocion; `our_price` es el precio de lista. Cualquier fallo de
+        las dos lecturas se convierte en `PrecioVivoAusente`: el motor cae en
+        `sin_precio_vivo` y no escribe (como hoy).
+        """
         self._exigir_clientes()
         vivo = leer_precio_vivo(
             self._lector, platform=self.clave, asin=unidad.externo, limitador=self._limitador
         )
-        return Importe(vivo.precio, vivo.moneda)
+        precio_lista, en_promocion = self._lista_viva(unidad)
+        return puerto.EstadoVivo(
+            precio=Importe(vivo.precio, vivo.moneda),
+            precio_lista=precio_lista,
+            en_promocion=en_promocion,
+        )
+
+    def _lista_viva(self, unidad: puerto.UnidadPrecio) -> tuple[Importe | None, bool]:
+        """(precio de lista, en promocion) del GET vivo de Listings."""
+        sku = unidad.miembros[0].seller_sku if unidad.miembros else ""
+        if not sku:
+            raise puerto.PrecioVivoAusente("listings sin seller_sku")
+        seller = VENDEDORES_PROPIOS[MERCADOS[self.clave]]
+        try:
+            ruta = construir_ruta_listings(seller, sku)
+            cuerpo = llamar_json_spapi(
+                self._lector,
+                self._limitador_listings,
+                path=ruta,
+                params={
+                    "marketplaceIds": MERCADOS[self.clave],
+                    "includedData": "attributes",
+                },
+                fuente="listings",
+                clave=sku,
+                error_cls=SpapiError,
+                parse_float=Decimal,
+            )
+        except Exception as exc:
+            raise puerto.PrecioVivoAusente(
+                f"listings {unidad.externo} ilegible: {type(exc).__name__}"
+            ) from exc
+        attributes = cuerpo.get("attributes") if isinstance(cuerpo, dict) else None
+        our_price, our_moneda = parsear_our_price(attributes)
+        _ventanas, descuento_estado = parsear_descuento(attributes, ahora=datetime.now(UTC))
+        precio_lista = (
+            Importe(our_price, our_moneda)
+            if our_price is not None and our_moneda is not None
+            else None
+        )
+        en_promocion = descuento_estado in ("vigente_o_futuro", "ilegible")
+        return precio_lista, en_promocion
 
     def escribir(self, unidad: puerto.UnidadPrecio, precio: Importe) -> puerto.Acuse:
         """PATCH del precio via Listings Items; devuelve el acuse saneado."""

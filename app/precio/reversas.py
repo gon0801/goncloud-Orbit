@@ -266,9 +266,9 @@ def _universos_en_live(conn: psycopg.Connection, universos_db) -> list[str]:
     ]
 
 
-def _leer_vivo_suave(mercado, unidad: UnidadPrecio) -> Importe | None:
+def _leer_estado_suave(mercado, unidad: UnidadPrecio):
     try:
-        return mercado.precio_vivo(unidad)
+        return mercado.estado_vivo(unidad)
     except Exception:
         return None
 
@@ -294,10 +294,16 @@ def _revertir_una(
         return resultado_cls(id_reversa=None, estado="saltado", motivo="original_abierto")
     if fila.estado == "enviado":
         unidad = unidad_fn(mercado, conn, fila.listing_id)
-        vivo = _leer_vivo_suave(mercado, unidad)
-        if vivo is None:
+        estado_vivo = _leer_estado_suave(mercado, unidad)
+        if estado_vivo is None:
             logger.info("revertir_lote cambio=%s saltado=sin_precio_vivo", cid)
             return resultado_cls(id_reversa=None, estado="saltado", motivo="sin_precio_vivo")
+        # PROMOCIONES 01 P2: si entre el cambio y hoy arranco una promocion, el
+        # precio de venta es el rebajado; se confirma el cambio original contra
+        # el precio de LISTA (sin trabarse en `precio_vivo_distinto`). Despues
+        # `_revertir_fila` devuelve `saltado("en_promocion")`: no se revierte
+        # sobre una promocion (diseno 11.1).
+        vivo = estado_vivo.precio_lista or estado_vivo.precio
         if (vivo.valor, vivo.moneda) != (fila.precio_despues, fila.precio_despues_currency):
             motivo = (
                 f"precio_vivo_distinto: vivo={vivo.valor}/{vivo.moneda}"

@@ -79,8 +79,10 @@ class _MercadoSondaFalso:
         self.vivo = Importe(Decimal(vivo), moneda)
         self.escrituras: list = []
 
-    def precio_vivo(self, unidad):
-        return self.vivo
+    def estado_vivo(self, unidad):
+        from app.precio.puerto import EstadoVivo
+
+        return EstadoVivo(precio=self.vivo, precio_lista=None, en_promocion=False)
 
     def escribir(self, unidad, precio):
         from app.precio.puerto import Acuse
@@ -190,7 +192,10 @@ def test_sonda_lee_vivo_imprime_y_no_escribe(monkeypatch, capsys):
         )
     assert codigo == 0
     assert mercado.escrituras == []
-    assert capsys.readouterr().out.strip() == f"vivo listing={lid} valor=116.00 moneda=MXN"
+    assert (
+        capsys.readouterr().out.strip()
+        == f"vivo listing={lid} valor=116.00 moneda=MXN lista=- en_promocion=False"
+    )
 
 
 @_skip_sin_pg
