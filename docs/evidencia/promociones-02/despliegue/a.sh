@@ -121,18 +121,20 @@ else
     mal "precio_de_referencia no devolvio referencia para Amazon MX y MeLi"
 fi
 
-# 4) GET /promociones?plataforma=meli: tope visible; un DEAL con referencia
-#    muestra Aplicar con su referencia. Los tipos no aplicables remiten al panel.
+# 4) GET /promociones?plataforma=meli: la cabecera muestra el tope (texto fijo,
+#    no depende de que hoy haya un DEAL). Si hay «Aplicar», el texto del tope
+#    con importe prueba que ese formulario tiene referencia; sin ese texto es
+#    AVISO (lo cubre orbit-verify), nunca un fallo que detenga el despliegue.
 html_meli=$(curl -fsS "$BASE/promociones?plataforma=meli") || html_meli=""
 case "$html_meli" in
-    *"Tope: 30 %"*) ok "meli: la pantalla muestra el tope de 30 %" ;;
+    *"tope de 30 %"*) ok "meli: la pantalla muestra el tope de 30 %" ;;
     *) mal "meli: falta el texto del tope de 30 %" ;;
 esac
 case "$html_meli" in
     *'data-accion="aplicar"'*)
         case "$html_meli" in
-            *'data-precio-referencia="'?*) ok "meli: hay un DEAL con referencia y Aplicar" ;;
-            *) mal "meli: hay Aplicar sin precio de referencia" ;;
+            *'Tope: 30 % de descuento sobre $'*) ok "meli: hay un DEAL con referencia y Aplicar" ;;
+            *) printf 'AVISO meli: hay Aplicar sin formulario con referencia; lo cubre orbit-verify\n' ;;
         esac
         ;;
     *) printf 'AVISO meli: hoy no hay DEAL aplicable; lo cubre orbit-verify\n' ;;
