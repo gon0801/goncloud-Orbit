@@ -268,10 +268,46 @@ config_version_max_id|80
 ssh goncloud 'docker exec orbit-app-1 python -m app.promos modo --platform meli --modo off --actor coordinador'
 ```
 
-Despues, `unset OPENCODE_CONFIG_CONTENT && bash docs/evidencia/promociones-01/despliegue/p6.sh`
-debe volver a `RESULTADO: OK` (exige modo efectivo `off`, «Modo apagado» y `Aplicar`
-deshabilitado). Es inmediato y no borra filas: el ledger `promo_accion` se conserva (regla 5) y
-la pantalla deja de permitir clics.
+Es inmediato y no borra filas: el ledger `promo_accion` se conserva (regla 5) y la pantalla deja
+de permitir clics.
+
+**Como verificarlo sin un falso FALLA.** `p6.sh` mezcla dos familias de comprobaciones: la forma
+de la 0110 y el modo `off`, mas una condicion propia del despliegue inicial,
+`promo_accion` **vacia**. Esa ultima es la que deja de aplicar en cuanto David hace su primer
+clic real. Con filas en el ledger, `p6.sh` imprime
+`FALLA: promo_accion no esta vacia en el despliegue: alguien escribio antes del encendido` y sale
+1 aunque el apagado haya funcionado. **Ese FALLA es esperado y no es una regresion**: solo es
+valido en el arranque, antes de que exista cualquier accion, y hoy ya no es el caso una vez que
+hay clics.
+
+Tras apagar, cuenta unicamente el bloque de modo. En la salida de `p6.sh` deben seguir en `ok`:
+
+```
+ok: modo efectivo de escritura de MeLi: off
+ok: GET /promociones -> 200
+ok: data-modo-escritura=off
+ok: motivo «Modo apagado» presente
+ok: Aplicar deshabilitado
+```
+
+Si aparece `FALLA: promo_accion no esta vacia…` junto a esos cinco `ok`, el apagado esta bien y
+no hay que escalar ni revertir codigo. `p6-encendido.sh` **no** sirve para esto: exige `live`.
+
+Comprobacion directa que no depende del ledger (solo lectura). La primera linea imprime la
+clave vigente y la segunda el atributo que pinta la pantalla; tras apagar deben dar `off` y
+`data-modo-escritura="off"`:
+
+```bash
+ssh goncloud "docker exec -i orbit-db-1 psql -U orbit_read -d orbit -X -A -t" <<'SQL'
+select coalesce(settings->'promos_escritura'->>'meli', 'ausente')
+  from config_version order by id desc limit 1;
+SQL
+ssh goncloud "curl -sS http://127.0.0.1:8010/promociones" \
+  | grep -o 'data-modo-escritura="[a-z]*"' | head -n1
+```
+
+(Verificado en esta corrida, con MeLi encendido: imprime `live` y
+`data-modo-escritura="live"`; con el modo apagado imprimen `off`.)
 
 ### 8.2 Revertir el codigo
 
