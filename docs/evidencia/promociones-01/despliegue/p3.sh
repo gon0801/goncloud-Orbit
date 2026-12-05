@@ -39,7 +39,7 @@ echo "== PROMOCIONES 01 P3: comprobacion de despliegue (solo lectura) =="
 # ---------------------------------------------------------------------------
 aplicada=$(q <<'SQL' | tr -d '[:space:]'
 SELECT (to_regclass('public.promo_observacion') IS NOT NULL
-        AND to_regclass('public.v_promo_vigente') IS NOT NULL)::text;
+        AND to_regclass('public.v_promo_vigente') IS NOT NULL);
 SQL
 )
 if [ "$aplicada" != "t" ]; then
