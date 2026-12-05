@@ -241,6 +241,18 @@ def _decidir_lectura(
         "lineas": lineas,
         "errores": errores,
     }
+    if lectura.en_promocion:
+        # PROMOCIONES 01 P2: canal y modo ya resueltos y antes de cotizar. La
+        # publicacion esta en promocion: no se decide sobre el precio
+        # promocional, no se cotiza y no entra a la linea base de la compuerta.
+        diagnostico = lectura.diagnostico or f"listing {lid} en promocion"
+        return _persistir_uno(
+            conn,
+            _no_evaluado(Decimal(goal_pct), modo_fila, "en_promocion", diagnostico),
+            canal=lectura.entrada.canal if lectura.entrada is not None else None,
+            meta=None,
+            **comun,
+        )
     if lectura.entrada is None:
         motivo = lectura.motivo or "estimacion_motivo_desconocido"
         diagnostico = lectura.diagnostico or f"listing {lid} sin entrada"
