@@ -1,12 +1,15 @@
-"""Entrada de la ingesta de promociones: `python -m app.promos ingest --platform meli`.
+"""Entrada de la ingesta de promociones: `python -m app.promos ingest --platform ...`.
 
 `app/cli.py` esta en su tope, asi que este subsistema trae su propio punto de
 entrada, igual que el cron de `python -m app.meli.catalogo`. Solo lectura contra
-Mercado Libre; `ORBIT_DSN_INGEST` es obligatorio (fail-closed) y el resultado se
-sella en `ingest_run` como cualquier otra ingesta.
+la plataforma pedida (Mercado Libre o Amazon MX/US); `ORBIT_DSN_INGEST` es
+obligatorio (fail-closed) y el resultado se sella en `ingest_run` como cualquier
+otra ingesta.
 
 Uso:
     python -m app.promos ingest --platform meli
+    python -m app.promos ingest --platform amazon_mx
+    python -m app.promos ingest --platform amazon_us
 """
 
 from __future__ import annotations
@@ -17,13 +20,14 @@ import os
 import sys
 
 from app.db import connect
-from app.promos.meli import ingesta_promos
+from app.promos.amazon import ingesta_promos as ingesta_amazon
+from app.promos.meli import ingesta_promos as ingesta_meli
 from app.redaction import install_scrub_filter, redact_dsn, scrub
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
 
-PLATAFORMAS = ("meli",)
+PLATAFORMAS = ("meli", "amazon_mx", "amazon_us")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,7 +56,10 @@ def main(argv: list[str] | None = None) -> int:
     conn = None
     try:
         conn = connect(dsn)
-        resultado = ingesta_promos(conn, args.platform)
+        if args.platform == "meli":
+            resultado = ingesta_meli(conn, args.platform)
+        else:
+            resultado = ingesta_amazon(conn, args.platform)
     except Exception as exc:
         print(f"ingesta de promociones fallo: {scrub(str(exc))}", file=sys.stderr)
         return 1
