@@ -37,6 +37,7 @@ from app.precio_mercado_base import (
     construir_lectura_unidad,
     detalle_fee_desde_dict,
     disponibilidad_estricta,
+    lectura_en_promocion,
     lectura_error,
     leer_trafico_min_y_rachas,
 )
@@ -304,7 +305,8 @@ class MercadoMeli:
         obs_por_item = {
             fila[0]: fila
             for fila in conn.execute(
-                "SELECT DISTINCT ON (item_id) item_id, precio, moneda, observed_at"
+                "SELECT DISTINCT ON (item_id) item_id, precio, moneda, observed_at,"
+                " precio_original, precio_original_estado"
                 " FROM meli_publicacion_observation"
                 " WHERE item_id = ANY(%s) AND metric_date = %s AND precio IS NOT NULL"
                 " ORDER BY item_id, observed_at DESC, id DESC",
@@ -315,6 +317,17 @@ class MercadoMeli:
         lecturas: dict[int, Lectura] = {}
         for unidad in unidades:
             meta = metas[unidad.listing_id]
+            # PROMOCIONES 01 P2: con `original_price` legible (o ilegible) la
+            # publicacion esta en promocion: no se decide ni se escribe sobre
+            # el precio promocional (C2/C3 del diseno).
+            estado_lista = (
+                obs_por_item[unidad.externo][5] if unidad.externo in obs_por_item else None
+            )
+            if estado_lista in ("con_original", "ilegible"):
+                lecturas[unidad.listing_id] = lectura_en_promocion(
+                    "en_promocion", f"publicacion con precio de lista ({estado_lista})"
+                )
+                continue
             sin_mapear = [m.seller_sku for m in unidad.miembros if m.product_id is None]
             if sin_mapear:
                 lecturas[unidad.listing_id] = lectura_error(
@@ -387,9 +400,13 @@ class MercadoMeli:
         observacion = None
         fila_obs = obs_por_item.get(unidad.externo)
         if fila_obs is not None:
+            precio_lista = None
+            if fila_obs[5] == "con_original" and fila_obs[4] is not None:
+                precio_lista = Importe(Decimal(fila_obs[4]), fila_obs[2])
             observacion = ObservacionPricing(
                 precio=Importe(Decimal(fila_obs[1]), fila_obs[2]),
                 observada_en=fila_obs[3],
+                precio_lista=precio_lista,
             )
         historia = historia_meli_unidad(conn, unidad=unidad, hoy=hoy, cubierto_hasta=cubierto_hasta)
         return construir_lectura_unidad(
@@ -424,9 +441,15 @@ class MercadoMeli:
         despues_de: date,
         hasta: date,
     ) -> ObservacionPricing | None:
-        """Ultima obs con precio en `(despues_de, hasta]` (espejo Amazon)."""
+        """Ultima obs con precio en `(despues_de, hasta]` (espejo Amazon).
+
+        `precio_lista` (PROMOCIONES 01 P2) sale de `precio_original` de la
+        misma fila; `lectura_lista` es siempre True: MeLi lo trae en la
+        misma lectura.
+        """
         fila = conn.execute(
-            "SELECT precio, moneda, observed_at FROM meli_publicacion_observation"
+            "SELECT precio, moneda, observed_at, precio_original, precio_original_estado"
+            " FROM meli_publicacion_observation"
             " WHERE item_id = %s AND precio IS NOT NULL"
             " AND metric_date > %s AND metric_date <= %s"
             " ORDER BY observed_at DESC, id DESC LIMIT 1",
@@ -434,7 +457,14 @@ class MercadoMeli:
         ).fetchone()
         if fila is None:
             return None
-        return ObservacionPricing(precio=Importe(Decimal(fila[0]), fila[1]), observada_en=fila[2])
+        precio_lista = None
+        if fila[4] == "con_original" and fila[3] is not None:
+            precio_lista = Importe(Decimal(fila[3]), fila[1])
+        return ObservacionPricing(
+            precio=Importe(Decimal(fila[0]), fila[1]),
+            observada_en=fila[2],
+            precio_lista=precio_lista,
+        )
 
     def cotizar(self, conn, oferta, precio: Importe) -> puerto.Cotizacion:
         """Cotiza los fees a este precio por `CotizadorMeli` (GET)."""
@@ -511,13 +541,20 @@ class MercadoMeli:
         # La fecha viaja ORIGINAL (la de la fila), sin rejuvenecerla con now().
         return cid, _cotizacion_de_arbol_meli(precio, Decimal(total), detalles_q, estimada)
 
-    def precio_vivo(self, unidad: puerto.UnidadPrecio) -> Importe:
-        """Precio propio leido ahora (GET del item)."""
+    def estado_vivo(self, unidad: puerto.UnidadPrecio) -> puerto.EstadoVivo:
+        """Precio propio, precio de lista y promocion, en el GET del item.
+
+        PROMOCIONES 01 P2: `original_price` presente y legible es promocion
+        (`con_original`); presente e ilegible tambien (fail-closed). Ausente o
+        `None` no es promocion. La moneda es la del item.
+        """
         self._exigir_clientes()
         try:
             datos, _fetched = self._lector.get(f"/items/{unidad.externo}")
         except ReputacionError as exc:
             raise puerto.PrecioVivoAusente(f"vivo MeLi ilegible: {exc}") from exc
+        if not isinstance(datos, dict):
+            raise puerto.PrecioVivoAusente("vivo MeLi ilegible: respuesta sin objeto")
         try:
             precio = Decimal(str(datos.get("price")))
             moneda = datos.get("currency_id")
@@ -525,7 +562,22 @@ class MercadoMeli:
             raise puerto.PrecioVivoAusente(f"vivo MeLi ilegible: {exc}") from exc
         if not precio.is_finite() or precio <= 0 or not moneda:
             raise puerto.PrecioVivoAusente("vivo MeLi ilegible: price/currency_id")
-        return Importe(precio, moneda)
+        precio_lista = None
+        en_promocion = False
+        original = datos.get("original_price")
+        if original is not None:
+            en_promocion = True
+            try:
+                lista = Decimal(str(original))
+            except (ArithmeticError, TypeError, ValueError):
+                lista = None
+            if lista is not None and lista.is_finite() and lista > 0:
+                precio_lista = Importe(lista, moneda)
+        return puerto.EstadoVivo(
+            precio=Importe(precio, moneda),
+            precio_lista=precio_lista,
+            en_promocion=en_promocion,
+        )
 
     def _variaciones_vivas(self, item_id: str) -> set[str]:
         """Ids de variacion del item vivo (GET directo, sin cache)."""

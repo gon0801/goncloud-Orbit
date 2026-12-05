@@ -46,6 +46,9 @@ _SQL_MEDIR_PREVIA = (
     " d.mode::text"
     " FROM precio_decision d"
     " WHERE d.platform = %s AND d.decision_date < %s AND d.listing_id = ANY(%s)"
+    # PROMOCIONES 01 P2: una decision `no_evaluado(en_promocion)` no es linea
+    # base (no midio el insumo; el dia en promocion se excluye).
+    " AND NOT (d.resultado = 'no_evaluado' AND d.motivo = 'en_promocion')"
     # Dia retenido y no soltado del mismo universo: no es linea base (G-H1).
     # Regla espejo de liberaciones.py: solo lo SOLTADO deja de contar.
     " AND NOT EXISTS ("

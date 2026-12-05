@@ -149,10 +149,11 @@ class _MercadoFalso:
 
             raise PublicacionSinSku("listing_sin_sku: sin seller_sku no hay ruta que escribir")
 
-    def precio_vivo(self, unidad):
+    def estado_vivo(self, unidad):
+        from app.precio.puerto import EstadoVivo
         from app.precio.tipos import Importe
 
-        return Importe(self.vivo, "MXN")
+        return EstadoVivo(precio=Importe(self.vivo, "MXN"), precio_lista=None, en_promocion=False)
 
     def escribir(self, unidad, precio):
         from app.precio.puerto import Acuse

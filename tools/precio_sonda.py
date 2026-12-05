@@ -29,7 +29,7 @@ from decimal import Decimal
 import app.precio_mercados as mercados
 from app.ceremonia import ErrorCeremonia, valida_ceremonia
 from app.db import OrbitDbError, connect
-from app.precio.puerto import Acuse, Importe, PrecioVivoAusente, UnidadPrecio
+from app.precio.puerto import Acuse, EstadoVivo, Importe, PrecioVivoAusente, UnidadPrecio
 
 CENTAVO = Decimal("0.01")
 
@@ -42,7 +42,7 @@ class _MercadoSim:
     """Mercado de archivo, solo para la simulacion X.2/X.3 (`sonda.sh`).
 
     JSON `{"<listing_id>": {"valor": "116.00", "moneda": "MXN"}}`.
-    `precio_vivo` lee; `escribir` guarda (acepta siempre) con
+    `estado_vivo` lee; `escribir` guarda (acepta siempre) con
     escritura atomica (tmp + rename). Una corrida a la vez.
     """
 
@@ -56,11 +56,15 @@ class _MercadoSim:
         if not isinstance(self.precios, dict):
             raise Abortar(f"ORBIT_SONDA_SIM sin objeto ({ruta})")
 
-    def precio_vivo(self, unidad: UnidadPrecio) -> Importe:
+    def estado_vivo(self, unidad: UnidadPrecio) -> EstadoVivo:
         fila = self.precios.get(str(unidad.listing_id))
         if not isinstance(fila, dict) or "valor" not in fila or "moneda" not in fila:
             raise PrecioVivoAusente(f"listing {unidad.listing_id} sin precio sim")
-        return Importe(Decimal(str(fila["valor"])), str(fila["moneda"]))
+        return EstadoVivo(
+            precio=Importe(Decimal(str(fila["valor"])), str(fila["moneda"])),
+            precio_lista=None,
+            en_promocion=False,
+        )
 
     def escribir(self, unidad: UnidadPrecio, precio: Importe) -> Acuse:
         self.precios[str(unidad.listing_id)] = {
@@ -105,22 +109,29 @@ def _unidad(conn, *, listing_id: int, platform: str) -> UnidadPrecio:
 
 def _lee(conn, mercado, unidad: UnidadPrecio) -> int:
     try:
-        vivo = mercado.precio_vivo(unidad)
+        estado = mercado.estado_vivo(unidad)
     except Exception as exc:
         raise Abortar(f"sin precio vivo para listing {unidad.listing_id}: {exc}") from None
+    vivo = getattr(estado, "precio", None)
     if not isinstance(vivo, Importe):
-        raise Abortar(f"precio vivo invalido para listing {unidad.listing_id}: {vivo!r}")
-    print(f"vivo listing={unidad.listing_id} valor={vivo.valor:.2f} moneda={vivo.moneda}")
+        raise Abortar(f"precio vivo invalido para listing {unidad.listing_id}: {estado!r}")
+    lista = getattr(estado, "precio_lista", None)
+    lista_texto = f"{lista.valor:.2f} {lista.moneda}" if isinstance(lista, Importe) else "-"
+    print(
+        f"vivo listing={unidad.listing_id} valor={vivo.valor:.2f} moneda={vivo.moneda}"
+        f" lista={lista_texto} en_promocion={bool(getattr(estado, 'en_promocion', False))}"
+    )
     return 0
 
 
 def _corre(conn, mercado, unidad: UnidadPrecio, args) -> int:
     try:
-        vivo = mercado.precio_vivo(unidad)
+        estado = mercado.estado_vivo(unidad)
     except Exception as exc:
         raise Abortar(f"sin precio vivo para listing {unidad.listing_id}: {exc}") from None
+    vivo = getattr(estado, "precio", None)
     if not isinstance(vivo, Importe):
-        raise Abortar(f"precio vivo invalido para listing {unidad.listing_id}: {vivo!r}")
+        raise Abortar(f"precio vivo invalido para listing {unidad.listing_id}: {estado!r}")
     sonda = Importe(vivo.valor + CENTAVO, vivo.moneda)
     print(
         f"[plan] {unidad.plataforma} listing={unidad.listing_id}"

@@ -109,10 +109,12 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # +35 exacto sobre 1077.
     # MELI CAMPANAS 01: tres tipos nuevos en tipo_propuesta_meli
     # (mover_campana, iniciar_prueba y terminar_prueba): +3 exacto sobre 1112.
+    # PROMOCIONES 01 P2: motivo `en_promocion` en motivo_precio: +1 exacto
+    # sobre 1115.
     # PROMOCIONES 01 P3: las tres fuentes de ingesta de promociones
     # (promos_meli, promos_amazon_mx y promos_amazon_us) en FUENTE_INGESTA:
-    # +3 exacto sobre 1115.
-    "app/etiquetas.py": 1118,
+    # +3 exacto sobre 1116 (1119 con las dos entradas de la Ola 2).
+    "app/etiquetas.py": 1119,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le

@@ -227,6 +227,10 @@ def _avisar_grupos_precio(conn, platform: str, hoy, ayer, umbral) -> int:
     for (resultado, motivo), skus in sorted(grupos_hoy.items()):
         try:
             if resultado == "no_evaluado":
+                # PROMOCIONES 01 P2: una publicacion en promocion no es un
+                # «dia sin evaluar»: no se avisa (ni cuenta para el umbral).
+                if motivo == "en_promocion":
+                    continue
                 if umbral is None:
                     continue
                 dias = {

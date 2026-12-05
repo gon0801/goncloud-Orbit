@@ -110,6 +110,10 @@ _MOTIVOS_PROPIOS_DEL_MOTOR = frozenset(
         # CLARIDAD 01 E.2: goal sobre una publicacion fuera del catalogo
         # activo (en Amazon, no BUYABLE): no se piden insumos ni se cotiza.
         "no_a_la_venta",
+        # PROMOCIONES 01 P2: la publicacion tiene un descuento vigente,
+        # programado o ilegible (MeLi o Amazon). El motor no decide sobre el
+        # precio promocional (choques C2/C3 del diseno).
+        "en_promocion",
     }
 )
 
@@ -451,10 +455,20 @@ class Escenario:
 
 @dataclass(frozen=True)
 class ObservacionPricing:
-    """Fila del dia de `spapi_price_observation` (control S2)."""
+    """Fila del dia de `spapi_price_observation` (control S2).
+
+    PROMOCIONES 01 P2: `precio_lista` es el precio de lista de la observacion
+    (MeLi `precio_original`, Amazon `our_price`); el cierre compara contra el
+    con `lista_obs = precio_lista or precio` y NUNCA con un O entre los dos.
+    `lectura_lista` dice si hubo una lectura de Listings en la ventana del
+    cambio: en Amazon, sin ella, un cambio `enviado` no se marca
+    `no_confirmado` y queda intacto hasta la siguiente.
+    """
 
     precio: Importe
     observada_en: datetime
+    precio_lista: Importe | None = None
+    lectura_lista: bool = True
 
 
 def cambio_sin_efecto(estado: str, confirmado_por: str | None) -> bool:

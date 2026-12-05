@@ -86,6 +86,24 @@ def lectura_error(motivo: str, diagnostico: str) -> Lectura:
     )
 
 
+def lectura_en_promocion(motivo: str, diagnostico: str) -> Lectura:
+    """Lectura de una publicacion en promocion (PROMOCIONES 01 P2).
+
+    Viaja con `en_promocion=True` para que `_decidir_lectura` la deje
+    `no_evaluado(en_promocion)` antes de cotizar; el resto de la entrada no
+    se lee.
+    """
+    return Lectura(
+        entrada=None,
+        motivo=motivo,
+        diagnostico=diagnostico,
+        ids=None,
+        cotizable=None,
+        fees_escenario=motivo,
+        en_promocion=True,
+    )
+
+
 def leer_trafico_min_y_rachas(
     conn: Any,
     platform: str,
