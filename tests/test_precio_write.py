@@ -55,6 +55,8 @@ ORDEN59S5 = (
     "0054_precio02_base.sql",
     "0058_precio02_decision_exige.sql",
     "0059_precio02_repara_retencion_coherente.sql",
+    # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
+    "0108_promociones01_lista.sql",
 )
 
 

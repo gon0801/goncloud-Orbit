@@ -31,11 +31,15 @@ RAIZ = Path(__file__).resolve().parents[1]
 ORDEN_M1 = (
     "0001_initial.sql",
     "0028_estimacion_venta.sql",
+    # PROMOCIONES 01 P1: la 0108 altera las dos observaciones.
+    "0035_spapi_listings_inventario.sql",
     "0039_precio.sql",
     "0047_familias.sql",
     "0053_precio02_canal_meli.sql",
     "0054_precio02_base.sql",
     "0075_meli_sku_alias.sql",
+    # PROMOCIONES 01 P1: la ingesta de catalogo escribe las columnas 0108.
+    "0108_promociones01_lista.sql",
 )
 
 _skip_sin_pg = pytest.mark.skipif(
@@ -110,6 +114,7 @@ def _item(
     sku_raiz: str | None = None,
     categoria: str = "MLM1440",
     tipo: str = "gold_pro",
+    original_price: object = None,
 ) -> dict:
     return {
         "id": item_id,
@@ -118,6 +123,7 @@ def _item(
         "category_id": categoria,
         "listing_type_id": tipo,
         "price": precio,
+        "original_price": original_price,
         "currency_id": moneda,
         "available_quantity": stock_raiz,
         "shipping": {"mode": "me2"},
@@ -467,6 +473,56 @@ def test_publicacion_sin_variantes_usa_el_sku_de_la_raiz():
         assert conn.execute(
             "SELECT precio, stock FROM meli_publicacion_observation WHERE item_id = 'MLM1'"
         ).fetchone() == (Decimal("979.11"), 4)
+
+
+@_skip_sin_pg
+def test_observacion_guarda_original_price_con_la_moneda_del_item():
+    # PROMOCIONES 01 P1: `original_price` es el precio de lista de MeLi y va
+    # con la moneda del item (regla 4).
+    with _db() as conn:
+        _producto(conn, "SKU-M1-A")
+        cliente = _ClienteFalso(
+            {
+                "MLM1": _item(
+                    "MLM1",
+                    precio=1789.0,
+                    original_price=1989.0,
+                    sku_raiz="SKU-M1-A",
+                    stock_raiz=4,
+                )
+            }
+        )
+        _corre(conn, cliente)
+        assert conn.execute(
+            "SELECT precio_original, precio_original_estado, moneda"
+            " FROM meli_publicacion_observation WHERE item_id = 'MLM1'"
+        ).fetchone() == (Decimal("1989.0"), "con_original", "MXN")
+
+
+@_skip_sin_pg
+def test_observacion_sin_original_price_queda_ninguno():
+    with _db() as conn:
+        _producto(conn, "SKU-M1-A")
+        _corre(conn, _ClienteFalso({"MLM1": _item("MLM1", sku_raiz="SKU-M1-A", stock_raiz=4)}))
+        assert conn.execute(
+            "SELECT precio_original, precio_original_estado"
+            " FROM meli_publicacion_observation WHERE item_id = 'MLM1'"
+        ).fetchone() == (None, "ninguno")
+
+
+@_skip_sin_pg
+def test_original_price_ilegible_no_tumba_la_publicacion():
+    with _db() as conn:
+        _producto(conn, "SKU-M1-A")
+        cliente = _ClienteFalso(
+            {"MLM1": _item("MLM1", original_price="no-numero", sku_raiz="SKU-M1-A", stock_raiz=4)}
+        )
+        resultado = _corre(conn, cliente)
+        assert resultado.observadas == 1
+        assert conn.execute(
+            "SELECT precio_original, precio_original_estado"
+            " FROM meli_publicacion_observation WHERE item_id = 'MLM1'"
+        ).fetchone() == (None, "ilegible")
 
 
 @_skip_sin_pg
