@@ -2,7 +2,7 @@
 
 - **Diseño aprobado:** [docs/superpowers/specs/2026-12-04-promociones-01-design.md](../specs/2026-12-04-promociones-01-design.md) (v7). Manda el diseño: este plan lo parte en PRs y no repite su razonamiento.
   - Si un número o una regla del plan no coincide con el diseño, gana el diseño y el plan se corrige.
-  - Este PR precisa el diseño en un solo punto: el estado `superada` de `promo_accion` (P6).
+  - Este PR precisa el diseño en tres puntos de `promo_accion` (sección 8): el estado `superada`, los dos índices con el caso de la huérfana, y el cierre por observación de la última acción efectiva. También cambia el comando de ingesta a `python -m app.promos ingest`, porque `app/cli.py` está en su tope.
 - **Veredicto del plan:** **Gemini 4 Neon XHigh: APROBADO** en la ronda 3, sin P0/P1 (sección «Revisión» al final; las tres rondas están en `docs/evidencia/promociones-01/revisiones/plan-neon-ronda-*.md`).
 - **Base verificada (2026-12-04):** `origin/master` `6f78594c`.
   - Última migración: `0107_meli_campanas_01.sql`. Este plan usa la 0108, la 0109 y la 0110.
@@ -326,11 +326,12 @@ despliegue: tools/despliegue/desplegar.sh (con la migración 0110), con el modo 
   - `tests/test_api_promos_write.py`: la misma introspección que `tests/test_api_write.py:320`, porque toda ruta POST de `app/api_promos_write.py` declara `exige_token` antes de la conexión.
   - `.cursor/skills/verify-orbit/helpers/orbit-verify` y `features/promociones.md`
   - `tests/test_promociones01_p6_*.py`, más `docs/evidencia/promociones-01/despliegue/p6.sh` y `p6-encendido.sh`
-- [ ] **El cambio:** la sección 8 del diseño para Mercado Libre, con esta precisión de los índices. Este PR actualiza también el diseño con ella.
+- [ ] **El cambio:** la sección 8 del diseño para Mercado Libre, con la precisión de los índices que el diseño ya tiene.
   - **Estados de `promo_accion`:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar | superada`.
   - **Columnas para P7:** la 0110 crea desde el inicio `ventana_inicio timestamptz` y `ventana_fin timestamptz`, con un CHECK de que vengan las dos o ninguna y de que `ventana_fin > ventana_inicio`. P7 no lleva migración.
   - **Clave de oferta de Amazon en `promo_accion`:** las filas del precio rebajado usan una clave constante por SKU, `promo_ref = 'discounted_price'` y `clave_oferta = ''`. Las fechas viven en `ventana_inicio` y `ventana_fin`, y hay una sola ventana a la vez por SKU. Así los índices, `superada` y el cierre cubren el SKU entero aunque cambien las fechas en el mismo día. En `promo_observacion`, `clave_oferta` sigue siendo el inicio de la ventana (diseño 6.1): son observaciones, no acciones.
   - **Índice 1:** `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado = 'pendiente'`. No hay dos llamadas en vuelo sobre la misma oferta.
+  - **«Salir» sobre un `aceptar` `pendiente` huérfano** (más de 5 minutos): antes del INSERT del «Salir», `app_admin` cierra la huérfana como `terminada_sin_observar` (el trigger lo permite solo con esa antigüedad). Si el `pendiente` es más joven, la llamada sigue en vuelo y «Salir» responde «esperando confirmación».
   - **Índice 2:** `UNIQUE (…, accion) WHERE estado IN ('pendiente','aceptada','enviada_sin_acuse')`. No hay doble «Aplicar» ni doble «Salir».
   - **«Salir» siempre puede insertarse** sobre un `aceptar` en `aceptada` o `enviada_sin_acuse` (P2 #1 del relevo): un DELETE sobre algo no aceptado falla sin daño y queda `rechazada`.
   - **Acción superada:** al sellar `aceptada` una acción, `app_admin` pasa a `superada` la acción contraria anterior de la misma oferta que siga en `aceptada` o `enviada_sin_acuse` (P2 #2). El trigger permite solo esa transición a ese rol. Eso habilita aceptar → salir → aceptar en el mismo día.
@@ -362,6 +363,7 @@ despliegue: tools/despliegue/desplegar.sh (con la migración 0110), con el modo 
   - Una fila por cada respuesta de la tabla.
   - Doble clic: el índice lo rechaza.
   - «Salir» inmediato sobre `aceptada` y sobre `enviada_sin_acuse`.
+  - «Salir» sobre un `aceptar` `pendiente` de 6 minutos: lo cierra y pasa. Sobre uno de 1 minuto: responde «esperando confirmación».
   - Aceptar → salir → aceptar en el mismo día.
   - Una huérfana `pendiente` la cierra la lectura.
   - Un relámpago que terminó antes de la lectura: `terminada_sin_observar`.
