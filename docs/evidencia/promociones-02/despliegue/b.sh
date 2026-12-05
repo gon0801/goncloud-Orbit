@@ -144,58 +144,63 @@ class LectorContador:
 
 
 dsn = dsn_red(os.environ["ORBIT_DSN_READ"])
-with psycopg.connect(dsn, connect_timeout=15) as conn:
-    candidatos = conn.execute(
-        "SELECT l.id, l.external_id"
-        "  FROM listing l"
-        "  JOIN (SELECT DISTINCT ON (item_id) item_id, estado"
-        "          FROM meli_publicacion_observation"
-        "         ORDER BY item_id, observed_at DESC, id DESC) o"
-        "    ON o.item_id = l.external_id"
-        " WHERE l.platform = 'meli' AND o.estado = 'active'"
-        "   AND NOT EXISTS (SELECT 1 FROM v_promo_vigente v"
-        "                    WHERE v.platform = 'meli' AND v.externo = l.external_id)"
-        " ORDER BY l.id"
-        " LIMIT 5"
-    ).fetchall()
-
-if not candidatos:
-    print("FALLA: no hay ninguna publicacion activa fuera de v_promo_vigente")
-    fallos += 1
-else:
-    lector = LectorContador(ClienteMeli(MeliCredentials.from_secrets_dir()))
-    mercado = MercadoMeli("meli", lector=lector)  # vitrina: sin escritor ni fees
-    elegida = None
-    try:
-        for lid, externo in candidatos:
-            unidad = mercado.unidades(conn, [lid]).get(lid)
-            if unidad is None:
-                print(f"    {externo}: sin unidad (se omite)")
-                continue
-            lector.promos = 0
-            lector.promos_estado = None
-            try:
-                estado = mercado.estado_vivo(unidad)
-            except Exception as exc:  # PrecioVivoAusente u otro fallo del vivo
-                print(f"    {externo}: estado_vivo fallo: {type(exc).__name__}")
-                continue
-            respondio = lector.promos >= 1 and lector.promos_estado in (200, 404)
-            print(
-                f"    {externo}: en_promocion={estado.en_promocion}"
-                f" precio={estado.precio.valor}/{estado.precio.moneda}"
-                f" promos_leidas={lector.promos} promos_estado={lector.promos_estado}"
-            )
-            if estado.en_promocion is False and respondio:
-                elegida = externo
-                break
-        if elegida is None:
-            print("FALLA: ninguna publicacion activa sin promocion vigente devolvio"
-                  " en_promocion=False con la lectura de promociones respondida")
+lector = LectorContador(ClienteMeli(MeliCredentials.from_secrets_dir()))
+mercado = MercadoMeli("meli", lector=lector)  # vitrina: sin escritor ni fees
+try:
+    # La conexion se mantiene abierta MIENTRAS corre el bucle: `unidades` hace
+    # SELECT con esta misma `conn`. Cerrarla al salir del `with` antes de leer
+    # la unidad dejaria `conn` cerrada y la Parte 1 nunca podria pasar.
+    with psycopg.connect(dsn, connect_timeout=15) as conn:
+        candidatos = conn.execute(
+            "SELECT l.id, l.external_id"
+            "  FROM listing l"
+            "  JOIN (SELECT DISTINCT ON (item_id) item_id, estado"
+            "          FROM meli_publicacion_observation"
+            "         ORDER BY item_id, observed_at DESC, id DESC) o"
+            "    ON o.item_id = l.external_id"
+            " WHERE l.platform = 'meli' AND o.estado = 'active'"
+            "   AND NOT EXISTS (SELECT 1 FROM v_promo_vigente v"
+            "                    WHERE v.platform = 'meli' AND v.externo = l.external_id)"
+            " ORDER BY l.id"
+            " LIMIT 5"
+        ).fetchall()
+        if not candidatos:
+            print("FALLA: no hay ninguna publicacion activa fuera de v_promo_vigente")
             fallos += 1
         else:
-            print(f"ok: {elegida}: en_promocion=False y /seller-promotions/items respondio (solo GET)")
-    finally:
-        mercado.cerrar()
+            elegida = None
+            for lid, externo in candidatos:
+                unidad = mercado.unidades(conn, [lid]).get(lid)
+                if unidad is None:
+                    print(f"    {externo}: sin unidad (se omite)")
+                    continue
+                lector.promos = 0
+                lector.promos_estado = None
+                try:
+                    estado = mercado.estado_vivo(unidad)
+                except Exception as exc:  # PrecioVivoAusente u otro fallo del vivo
+                    print(f"    {externo}: estado_vivo fallo: {type(exc).__name__}")
+                    continue
+                respondio = lector.promos >= 1 and lector.promos_estado in (200, 404)
+                print(
+                    f"    {externo}: en_promocion={estado.en_promocion}"
+                    f" precio={estado.precio.valor}/{estado.precio.moneda}"
+                    f" promos_leidas={lector.promos} promos_estado={lector.promos_estado}"
+                )
+                if estado.en_promocion is False and respondio:
+                    elegida = externo
+                    break
+            if elegida is None:
+                print("FALLA: ninguna publicacion activa sin promocion vigente devolvio"
+                      " en_promocion=False con la lectura de promociones respondida")
+                fallos += 1
+            else:
+                print(
+                    f"ok: {elegida}: en_promocion=False y"
+                    " /seller-promotions/items respondio (solo GET)"
+                )
+finally:
+    mercado.cerrar()
 
 sys.exit(1 if fallos else 0)
 PY
