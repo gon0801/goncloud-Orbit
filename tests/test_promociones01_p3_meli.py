@@ -496,6 +496,88 @@ def test_tipo_de_conserva_el_codigo_real_de_un_tipo_no_registrado():
     assert tipo_de("meli", None).codigo == "desconocido"
 
 
+# --- Regla 9: `results: null` con `paging.total = 0` (produccion 2026-12-05) --
+
+
+def _promo(promo_id: str, tipo: str, nombre: str) -> dict:
+    return {
+        "id": promo_id,
+        "type": tipo,
+        "name": nombre,
+        "start_date": "2026-12-01T06:00:00.000Z",
+        "finish_date": "2027-01-06T05:59:00.000Z",
+        "deadline_date": "2027-01-06T05:59:00.000Z",
+    }
+
+
+@_skip_sin_pg
+def test_lectura_2_con_results_null_y_total_cero_es_lista_vacia():
+    # Forma real de P-MLM18011020 (SMART) y P-MLM18013026 (PRICE_MATCHING):
+    # `/promotions/{id}/items` responde `{"results": null, "paging": {"total": 0,
+    # "limit": 50}}` para promociones validas sin articulos. No debe tumbar la
+    # corrida ni perder las ofertas de las otras promociones.
+    con_articulos = _promo("P-MLM18117190", "DEAL", "Descuentos Navidenos")
+    sin_articulos = _promo("P-MLM18011020", "SMART", "Smart")
+    with _db() as conn:
+        fake = MeliFalso(
+            promociones={"results": [con_articulos, sin_articulos], "paging": {"total": 2}},
+            por_promocion={
+                con_articulos["id"]: {"results": [_item("MLM1")], "paging": {}},
+                sin_articulos["id"]: {"results": None, "paging": {"total": 0, "limit": 50}},
+            },
+            por_item={"MLM1": []},
+        )
+        resultado = _corre(conn, fake, activos=("MLM1",))
+        assert resultado.ok is True, resultado.skip_reason
+        assert resultado.escritos == 1
+        assert [(fila[0], fila[1], fila[3]) for fila in _filas(conn)] == [
+            ("por_promocion", con_articulos["id"], "MLM1")
+        ]
+        assert _corrida(conn, resultado.run_id)[0] is True
+
+
+@_skip_sin_pg
+def test_lectura_2_con_results_null_y_total_no_cero_sigue_siendo_contrato_roto():
+    # results=None solo es lista vacia cuando paging.total = 0. Un total
+    # distinto (o un paging ausente/no-dict) sigue siendo contrato roto.
+    with _db() as conn:
+        fake = MeliFalso(
+            promociones={"results": [PROMO_DEAL], "paging": {"total": 1}},
+            por_promocion={
+                PROMO_DEAL["id"]: {"results": None, "paging": {"total": 5, "limit": 50}}
+            },
+        )
+        resultado = _corre(conn, fake, activos=())
+        assert resultado.ok is False
+        assert "lista" in resultado.skip_reason
+        assert _filas(conn) == []
+
+
+@_skip_sin_pg
+def test_lectura_1_con_results_null_y_total_cero_queda_ok_sin_ofertas():
+    with _db() as conn:
+        fake = MeliFalso(
+            promociones={"results": None, "paging": {"total": 0, "limit": 50}},
+            por_item={"MLM1": []},
+        )
+        resultado = _corre(conn, fake, activos=("MLM1",))
+        assert resultado.ok is True, resultado.skip_reason
+        assert resultado.escritos == 0
+        assert _filas(conn) == []
+
+
+def test_p3_sh_compara_booleano_postgres_sin_cast_text():
+    # `(...)::text` devuelve 'true'/'false', que nunca es igual a 't': el paso 0
+    # fallaba siempre aun con la 0109 aplicada. Sin cast, psql (tuples only)
+    # entrega 't'/'f' y la comparacion funciona.
+    script = (RAIZ / "docs" / "evidencia" / "promociones-01" / "despliegue" / "p3.sh").read_text(
+        encoding="utf-8"
+    )
+    assert "::text" not in script
+    assert '"$aplicada" != "t"' in script
+    assert "tr -d '[:space:]'" in script
+
+
 # --- El contrato de `get_lista` (sin base) -----------------------------------
 
 
