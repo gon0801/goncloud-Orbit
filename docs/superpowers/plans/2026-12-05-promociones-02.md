@@ -276,7 +276,7 @@ Pasa si:
 
 **Para qué:** saber cómo aparece en un pedido lo que pone Mercado Libre en una promoción compartida, para medir el reembolso en vez de suponerlo (diseño, sección 11, punto 3).
 
-- `docs/evidencia/promociones-02/sonda-descuentos-meli.py`, corrida dentro de `orbit-app-1` con `ClienteMeli` (solo GET).
+- `docs/evidencia/promociones-02/sonda-descuentos-meli.py`, corrida dentro de `orbit-app-1` con un GET propio de solo lectura (`httpx` y el pase del bridge, como S5 y S7; ver abajo por qué no `ClienteMeli`).
 - Toma los `order_id` de las ventas de MeLi de los últimos 120 días desde `ledger_event` (`kind = 'sale'`, hoy unas 256), con `orbit_read`. No llama a `/orders/search`, para no traer datos del comprador.
 - Para cada pedido: `GET /orders/{id}/discounts`, a 1 llamada por segundo.
 - Salida en `sonda-descuentos-meli.out.txt`, sin datos personales:
@@ -290,7 +290,7 @@ Pasa si:
   - Si hay descuentos, pero ninguno compartido: la forma queda sellada para cuando llegue el primero; el supuesto se queda.
   - Si no hay ningún pedido con descuento: la sonda queda como evidencia y el supuesto conservador se queda en la pantalla. Se reabre con un encargo nuevo cuando David acepte la primera promoción compartida.
   - Este plan autoriza hasta S8.
-- Fallos: 429/5xx → reintento de `ClienteMeli` y la sonda sigue con el siguiente pedido, contando los fallidos. 401/403 → se detiene sin concluir nada. 404 en `/discounts` → «sin descuentos» para ese pedido, contado aparte.
+- Fallos: 429/5xx → la sonda reintenta 3 veces con espera creciente (y respeta `Retry-After`) y sigue con el siguiente pedido, contando los fallidos. 401/403 → se detiene sin concluir nada. 404 en `/discounts` → «sin descuentos» para ese pedido, contado aparte.
 
 ---
 
@@ -325,7 +325,7 @@ Revisión independiente contra la matriz de fallos con Gemini 4 Neon XHigh, tope
   11. S8 no medía la base fiscal y PR D no tenía matriz → S8 cruza `ledger_event`; PR D sale del plan y va con adenda propia.
   12. El candado AST en todo `app/` estaba mal especificado → pasa a «No aplica» con su razón (defensa hipotética; el candado de importador protege la puerta).
   - P2: retorno de `_sella` (A6), anclas de `a.sh` y A8, Ola 2 #10 ya resuelta, Ola 3 #1 ya validada, `$` sin tocar `Orbit.dinero`, monedas fuera de MXN/USD, chequeo previo a `rollback.sh`, y matriz de PR A con entradas reales y `live → off`.
-- **Ronda 2: CAMBIOS REQUERIDOS, 4 P1 y 4 P2.** Neon confirmó resueltas 9 de las 12 correcciones de la ronda 1 y todos los P2. Los nuevos se verificaron y se incorporaron:
+- **Ronda 2: CAMBIOS REQUERIDOS, 4 P1 y 4 P2.** Neon confirmó resueltas 8 de las 12 correcciones de la ronda 1 y todos los P2. Los nuevos se verificaron y se incorporaron:
   1. La consulta de B2 miraba cada fila por separado y la fila `por_publicacion` (siempre `fin = NULL`) dejaba frenado todo el día un relámpago terminado → agrupada por oferta, como `fusionar()`.
   2. A2 decía a la vez «422 si no coincide» y «se borra `tipo`», y la matriz tenía códigos que no existen → se borra `tipo` del cuerpo, del parámetro y del JS; códigos reales 404/409; `se_puede_aplicar` llega a la plantilla.
   3. `a.sh` exigía «Salir» en cada fila de Amazon y contradecía A8 → solo filas `amazon_listings`.
