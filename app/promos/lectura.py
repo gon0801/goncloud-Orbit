@@ -97,6 +97,11 @@ def _texto_decimal(valor: Decimal | None) -> str | None:
     return None if valor is None else str(valor)
 
 
+def _texto_literal(valor: Decimal | None) -> str | None:
+    """Decimal sin ceros de cola, para `min`/`max`/`value` de un input HTML."""
+    return None if valor is None else format(valor.normalize(), "f")
+
+
 def _iso(valor: object) -> str | None:
     return valor.isoformat() if isinstance(valor, dt.datetime) else None
 
@@ -300,9 +305,15 @@ def carga_promociones(
                 {
                     "producto": _producto(oferta, nombres),
                     "estado": oferta.estado,
+                    "clave_oferta": oferta.clave_oferta,
+                    "tipo": oferta.tipo.codigo,
+                    "externo": oferta.externo,
                     "precio_lista": _texto_decimal(oferta.precio_lista),
                     "precio_sugerido": _texto_decimal(rango.sugerido if rango else None),
+                    "precio_sugerido_write": _texto_literal(rango.sugerido if rango else None),
                     "precio_minimo": _texto_decimal(precio_descuento_minimo),
+                    "precio_rango_min": _texto_literal(rango.minimo if rango else None),
+                    "precio_rango_max": _texto_literal(rango.maximo if rango else None),
                     "evaluacion_sugerido": _evaluar(
                         oferta,
                         base,
@@ -341,6 +352,9 @@ def carga_promociones(
                 "nombre": oferta.nombre,
                 "tipo": oferta.tipo.codigo,
                 "tipo_etiqueta": oferta.tipo.etiqueta,
+                "promo_ref": oferta.promo_ref,
+                "clave_oferta": oferta.clave_oferta,
+                "externo": oferta.externo,
                 "estado": oferta.estado,
                 "es_invitacion": es_invitacion(oferta.tipo),
                 "paga": oferta.financiamiento.paga,

@@ -28,11 +28,12 @@ def test_archivo_del_carril():
 
 
 def _es_put(nodo: ast.Call) -> bool:
-    """`.put(` directo o sus evasiones (`request("PUT")`, `getattr`)."""
+    """`.put(` directo o sus evasiones (`request("PUT")`, `_mutate("PUT")`,
+    `getattr`)."""
     func = nodo.func
     if isinstance(func, ast.Attribute) and func.attr == "put":
         return True
-    if isinstance(func, ast.Attribute) and func.attr == "request":
+    if isinstance(func, ast.Attribute) and func.attr in ("request", "_mutate"):
         for arg in nodo.args[:1]:
             if isinstance(arg, ast.Constant) and arg.value == "PUT":
                 return True
@@ -61,10 +62,10 @@ def _puts_por_archivo(raiz: Path) -> dict[str, list[int]]:
 
 
 def test_put_solo_en_write_client():
-    """M.4 + Fase 3.2: `MeliWriteClient` es el unico PUT de MeLi en app/
-    (`fabrica_motor.py` concentra el PUT de campanas Amazon SP v3 que
-    antes vivia en `tools/fabrica_campanas.py`, fuera del carril MeLi)."""
-    assert list(_puts_por_archivo(APP)) == ["fabrica_motor.py", "meli/write_client.py"]
+    """M.4 + Fase 3.2: el PUT de MeLi solo vive en `MeliWriteClient`; el PUT de
+    Amazon se concentra en `app/ads/write.py` (antes en `fabrica_motor.py`,
+    que hoy delega). `_mutate("PUT", ...)` es la forma del escritor de Ads."""
+    assert list(_puts_por_archivo(APP)) == ["ads/write.py", "meli/write_client.py"]
 
 
 def test_candado_put_caza_fuga_sembrada(tmp_path):
@@ -185,3 +186,82 @@ def test_candado_meli_spapi_caza_fuga_sembrada(tmp_path):
     """El candado si agarraria un `import app.spapi` sembrado en meli."""
     (tmp_path / "fuga.py").write_text("import app.spapi.client\n", encoding="utf-8")
     assert list(_imports_spapi_en(tmp_path)) == ["fuga.py"]
+
+
+# ---------------------------------------------------------------------------
+# PROMOCIONES 01 P6: la unica escritura de promociones de MeLi es la puerta
+# sellada, y su unico importador es app/promos/acciones.py.
+# ---------------------------------------------------------------------------
+
+
+def _es_metodo(nodo: ast.Call, metodo: str) -> bool:
+    """`<cliente>.post(` / `.delete(` y sus evasiones (`request("POST")`)."""
+    nombre = metodo.lower()
+    func = nodo.func
+    if isinstance(func, ast.Attribute) and func.attr == nombre:
+        return True
+    if isinstance(func, ast.Attribute) and func.attr == "request":
+        for arg in nodo.args[:1]:
+            if isinstance(arg, ast.Constant) and arg.value == metodo:
+                return True
+        for k in nodo.keywords:
+            if k.arg == "method" and isinstance(k.value, ast.Constant) and k.value.value == metodo:
+                return True
+    if isinstance(func, ast.Name) and func.id == "getattr":
+        for arg in nodo.args[1:2]:
+            if isinstance(arg, ast.Constant) and arg.value == nombre:
+                return True
+    return False
+
+
+def _metodos_por_archivo(raiz: Path, metodo: str) -> dict[str, list[int]]:
+    """Llamadas POST/DELETE por archivo bajo `raiz` (AST, relativo a `raiz`)."""
+    hallados: dict[str, list[int]] = {}
+    for ruta in sorted(raiz.rglob("*.py")):
+        arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+        lineas = [
+            nodo.lineno
+            for nodo in ast.walk(arbol)
+            if isinstance(nodo, ast.Call) and _es_metodo(nodo, metodo)
+        ]
+        if lineas:
+            hallados[ruta.relative_to(raiz).as_posix()] = lineas
+    return hallados
+
+
+def test_post_de_meli_solo_en_promo_write_client():
+    """P6: `app/meli/` solo manda POST desde la puerta sellada de promociones."""
+    assert list(_metodos_por_archivo(APP / "meli", "POST")) == ["promo_write_client.py"]
+
+
+def test_delete_de_meli_solo_en_promo_write_client():
+    """P6: el DELETE de salida tambien vive solo en la puerta sellada."""
+    assert list(_metodos_por_archivo(APP / "meli", "DELETE")) == ["promo_write_client.py"]
+
+
+def test_candado_post_delete_caza_fugas_sembradas(tmp_path):
+    """El candado si agarraria POST/DELETE sembrados fuera de la puerta."""
+    (tmp_path / "fuga.py").write_text("c.post('/x')\n", encoding="utf-8")
+    (tmp_path / "fuga2.py").write_text('c.request("POST", "/x")\n', encoding="utf-8")
+    (tmp_path / "fuga3.py").write_text('getattr(c, "delete")("/x")\n', encoding="utf-8")
+    (tmp_path / "ok.py").write_text("# c.post('/x') en comentario\n", encoding="utf-8")
+    assert list(_metodos_por_archivo(tmp_path, "POST")) == ["fuga.py", "fuga2.py"]
+    assert list(_metodos_por_archivo(tmp_path, "DELETE")) == ["fuga3.py"]
+
+
+def test_un_solo_importador_de_promo_write_client():
+    """P6: solo `app/promos/acciones.py` importa la puerta; tools, nadie."""
+    assert _importadores_de("app.meli.promo_write_client", APP) == {"promos/acciones.py"}
+    assert _importadores_de("app.meli.promo_write_client", TOOLS) == set()
+
+
+def test_candado_importador_promo_caza_fuga_sembrada(tmp_path):
+    """El candado si agarraria un segundo importador de la puerta."""
+    (tmp_path / "acciones.py").write_text(
+        "from app.meli.promo_write_client import MeliPromoWriteClient\n", encoding="utf-8"
+    )
+    (tmp_path / "fuga.py").write_text("import app.meli.promo_write_client\n", encoding="utf-8")
+    assert _importadores_de("app.meli.promo_write_client", tmp_path) == {
+        "acciones.py",
+        "fuga.py",
+    }

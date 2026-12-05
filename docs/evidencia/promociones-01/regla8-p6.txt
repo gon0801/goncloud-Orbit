@@ -1,0 +1,48 @@
+== PROMOCIONES 01 P6: Regla 8 (forma real de roles y configuracion) ==
+
+Consulta: solo lectura, rol orbit_read, contenedor orbit-db-1 en goncloud.
+Fecha: 2026-12-05 (America/Vancouver).
+
+Comando:
+
+  ssh goncloud "docker exec -i orbit-db-1 psql -U orbit_read -d orbit -X -A -t -F '|'"
+
+-------------------------------------------------------------------------------
+1) Roles reales (los nombres que usa la migracion 0110)
+-------------------------------------------------------------------------------
+
+roles|app_admin,app_decide,app_ingest,app_read,orbit_admin,orbit_ingest,orbit_read
+app_admin_miembros|orbit_admin,orbit_test,orbit_wtest_14cc9500
+app_ingest_miembros|orbit_ingest,orbit_test
+app_read_miembros|orbit_read,orbit_test
+orbit_read_es_miembro_de_app_read|true
+
+Conclusion: la migracion 0110 nombra `app_admin` (INSERT y sello del acuse),
+`app_ingest` (cierre por observacion) y `app_read` (SELECT, y `orbit_read` es
+miembro). No existen roles `orbit_admin`/`orbit_ingest` como tabla: son
+miembros LOGIN de `app_admin`/`app_ingest`, que es lo que usa
+`ORBIT_DSN_ADMIN`/`ORBIT_DSN_INGEST` en produccion.
+
+-------------------------------------------------------------------------------
+2) Forma de config_version.settings y ausencia de promos_escritura
+-------------------------------------------------------------------------------
+
+config_ultima|79|false|ausente
+config_ultima_label|79|settings UI · david · 2026-12-03 · meli: campanas MeLi ausente -> 356150418 (alto) / 356150422 (medio)
+id|tipo|n_llaves|promos|muestra
+79|object|73|ausente|{"jev.bloqueo": true, "jev.senales": true, "ads_temporada": {...}, ...
+
+Conclusion: `config_version.settings` es un objeto JSONB de 73 llaves; la clave
+`promos_escritura` NO existe hoy en produccion, asi que el modo efectivo de
+escritura queda `off` por diseno (la ausencia es el apagado) hasta que el
+coordinador corra `python -m app.promos modo --platform meli --modo live`.
+
+-------------------------------------------------------------------------------
+3) Tabla de la migracion
+-------------------------------------------------------------------------------
+
+promo_accion|ausente
+
+Conclusion: la 0110 aun no esta aplicada (P6 no se ha desplegado); el script
+`despliegue/p6.sh` comprobara despues del despliegue que exista con sus
+triggers e indices y que este vacia.

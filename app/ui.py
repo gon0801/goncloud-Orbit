@@ -796,6 +796,20 @@ def pagina_promociones(
         elegida,
         ahora=dt.datetime.now(dt.UTC),  # type: ignore[arg-type]
     )
+    # PROMOCIONES 01 P6: los botones de MeLi solo se abren en `live`; la
+    # ausencia de `promos_escritura.meli` es `off` (fail-closed). La lectura la
+    # hace app_read sobre config_version; el unico escritor es `python -m
+    # app.promos modo`.
+    modo_escritura = "off"
+    if elegida == "meli":
+        from app.config_write import modo_promos_escritura
+
+        fila_config = conn.execute(
+            "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        modo_escritura = modo_promos_escritura(
+            fila_config[0] if fila_config is not None else None, elegida
+        )
     selector_plataformas = [
         {
             "id": canal,
@@ -821,6 +835,7 @@ def pagina_promociones(
                 "endpoint": "/api/promos/simulador",
                 "cargo_permitido": elegida != "meli",
             },
+            "escritura": {"modo": modo_escritura, "endpoint": "/api/promos"},
         },
     )
 

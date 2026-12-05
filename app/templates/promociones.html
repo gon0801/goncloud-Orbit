@@ -2,7 +2,7 @@
 {% block estilos %}
 <link rel="stylesheet" href="/static/css/promociones.css?v={{ asset_version }}">
 {% endblock %}
-{% block subtitulo_pagina %}Invitaciones y descuentos con lo que cuesta cada uno · solo lectura{% endblock %}
+{% block subtitulo_pagina %}Invitaciones y descuentos con lo que cuesta cada uno{% if plataforma == 'meli' %} · aplica o sal con tu clic{% else %} · solo lectura{% endif %}{% endblock %}
 
 {% block contenido %}
 {% macro chip_veredicto(ev) -%}
@@ -61,6 +61,23 @@
   {% endif %}
 </section>
 
+{% if plataforma == 'meli' %}
+<section class="promos-escritura superficie" aria-label="Escribir en Mercado Libre" data-modo-escritura="{{ escritura.modo }}">
+  <h2>Escribir en Mercado Libre</h2>
+  <p>Aplicar una invitación manda el precio que elijas a Mercado Libre. Salir retira la promoción y es la reversa que siempre está disponible.</p>
+  <p class="leyenda">Sin el token de escritura no se manda nada: el token viaja solo en la cabecera, nunca en la dirección.</p>
+  <label>Token de escritura
+    <input id="promos-token" type="password" autocomplete="off" spellcheck="false">
+  </label>
+  {% if escritura.modo == 'off' %}
+  <p class="aviso" id="promos-modo-apagado">Modo apagado: Aplicar está deshabilitado con el modo apagado. Salir sigue habilitado.</p>
+  {% else %}
+  <p class="leyenda" id="promos-modo-encendido">Modo encendido: Aplicar se habilita con un precio dentro del rango de la invitación. Salir sigue habilitado.</p>
+  {% endif %}
+  <p id="promos-write-resultado" role="status" aria-live="polite" class="leyenda"></p>
+</section>
+{% endif %}
+
 <section class="promos-bloque" aria-label="Invitaciones abiertas">
   <h2>Invitaciones abiertas</h2>
   {% if not datos.invitaciones %}
@@ -101,6 +118,26 @@
           <p class="leyenda">Esta invitación no trae un precio sugerido ni un mínimo.</p>
           {% endif %}
         </div>
+        {% if plataforma == 'meli' and fila.estado == 'candidata' %}
+        {% if fila.precio_rango_min is not none and fila.precio_rango_max is not none %}
+        <form class="promo-accion-form promo-aplicar" data-accion="aplicar"
+              data-promo-ref="{{ grupo.promo_ref }}" data-clave-oferta="{{ fila.clave_oferta }}"
+              data-externo="{{ fila.externo }}" data-tipo="{{ fila.tipo }}"
+              data-endpoint="{{ escritura.endpoint }}/meli/aplicar">
+          <label>Precio a pedir
+            <input type="number" name="precio" step="0.01" inputmode="decimal"
+                   min="{{ fila.precio_rango_min }}" max="{{ fila.precio_rango_max }}"
+                   value="{{ fila.precio_sugerido_write or fila.precio_rango_max }}"
+                   {% if escritura.modo != 'live' %}disabled{% endif %}>
+          </label>
+          <button type="submit" data-accion-aplicar
+                  {% if escritura.modo != 'live' %}disabled aria-describedby="promos-modo-apagado"{% endif %}>Aplicar</button>
+          <span class="leyenda promo-accion-estado" data-estado-accion></span>
+        </form>
+        {% else %}
+        <p class="leyenda">Esta invitación no trae rango de precio: no se puede aplicar desde aquí.</p>
+        {% endif %}
+        {% endif %}
       </div>
       {% endfor %}
     </div>
@@ -137,6 +174,15 @@
         <span class="leyenda">Sin precio promocional para calcular.</span>
         {% endif %}
       </div>
+      {% if plataforma == 'meli' %}
+      <form class="promo-accion-form promo-salir" data-accion="salir"
+            data-promo-ref="{{ fila.promo_ref }}" data-clave-oferta="{{ fila.clave_oferta }}"
+            data-externo="{{ fila.externo }}" data-tipo="{{ fila.tipo }}"
+            data-endpoint="{{ escritura.endpoint }}/meli/salir">
+        <button type="submit" data-accion-salir>Salir</button>
+        <span class="leyenda promo-accion-estado" data-estado-accion></span>
+      </form>
+      {% endif %}
     </article>
     {% endfor %}
   </div>

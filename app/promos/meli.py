@@ -545,6 +545,20 @@ def ingesta_promos(
             llamadas=lector.llamadas,
         )
         raise
+    # PROMOCIONES 01 P6: la foto recien escrita juzga las acciones de la
+    # plataforma. El cierre corre DESPUES de sellar la corrida (ya es la
+    # ultima ok) y no puede tumbar una ingesta exitosa: si falla, se registra
+    # y la siguiente lectura lo reintenta. No toca `ingest_run`.
+    try:
+        from app.promos.acciones import cerrar_acciones_por_observacion
+
+        cerrar_acciones_por_observacion(conn, run_id, ahora=momento)
+    except Exception as exc:  # noqa: BLE001 - el cierre nunca invalida la foto
+        logger.warning(
+            "promos_meli: el cierre por observacion fallo (%s): %s",
+            type(exc).__name__,
+            scrub(str(exc)),
+        )
     return ResultadoPromos(
         run_id=run_id,
         ok=True,
