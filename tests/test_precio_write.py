@@ -2547,6 +2547,10 @@ def test_arreglos01_r_meli_con_variaciones_recibe_precio():
                 ],
             }, datetime.now(UTC)
 
+        def get_lista(self, path, params=None):
+            # PROMOCIONES 02 B1: sin `original_price` el vivo lee las ofertas.
+            return [], datetime.now(UTC)
+
     class _EscritorMeli:
         def __init__(self):
             self.llamadas = []
@@ -2602,6 +2606,9 @@ def test_arreglos01_r_variacion_nueva_sin_producto_no_recibe_precio():
                     {"id": 333, "price": 100.0},
                 ],
             }, datetime.now(UTC)
+
+        def get_lista(self, path, params=None):
+            return [], datetime.now(UTC)
 
     class _EscritorMeli:
         def __init__(self):
@@ -2662,6 +2669,9 @@ def test_arreglos01_r_reversa_salta_variacion_sin_producto():
                     {"id": 333, "price": 110.0},
                 ],
             }, datetime.now(UTC)
+
+        def get_lista(self, path, params=None):
+            return [], datetime.now(UTC)
 
     class _EscritorMeli:
         def __init__(self):

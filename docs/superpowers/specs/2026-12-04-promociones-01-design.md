@@ -86,6 +86,8 @@ Los choques C1 a C5 ya existen aunque este módulo no se construya: David puede 
 
 **Forma A: dominio propio `app/promos/`.** Lee, guarda fotos diarias, evalúa y muestra. El motor de precios se entera de las promociones por **sus propias** fuentes (catálogo y Listings), sin depender del módulo. En la v2 escribe por puertas selladas.
 
+> **Corrección (PROMOCIONES 02 B2):** en Mercado Libre el motor de precios sí lee `promo_observacion` de la última corrida `ok` del día, **solo para frenar** una publicación en promoción (`en_promocion`). No usa la vista `v_promo_vigente`, no evalúa ofertas ni escribe con el módulo: el dominio de promos sigue siendo el único dueño del descuento temporal. En Amazon el motor sigue con sus propias fuentes (Listings).
+
 **Forma B: la promoción como un `precio_cambio` más del motor.** Una promoción sería una decisión con fecha de fin, con la compuerta, el candado y la reversa del motor.
 
 | Criterio | A | B |
@@ -242,6 +244,8 @@ Reintentos y fallos:
 
 No depende del módulo de promociones ni de `v_promo_vigente`.
 
+> **Corrección (PROMOCIONES 02 B2):** en Mercado Libre el motor de precios sí lee `promo_observacion` de la última corrida `ok` del día, solo para frenar (`en_promocion`); en Amazon sigue con sus propias fuentes (Listings). No usa la vista `v_promo_vigente`.
+
 **Migración `0108_promociones01_lista.sql`** (Regla 4, `-- sonda-aplicada:` y reversa):
 
 ```sql
@@ -377,10 +381,10 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 | MeLi lecturas 1 y 2 | Promoción y día | 3 intentos con `Retry-After`; si se agotan, `ok=false` sin filas | Fatal, `ok=false`; **nada se marca terminado** | 0 promociones con `paging.total=0` es válido; sin `paging` → fatal | — | Una corrida abierta no es ok; UNIQUE por corrida | `ingesta_promos(conn, "meli")` con transporte falso |
 | MeLi lectura 3 | Publicación y día | Igual, por publicación | Fatal | Lista vacía = sin promociones; un objeto → fatal | Inactiva → fuera del universo; 404 aislado → `rows_skipped` | Igual | ídem |
 | Amazon promociones | Mercado y día | 0.1/s; 429 → espera anunciada; 5xx o timeout → 3 intentos | 403 → fatal, aviso «falta rol» | 0 es válido | Listings de más de 36 h → `ok=false` | Igual | `ingesta_promos(conn, "amazon_mx")` |
-| Vista vigente | Plataforma | — | — | La última ok con 0 filas limpia todo | Ingesta caída → aviso a las 36 h. **El motor no usa la vista** | — | `test_v_promo_vigente_*` |
+| Vista vigente | Plataforma | — | — | La última ok con 0 filas limpia todo | Ingesta caída → aviso a las 36 h. **El motor no usa la vista**; el de MeLi lee `promo_observacion` (no la vista) solo para frenar (B2) | — | `test_v_promo_vigente_*` |
 | Cuenta de margen | Publicación | — | — | Sin cuenta, más de 48 h o desfase contra lista y promo → `sin_datos` | Estimación sin correr → `sin_datos` por edad | — | `evaluar(...)` y `leer_cuentas_para_promos(...)` |
 | Catálogo y Listings (0108) | Publicación y día | Como hoy | Como hoy | `attributes` ilegible → fila con `ilegible` (se frena) | — | Filas viejas (`NULL`) no frenan; orden de despliegue en sección 7 | `ingesta catalogo` y `listings` con transporte falso |
-| Motor ↔ promoción | Publicación, al decidir y al escribir | `estado_vivo` falla → `sin_precio_vivo` (como hoy) | Igual | `ilegible` → en promoción | Módulo de promociones apagado → no importa | Decisión `no_evaluado`, sin cooldown, sin freno y fuera de la línea base | `correr(...)` con un catálogo donde la mitad está en promoción: 0 decisiones subir o bajar (todas `no_evaluado(en_promocion)`), compuerta sin `movimiento_masivo` y 0 filas nuevas en `precio_cambio`; `cerrar_por_observacion(...)` y `cerrar_huerfanas(...)` con promoción entre medio |
+| Motor ↔ promoción | Publicación, al decidir y al escribir | `estado_vivo` falla → `sin_precio_vivo` (como hoy) | Igual | `ilegible` → en promoción | En Amazon no importa; en MeLi, sin corrida `ok` del día no frena por `promo_observacion` y `estado_vivo` frena en vivo (B2) | Decisión `no_evaluado`, sin cooldown, sin freno y fuera de la línea base | `correr(...)` con un catálogo donde la mitad está en promoción: 0 decisiones subir o bajar (todas `no_evaluado(en_promocion)`), compuerta sin `movimiento_masivo` y 0 filas nuevas en `precio_cambio`; `cerrar_por_observacion(...)` y `cerrar_huerfanas(...)` con promoción entre medio |
 | v2 POST/DELETE MeLi | Oferta y acción | Tabla de la sección 8 | `rechazada` | Acuse sin cuerpo → `enviada_sin_acuse` | Lectura caída → espera; nunca cierra sin observar | INSERT + COMMIT antes de escribir; un `pendiente` de más de 5 min lo cierra la lectura (huérfana); «Salir» en `off` y de inmediato sobre `aceptada`; dos índices únicos | `aplicar_accion(conn, accion_id)` con transporte falso; `cerrar_acciones_por_observacion(conn, run_id)` con un `pendiente` huérfano |
 | Bloque 7 `merge` Amazon | SKU y mercado | Como el motor (`write_client`); 5xx o timeout → `enviada_sin_acuse` | `rechazada` | 200 con `INVALID` → `rechazada` | Listings de más de 36 h → rechaza «Aplicar» y deja «Salir» | Rechaza el clic con ventana `vigente_o_futuro` o con un `aceptar` abierto del mismo SKU; el motor no se toca | `aplicar_accion(...)` con transporte falso; la sonda del bloque 7 hace la ida y vuelta |
 
