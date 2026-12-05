@@ -393,12 +393,20 @@ Por eso el `exit 1` de `p2.sh` se conserva tal cual en esta evidencia y **no** s
 
 ## 9. Marcha atrás
 
-- **NUNCA ejecutar `rollback.sh`.** La 0108 (Ola 1) ya tiene filas en
-  `meli_publicacion_observation` y `spapi_listing_estado_observation`, y la 0109 tiene 272
-  filas en `promo_observacion`. Sus reversas abortan a propósito con datos. `rollback.sh`
-  restauraría el código pero terminaría en `ESTADO=rollback_incompleto`, y cada
-  `desplegar.sh` posterior abortaría por «reversa pendiente». Eso bloquearía también la vía
-  correcta de solo código.
+- **NUNCA ejecutar `rollback.sh` para esta ola.** `revierte` (`tools/despliegue/comun.sh`)
+  solo deshace lo que `ultimo.env` anotó para el `MOTOR_SHA` vigente, y solo corre reversas
+  para las líneas `MIGRACION=`. El diario de `d021d636` (§6) trae
+  `CODIGO=predeploy-20261205-082635` y ningún `MIGRACION=` ni `CRON=orbit`: las dos
+  migraciones salieron «ya aplicada» y el bloque de cron «ya era el canonico». Por eso
+  `MOTOR_SHA=d021d636 bash tools/despliegue/rollback.sh` restauraría el código de
+  `6fb8b72b`, escribiría `$SRV/despliegue/sha = 6fb8b72b`, **no** tocaría la 0108 ni la 0109
+  y terminaría en `ESTADO=revertido` (salida 1), no en `rollback_incompleto`; tampoco
+  bloquearía el siguiente `desplegar.sh`. Con `MOTOR_SHA=6fb8b72b` diría «nada que deshacer».
+  El riesgo real es otro: producción quedaría en la primera entrega, con `promos:meli`
+  fallando a diario como en §3 y con P2/P3 todavía vivos en la base, mientras el diario dice
+  `revertido`; quien espere `rollback_incompleto` tomaría ese `revertido` por un éxito. La
+  razón de la Ola 1 (`rollback_incompleto` por las filas de la 0108) **no** aplica a este
+  `MOTOR_SHA`.
 - **La marcha atrás es SOLO de código:** `git revert` de los PRs **#857, #856 y #855**, en
   ese orden (el #857 está encima; el #856 es P3/0109; el #855 es P2/0108), y después
   `MOTOR_SHA=<nuevo-sha> bash tools/despliegue/desplegar.sh`.
