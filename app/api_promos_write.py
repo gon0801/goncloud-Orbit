@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api_write import _conexion_escritura, exige_token
-from app.promos import acciones
+from app.promos import acciones, acciones_amazon
 from app.promos.acciones import (
     AccionDesconocida,
     AccionDuplicada,
@@ -161,7 +161,7 @@ def aplicar_precio_rebajado(
 ) -> dict:
     """Pone el precio rebajado de Amazon: INSERT pendiente, PATCH merge y sello."""
     try:
-        accion_id = acciones.crea_aceptar_amazon(
+        accion_id = acciones_amazon.crea_aceptar_amazon(
             conn,
             plataforma=plataforma,
             externo=cuerpo.externo,
@@ -185,7 +185,7 @@ def salir_precio_rebajado(
 ) -> dict:
     """Quita el precio rebajado de Amazon; es la reversa y corre en off."""
     try:
-        accion_id = acciones.crea_salir_amazon(
+        accion_id = acciones_amazon.crea_salir_amazon(
             conn,
             plataforma=plataforma,
             externo=cuerpo.externo,
