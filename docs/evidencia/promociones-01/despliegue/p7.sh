@@ -12,8 +12,8 @@
 #   3) `GET /promociones?plataforma=amazon_mx` responde 200 con el formulario
 #      del precio rebajado, «Modo apagado», «Aplicar» deshabilitado y «Salir»
 #      habilitado con su aviso de Seller Central.
-#   4) MeLi queda intacto: su modo sigue `off` y su pantalla sigue con el motivo
-#      del modo apagado (no rompe P6).
+#   4) MeLi queda intacto: su modo guardado (off o live) se conserva y la
+#      pantalla lo declara (no rompe P6).
 #
 # Uso: docs/evidencia/promociones-01/despliegue/p7.sh
 # Variables: P7_HOST (goncloud), P7_DB (orbit-db-1), P7_BASE (http://127.0.0.1:8010).
@@ -125,20 +125,25 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 3. MeLi intacto (P6 no se rompe)
+# 3. MeLi intacto (P6 no se rompe): se compara contra SU modo guardado.
+#    En produccion MeLi quedo en `live` al encender la ola 4; P7 no lo toca.
 # ---------------------------------------------------------------------------
-meli_off=$(q <<'SQL' | tr -d '[:space:]'
-SELECT (COALESCE(
+modo_meli=$(q <<'SQL' | tr -d '[:space:]'
+SELECT COALESCE(
           (SELECT settings -> 'promos_escritura' ->> 'meli'
              FROM config_version ORDER BY id DESC LIMIT 1),
-          'off') = 'off');
+          'off');
 SQL
 )
-if [ "$meli_off" != "t" ]; then
-    falla "el modo efectivo de MeLi dejo de ser off: P6 se rompio"
-else
-    ok "modo efectivo de MeLi: off (P6 intacto)"
-fi
+case "$modo_meli" in
+    off | live)
+        ok "modo efectivo de MeLi: ${modo_meli} (P6 intacto)"
+        ;;
+    *)
+        falla "el modo guardado de MeLi no es off ni live: '${modo_meli}'"
+        modo_meli="off"
+        ;;
+esac
 
 ssh "$HOST" "curl -sS -w '\n%{http_code}' '$BASE/promociones'" >"$TMP/meli.raw"
 codigo_meli=$(tail -n 1 "$TMP/meli.raw" | tr -d '[:space:]')
@@ -147,10 +152,10 @@ if [ "$codigo_meli" != "200" ]; then
     falla "GET /promociones respondio ${codigo_meli}"
 else
     texto_meli=$(tr '\n' ' ' <"$TMP/meli.html")
-    if printf '%s' "$texto_meli" | grep -q 'data-modo-escritura="off"'; then
-        ok "MeLi sigue con data-modo-escritura=off"
+    if printf '%s' "$texto_meli" | grep -q "data-modo-escritura=\"${modo_meli}\""; then
+        ok "MeLi declara su modo guardado (data-modo-escritura=${modo_meli})"
     else
-        falla "MeLi perdio su data-modo-escritura=off"
+        falla "MeLi no declara data-modo-escritura=${modo_meli}, que es su modo guardado"
     fi
 fi
 
