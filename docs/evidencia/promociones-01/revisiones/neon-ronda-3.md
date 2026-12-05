@@ -1,0 +1,40 @@
+Revisión adversarial **Ronda 3 (última)** de [2026-12-04-promociones-01-design.md](docs/superpowers/specs/2026-12-04-promociones-01-design.md) frente al código real y a la evidencia nueva ([sonda.out.txt](docs/evidencia/promociones-01/sonda.out.txt), [listings_descuentos.out.txt](docs/evidencia/promociones-01/listings_descuentos.out.txt) y `python3 -I docs/evidencia/promociones-01/prototipo.py`, salida idéntica a [prototipo.out.txt](docs/evidencia/promociones-01/prototipo.out.txt)).
+
+### Verificación de las correcciones de Ronda 2
+- **Resueltos de fondo (toda la v1 — bloques 0 a 4 — queda sin P0/P1):**
+  - **R2 #1:** `fuente` en el `UNIQUE` de `promo_observacion`, `ref_id` verificado igual en 29/29 relámpagos ([sonda.out.txt](docs/evidencia/promociones-01/sonda.out.txt#L11)), `es_invitacion` separa `PRICE_DISCOUNT`, y el aviso Telegram queda fijado al descuento mínimo.
+  - **R2 #2:** `leer_cuentas_para_promos` en [estimacion_reader.py](app/estimacion_reader.py) (48 h, sin filtro S4 para que las transiciones negativas S3 invaliden, columna `fee_variable` con 1.16 en Amazon), desfase contra lista o promo activa, y `paga == "plataforma"` = 100 %.
+  - **R2 #3:** `vigente_o_futuro` cubre programados, `Mercado.estado_vivo` antes de comparar y del INSERT y reutilizado en `cerrar_huerfanas`, `cerrar_por_observacion` con `lista_obs` sin OR para `confirmado` y `sin_efecto`, y exigencia de lectura de Listings en `(despues_de, hasta]` para `no_confirmado` en Amazon.
+  - **R2 #4:** migración `0108` sobre `spapi_listing_estado_observation` y `meli_publicacion_observation` con Regla 4, `descuentos jsonb`, `descuento_estado` con `ilegible` sin omitir filas de `_SQL_CANO`, frescura de 36 h en `amazon_listings`, corte `no_evaluado(en_promocion)` por `Vitrina` en `_decidir_lectura` tras resolver canal/modo, exclusión en `_SQL_MEDIR_PREVIA`, y aserción de §10 corregida.
+- **Con P1 nuevos introducidos en v2 (§8):** **R2 #5** y **R2 #6** (detallados abajo).
+
+---
+
+### Hallazgos (solo P0/P1 nuevos)
+
+#### 1. [P1] Bloque 7 Amazon (§8): la «copia profunda de la lista viva completa» choca con `_exigir_cuerpo_serializable` (`float` prohibido en `SpapiWriteClient.patch_listing`) y falla el 100 % de los PATCHes; además `acota_espera_de_cerrojos` es un no-op en `autocommit=True`
+- **Sección del diseño:** §8 («Bloque 7, Amazon», ll.317, 320–321).
+- **Evidencia:**
+  - `SpapiWriteClient.patch_listing` ([write_client.py](app/spapi/write_client.py#L144)) ejecuta `_exigir_cuerpo_serializable(cuerpo)` ([write_client.py](app/spapi/write_client.py#L72-L84)), que levanta `ValueError("cuerpo no serializable ...: float")` si encuentra **cualquier `float` o `Decimal`** en cualquier nivel del cuerpo.
+  - En los datos reales de producción ([listings_descuentos.out.txt](docs/evidencia/promociones-01/listings_descuentos.out.txt#L1-L21)), `resp.json()` del GET de Listings Items devuelve todos los `value_with_tax` (`our_price`, `discounted_price` vencidos, entrada `B2B`, etc.) como `float` de Python (`980.0`, `115.2`, `588.0`, `48.88`).
+  - Con §8 l.317 (*«parte de una copia profunda de la lista viva completa... y solo cambia `our_price` o `discounted_price` de la entrada `ALL`»*):
+    1. Poner o quitar `discounted_price` deja `our_price` vivo sin tocar (como `float`) → **falla el 100 % de las escrituras de promociones Amazon** antes de red con `ValueError`.
+    2. Cambiar `our_price` desde el motor de precios en cualquiera de los 21 SKUs con `discounted_price` vencido o el SKU `B2B` (`WL-WJTK-PE3X`) deja esos `value_with_tax` conservados como `float` → `ValueError` escapa de `MercadoAmazon.escribir` ([spapi/precio_mercado.py](app/spapi/precio_mercado.py#L550-L558)), sella `precio_cambio` en `error` ([cambios.py](app/precio/cambios.py#L220-L225)) y alimenta el cortacircuito ([corrida.py](app/precio/corrida.py#L597-L602)).
+  - Adicionalmente, §8 l.321 pide tomar `precio:<platform>` con `autocommit` y `acota_espera_de_cerrojos`. En [lock.py](app/lock.py#L124-L133), `acota_espera_de_cerrojos(conn)` usa `transaccional: bool = True` por defecto y ejecuta `SET LOCAL lock_timeout = '5s'`, que en PostgreSQL con `autocommit=True` fuera de una transacción es un no-op (`lock_timeout` queda infinito).
+- **Corrección concreta:** Fijar en §8 (Bloque 7) que la respuesta viva del GET de Listings se parsea sin `float` (`json.loads(resp.text, parse_float=Decimal)`, Regla 4) y el armador convierte todo `Decimal` conservado a `str` (compatible con `_exigir_cuerpo_serializable` en [write_client.py](app/spapi/write_client.py#L72-L84)), sellando en la sonda del bloque 7 el round-trip sobre un SKU con `discounted_price` vencido y conservando `our_price` + propiedades hermanas. Especificar `acota_espera_de_cerrojos(conn, transaccional=False)` (o dentro de `with conn.transaction():` alrededor de `tomar_lock_con_advisory`) y traducir `LockNotAvailable` a HTTP 409.
+
+#### 2. [P1] v2 `promo_accion` (§8, §10): una fila `pendiente` huérfana tras reinicio a la mitad queda atorada para siempre, y el índice único parcial bloquea «Salir» (reversa, Regla 7) durante hasta 24 h tras un «Aplicar» exitoso (`aceptada`)
+- **Sección del diseño:** §8 (`promo_accion`, ll.289–294, 296–301), §10 (fila «v2 POST/DELETE MeLi», l.350).
+- **Evidencia:**
+  - **Reinicio a la mitad deja la oferta bloqueada de por vida (hueco de la matriz de fallos):** §8 ll.291–292 definen `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar`, con `app_admin` sellando el acuse y `app_ingest` cerrando por observación. A diferencia de `precio_cambio`, que tiene `cerrar_huerfanas` al inicio de cada corrida ([cambios.py](app/precio/cambios.py#L571-L598), [corrida.py](app/precio/corrida.py#L674)), `promo_accion` **no contempla cierre de huérfanas ni transición `pendiente → observada_* | terminada_sin_observar`**. Si el proceso muere o se reinicia entre el paso 2 (`INSERT pendiente + COMMIT`) y el paso 4 (sello del acuse), la fila queda en `pendiente` y el índice único parcial bloquea permanentemente tanto reintentar como «Salir».
+  - **Reversa («Salir») bloqueada hasta la siguiente lectura diaria tras `aceptada`:** §8 l.293 define el índice único parcial como *«una sola acción abierta por oferta (espejo de `precio_cambio_abierto_unico`)»*, donde en [0039_precio.sql](migrations/0039_precio.sql#L562-L564) «abierta» incluye todo estado previo a la observación (`'pendiente', 'enviado'`). En `promo_accion`, si el índice incluye `aceptada` sin distinguir `accion`, pulsar «Aplicar» (2xx → `aceptada`) **impide ejecutar «Salir» hasta la ingesta del día siguiente (~24 h)** — en un `LIGHTNING` de horas o ante un error inmediato en un DEAL, hace inoperante la reversa de la Regla 7. Si por el contrario excluyera `aceptada`, dejaría de impedir el doble clic de «Aplicar» tras el 2xx.
+  - (Adicionalmente, §8 l.290 lista `el precio pedido` sin la columna de moneda `currency` exigida por la Regla 4.)
+- **Corrección concreta:** En §8 (`promo_accion`) y §10:
+  1. Permitir en el trigger que `app_ingest` cierre por observación también toda fila `pendiente` huérfana cuya edad supere el tiempo máximo de una llamada HTTP (p. ej. 5 min): `pendiente → observada_activa | observada_no_activa | terminada_sin_observar`, para que un reinicio entre paso 2 y paso 4 nunca deje una oferta atorada.
+  2. Sustituir el índice único único por dos índices parciales explícitos:
+     - `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado IN ('pendiente', 'enviada_sin_acuse')` (impide acciones concurrentes en vuelo y «Salir» mientras hay incertidumbre sin acuse);
+     - `UNIQUE (platform, promo_ref, clave_oferta, externo, accion) WHERE estado IN ('pendiente', 'aceptada', 'enviada_sin_acuse')` (impide doble clic de «Aplicar» o doble «Salir», pero **permite pulsar «Salir» inmediatamente sobre una aceptación en estado `aceptada`**). Fijar en el cierre por observación qué ocurre con ambas filas cuando un `salir` sigue a un `aceptar` del mismo día, y declarar `precio_pedido_currency currency` con CHECK de paridad (nulo en `salir`).
+
+---
+
+CAMBIOS REQUERIDOS

@@ -1,0 +1,3 @@
+# Datos de produccion por publicacion: se regeneran con extraer.sh y no se versionan.
+*.csv
+*.err

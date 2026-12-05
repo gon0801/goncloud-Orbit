@@ -1,0 +1,45 @@
+candidatas: 99 filas, 70 publicaciones
+con cuenta S4 disponible: 70
+  DEAL: descuento maximo permitido 60.4-80.0 %
+  LIGHTNING: descuento maximo permitido 80.0-80.0 %
+
+== precio sugerido por MeLi
+  DEAL       te_cuesta_mucho 70
+  LIGHTNING  te_cuesta_mucho 29
+  DEAL       descuento 10-20 %; venta extra necesaria 14-43 %
+  LIGHTNING  descuento 15-15 %; venta extra necesaria 24-61 %
+  -- las que mas venden (180 d), con cuenta:
+  DEAL      SET-CAR-AZU-CEN-PLA                unid=101 lista=  1189 promo=  980.00 desc=17.6 % gana  638.80 ->  489.48  alza necesaria   31 %  te_cuesta_mucho
+  LIGHTNING SET-ARR-22-DOR-CEN-COF-22-CHA-RED- unid= 43 lista=   989 promo=  840.65 desc=15.0 % gana  326.12 ->  220.13  alza necesaria   48 %  te_cuesta_mucho
+  LIGHTNING SET-EUM-VIN-CEN-PLA                unid= 43 lista=  1880 promo= 1598.00 desc=15.0 % gana  884.30 ->  682.81  alza necesaria   30 %  te_cuesta_mucho
+  DEAL      SET-ARR-22-DOR-CEN-COF-22-CHA-RED- unid= 43 lista=   989 promo=  889.99 desc=10.0 % gana  326.12 ->  255.38  alza necesaria   28 %  te_cuesta_mucho
+  DEAL      SET-EUM-VIN-CEN-PLA                unid= 43 lista=  1880 promo= 1692.00 desc=10.0 % gana  884.30 ->  749.97  alza necesaria   18 %  te_cuesta_mucho
+  DEAL      SET-EUM-VIN-CEN-DOR                unid= 26 lista=  1889 promo= 1700.10 desc=10.0 % gana  895.97 ->  761.01  alza necesaria   18 %  te_cuesta_mucho
+  DEAL      SET-CAR-AZU-CEN-DOR                unid= 23 lista=979.11 promo=  881.19 desc=10.0 % gana  488.84 ->  418.88  alza necesaria   17 %  te_cuesta_mucho
+  DEAL      SET-CAR-AZU-PEZ-DOR                unid= 20 lista=979.11 promo=  881.19 desc=10.0 % gana  488.84 ->  418.88  alza necesaria   17 %  te_cuesta_mucho
+
+== precio descuento minimo
+  DEAL       te_cuesta_mucho 8
+  DEAL       te_cuesta_poco  62
+  LIGHTNING  te_cuesta_mucho 29
+  DEAL       descuento 5-5 %; venta extra necesaria 6-14 %
+  LIGHTNING  descuento 10-10 %; venta extra necesaria 15-34 %
+  -- las que mas venden (180 d), con cuenta:
+  DEAL      SET-CAR-AZU-CEN-PLA                unid=101 lista=  1189 promo= 1129.54 desc= 5.0 % gana  638.80 ->  596.32  alza necesaria    7 %  te_cuesta_poco
+  LIGHTNING SET-ARR-22-DOR-CEN-COF-22-CHA-RED- unid= 43 lista=   989 promo=  890.10 desc=10.0 % gana  326.12 ->  255.46  alza necesaria   28 %  te_cuesta_mucho
+  LIGHTNING SET-EUM-VIN-CEN-PLA                unid= 43 lista=  1880 promo= 1692.00 desc=10.0 % gana  884.30 ->  749.97  alza necesaria   18 %  te_cuesta_mucho
+  DEAL      SET-ARR-22-DOR-CEN-COF-22-CHA-RED- unid= 43 lista=   989 promo=  939.55 desc= 5.0 % gana  326.12 ->  290.79  alza necesaria   12 %  te_cuesta_mucho
+  DEAL      SET-EUM-VIN-CEN-PLA                unid= 43 lista=  1880 promo= 1786.00 desc= 5.0 % gana  884.30 ->  817.14  alza necesaria    8 %  te_cuesta_poco
+  DEAL      SET-EUM-VIN-CEN-DOR                unid= 26 lista=  1889 promo= 1794.55 desc= 5.0 % gana  895.97 ->  828.49  alza necesaria    8 %  te_cuesta_poco
+  DEAL      SET-CAR-AZU-CEN-DOR                unid= 23 lista=979.11 promo=  930.15 desc= 5.0 % gana  488.84 ->  453.86  alza necesaria    8 %  te_cuesta_poco
+  DEAL      SET-CAR-AZU-PEZ-DOR                unid= 20 lista=979.11 promo=  930.15 desc= 5.0 % gana  488.84 ->  453.86  alza necesaria    8 %  te_cuesta_poco
+
+== si fuera co-fondeada: SET-CAR-AZU-CEN-PLA de 1189 a 980
+  MeLi pone  0 % (reembolso bruto): gana  489.48 por pieza, alza necesaria  30.5 % -> te_cuesta_mucho
+  MeLi pone  0 % (reembolso neto): gana  489.48 por pieza, alza necesaria  30.5 % -> te_cuesta_mucho
+  MeLi pone 25 % (reembolso bruto): gana  526.81 por pieza, alza necesaria  21.3 % -> te_cuesta_mucho
+  MeLi pone 25 % (reembolso neto): gana  541.73 por pieza, alza necesaria  17.9 % -> te_cuesta_mucho
+  MeLi pone 50 % (reembolso bruto): gana  564.14 por pieza, alza necesaria  13.2 % -> te_cuesta_mucho
+  MeLi pone 50 % (reembolso neto): gana  593.98 por pieza, alza necesaria   7.5 % -> te_cuesta_poco
+  MeLi pone 75 % (reembolso bruto): gana  601.47 por pieza, alza necesaria   6.2 % -> te_cuesta_poco
+  MeLi pone 75 % (reembolso neto): gana  646.23 por pieza, alza necesaria  -1.1 % -> te_cuesta_poco

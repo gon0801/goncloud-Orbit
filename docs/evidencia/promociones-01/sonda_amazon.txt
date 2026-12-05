@@ -1,0 +1,10 @@
+promociones amazon_mx: HTTP 200 tasa=0.1 {"promotions":[],"totalResults":0}
+promociones amazon_us: HTTP 200 tasa=0.1 {"promotions":[],"totalResults":0}
+purchasable_offer: ['audience', 'automated_pricing_merchandising_rule_plan', 'currency', 'discounted_price', 'end_at', 'map_price', 'marketplace_id', 'maximum_seller_allowed_price', 'minimum_seller_allowed_price', 'our_price', 'start_at']
+discounted_price.schedule requiere: ['end_at', 'start_at', 'value_with_tax']
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_mx: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
+listings amazon_us: HTTP 404 entradas=0 []
+listings amazon_us: HTTP 200 entradas=2 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False), ('B2B', ['audience', 'currency', 'our_price'], False)]
+listings amazon_us: HTTP 200 entradas=1 [('ALL', ['audience', 'currency', 'end_at', 'our_price', 'start_at'], False)]
