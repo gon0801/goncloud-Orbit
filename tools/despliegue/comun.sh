@@ -90,7 +90,7 @@ while :; do
       *) echo "ABORTA: docker top orbit-app-1: $sal" >&2; exit 1 ;;
     esac
   fi
-  n=$(printf '%s\n' "$sal" | grep -c 'app\.cli' || true)
+  n=$(printf '%s\n' "$sal" | grep -cE 'app\.(cli|promos)' || true)
   [ "$n" -eq 0 ] && break
   if [ "$(date +%s)" -ge "$fin" ]; then
     if [ "$MODO_R" = reversa ]; then
@@ -272,7 +272,7 @@ SELECT (to_regclass('public.meli_sku_alias') IS NOT NULL)::text
 SQL
 ) || return 1
   top=$(srv "docker top orbit-app-1") || return 1
-  cli=$(printf '%s\n' "$top" | grep -c 'app\.cli' || true)
+  cli=$(printf '%s\n' "$top" | grep -cE 'app\.(cli|promos)' || true)
   printf '%s|%s' "$db" "$cli"
 }
 GUARDAS_LIBRES="true|0|0|0|0"

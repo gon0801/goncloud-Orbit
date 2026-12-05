@@ -109,7 +109,10 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # +35 exacto sobre 1077.
     # MELI CAMPANAS 01: tres tipos nuevos en tipo_propuesta_meli
     # (mover_campana, iniciar_prueba y terminar_prueba): +3 exacto sobre 1112.
-    "app/etiquetas.py": 1115,
+    # PROMOCIONES 01 P3: las tres fuentes de ingesta de promociones
+    # (promos_meli, promos_amazon_mx y promos_amazon_us) en FUENTE_INGESTA:
+    # +3 exacto sobre 1115.
+    "app/etiquetas.py": 1118,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
@@ -2534,6 +2537,52 @@ def test_candado_envios_caza_fugas_sembradas(tmp_path):
         "modelo.py": ["app.meli.client", ".today"],
         "amazon.py": ["psycopg"],
     }
+
+
+# ---------------------------------------------------------------------------
+# PROMOCIONES 01 P3: el modelo de dominio es puro (sin IO ni reloj)
+# ---------------------------------------------------------------------------
+
+PROHIBIDOS_PROMOS = (
+    "psycopg",
+    "httpx",
+    "time",
+    "app.db",
+    "app.meli.client",
+    "app.spapi.client",
+    "<import-relativo-nivel-2>",
+)
+
+
+def _fugas_promos(raiz: Path) -> dict[str, list[str]]:
+    path = raiz / "modelo.py"
+    if not path.exists():
+        return {}
+    hallado = _violaciones(_imports_runtime(path), PROHIBIDOS_PROMOS)
+    hallado += _usos_reloj(ast.parse(path.read_text(encoding="utf-8")))
+    return {"modelo.py": hallado} if hallado else {}
+
+
+def test_promos_modelo_puro_sin_io_ni_reloj():
+    """`app/promos/modelo.py` es PURO: la red, la base y el reloj viven en
+    `app.promos.meli`. La moneda se importa de `PLATAFORMAS_MONEDA` (motor de
+    precios), nunca se define un mapa nuevo (Regla 2/4)."""
+    assert (APP / "promos" / "modelo.py").exists()
+    assert _fugas_promos(APP / "promos") == {}
+
+
+def test_candado_promos_caza_fugas_sembradas(tmp_path):
+    """El candado MUERDE: importa IO o lee el reloj, y falla; el modelo sano no."""
+    (tmp_path / "modelo.py").write_text(
+        "import psycopg\nfrom datetime import datetime\nhoy = datetime.now()\n",
+        encoding="utf-8",
+    )
+    assert _fugas_promos(tmp_path) == {"modelo.py": ["psycopg", ".now"]}
+    (tmp_path / "modelo.py").write_text(
+        "from app.optimizer.bid import PLATAFORMAS_MONEDA\n",
+        encoding="utf-8",
+    )
+    assert _fugas_promos(tmp_path) == {}
 
 
 # ---------------------------------------------------------------------------

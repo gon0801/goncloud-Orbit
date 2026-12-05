@@ -694,6 +694,9 @@ FUENTE_INGESTA: dict[str, str] = {
     "envios_meli": "Envíos de Mercado Libre",
     "meli_ads_detalle": "Publicidad de Mercado Libre",
     "meli_ads_backfill": "Publicidad de Mercado Libre (histórico)",
+    "promos_meli": "Promociones de Mercado Libre",
+    "promos_amazon_mx": "Promociones de Amazon México",
+    "promos_amazon_us": "Promociones de Amazon Estados Unidos",
 }
 
 REPORTE_ADS: dict[str, str] = {

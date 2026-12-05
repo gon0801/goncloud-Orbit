@@ -9,13 +9,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
-from app.http_base import validar_ruta_relativa
+from app.http_base import parse_retry_after_finito, validar_ruta_relativa
 from app.redaction import install_scrub_filter, register_secret, scrub
 from app.secrets import directorio_secretos
 
@@ -24,6 +25,12 @@ install_scrub_filter(logger)
 
 MELI_BASE = "https://api.mercadolibre.com"
 MELI_TOKENS_FILENAME = "meli_tokens.json"
+
+# `get_lista` solo sirve a un endpoint que responde un ARREGLO: las promociones
+# de una publicacion. La ruta se fija aqui para que ningun llamador pueda sacar
+# una lista de otra parte (una lista en un endpoint de objeto es un contrato
+# roto que debe doler, no adivinarse).
+RUTA_LISTA_PROMOCIONES = re.compile(r"^/seller-promotions/items/MLM\d+$")
 
 
 class ReputacionError(Exception):
@@ -190,6 +197,72 @@ class ClienteMeli:
         """GET + instante de la respuesta (fetched_at)."""
         data = self._request("GET", path, params)
         return data, dt.datetime.now(dt.UTC)
+
+    def get_lista(self, path: str, params: dict | None = None) -> tuple[list[dict], dt.datetime]:
+        """GET de una ruta que responde un ARREGLO de objetos.
+
+        Contrato (PROMOCIONES 01 P3): solo la ruta de promociones de una
+        publicacion (`/seller-promotions/items/MLM<n>`), con la query fuera de
+        la ruta (`prohibir_query`), y TODOS los elementos tienen que ser
+        objetos: un objeto donde va una lista, o un elemento suelto, es un
+        contrato roto y aborta. Deja `ultimo_estado` y `ultimo_retry_after`
+        (parseado con `parse_retry_after_finito`) para que el llamador
+        distinga 401/403 de 429/5xx y honre la espera anunciada.
+        """
+        if not isinstance(path, str) or not RUTA_LISTA_PROMOCIONES.fullmatch(path):
+            raise ReputacionError(
+                "cliente MeLi get_lista: ruta fuera del contrato (/seller-promotions/items/MLM<n>)"
+            )
+        validar_ruta_relativa(
+            path,
+            error_cls=ReputacionError,
+            etiqueta="cliente MeLi path",
+            prohibir_query=True,
+        )
+        headers = {"Authorization": "Bearer " + self._creds.access_token}
+        for intento in range(self._max_intentos):
+            self.ultimo_estado = None
+            self.ultimo_retry_after = None
+            try:
+                resp = self._client.request("GET", path, params=params, headers=headers)
+            except httpx.HTTPError as exc:
+                if intento + 1 < self._max_intentos:
+                    time.sleep(self._backoff_base * (2**intento))
+                    continue
+                raise ReputacionError(
+                    f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
+                    f" ({type(exc).__name__}: {scrub(str(exc))})"
+                ) from None
+            self.ultimo_estado = resp.status_code
+            if resp.status_code == 429 or resp.status_code >= 500:
+                self.ultimo_retry_after = parse_retry_after_finito(
+                    resp.headers.get("Retry-After"), techo=None
+                )
+            if resp.status_code == 401:
+                raise PaseVencidoError(
+                    f"MeLi GET {path}: 401 (pase del bridge vencido;"
+                    " Orbit nunca refresca: lo renueva el cron del bridge)"
+                )
+            if resp.status_code == 429 or resp.status_code >= 500:
+                if intento + 1 < self._max_intentos:
+                    time.sleep(self._backoff_base * (2**intento))
+                    continue
+                raise ReputacionError(
+                    f"MeLi GET {path}: agotados {self._max_intentos} intentos"
+                    f" (ultimo {resp.status_code})"
+                )
+            if resp.status_code != 200:
+                raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
+            try:
+                data = resp.json()
+            except ValueError:
+                raise ReputacionError(f"MeLi GET {path}: respuesta no JSON") from None
+            if not isinstance(data, list):
+                raise ReputacionError(f"MeLi GET {path}: se esperaba una lista")
+            if any(not isinstance(elemento, dict) for elemento in data):
+                raise ReputacionError(f"MeLi GET {path}: elemento de la lista no-objeto")
+            return data, dt.datetime.now(dt.UTC)
+        raise ReputacionError(f"MeLi GET {path}: sin respuesta")  # inalcanzable
 
     def items_seller(self, seller_id: int, max_paginas: int = 50) -> tuple[list[str], bool]:
         """IDs unicos de items via scan paginado. Devuelve (ids, truncado)."""
