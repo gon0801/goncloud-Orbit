@@ -4,7 +4,8 @@
 - **Diseño que manda:** [docs/superpowers/specs/2026-12-04-promociones-01-design.md](../specs/2026-12-04-promociones-01-design.md) (v7). Este plan no lo rehace: corrige lo que el uso real y las auditorías mostraron. Si un punto choca con el diseño, este plan lo dice y corrige el diseño en el mismo PR.
 - **Fuentes de los pendientes:** los informes de auditoría de Opus de las olas 2 a 5 (copiados en `docs/evidencia/promociones-02/auditorias-promociones-01/`) y las notas de cierre del coordinador.
 - **Base verificada (2026-12-05):** `origin/master` `6be88676`; producción en `f705e0cd` (solo cambia un documento de evidencia).
-  - Última migración: `0110_promociones01_acciones.sql`. Este plan usa la 0111 y, solo si la sonda S8 la justifica, la 0112.
+  - Última migración: `0110_promociones01_acciones.sql`. Este plan usa solo la 0111.
+  - `app/etiquetas.py` está en su techo (1180/1180): este plan no le agrega etiquetas.
   - `app/promos/acciones.py` tiene **899 líneas** (`MAX_LINEAS_MODULO = 900`): antes de sumarle nada se parte (PR A, paso 0).
   - Estado en producción: `promos_escritura = {meli: live, amazon_mx: live, amazon_us: live}`, `precio_modo_global = shadow`, `promo_accion` con 0 filas.
 
@@ -17,8 +18,9 @@ Los botones de promociones ya escriben en Mercado Libre y Amazon. Este encargo l
 1. **Tope de descuento: 30 %** sobre el precio de referencia, igual en las tres plataformas. Vive en una sola constante, `TOPE_DESCUENTO`, en `app/promos/modelo.py`, y la pantalla lo muestra.
 2. **Precio de referencia del tope:**
    - Amazon: el `our_price` de la última lectura de Listings (la misma que ya exige `valida_clic_aceptar`, tope 36 h).
-   - Mercado Libre: el `precio_original` del catálogo si la publicación ya está `con_original`; si no, su `precio`. Es la última fila de `meli_publicacion_observation` de 36 h o menos.
-   - Sin referencia legible no se aplica (falla en cerrado).
+   - Mercado Libre: la última fila de `meli_publicacion_observation` de 36 h o menos. Con `precio_original_estado = 'con_original'` se usa `precio_original`; con `'ninguno'` (o `NULL`, filas anteriores a la 0108) se usa `precio`; con `'ilegible'` no hay referencia, porque `precio` ya puede ser un precio rebajado y aplicar el tope sobre él daría un descuento en cascada.
+   - Sin referencia legible no se aplica (falla en cerrado, 422).
+   - La pantalla toma la referencia de la misma función que el servidor (`precio_de_referencia`, en su versión por lote), no de `estimacion_escenario` ni de `promo_observacion`. Así lo que se ve y lo que se valida es el mismo número.
 3. **Mercado Libre: «Aplicar» y «Salir» solo para DEAL**, el único tipo sellado por S5. Los demás tipos dicen «Acéptala o sal desde el panel de Mercado Libre» y el servidor los rechaza. Se abren después, uno por uno, con su propia sonda.
 4. Sin avisos de Telegram (decisión 3 de PROMOCIONES 01).
 
@@ -39,7 +41,7 @@ Cada nota tiene destino. «No aplica» lleva su razón.
 | Ola 4 #2 | `_sella` no revisa `rowcount` | **PR A** (A6) |
 | Ola 4 #7 | `actor` no se guarda | **PR A** (A7, migración 0111) |
 | Ola 5 #2 | «Salir» de Amazon solo desde el desplegable del simulador | **PR A** (A8) |
-| Ola 4 #8 | Candado AST de POST/DELETE solo en `app/meli/` | **PR A** (A9) |
+| Ola 4 #8 | Candado AST de POST/DELETE solo en `app/meli/` | No aplica: defensa hipotética. El candado de importador ya protege la puerta de escritura (lo dice la propia auditoría), y extender el AST a todo `app/` exige excluir los decoradores de los routers y conocer los métodos indirectos (`_mutate`, `_request`) de Ads: mucho mecanismo para un riesgo que hoy no existe. |
 | Ola 4 #6 | Matriz dice `enviada_sin_acuse` sin cuerpo; el código sigue lo sellado | **PR A** (corrige el texto del diseño) |
 | Ola 4 #10 | Prueba de la reversa no evalúa la sonda | **PR A** (A7, la prueba de la 0111 sí la evalúa; se corrige también la de la 0110) |
 | Cierre #2 | `GET /items` no muestra `original_price` durante un DEAL | **PR B** (B1, B2) |
@@ -48,18 +50,19 @@ Cada nota tiene destino. «No aplica» lleva su razón.
 | Ola 3 #5 | Simulador acepta un producto de otra plataforma | **PR C** |
 | Ola 3 #7 | Simulador cortado en 200 productos | **PR C** (aviso «mostrando 200 de N»; «Salir» ya no depende de él tras A8) |
 | Ola 3 #6 | Montos sin `$` en el simulador | **PR C** |
-| Ola 3 #3 | Corrida de Amazon abierta sin sellar si faltan credenciales | **PR C** |
+| Ola 3 #3 | Corrida de Amazon abierta sin sellar si faltan credenciales | **PR C** (también el mismo patrón en `meli.py`) |
 | Ola 3 #4 | `_monto_moneda` descarta la moneda | **PR C** |
-| Ola 2 #1 | `ON CONFLICT DO NOTHING` no cuenta duplicados | **PR C** |
+| Ola 2 #1 | `ON CONFLICT DO NOTHING` no cuenta duplicados | **PR C** (solo el conteo; el colapso de dos `PRICE_DISCOUNT` sin `ref_id` en un item queda como nota: exige dos descuentos propios a la vez y cambiar `clave_oferta` rompería la fusión de DEAL entre lecturas) |
 | Ola 2 #2 | `get_lista` lee un `ultimo_estado` viejo | **PR C** |
-| Ola 2 #10 | `test_put_solo_en_write_client` falla en `master` | **PR C** (se comprueba primero; si falla, el candado se alinea con `app/ads/write.py`, que es la puerta de Ads) |
+| Ola 2 #10 | `test_put_solo_en_write_client` falla en `master` | Ya resuelto en la Ola 4: la prueba compara contra `ads/write.py` y `meli/write_client.py` (`tests/test_arq_precio_m.py:64-68`). |
 | Ola 2 #9 | Texto del diseño 6.4 («3 estados») | **PR C** (corrige el texto) |
-| Cierre #3 | Base real del reembolso de una co-fondeada | **S8** y, si la sonda lo justifica, **PR D** |
+| Cierre #3 | Base real del reembolso de una co-fondeada | **S8**. Si la sonda sella el contrato, PR D va con su propia adenda de plan revisada antes de programar. |
 | Ola 2 #7 | Amazon: sin ingesta de Listings del día, `en_promocion = False` | No aplica: `estado_vivo` relee Listings antes de escribir y salta. Cambiar el criterio de decisión del motor pide su propio diseño (afecta la compuerta de movimiento masivo). |
 | Ola 5 #4 | La reversa no ata `marketplace_id`/`currency`/`audience` a la plataforma | No aplica: defensa hipotética; el cuerpo siempre lo arma `construir_cuerpo_merge` y quitar es la dirección segura. |
 | Ola 5 #5 | Cierre compara `start_at` exacto | No aplica: solo cambia la etiqueta (`observada_no_activa`), sin dinero, y un nuevo «Aplicar» lo frena `vigente_o_futuro`. |
 | Ola 4 #9 | Acción efectiva sin fecha de cierre si la oferta desaparece | No aplica: se corrige sola cuando la oferta reaparece; no bloquea clics (A4 cubre el bloqueo). |
-| Ola 5 #3, Ola 2 #3/#4/#5, Ola 3 #1/#2, Cierre (umbral de `p2.sh`) | Scripts de comprobación de olas ya cerradas | No aplica: esos scripts no se vuelven a correr. Los scripts nuevos de este plan llevan el margen absoluto desde el inicio. |
+| Ola 5 #3, Ola 2 #3/#4/#5, Ola 3 #2, Cierre (umbral de `p2.sh`) | Scripts de comprobación de olas ya cerradas | No aplica: esos scripts no se vuelven a correr. Los scripts nuevos de este plan llevan el margen absoluto desde el inicio. |
+| Ola 3 #1 | `limit=100` y `updateDateAfter` de `app/promos/amazon.py` sin contrastar | Ya resuelto: el despliegue de la Ola 3 los usó en vivo con HTTP 200 (`docs/evidencia/promociones-01/despliegue/ola3-p4-p5.md:274-284`). |
 
 ## PRs en orden de aterrizaje
 
@@ -69,7 +72,7 @@ Cada nota tiene destino. «No aplica» lleva su razón.
 | **B** | El motor ve las promociones de Mercado Libre | — | 1 | No |
 | **C** | Detalles de lectura, simulador e ingesta | A integrado (comparten `lectura.py` y la plantilla) | 2 | Sí (textos del simulador) |
 | **S8** | Sonda de solo lectura: descuentos en pedidos de Mercado Libre | — | 2 | No |
-| **D** | Lectura diaria del reembolso real (solo si S8 sella el contrato) | S8 sellada | 3 | Sí (texto del supuesto) |
+| **D** | Lectura diaria del reembolso real: **fuera de este plan**. Si S8 sella el contrato, entra con su propia adenda (matriz completa, esquema de la 0112 y fórmula de `evaluacion.py`) revisada antes de programar | S8 sellada y adenda aprobada | — | — |
 
 A y B son independientes y salen de `master`. Una ola se despliega completa y pasa sus comprobaciones antes de integrar la siguiente.
 
@@ -92,9 +95,9 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 
 ## Marcha atrás
 
-- **PR A antes de la primera fila con `actor`:** `rollback.sh` (código + reversa de la 0111).
+- **PR A antes de la primera fila con `actor`:** se comprueba `SELECT count(*) FROM promo_accion WHERE actor IS NOT NULL` = 0 y se corre `rollback.sh` (código + reversa de la 0111).
 - **Después:** `git revert` del PR y `desplegar.sh`; la 0111 se queda (columna opcional, el código anterior no la lee).
-- **PR B, C y D:** `git revert` y `desplegar.sh`. La 0112 de D, si existe, sigue la regla de la 0111.
+- **PR B y C:** `git revert` y `desplegar.sh`.
 
 ---
 
@@ -112,13 +115,16 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
   `valida_tope(precio: Decimal, referencia: Decimal, moneda_precio, moneda_ref) -> None`.
   - Rechaza si las monedas difieren, si `precio >= referencia` («ese precio no es un descuento») o si `precio < referencia * (1 - TOPE_DESCUENTO)` («descuento mayor al 30 %; si lo quieres, hazlo desde el panel»).
 - `app/promos/referencia.py` (nuevo, solo lectura): `precio_de_referencia(conn, plataforma, externo, ahora) -> (Decimal, moneda)` con las reglas de la decisión 2. Levanta `SinReferencia` si no hay fila de 36 h o menos, o si el precio no es legible.
-- `crea_aceptar` (MeLi) y `crea_aceptar_amazon` llaman a las dos **antes** del INSERT, después de validar el modo. Las excepciones salen como `PrecioFueraDeRango` → HTTP 422 con el texto en español.
+- `crea_aceptar` (MeLi) y `crea_aceptar_amazon` llaman a las dos **antes** del INSERT, después de validar el modo. Las excepciones salen como `PrecioFueraDeRango` → HTTP 422 con el texto en español. `crea_aceptar` gana el parámetro `ahora: dt.datetime | None = None` (lo necesitan el tope de 36 h y las huérfanas de A4), igual que los otros tres `crea_*`.
+- `lectura.py` arma la referencia de cada formulario de «Aplicar» con `precios_de_referencia(conn, plataforma, externos, ahora)` (la versión por lote, mismo SQL y mismas reglas).
 - Pantalla: cada formulario de «Aplicar» muestra, mientras se escribe el precio, «X % de descuento sobre $referencia» y el tope. El botón queda deshabilitado en el navegador fuera del tope, pero quien manda es el servidor.
 
 ### A2. Mercado Libre: solo DEAL
 
-- `crea_aceptar` y `crea_salir` rechazan con `AccionNoPermitida` todo tipo distinto de `DEAL`: «este tipo de promoción todavía no se puede aplicar desde Orbit; hazlo desde el panel de Mercado Libre».
-- La plantilla no pinta los botones para esos tipos y muestra ese texto. La constante `TIPOS_ESCRIBIBLES_MELI = ("DEAL",)` vive en `modelo.py`.
+- **Una sola fuente:** en el registro `TIPOS` de `modelo.py`, `se_puede_aplicar` queda en `True` solo para `DEAL` de MeLi (`False` para `LIGHTNING`, `PRICE_DISCOUNT`, `SMART`, `PRICE_MATCHING` y `MARKETPLACE_CAMPAIGN`). No hay una segunda constante: todos leen `tipo.se_puede_aplicar`.
+- **El tipo siempre sale de la observación:** `crea_salir` deja de confiar en el `tipo` del cuerpo HTTP. Resuelve el tipo real con `_tipo_de_la_oferta`; si el cuerpo trae `tipo` y no coincide, responde 422. El campo `tipo` de `CuerpoSalir` se borra en el mismo PR.
+- **Tres candados, de afuera hacia adentro:** `crea_aceptar` y `crea_salir` rechazan con `AccionNoPermitida` un tipo que no se puede aplicar («este tipo de promoción todavía no se puede aplicar desde Orbit; hazlo desde el panel de Mercado Libre»); `aplicar_accion` lo vuelve a comprobar antes de llamar a la puerta, y `MeliPromoWriteClient.aceptar` y `.salir` lo rechazan antes de tocar la red.
+- La plantilla no pinta los botones para esos tipos y muestra ese texto.
 
 ### A3. Centavos de Mercado Libre antes del INSERT
 
@@ -126,44 +132,48 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 
 ### A4. Huérfanas y reintento de «Salir»
 
-- Una función común `_prepara_oferta(conn, plataforma, promo_ref, clave_oferta, externo, accion, momento)` corre dentro de la transacción del INSERT, en los cuatro `crea_*`:
+- Una función común `_prepara_oferta(conn, plataforma, promo_ref, clave_oferta, externo, accion, momento)` corre dentro de la transacción del INSERT, en los cuatro `crea_*`. Es la única dueña de las `pendiente` de la oferta:
   1. Busca **cualquier** `pendiente` de la oferta (no solo de `aceptar`). Si tiene menos de 5 min → `EsperandoConfirmacion` (409). Si tiene 5 min o más → la cierra `terminada_sin_observar` (transición ya permitida a `app_admin`).
   2. Solo para `salir`: si la última `salir` de la oferta está `enviada_sin_acuse`, la marca `superada` (transición `enviada_sin_acuse → superada` ya permitida a `app_admin` en la 0110) y deja insertar el nuevo `salir`. «Salir» es idempotente en las dos plataformas (DELETE de MeLi y `merge` con `null` de Amazon), así que reintentar no tiene costo.
   3. Para `aceptar` no hay reintento automático: un `aceptar` `enviada_sin_acuse` sigue bloqueando otro «Aplicar» hasta la lectura (protege contra un doble descuento).
+- `_SQL_CIERRA_HUERFANA` suma `AND estado = 'pendiente'`. Si `_sella` cerró la fila entre el SELECT y el UPDATE, el UPDATE no toca nada y el trigger no salta.
+- **Orden en `crea_aceptar_amazon`:** primero las lecturas que no dependen de acciones (`SkuDesconocido`, `ListingsVigente`, `ListingsViejo` y el tope de A1); después, dentro de `tx_durable`, `_prepara_oferta`; y solo después la comprobación de un `aceptar` efectivo. `_SQL_ACEPTAR_ABIERTO` deja de mirar `pendiente` (de eso se encargan `_prepara_oferta` y el índice 1) y mira solo `aceptada` y `enviada_sin_acuse`.
+- **Al pasar de `live` a `off`:** «Salir» sigue funcionando igual, con el cierre de huérfanas y el reintento tras `enviada_sin_acuse`. «Aplicar» queda cerrado por el modo.
 - El diseño, sección 8, se corrige con estas dos reglas.
 
 ### A5. `CheckViolation` en el límite de 5 min
 
-- En los cuatro `crea_*`, `psycopg.errors.CheckViolation` del trigger de huérfanas se traduce a `EsperandoConfirmacion` (409, «espera unos segundos y vuelve a intentar»), no a 500.
+- `psycopg.errors.CheckViolation` se captura **solo** alrededor del UPDATE de `_SQL_CIERRA_HUERFANA` dentro de `_prepara_oferta`, y se traduce a `EsperandoConfirmacion` (409, «espera unos segundos y vuelve a intentar»). Nunca alrededor del INSERT: un CHECK del INSERT (precio, moneda, ventana, `actor`) es un error real y no se disfraza de espera.
 
 ### A6. `_sella` revisa `rowcount`
 
-- `_SQL_SELLO` ya filtra `estado = 'pendiente'`. Si `rowcount == 0`, la fila se cerró como huérfana mientras el HTTP volvía: se registra un aviso en el log con `accion_id` y el acuse saneado, y **no** se corre `_SQL_SUPERA_CONTRARIA`. La respuesta de la API dice «la acción se envió pero ya se había dado por perdida; la siguiente lectura confirma el estado».
+- `_SQL_SELLO` ya filtra `estado = 'pendiente'`. Si `rowcount == 0`, la fila se cerró como huérfana mientras el HTTP volvía: se registra un aviso en el log con `accion_id` y el acuse saneado, y **no** se corre `_SQL_SUPERA_CONTRARIA`. `_sella` devuelve `bool`. Si es `False`, `aplicar_accion` responde `estado = "terminada_sin_observar"` y en `motivo` el texto «la acción se envió pero ya se había dado por perdida; la siguiente lectura confirma el estado», y `promociones.js` muestra ese `motivo` cuando llega en un 200.
 
 ### A7. `actor` en `promo_accion` (migración 0111)
 
 - `0111_promociones02_actor.sql`: `ALTER TABLE promo_accion ADD COLUMN actor text`, con `CHECK (actor IS NULL OR btrim(actor) <> '')`. Las filas anteriores quedan `NULL`.
 - El trigger de inmutabilidad suma `actor` a la fila que no se puede cambiar (se reemplaza la función con `CREATE OR REPLACE`, copiando la de la 0110 y agregando la columna en los dos `ROW(...)`).
 - `0111_reversa_promociones02_actor.sql`: se niega si hay alguna fila con `actor` no nulo; si no, restaura la función de la 0110 y borra la columna. Su sonda (`actor` existe) vuelve a `f`.
-- La API pasa `actor` a los cuatro `crea_*`, que lo guardan en el INSERT.
+- La API pasa `actor` a los cuatro `crea_*`. Cada uno lo normaliza con `actor.strip()` y rechaza una cadena vacía con 422 antes de tocar la base, igual que `cambia_modo_promos`. Así `"   "` nunca llega al CHECK.
+- La sonda de la 0111 comprueba la columna, el CHECK y que la función del trigger incluya `actor` en la fila inmutable.
 - Prueba de la reversa: aplica 0111, corre la reversa y **evalúa la sonda** después (`f`). Se corrige igual la prueba de la reversa de la 0110 (Ola 4 #10).
 
 ### A8. «Salir» de Amazon en «Corriendo ahora»
 
-- Cada fila de Amazon en «Corriendo ahora» (proyección de Listings con ventana vigente o futura) trae su botón «Salir», que manda a `.../precio-rebajado/salir` con el SKU de la fila. Funciona en `off` y en `live`, como hoy.
-- El formulario del simulador conserva su «Salir».
-
-### A9. Candado de POST/DELETE en todo `app/`
-
-- El candado AST que hoy recorre `app/meli/` recorre todo `app/` con la misma lista de puertas permitidas (`app/meli/promo_write_client.py`, la puerta de Amazon y las puertas ya existentes de Ads y precios). Su prueba de «muerde» planta un `httpx.post` en un archivo temporal de `app/` y espera el fallo.
+- `lectura.py` agrega `fuente` a cada elemento de `corriendo`.
+- La plantilla pinta «Salir» en Amazon **solo** en las filas con `fuente == "amazon_listings"` (el precio rebajado, `PRICE_DISCOUNT`), con el SKU de la fila y el aviso de Seller Central. Manda a `.../precio-rebajado/salir`. Funciona en `off` y en `live`, como hoy.
+- Las filas de `amazon_promociones` (`COUPON`, `PERCENTAGE_OFF`) no tienen botón: dicen «Cancélala desde Seller Central». Amazon no tiene API para cancelar cupones ni ofertas, y un «Salir» ahí borraría otra cosa.
+- El formulario `#promos-amazon-form` («Escribir en Amazon») conserva su «Salir».
 
 ### Matriz de fallos (PR A)
 
 | Frontera | Nivel y por qué | Timeout / 429 / 5xx | 401 / 403 | Vacío o incompleto | Pieza vecina caída | Cambio de modo, reinicio a la mitad | Prueba |
 |---|---|---|---|---|---|---|---|
-| Lectura del precio de referencia (base) | Por producto y clic: el tope es de ese precio | No hay red | No aplica | Sin fila de 36 h o precio ilegible → `SinReferencia` → 422, sin INSERT | Ingesta de Listings o catálogo caída → la fila envejece → 422 con «la lectura tiene X h» | No guarda estado | `test_tope_*` (en el límite, por encima, por debajo, moneda distinta, sin referencia), entrando por `crea_aceptar` y `crea_aceptar_amazon` |
-| INSERT de la acción (base) | Por oferta | No aplica | No aplica | No aplica | Base caída → 500 sin red tocada | Proceso muere tras el COMMIT → `pendiente`; el siguiente clic tras 5 min la cierra (A4) | `test_huerfana_salir_se_cierra_en_el_clic`, `test_salir_reintenta_tras_sin_acuse`, `test_aceptar_sin_acuse_sigue_bloqueando`, `test_limite_5_min_da_409` |
-| HTTP a MeLi o Amazon | Por acción | Igual que hoy: `enviada_sin_acuse`; «Salir» se puede reintentar (A4) | Igual que hoy: `rechazada`, sin reintento | Igual que hoy | — | Fila cerrada como huérfana durante el HTTP → A6 | `test_sello_sobre_huerfana_no_supera` |
+| Lectura del precio de referencia (base) | Por producto y clic: el tope es de ese precio | No hay red | No aplica | Sin fila de 36 h, precio nulo o `ilegible` → `SinReferencia` → 422, sin INSERT | Ingesta de Listings o catálogo caída → la fila envejece → 422 con «la lectura tiene X h» | No guarda estado; con `off`, «Aplicar» ya está cerrado antes | `test_tope_*` (en el límite, por encima, por debajo, moneda distinta, sin referencia, `ilegible`), entrando por `crea_aceptar` y `crea_aceptar_amazon` |
+| Tipo de la oferta de MeLi (base) | Por oferta: el cuerpo sellado es por tipo | No hay red | No aplica | Sin observación → `OfertaDesconocida` 422; tipo que no se puede aplicar → `AccionNoPermitida` 422; `tipo` del cuerpo distinto al observado → 422 | — | Igual en `off` y `live` | `test_salir_no_deal_rechazado`, `test_salir_tipo_del_cuerpo_no_manda`, `test_aceptar_no_deal_rechazado`, entrando por `crea_aceptar` y `crea_salir`; `test_puerta_meli_rechaza_no_deal` entrando por `MeliPromoWriteClient.aceptar` y `.salir` con un transporte que falla si se llama |
+| INSERT de la acción (base) | Por oferta | No aplica | No aplica | `actor` vacío → 422 antes del INSERT | Base caída → 500 sin red tocada | Proceso muere tras el COMMIT → `pendiente`; el siguiente clic tras 5 min la cierra (A4). `live → off`: «Salir» sigue igual | `test_huerfana_salir_se_cierra_en_el_clic` (`crea_salir`, `crea_salir_amazon`), `test_huerfana_aceptar_amazon_se_cierra` (`crea_aceptar_amazon` con una `pendiente` de más de 5 min), `test_salir_reintenta_tras_sin_acuse`, `test_aceptar_sin_acuse_sigue_bloqueando`, `test_limite_5_min_da_409`, `test_check_del_insert_no_es_409`, `test_salir_en_off_tras_sin_acuse` |
+| HTTP a MeLi o Amazon | Por acción | Igual que hoy: `enviada_sin_acuse`; «Salir» se puede reintentar (A4) | Igual que hoy: `rechazada`, sin reintento | Igual que hoy | — | Fila cerrada como huérfana durante el HTTP → A6 | `test_sello_sobre_huerfana_no_supera`, entrando por `aplicar_accion` |
+| Pantalla «Corriendo ahora» de Amazon | Por fila: solo el precio rebajado se puede quitar por API | No hay red | No aplica | Sin filas → sin botones | — | Igual en `off` y `live` | `orbit-verify` (`drive-promociones`) con una fila `amazon_listings` (con «Salir») y una `amazon_promociones` (sin botón), entrando por `GET /promociones?plataforma=amazon_mx` |
 | 0111 en despliegue | Una vez | — | — | — | — | Despliegue a medias → `rollback.sh` con la reversa (sin filas con `actor`) | `test_0111_reversa_vuelve_la_sonda_a_f` |
 
 ### Comprobación en vivo: `despliegue/a.sh` (solo lectura)
@@ -172,7 +182,7 @@ Pasa si:
 - la 0111 está aplicada (`actor` existe, booleano `t`) y `promo_accion` no cambió de conteo por el despliegue;
 - dentro del contenedor, `python -c` con `valida_tope` rechaza un precio igual a la referencia y uno 31 % abajo, y acepta uno 10 % abajo (función pura, sin base ni red);
 - `precio_de_referencia` devuelve una referencia para 1 SKU de Amazon MX y 1 publicación de MeLi activos (lectura con `orbit_read`);
-- `GET /promociones?plataforma=meli` responde 200: los DEAL tienen «Aplicar» con el texto del tope, y una invitación no DEAL (hoy la lectura trae 71 `PRICE_DISCOUNT` y 59 `LIGHTNING`, todas candidatas) muestra «hazlo desde el panel»;
+- `GET /promociones?plataforma=meli` responde 200: los DEAL tienen «Aplicar» con el texto del tope, y una invitación `LIGHTNING` (hoy hay unas 30 tras la fusión de las dos lecturas) muestra «hazlo desde el panel» y no tiene botones. Si ese día no hay ninguna, el caso lo cubre `orbit-verify`;
 - `GET /promociones?plataforma=amazon_mx` responde 200 con el texto del tope. Si «Corriendo ahora» tiene filas, cada una trae «Salir»; si no tiene (hoy), el caso con filas lo cubre `orbit-verify`.
 
 ---
@@ -184,25 +194,29 @@ Pasa si:
 ### B1. `estado_vivo` de MeLi
 
 - Además de `GET /items/{id}`, lee `get_lista("/seller-promotions/items/{id}", {"app_version": "v2"})` (ruta ya permitida por la regex de `get_lista` y por `tests/test_arq_precio_m.py`).
-- `en_promocion = True` si `original_price` está presente (como hoy) **o** si alguna oferta viene `started` o `pending`. Contar `pending` cierra la asimetría con Amazon (Ola 2 #8): una promoción programada también frena la escritura.
-- Si la lectura de promociones falla, `PrecioVivoAusente` (igual que un fallo de `GET /items` hoy).
+- Cada oferta se traduce con `estado_desde_meli` (vocabulario cerrado). `en_promocion = True` si `original_price` está presente (como hoy), si alguna oferta queda `activa` o `pendiente`, **o** si alguna trae un `status` nulo o desconocido (falla en cerrado). Contar `pendiente` cierra la asimetría con Amazon (Ola 2 #8): una promoción programada también frena la escritura.
+- **404** en `/seller-promotions/items/{id}` (publicación no elegible para promociones, diseño 6.4) = sin ofertas: no es error. Se lee con `ultimo_estado` del cliente.
+- Cualquier otro fallo de esa lectura (429/5xx agotados, 401/403, 400, respuesta que no es lista) → `PrecioVivoAusente`, igual que un fallo de `GET /items` hoy. Consecuencias, iguales a las de hoy y escritas aquí para que no sorprendan: en `aplicar` el cambio queda `error` y cuenta para el cortacircuito y `freno_por_error`; en `cerrar_huerfanas` la huérfana se sella `huerfana_sin_patch`; en `revertir_lote` la reversa queda `error` y se reintenta en la corrida siguiente.
 
 ### B2. `insumos` de MeLi
 
-- Además de `precio_original_estado`, marca `en_promocion` si la última corrida `ok` de `promos_meli` (la de las 12:58 UTC, antes de la corrida de precios de las 13:10) tiene en `promo_observacion` una oferta del item en `activa` o `pendiente`.
-- Si no hay corrida `ok` de `promos_meli` del día, no se inventa nada: decide como hoy y `estado_vivo` (B1) frena la escritura. Esto se documenta en el diseño, sección 7.
+- Además de `precio_original_estado`, marca `en_promocion` si la última corrida `ok` de `promos_meli` **del día** tiene en `promo_observacion` una oferta del item en `activa` o `pendiente` que no haya terminado. La consulta exacta:
+  - corrida: `source = 'promos_meli' AND ok AND (finished_at AT TIME ZONE 'UTC')::date = hoy AND finished_at <= ahora`, la de mayor `id`;
+  - ofertas: `externo = item`, `estado IN ('activa', 'pendiente')` y `(fin IS NULL OR fin >= ahora)`, con el `ahora` de la corrida del motor (nunca `now()`). Así los repasos de las 15:10 a las 23:10 UTC no frenan un relámpago que ya terminó.
+- Si no hay corrida `ok` de `promos_meli` del día, no se inventa nada: decide como hoy y `estado_vivo` (B1) frena la escritura. Si David acepta una promoción entre las 12:58 y las 13:10 UTC, la lectura del día no la ve y B1 la frena en vivo.
+- El diseño se corrige en las secciones 5, 7 y 10: el motor de precios sí lee `promo_observacion` de MeLi, solo para frenar.
 
 ### B3. Cierre con `ilegible`
 
-- `cerrar_por_observacion` de MeLi: con `precio_original_estado = ilegible` no compara contra el precio de venta. El cambio queda sin cerrar hasta una lectura legible (no se marca `no_confirmado`).
+- `cerrar_por_observacion` vive en `app/precio/cambios.py:624` y es común; usa `MercadoMeli.observado`. El arreglo va en `observado`: si la última observación en la ventana del cambio tiene `precio_original_estado == 'ilegible'`, devuelve `None`. El cambio queda en `intactos` antes de la comparación (`cambios.py:642`), sin evaluar `confirmado`, `no_confirmado` ni `sin_efecto`, hasta una lectura legible.
 
 ### Matriz de fallos (PR B)
 
 | Frontera | Nivel y por qué | Timeout / 429 / 5xx | 401 / 403 | Vacío o incompleto | Pieza vecina caída | Modo, cierre del día, reinicio | Prueba |
 |---|---|---|---|---|---|---|---|
-| `GET /seller-promotions/items/{id}` en `estado_vivo` | Por publicación, justo antes de escribir: es el último momento en que se puede ver la promoción | `ClienteMeli` reintenta (3); después `PrecioVivoAusente` → `sin_precio_vivo`, igual que hoy | `ReputacionError` → `PrecioVivoAusente`; no marca nada como perdido | Lista vacía → sin promoción. Respuesta que no es lista → `PrecioVivoAusente` (falla en cerrado) | — | Sin estado propio | `test_estado_vivo_meli_deal_started_es_promocion`, `..._pending_es_promocion`, `..._lista_vacia_no_es_promocion`, `..._lista_ilegible_frena`, entrando por `MercadoMeli.estado_vivo` y por `_ejecutar_cas` |
-| `promo_observacion` en `insumos` | Por publicación y día: la decisión es diaria | No hay red | No aplica | Sin corrida `ok` del día → decide como hoy, B1 frena | Ingesta de promociones caída → igual | Ingesta y corrida de precios no se pisan: 12:58 vs 13:10 | `test_insumos_meli_promo_activa_no_evalua`, `..._sin_corrida_promos_decide_como_hoy`, entrando por `insumos` |
-| Cierre por observación | Por cambio | — | — | `ilegible` → no cierra | — | — | `test_cierre_meli_ilegible_no_marca_no_confirmado` |
+| `GET /seller-promotions/items/{id}` en `estado_vivo` | Por publicación, justo antes de escribir: es el último momento en que se puede ver la promoción | `ClienteMeli` reintenta (3); después `PrecioVivoAusente` → el cambio queda `error`, igual que hoy | `ReputacionError` → `PrecioVivoAusente`; no marca nada como perdido | 404 → sin ofertas. Lista vacía → sin promoción. `status` nulo o desconocido → promoción (falla en cerrado). Respuesta que no es lista o 400 → `PrecioVivoAusente` | — | Sin estado propio | `test_estado_vivo_meli_deal_started_es_promocion`, `..._pending_es_promocion`, `..._status_desconocido_frena`, `..._404_sin_ofertas`, `..._lista_vacia_no_es_promocion`, `..._respuesta_ilegible_frena`, entrando por `MercadoMeli.estado_vivo`; y `test_aplicar_meli_con_deal_vivo_salta`, entrando por `app.precio.cambios.aplicar` con transporte falso |
+| `promo_observacion` en `insumos` | Por publicación y día: la decisión es diaria | No hay red | No aplica | Sin corrida `ok` del día → decide como hoy, B1 frena | Ingesta de promociones caída → igual | Repasos de la tarde: una oferta con `fin` pasado no frena. Ingesta (12:58) y corrida principal (13:10) no se pisan | `test_insumos_meli_promo_activa_no_evalua`, `..._relampago_terminado_no_frena`, `..._sin_corrida_promos_decide_como_hoy`, entrando por `MercadoMeli.insumos` |
+| Cierre por observación | Por cambio: se cierra contra la lectura del día del cambio | No hay red | No aplica | `ilegible` → `observado` devuelve `None` → el cambio queda intacto | Catálogo sin lectura → intacto, como hoy | Se reintenta en el cierre siguiente | `test_cierre_meli_ilegible_enviado_queda_intacto` y `test_cierre_meli_ilegible_error_no_sin_efecto`, entrando por `cerrar_por_observacion(conn, MercadoMeli(...), hoy)` |
 
 Costo: 1 GET más por escritura real de MeLi (no por decisión). Hoy el motor está en `shadow`, así que en producción no cambia el número de llamadas.
 
@@ -210,30 +224,29 @@ Costo: 1 GET más por escritura real de MeLi (no por decisión). Hoy el motor es
 
 Pasa si:
 - dentro del contenedor, `MercadoMeli.estado_vivo` sobre 1 publicación activa sin promoción devuelve `en_promocion=False`, y la lectura de promociones respondió (solo GET);
-- la corrida programada siguiente del motor de precios (13:10 UTC) termina `ok` y su conteo por `resultado` está dentro de ±10 % del promedio de las 7 corridas anteriores, con un margen absoluto de 5 decisiones para evitar el falso rojo de una serie chica. Esta es la única comprobación que espera una corrida programada, porque dispararla a mano agrega una corrida de un job que mueve dinero.
+- la corrida principal siguiente del motor de precios (13:10 UTC) con `iniciada_at` posterior al despliegue queda `estado = 'cerrada'` con `decisiones > 0`, y su **total** de decisiones está dentro de `max(±10 %, ±5)` de la mediana de las 7 corridas principales anteriores. El desglose por `resultado` y por `en_promocion` se imprime como evidencia (cotejado contra `v_promo_vigente`), pero no decide: `mantener` y `no_evaluado` oscilan solos más de 10 % en la serie real (`ola2-p2-p3.md:304-334`). Esta es la única comprobación que espera una corrida programada, porque dispararla a mano agrega una corrida de un job que mueve dinero.
 
 ---
 
 ## PR C. Detalles de lectura, simulador e ingesta
 
-- **Simulador:** `simula()` comprueba que `listing_id` sea de la plataforma pedida (422 si no) y `evaluar` rechaza `base.moneda != oferta.moneda` con `sin_datos("moneda_distinta")`.
+- **Simulador:** `simula()` comprueba que `listing_id` sea de la plataforma pedida y que la moneda de la cuenta sea la de la plataforma; si no, 422. No se crea un motivo nuevo de `sin_datos`, porque `app/etiquetas.py` está en su techo.
 - **Límite de 200:** si la plataforma tiene más cuentas frescas que `LIMITE_SIMULADOR`, la pantalla dice «mostrando 200 de N». El límite se queda.
-- **Símbolo `$`:** el JS usa el mismo formato que la plantilla (`dinero_miles_ui`), con `$`.
-- **`amazon.py`:** `SpapiClient(...)` se crea dentro del `try` que sella la corrida; sin credenciales, la corrida queda `ok=false` con su motivo.
-- **`_monto_moneda`:** conserva la moneda; una oferta con moneda distinta a la del mercado va a `rows_skipped` con motivo `moneda_distinta`.
-- **`store.insertar`:** cuenta las filas absorbidas por `ON CONFLICT DO NOTHING` en `rows_skipped` con motivo `duplicada`. Dos `PRICE_DISCOUNT` del mismo item sin `ref_id` llevan su inicio en `clave_oferta`, para que no colapsen en una fila.
+- **Símbolo `$`:** `promociones.js` pinta los montos con `$` con un formato propio de la pantalla (sin `"$—"` en los nulos). `Orbit.dinero` no cambia, porque lo usan otras 6 pantallas.
+- **`amazon.py` y `meli.py`:** el cliente se crea dentro del `try` que sella la corrida, con `lector = None` antes del `try` y `llamadas = lector.llamadas if lector is not None else 0` en los `except`. Sin credenciales, la corrida queda sellada `ok=false` con su motivo y `__main__` devuelve 1 (como cualquier corrida fallida), para que `cron-avisa` avise.
+- **`_monto_moneda`:** devuelve la moneda tal como llega (no `None` cuando no es MXN ni USD). Una oferta con moneda distinta a la del mercado va a `rows_skipped` con motivo `moneda_distinta`.
+- **`store.insertar`:** devuelve `(escritos, duplicadas)`. `meli.py` y `amazon.py` suman `duplicadas` a `rows_skipped` con motivo `duplicada` antes de sellar la corrida. `clave_oferta` no cambia.
 - **`get_lista`:** limpia `ultimo_estado` y `ultimo_retry_after` antes de validar la ruta.
-- **`test_put_solo_en_write_client`:** se corre en `master`. Si falla, el candado se alinea con la puerta de Ads (`app/ads/write.py`) y la prueba queda en verde; si pasa, se anota «ya estaba corregido».
 - **Diseño 6.4:** se corrige el texto «3 estados» por lo que hace el código (sin filtro por estado).
 
 ### Matriz de fallos (PR C)
 
-| Frontera | Qué pasa ante fallo | Prueba |
-|---|---|---|
-| Promotions API (`amazon.py`) | Sin credenciales: corrida `ok=false` con motivo, cerrada; `cron-avisa` avisa por el código 1 | `test_amazon_sin_credenciales_sella_la_corrida`, entrando por `app.promos.amazon.ingesta_promos` |
-| Ingesta de MeLi (`store`) | Duplicados contados con motivo; nada se pierde sin rastro | `test_store_cuenta_duplicadas` |
-| `get_lista` | Ruta fuera de contrato: estado limpio, la fila va a `rows_skipped` y la corrida sigue | `test_get_lista_ruta_invalida_no_lee_estado_viejo`, entrando por `LectorMeli` |
-| Simulador | Producto de otra plataforma: 422; moneda distinta: `sin_datos` | `test_simula_rechaza_producto_de_otra_plataforma` |
+| Frontera | Nivel y por qué | Timeout / 429 / 5xx | 401 / 403 | Vacío o incompleto | Pieza vecina caída | Reinicio a la mitad | Prueba |
+|---|---|---|---|---|---|---|---|
+| Creación del cliente de Amazon y MeLi | Por corrida | — | Sin credenciales o pase rechazado: corrida sellada `ok=false` con motivo, código 1, nada marcado como perdido | — | — | La corrida queda sellada; la siguiente arranca limpia | `test_amazon_sin_credenciales_sella_la_corrida` y `test_meli_sin_credenciales_sella_la_corrida`, entrando por `app.promos.amazon.ingesta_promos` y `app.promos.meli.ingesta_promos` |
+| `store.insertar` | Por oferta y corrida | — | — | Duplicadas contadas en `rows_skipped` con motivo | Base caída → corrida `ok=false` | Igual que hoy | `test_store_cuenta_duplicadas`, entrando por las dos `ingesta_promos` |
+| `get_lista` | Por publicación | Igual que hoy | Igual que hoy | Ruta fuera de contrato: estado limpio, la fila va a `rows_skipped` y la corrida sigue | — | — | `test_get_lista_ruta_invalida_no_lee_estado_viejo`, entrando por `app.promos.meli.ingesta_promos` con transporte falso |
+| Simulador | Por consulta, solo lectura | — | — | Producto de otra plataforma o moneda distinta: 422 | Sin cuenta fresca: `sin_datos`, como hoy | Sin estado | `test_simula_rechaza_producto_de_otra_plataforma`, entrando por `GET /api/promos/simulador` |
 
 ### Comprobación en vivo: `despliegue/c.sh` (solo lectura)
 
@@ -254,19 +267,15 @@ Pasa si:
 - Salida en `sonda-descuentos-meli.out.txt`, sin datos personales:
   - cuántos pedidos traen descuentos;
   - las llaves de la respuesta y, por cada descuento, el tipo de promoción y cómo se reparte el monto (vendedor y plataforma), con montos y sin códigos de cupón;
-  - los `order_id` solo de los pedidos con descuento (no son datos personales).
+  - los `order_id` solo de los pedidos con descuento (no son datos personales);
+  - si `/orders/{id}/discounts` responde objeto o lista (`ClienteMeli.get` hoy solo acepta objeto: la sonda usa la lectura cruda de solo lectura que corresponda y lo anota);
+  - para cada pedido con un descuento compartido, sus filas `sale`, `fee` y `withholding` de `ledger_event` (con `orbit_read`), para ver si la comisión y las retenciones se cobraron sobre el precio pagado o sobre precio + reembolso. Esa es la pregunta abierta del diseño (sección 11, punto 3).
 - **Resultado y siguiente paso:**
-  - Si hay al menos un pedido con descuento y el reparto es legible: el contrato queda sellado y sigue **PR D**.
-  - Si no hay ningún pedido con descuento: la sonda queda como evidencia, el supuesto conservador se queda en la pantalla y PR D no se hace. El coordinador lo dice en el resumen de cierre. Se reabre con un encargo nuevo cuando David acepte la primera promoción compartida.
+  - Si hay al menos un pedido con descuento compartido y el reparto y su base fiscal son legibles: el contrato queda sellado. El coordinador lo reporta en el cierre y PR D se escribe como adenda de plan propia (no entra en este encargo sin ella).
+  - Si hay descuentos, pero ninguno compartido: la forma queda sellada para cuando llegue el primero; el supuesto se queda.
+  - Si no hay ningún pedido con descuento: la sonda queda como evidencia y el supuesto conservador se queda en la pantalla. Se reabre con un encargo nuevo cuando David acepte la primera promoción compartida.
+  - Este plan autoriza hasta S8.
 - Fallos: 429/5xx → reintento de `ClienteMeli` y la sonda sigue con el siguiente pedido, contando los fallidos. 401/403 → se detiene sin concluir nada. 404 en `/discounts` → «sin descuentos» para ese pedido, contado aparte.
-
-## PR D. Lectura diaria del reembolso real (solo si S8 sella el contrato)
-
-- Migración 0112: tabla `meli_descuento_pedido` (append-only, `money_amount` + `currency`, `ingest_run_id`), con reversa que se niega si hay filas. Suma 1 tabla base: se actualizan `verify/Doctor.md` y `verify/Launch.md` (los vigila `tests/test_schema_docs.py`).
-- La ingesta `promos:meli` de las 12:58 lee `/orders/{id}/discounts` de los pedidos nuevos desde la corrida anterior, con la forma sellada por S8.
-- `evaluacion.py`: si hay al menos un pedido compartido medido para ese tipo de promoción, usa la proporción medida y la pantalla dice «medido en N pedidos»; si no, conserva el supuesto conservador y su texto.
-- Matriz de fallos: la misma de la ingesta de MeLi (reintento, 401/403 detiene sin marcar nada perdido, respuesta ilegible a `rows_skipped`). Prueba de punta a punta entrando por `python -m app.promos ingest --platform meli` con un transporte falso.
-- Comprobación en vivo `despliegue/d.sh`: la 0112 aplicada, la corrida de MeLi del despliegue `ok`, y las filas nuevas cuadran con una relectura en memoria de los mismos pedidos.
 
 ---
 
@@ -280,9 +289,23 @@ Pasa si:
 - **Olas:**
   1. A y B (`a.sh`, `b.sh`).
   2. C y S8 (`c.sh` y la salida de la sonda).
-  3. D, solo si S8 lo justifica (`d.sh`).
 - Si una comprobación falla, la ola se detiene y se aplica «Marcha atrás».
 
 ## Revisión
 
-Pendiente: revisión independiente del plan contra la matriz de fallos (Gemini 4 Neon XHigh), con tope de 3 rondas.
+Revisión independiente contra la matriz de fallos con Gemini 4 Neon XHigh, tope de 3 rondas. Las rondas están en `docs/evidencia/promociones-02/revisiones/`.
+
+- **Ronda 1: CAMBIOS REQUERIDOS, 12 P1 y 5 P2.** Se verificaron contra el código y se incorporaron todos:
+  1. `crea_aceptar_amazon` rechazaba una huérfana antes de poder cerrarla → orden fijo y `_SQL_ACEPTAR_ABIERTO` sin `pendiente` (A4).
+  2. «Salir» de MeLi confiaba en el `tipo` del cuerpo y podía mandar un DELETE no sellado → el tipo sale de la observación, una sola fuente (`se_puede_aplicar`) y tres candados (A2).
+  3. «Salir» de Amazon en «Corriendo ahora» habría alcanzado cupones y ofertas → solo filas `amazon_listings` (A8).
+  4. Referencia de MeLi con `ilegible` caía al precio rebajado → `SinReferencia`; la pantalla usa la misma función (decisión 2, A1).
+  5. `CheckViolation` atrapado sobre todo el INSERT y `actor` en blanco → solo alrededor del cierre de huérfana; `actor.strip()` con 422 (A5, A7).
+  6. B3 apuntaba a una función inexistente → el arreglo va en `MercadoMeli.observado` (B3).
+  7. `estado_vivo` con `status` desconocido o 404, e `insumos` sin filtro de `fin` → vocabulario cerrado, 404 = sin ofertas, consulta exacta (B1, B2).
+  8. `b.sh` con criterio por `resultado` y columna inexistente → total de decisiones con `max(±10 %, ±5)`, `estado = 'cerrada'` y corrida posterior al despliegue.
+  9. Cambiar `clave_oferta` rompía la fusión de DEAL → solo se cuentan duplicadas, en las dos ingestas (PR C).
+  10. Cliente dentro del `try` sin `lector = None`, y un motivo nuevo rompía el techo de `etiquetas.py` → `lector = None` y simulador con 422 en vez de motivo nuevo (PR C).
+  11. S8 no medía la base fiscal y PR D no tenía matriz → S8 cruza `ledger_event`; PR D sale del plan y va con adenda propia.
+  12. El candado AST en todo `app/` estaba mal especificado → pasa a «No aplica» con su razón (defensa hipotética; el candado de importador protege la puerta).
+  - P2: retorno de `_sella` (A6), anclas de `a.sh` y A8, Ola 2 #10 ya resuelta, Ola 3 #1 ya validada, `$` sin tocar `Orbit.dinero`, monedas fuera de MXN/USD, chequeo previo a `rollback.sh`, y matriz de PR A con entradas reales y `live → off`.
