@@ -175,6 +175,46 @@ def test_huerfana_pendiente_la_cierra_la_lectura(base):
     assert _estado(conn, pid) == "terminada_sin_observar"
 
 
+def test_listings_leido_antes_del_sello_no_juzga_el_aceptar(base):
+    """La foto de Listings anterior al sello no prueba nada: sigue `aceptada`.
+
+    Es el caso del Aplicar pulsado entre las 05:00 y las 06:03 UTC (o de un
+    GET de Listings que fallo en la pasada siguiente): la corrida arranca mas
+    de 2 minutos despues del sello, pero la foto del SKU es anterior. Cerrarla
+    `observada_no_activa` seria terminal y falso.
+    """
+    conn = base
+    ahora_real = conn.execute("SELECT now()").fetchone()[0]
+    pid = _accion(
+        conn,
+        sellada_en=ahora_real - dt.timedelta(minutes=10),
+        creada_en=ahora_real - dt.timedelta(minutes=10),
+    )
+    _lista(conn, observed_at=AHORA - dt.timedelta(minutes=30))
+    resultado = ingesta_promos(conn, PLATAFORMA, cliente=_ClienteVacio(), ahora=AHORA)
+    assert resultado.ok is True, resultado.skip_reason
+    assert _estado(conn, pid) == "aceptada"
+
+
+def test_listings_leido_antes_del_sello_no_juzga_el_salir(base):
+    """Simetrico para Salir: una foto previa no lo marca `observada_activa`."""
+    conn = base
+    ahora_real = conn.execute("SELECT now()").fetchone()[0]
+    pid = _accion(
+        conn,
+        accion="salir",
+        precio=None,
+        ventana_inicio=None,
+        ventana_fin=None,
+        sellada_en=ahora_real - dt.timedelta(minutes=10),
+        creada_en=ahora_real - dt.timedelta(minutes=10),
+    )
+    _lista(conn, observed_at=AHORA - dt.timedelta(minutes=30))
+    resultado = ingesta_promos(conn, PLATAFORMA, cliente=_ClienteVacio(), ahora=AHORA)
+    assert resultado.ok is True, resultado.skip_reason
+    assert _estado(conn, pid) == "aceptada"
+
+
 def test_ingesta_promos_cierra_durable_sin_autocommit():
     with db_desde_template("orbit_promos_p7_cie_durable", autocommit=False) as (conn, dsn):
         observador = psycopg.connect(dsn, autocommit=True)

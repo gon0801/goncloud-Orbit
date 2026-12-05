@@ -46,6 +46,7 @@ from app.config_write import (
 from app.db import tx_durable
 from app.meli.promo_write_client import AcusePromo, MeliPromoWriteClient
 from app.promos.amazon_escritura import (
+    HORAS_LISTINGS,
     AceptarAbierto,
     AcuseAmazon,
     ListingsViejo,
@@ -176,6 +177,11 @@ SELECT estado, precio_promo, inicio, fin
  WHERE ingest_run_id = %s AND platform = %s
    AND fuente = 'amazon_listings' AND externo = %s
  ORDER BY id
+"""
+_SQL_LECTURA_DEL_SKU = """
+SELECT max(observed_at)
+  FROM spapi_listing_estado_observation
+ WHERE platform = %s AND seller_sku = %s AND observed_at <= %s
 """
 
 _PREFERENCIA_OBSERVACION: Mapping[str, int] = {
@@ -807,10 +813,18 @@ def cerrar_acciones_amazon_por_observacion(
 
     La llama `ingesta_promos` de Amazon al final. Solo la ULTIMA accion
     efectiva de cada SKU se juzga; las anteriores cierran
-    `terminada_sin_observar`. Solo con una corrida que empezo despues del
-    sello (margen de 2 minutos). Una `pendiente` de mas de 5 minutos la cierra
-    la lectura (huerfana). Todo el cierre va en un `tx_durable`: con
-    `autocommit=False` el resultado se ve desde otra conexion.
+    `terminada_sin_observar`.
+
+    El margen de 2 minutos se mide contra la HORA DE LECTURA DE LISTINGS de ese
+    SKU, no contra el arranque de la corrida: la foto de Listings puede ser
+    anterior al sello (la escribe `spapi-diario` y puede tener hasta 36 h). Si
+    la lectura del SKU es anterior al sello + margen, no se juzga nada
+    (`continue`): una foto previa no prueba ni la presencia ni la ausencia del
+    descuento. Es el espejo de `despues_de` del cierre de MeLi.
+
+    Una `pendiente` de mas de 5 minutos la cierra la lectura (huerfana). Todo
+    el cierre va en un `tx_durable`: con `autocommit=False` el resultado se ve
+    desde otra conexion.
     """
     momento = _ahora_utc(ahora)
     corrida = conn.execute(
@@ -850,6 +864,18 @@ def cerrar_acciones_amazon_por_observacion(
                 continue
             if started_at < sellada + MARGEN_CIERRE:
                 continue  # la corrida empezo antes del sello (o justo despues)
+            leida = conn.execute(_SQL_LECTURA_DEL_SKU, (platform, externo, started_at)).fetchone()
+            leida_en = leida[0] if leida is not None else None
+            if not isinstance(leida_en, dt.datetime):
+                continue  # sin lectura de Listings de ese SKU: no se juzga
+            if leida_en.tzinfo is None:
+                leida_en = leida_en.replace(tzinfo=dt.UTC)
+            # La foto de Listings pudo leerse ANTES del sello (o excluirse de la
+            # corrida por tener mas de 36 h): no prueba el resultado del PATCH.
+            if leida_en < sellada + MARGEN_CIERRE:
+                continue
+            if leida_en < started_at - dt.timedelta(hours=HORAS_LISTINGS):
+                continue
             observaciones = conn.execute(
                 _SQL_OBSERVACIONES_AMAZON, (run_id, platform, externo)
             ).fetchall()
