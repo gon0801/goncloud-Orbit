@@ -241,6 +241,42 @@ def test_caja_de_descuento_minimo_usa_max_discounted_price(base):
     assert Decimal(fila["precio_minimo"]) != Decimal("470.84")
 
 
+def test_pierdes_dinero_no_imprime_none(base):
+    """Con «Pierdes dinero» no hay venta extra: la frase de venta no se pinta."""
+    conn, cliente = base
+    run = corrida(conn, platform="meli", finished_at=HACE_2H)
+    lid = cuenta(
+        conn,
+        external_id="MLM9",
+        sku="SKU-9",
+        precio="1000",
+        fee_var="400.0000",
+        costo="200.0000",
+        envio="150.0000",
+        isr="50.0000",
+        ret_iva="50.0000",
+        observada_en=HACE_1H,
+    )
+    promo(
+        conn,
+        run_id=run,
+        promo_ref="P-PIERDE",
+        tipo="DEAL",
+        externo="MLM9",
+        listing_id=lid,
+        precio_lista="1000",
+        precio_min="500",
+        precio_max="950",
+        precio_sugerido="400",
+        observed_at=HACE_2H,
+    )
+    html = cliente.get("/promociones").text
+    assert "Pierdes dinero" in html
+    assert "Con la promoción pierdes dinero en cada pieza." in html
+    assert "Necesitas vender None" not in html
+    assert "Necesitas vender —" not in html
+
+
 def test_aviso_arriba_pasadas_36_horas(base):
     conn, _cliente = base
     _siembra(conn)

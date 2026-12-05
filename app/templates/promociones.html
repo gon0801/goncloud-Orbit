@@ -26,7 +26,11 @@
   {% if ev.ganancia_hoy is not none %}
   <p class="promo-datos">Precio con la promoción: <strong>{{ ev.precio | dinero_miles_ui }}</strong>{% if ev.descuento is not none %} ({{ ev.descuento | porcentaje_ui }} menos){% endif %}</p>
   <p class="promo-datos">Ganas hoy {{ ev.ganancia_hoy | dinero_miles_ui }} por pieza y con la promoción {{ ev.ganancia_promo | dinero_miles_ui }}.</p>
+  {% if ev.venta_extra is not none %}
   <p class="promo-datos">Necesitas vender <strong>{{ ev.venta_extra | porcentaje_ui }}</strong> más para ganar lo mismo.</p>
+  {% elif ev.veredicto == 'pierdes_dinero' %}
+  <p class="promo-datos">Con la promoción pierdes dinero en cada pieza.</p>
+  {% endif %}
   {% if ev.cargo is not none %}<p class="leyenda">Incluye {{ ev.cargo | dinero_miles_ui }} de cargo por canje.</p>{% endif %}
   {% if ev.supuesto_reembolso %}<p class="leyenda">Suponemos que el reembolso de la plataforma paga comisión e impuestos como el precio.</p>{% endif %}
   {% endif %}

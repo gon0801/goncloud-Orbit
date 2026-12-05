@@ -86,6 +86,8 @@ Preconditions:
 - «Invitaciones abiertas» solo muestra tipos con `es_invitacion`; el descuento propio vive
   en el simulador y en «Corriendo ahora» cuando está activo.
 - Una cuenta de más de 48 h da «Sin datos» con el motivo; no se inventa una ganancia.
+- Con «Pierdes dinero» no hay venta extra que iguale la ganancia: la tarjeta dice «Con la
+  promoción pierdes dinero en cada pieza» en lugar de «Necesitas vender …».
 - En Mercado Libre, un precio promocional debajo de $299 da «Sin datos»: cambian el cargo
   fijo y el envío, hay que recotizar.
 - El simulador de Amazon usa el cupón cuando el cargo capturado es mayor que cero y el

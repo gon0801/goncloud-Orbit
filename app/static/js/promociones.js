@@ -59,13 +59,17 @@
             Orbit.dinero(evaluacion.ganancia_promo) + "."
         )
       );
-      bloque.appendChild(
-        parrafo(
-          "promo-datos",
-          "Necesitas vender " + Orbit.fraccionPct(evaluacion.venta_extra) +
-            " más para ganar lo mismo."
-        )
-      );
+      if (evaluacion.venta_extra !== null && evaluacion.venta_extra !== undefined) {
+        bloque.appendChild(
+          parrafo(
+            "promo-datos",
+            "Necesitas vender " + Orbit.fraccionPct(evaluacion.venta_extra) +
+              " más para ganar lo mismo."
+          )
+        );
+      } else if (evaluacion.veredicto === "pierdes_dinero") {
+        bloque.appendChild(parrafo("promo-datos", "Con la promoción pierdes dinero en cada pieza."));
+      }
       if (evaluacion.cargo !== null && evaluacion.cargo !== undefined) {
         bloque.appendChild(
           parrafo("leyenda", "Incluye " + Orbit.dinero(evaluacion.cargo) + " de cargo por canje.")

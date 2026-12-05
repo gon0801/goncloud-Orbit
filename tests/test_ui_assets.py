@@ -93,14 +93,14 @@ global.Orbit = {
       status: 200,
       data: {
         evaluacion: {
-          veredicto: "te_cuesta_mucho",
+          veredicto: "pierdes_dinero",
           motivo: null,
           precio: "820.00",
           descuento: "0.18",
-          ganancia_hoy: "638.80",
-          ganancia_promo: "489.48",
-          venta_extra: "0.3051",
-          cargo: "15",
+          ganancia_hoy: "100.00",
+          ganancia_promo: "-200.00",
+          venta_extra: null,
+          cargo: null,
           supuesto_reembolso: false,
         },
       },
@@ -121,6 +121,14 @@ global.Orbit = {
   },
 };
 
+function textoDe(nodo) {
+  let texto = nodo.textContent || "";
+  for (const hijo of nodo.hijos || []) {
+    texto += typeof hijo === "string" ? hijo : textoDe(hijo);
+  }
+  return texto;
+}
+
 vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
 form.despachar("submit");
 setImmediate(() => {
@@ -131,6 +139,9 @@ setImmediate(() => {
   assert.equal(salida.hijos.length, 1, "el resultado reemplaza el mensaje inicial");
   const bloque = salida.hijos[0];
   assert.equal(bloque.hijos.length > 0, true, "la cuenta se pinta dentro del bloque");
+  const texto = textoDe(bloque);
+  assert.match(texto, /pierdes dinero en cada pieza/, "pierdes_dinero se explica");
+  assert.doesNotMatch(texto, /Necesitas vender/, "sin venta extra no se inventa la frase");
   assert.equal(llamadas.length, 1, "no hay escrituras: solo GET");
 });
 """
