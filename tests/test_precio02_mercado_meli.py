@@ -802,8 +802,14 @@ def test_estado_vivo_ok_y_ausente(tmp_path):
         unidad = _unidad(lid, pa, [Miembro(pa, "SKU-M4-A", "v-SKU-M4-A")])
 
         def handler_ok(request: httpx.Request) -> httpx.Response:
-            assert request.url.path == "/items/MLM1"
-            return httpx.Response(200, json={"id": "MLM1", "price": 979.11, "currency_id": "MXN"})
+            # PROMOCIONES 02 B1: sin `original_price` el vivo lee ademas la
+            # lista de ofertas de la publicacion (aqui vacia: sin promocion).
+            if request.url.path == "/items/MLM1":
+                return httpx.Response(
+                    200, json={"id": "MLM1", "price": 979.11, "currency_id": "MXN"}
+                )
+            assert request.url.path == "/seller-promotions/items/MLM1"
+            return httpx.Response(200, json=[])
 
         mercado = _mercado_con_red(handler_ok, handler_ok, tmp_path)
         estado = mercado.estado_vivo(unidad)

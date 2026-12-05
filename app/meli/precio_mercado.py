@@ -41,6 +41,7 @@ from app.precio_mercado_base import (
     lectura_error,
     leer_trafico_min_y_rachas,
 )
+from app.promos.modelo import estado_desde_meli
 from app.redaction import install_scrub_filter
 
 logger = logging.getLogger(__name__)
@@ -239,6 +240,11 @@ class MercadoMeli:
         if self._lector is None or self._escritor is None or self._fees is None:
             raise RuntimeError("mercado sin clientes: vitrina de solo lectura")
 
+    def _exigir_lector(self) -> None:
+        """B1: `estado_vivo` solo necesita el lector (la vitrina lo tiene)."""
+        if self._lector is None:
+            raise RuntimeError("mercado sin clientes: vitrina de solo lectura")
+
     def validar_destino(self, unidad: puerto.UnidadPrecio) -> None:
         """El PUT exige item MeLi (la ruta no lleva SKU)."""
         if not unidad.externo:
@@ -314,6 +320,13 @@ class MercadoMeli:
             ).fetchall()
         }
         cubierto_lote = ledger_cubierto_hasta(conn, self.clave)
+        # PROMOCIONES 02 B2: una oferta vigente en la ultima corrida `ok` de
+        # `promos_meli` del dia tambien frena, ademas de `precio_original_estado`.
+        # La corrida y sus ofertas comparten el `ahora` del motor (nunca now()):
+        # los repasos de la tarde no frenan un relampago que ya termino.
+        en_promo_por_externo = self._ofertas_vigentes_del_dia(
+            conn, [u.externo for u in unidades], hoy=hoy, ahora=ahora
+        )
         lecturas: dict[int, Lectura] = {}
         for unidad in unidades:
             meta = metas[unidad.listing_id]
@@ -326,6 +339,11 @@ class MercadoMeli:
             if estado_lista in ("con_original", "ilegible"):
                 lecturas[unidad.listing_id] = lectura_en_promocion(
                     "en_promocion", f"publicacion con precio de lista ({estado_lista})"
+                )
+                continue
+            if unidad.externo in en_promo_por_externo:
+                lecturas[unidad.listing_id] = lectura_en_promocion(
+                    "en_promocion", "oferta vigente en la lectura de promociones del dia"
                 )
                 continue
             sin_mapear = [m.seller_sku for m in unidad.miembros if m.product_id is None]
@@ -364,6 +382,48 @@ class MercadoMeli:
             except Exception as exc:  # B1: una publicacion no tumba al lote
                 lecturas[unidad.listing_id] = lectura_error("escenario_incoherente", str(exc))
         return lecturas
+
+    def _ofertas_vigentes_del_dia(
+        self,
+        conn: psycopg.Connection,
+        externos: Sequence[str],
+        *,
+        hoy: date,
+        ahora: datetime,
+    ) -> set[str]:
+        """B2: externos con una oferta `activa`/`pendiente` sin terminar hoy.
+
+        La corrida es la ultima `promos_meli` `ok` del dia con
+        `finished_at <= ahora`. Las ofertas se agrupan por oferta, espejo de
+        `fusionar()`: cada oferta de MeLi tiene dos filas (`por_promocion` con
+        `fin` y `por_publicacion` con `fin = NULL`), y el `fin` de la primera
+        gana al `NULL` de su hermana. Asi un relampago que ya termino no frena
+        los repasos de la tarde. Sin corrida `ok` del dia no se inventa nada:
+        decide como hoy y `estado_vivo` (B1) frena la escritura.
+        """
+        if not externos:
+            return set()
+        corrida = conn.execute(
+            "SELECT id FROM ingest_run"
+            " WHERE source = 'promos_meli' AND ok"
+            " AND (finished_at AT TIME ZONE 'UTC')::date = %s"
+            " AND finished_at <= %s"
+            " ORDER BY id DESC LIMIT 1",
+            (hoy, ahora),
+        ).fetchone()
+        if corrida is None:
+            return set()
+        return {
+            fila[0]
+            for fila in conn.execute(
+                "SELECT externo FROM promo_observacion"
+                " WHERE ingest_run_id = %s AND platform = 'meli' AND externo = ANY(%s)"
+                " GROUP BY promo_ref, clave_oferta, externo"
+                " HAVING bool_or(estado IN ('activa', 'pendiente'))"
+                " AND (max(fin) IS NULL OR max(fin) >= %s)",
+                (corrida[0], list(externos), ahora),
+            ).fetchall()
+        }
 
     def _lectura_unidad(
         self,
@@ -457,6 +517,11 @@ class MercadoMeli:
         ).fetchone()
         if fila is None:
             return None
+        # PROMOCIONES 02 B3: con `precio_original_estado = 'ilegible'` el
+        # `precio` pudo quedar rebajado por una promocion y no se puede
+        # comparar: el cambio queda intacto hasta una lectura legible.
+        if fila[4] == "ilegible":
+            return None
         precio_lista = None
         if fila[4] == "con_original" and fila[3] is not None:
             precio_lista = Importe(Decimal(fila[3]), fila[1])
@@ -541,14 +606,43 @@ class MercadoMeli:
         # La fecha viaja ORIGINAL (la de la fila), sin rejuvenecerla con now().
         return cid, _cotizacion_de_arbol_meli(precio, Decimal(total), detalles_q, estimada)
 
+    def _en_promocion_por_ofertas(self, item_id: str) -> bool:
+        """B1: lee `/seller-promotions/items/{id}` y dice si alguna oferta frena.
+
+        Un DEAL `started` no aparece en `GET /items` como `original_price`
+        (S5), asi que esta lectura es la que lo ve. `status` se traduce con el
+        vocabulario cerrado `estado_desde_meli`: una oferta `activa` o
+        `pendiente` frena; un `status` nulo o desconocido tambien (falla en
+        cerrado). 404 = publicacion no elegible, sin ofertas (diseno 6.4): no
+        es error. Cualquier otro fallo de esa lectura (429/5xx agotados,
+        401/403, 400, respuesta que no es lista) es `PrecioVivoAusente`.
+        """
+        assert self._lector is not None
+        path = f"/seller-promotions/items/{item_id}"
+        try:
+            filas, _fetched = self._lector.get_lista(path, {"app_version": "v2"})
+        except ReputacionError as exc:
+            if getattr(self._lector, "ultimo_estado", None) == 404:
+                return False
+            raise puerto.PrecioVivoAusente(f"promociones MeLi ilegibles: {exc}") from exc
+        for fila in filas:
+            estado = estado_desde_meli(fila.get("status"))
+            if estado in ("activa", "pendiente") or estado is None:
+                return True
+        return False
+
     def estado_vivo(self, unidad: puerto.UnidadPrecio) -> puerto.EstadoVivo:
         """Precio propio, precio de lista y promocion, en el GET del item.
 
         PROMOCIONES 01 P2: `original_price` presente y legible es promocion
         (`con_original`); presente e ilegible tambien (fail-closed). Ausente o
-        `None` no es promocion. La moneda es la del item.
+        `None` no basta (PROMOCIONES 02 B1): un DEAL `started` no lo trae, asi
+        que se lee la lista de ofertas de la publicacion. La moneda es la del
+        item. Solo exige `self._lector`: la vitrina de solo lectura puede
+        llamarlo.
         """
-        self._exigir_clientes()
+        self._exigir_lector()
+        assert self._lector is not None
         try:
             datos, _fetched = self._lector.get(f"/items/{unidad.externo}")
         except ReputacionError as exc:
@@ -563,16 +657,17 @@ class MercadoMeli:
         if not precio.is_finite() or precio <= 0 or not moneda:
             raise puerto.PrecioVivoAusente("vivo MeLi ilegible: price/currency_id")
         precio_lista = None
-        en_promocion = False
         original = datos.get("original_price")
+        en_promocion = original is not None
         if original is not None:
-            en_promocion = True
             try:
                 lista = Decimal(str(original))
             except (ArithmeticError, TypeError, ValueError):
                 lista = None
             if lista is not None and lista.is_finite() and lista > 0:
                 precio_lista = Importe(lista, moneda)
+        else:
+            en_promocion = self._en_promocion_por_ofertas(unidad.externo)
         return puerto.EstadoVivo(
             precio=Importe(precio, moneda),
             precio_lista=precio_lista,
