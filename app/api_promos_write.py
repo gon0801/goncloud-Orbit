@@ -16,6 +16,7 @@ router solo valida el cuerpo y traduce errores a HTTP.
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -60,6 +61,23 @@ class CuerpoSalir(BaseModel):
     clave_oferta: str = Field(default="", max_length=200)
     externo: str = Field(min_length=1, max_length=100)
     tipo: str | None = Field(default=None, max_length=50)
+    actor: str = Field(min_length=1, max_length=200)
+
+
+class CuerpoPrecioRebajado(BaseModel):
+    """ "Aplicar" de Amazon: SKU, precio rebajado y su ventana."""
+
+    externo: str = Field(min_length=1, max_length=100)
+    precio: Decimal = Field(gt=0)
+    inicio: dt.datetime
+    fin: dt.datetime
+    actor: str = Field(min_length=1, max_length=200)
+
+
+class CuerpoSalirPrecioRebajado(BaseModel):
+    """ "Salir" de Amazon: quita todas las ventanas del SKU (Regla 7)."""
+
+    externo: str = Field(min_length=1, max_length=100)
     actor: str = Field(min_length=1, max_length=200)
 
 
@@ -119,6 +137,58 @@ def salir_promocion(
             clave_oferta=cuerpo.clave_oferta,
             externo=cuerpo.externo,
             tipo=cuerpo.tipo,
+        )
+        return acciones.aplicar_accion(conn, accion_id)
+    except tuple(_ERRORES_ACCION) as exc:
+        raise _http_de(exc) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+def _a_utc(valor: dt.datetime, etiqueta: str) -> dt.datetime:
+    """La ventana del formulario debe traer zona; sin ella no se adivina."""
+    if valor.tzinfo is None or valor.utcoffset() is None:
+        raise HTTPException(status_code=422, detail=f"{etiqueta} debe incluir zona horaria")
+    return valor.astimezone(dt.UTC)
+
+
+@router.post("/{plataforma}/precio-rebajado")
+def aplicar_precio_rebajado(
+    _token: Annotated[str, Depends(exige_token)],
+    conn: ConexionEscritura,
+    plataforma: Literal["amazon_mx", "amazon_us"],
+    cuerpo: CuerpoPrecioRebajado,
+) -> dict:
+    """Pone el precio rebajado de Amazon: INSERT pendiente, PATCH merge y sello."""
+    try:
+        accion_id = acciones.crea_aceptar_amazon(
+            conn,
+            plataforma=plataforma,
+            externo=cuerpo.externo,
+            precio=cuerpo.precio,
+            inicio=_a_utc(cuerpo.inicio, "inicio"),
+            fin=_a_utc(cuerpo.fin, "fin"),
+        )
+        return acciones.aplicar_accion(conn, accion_id)
+    except tuple(_ERRORES_ACCION) as exc:
+        raise _http_de(exc) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/{plataforma}/precio-rebajado/salir")
+def salir_precio_rebajado(
+    _token: Annotated[str, Depends(exige_token)],
+    conn: ConexionEscritura,
+    plataforma: Literal["amazon_mx", "amazon_us"],
+    cuerpo: CuerpoSalirPrecioRebajado,
+) -> dict:
+    """Quita el precio rebajado de Amazon; es la reversa y corre en off."""
+    try:
+        accion_id = acciones.crea_salir_amazon(
+            conn,
+            plataforma=plataforma,
+            externo=cuerpo.externo,
         )
         return acciones.aplicar_accion(conn, accion_id)
     except tuple(_ERRORES_ACCION) as exc:

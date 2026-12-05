@@ -3,8 +3,9 @@
 Promociones muestra las invitaciones abiertas de Mercado Libre, Amazon MX y Amazon US, lo
 que corre ahora y lo que costaría cada descuento, con un simulador que recalcula sin
 guardar nada. En Mercado Libre suma los botones de escritura de P6: «Aplicar» una
-invitación y «Salir» de una promoción; Amazon sigue sin escritura (llega en P7). El
-simulador pide su cuenta por `GET`.
+invitación y «Salir» de una promoción; en Amazon (P7) suma el formulario de precio
+rebajado con sus fechas y el botón «Salir», que quita también lo puesto en Seller Central.
+El simulador pide su cuenta por `GET`.
 
 ## Sub-features
 
@@ -52,7 +53,17 @@ simulador pide su cuenta por `GET`.
     `input[name="precio"]` cuyo `min`/`max` es el rango de la invitación.
   - «Aplicar» manda `POST /api/promos/meli/aplicar` y «Salir»
     `POST /api/promos/meli/salir`; el resultado se pinta en `#promos-write-resultado`.
-    Amazon no tiene esta sección ni estos botones en P6.
+- `promociones-escritura-amazon` `section.promos-escritura[data-modo-escritura]` solo en
+  Amazon MX y US (P7): el mismo `input#promos-token` (`x-orbit-token`) y el formulario
+  `form#promos-amazon-form` con `select#promos-amazon-producto` (la misma cuenta del
+  simulador), `input[name="precio_rebajado"]`, `input[name="inicio"]`,
+  `input[name="fin"]` y dos botones.
+  - En `off`, `button[data-accion-aplicar]` sale `disabled` con
+    `aria-describedby="promos-modo-apagado"` y «Modo apagado»; `button[data-accion-salir]`
+    sigue habilitado. En `live`, «Aplicar» se habilita.
+  - «Aplicar» manda `POST /api/promos/<plataforma>/precio-rebajado`; «Salir»
+    `POST /api/promos/<plataforma>/precio-rebajado/salir`. `p#promos-salir-aviso` avisa que
+    Salir quita también lo puesto en Seller Central.
 - `promociones-css-js` el diseño vive en `static/css/promociones.css` y el simulador en
   `static/js/promociones.js` (cargado con `asset_version`). La CSP `default-src 'self'`
   prohíbe el JS en línea: el único `<script>` sin `src` es el JSON inerte
@@ -85,6 +96,10 @@ Preconditions:
 - **Botones en modo apagado.** La misma respuesta trae `data-modo-escritura="off"`, el
   motivo «Modo apagado», un `button[data-accion-aplicar]` con `disabled` y un
   `button[data-accion-salir]` sin `disabled` en la promoción que corre.
+- **Formulario de Amazon.** `curl -sS "$BASE/promociones?plataforma=amazon_mx"` → 200 con
+  `#promos-amazon-form`, los campos `precio_rebajado`, `inicio` y `fin`, «Aplicar»
+  deshabilitado con el motivo «Modo apagado», «Salir» habilitado y el aviso de Seller
+  Central.
 - **Elegir plataforma.** `curl -sS "$BASE/promociones?plataforma=amazon_mx"` → 200 con el
   campo del cargo del cupón (`#sim-cargo`) y «Hoy no hay invitaciones abiertas en Amazon MX».
   `?plataforma=ebay` → 422.
@@ -107,5 +122,6 @@ Preconditions:
   fijo y el envío, hay que recotizar.
 - El simulador de Amazon usa el cupón cuando el cargo capturado es mayor que cero y el
   precio rebajado cuando es cero o vacío.
-- `/promociones` es la ficha de escritura de P6 para Mercado Libre; la de Amazon llega en
-  P7.
+- `/promociones` es la ficha de escritura de P6 para Mercado Libre y de P7 para el precio
+  rebajado de Amazon. «Salir» de Amazon quita todas las ventanas del producto, también las
+  de Seller Central.

@@ -2,7 +2,7 @@
 {% block estilos %}
 <link rel="stylesheet" href="/static/css/promociones.css?v={{ asset_version }}">
 {% endblock %}
-{% block subtitulo_pagina %}Invitaciones y descuentos con lo que cuesta cada uno{% if plataforma == 'meli' %} · aplica o sal con tu clic{% else %} · solo lectura{% endif %}{% endblock %}
+{% block subtitulo_pagina %}Invitaciones y descuentos con lo que cuesta cada uno · aplica o sal con tu clic{% endblock %}
 
 {% block contenido %}
 {% macro chip_veredicto(ev) -%}
@@ -74,6 +74,46 @@
   {% else %}
   <p class="leyenda" id="promos-modo-encendido">Modo encendido: Aplicar se habilita con un precio dentro del rango de la invitación. Salir sigue habilitado.</p>
   {% endif %}
+  <p id="promos-write-resultado" role="status" aria-live="polite" class="leyenda"></p>
+</section>
+{% elif plataforma in ('amazon_mx', 'amazon_us') %}
+<section class="promos-escritura superficie" aria-label="Escribir en Amazon" data-modo-escritura="{{ escritura.modo }}">
+  <h2>Escribir en Amazon</h2>
+  <p>Aplicar pone un precio rebajado entre la fecha de inicio y la de fin. Salir lo quita y es la reversa que siempre está disponible.</p>
+  <p class="leyenda">Salir quita todas las ventanas del producto, también las que hayas puesto en Seller Central. Sin el token de escritura no se manda nada: el token viaja solo en la cabecera, nunca en la dirección.</p>
+  <label>Token de escritura
+    <input id="promos-token" type="password" autocomplete="off" spellcheck="false">
+  </label>
+  {% if escritura.modo == 'off' %}
+  <p class="aviso" id="promos-modo-apagado">Modo apagado: Aplicar está deshabilitado con el modo apagado. Salir sigue habilitado.</p>
+  {% else %}
+  <p class="leyenda" id="promos-modo-encendido">Modo encendido: Aplicar se habilita con un precio rebajado y sus fechas. Salir sigue habilitado.</p>
+  {% endif %}
+  <form id="promos-amazon-form" class="promos-simulador-form promo-amazon-form"
+        data-endpoint-aplicar="{{ escritura.endpoint }}/{{ plataforma }}/precio-rebajado"
+        data-endpoint-salir="{{ escritura.endpoint }}/{{ plataforma }}/precio-rebajado/salir">
+    <label>Producto
+      <select id="promos-amazon-producto" name="producto">
+        <option value="">Elige un producto</option>
+        {% for p in datos.productos %}
+        <option value="{{ p.sku }}" data-precio-lista="{{ p.precio_lista or '' }}">{{ p.nombre }}{% if p.sku %} · {{ p.sku }}{% endif %}{% if p.precio_lista %} · hoy {{ p.precio_lista | dinero_miles_ui }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Precio rebajado
+      <input id="promos-amazon-precio" name="precio_rebajado" type="number" step="0.01" min="0.01" inputmode="decimal">
+    </label>
+    <label>Inicio
+      <input id="promos-amazon-inicio" name="inicio" type="datetime-local">
+    </label>
+    <label>Fin
+      <input id="promos-amazon-fin" name="fin" type="datetime-local">
+    </label>
+    <button type="submit" data-accion-aplicar
+            {% if escritura.modo != 'live' %}disabled aria-describedby="promos-modo-apagado"{% endif %}>Aplicar</button>
+    <button type="button" data-accion-salir>Salir</button>
+  </form>
+  <p class="leyenda" id="promos-salir-aviso">Salir quita el precio rebajado de este producto, también el que hayas puesto en Seller Central.</p>
   <p id="promos-write-resultado" role="status" aria-live="polite" class="leyenda"></p>
 </section>
 {% endif %}
