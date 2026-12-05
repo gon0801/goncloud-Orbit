@@ -211,6 +211,27 @@ def _oferta(
     )
 
 
+def _resultados(pagina: Mapping[str, object], path: str) -> list[dict]:
+    """`results` de una pagina; `None` con `paging.total == 0` es lista vacia.
+
+    Mercado Libre responde `{"results": null, "paging": {"total": 0}}` en
+    promociones validas sin articulos (P-MLM18011020 SMART y P-MLM18013026
+    PRICE_MATCHING, produccion 2026-12-05). Cualquier otra forma con `results`
+    nulo (paging ausente/no-dict o `total` distinto de cero o booleano) o de
+    otro tipo sigue siendo contrato roto.
+    """
+    resultados = pagina.get("results")
+    if isinstance(resultados, list):
+        return resultados
+    if resultados is None:
+        paging = pagina.get("paging")
+        if isinstance(paging, dict):
+            total = paging.get("total")
+            if not isinstance(total, bool) and total == 0:
+                return []
+    raise PromosError(f"contrato roto en {path}: sin lista results")
+
+
 class LectorMeli:
     """Las tres lecturas con su politica de reintentos y de fallos."""
 
@@ -303,9 +324,7 @@ class LectorMeli:
                 path,
                 {"app_version": "v2", "limit": LIMITE_PAGINA, "offset": offset},
             )
-            resultados = pagina.get("results")
-            if not isinstance(resultados, list):
-                raise PromosError(f"contrato roto en {path}: sin lista results")
+            resultados = _resultados(pagina, path)
             if any(not isinstance(fila, dict) for fila in resultados):
                 raise PromosError(f"contrato roto en {path}: resultado no-objeto")
             paging = pagina.get("paging")
@@ -348,9 +367,7 @@ class LectorMeli:
         }
         for _ in range(self._max_paginas):
             pagina = self._dict(path, params)
-            resultados = pagina.get("results")
-            if not isinstance(resultados, list):
-                raise PromosError(f"contrato roto en {path}: sin lista results")
+            resultados = _resultados(pagina, path)
             if any(not isinstance(fila, dict) for fila in resultados):
                 raise PromosError(f"contrato roto en {path}: resultado no-objeto")
             filas.extend(resultados)
