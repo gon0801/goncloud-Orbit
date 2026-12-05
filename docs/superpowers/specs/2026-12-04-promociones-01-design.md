@@ -30,14 +30,14 @@ Antecedente: AUTO-08 concluyó que los descuentos que pagó David (10 a 19 %, ma
 | Hecho | Dato |
 |---|---|
 | Promociones abiertas en Mercado Libre | 4: `DEAL` «Descuentos Navideños» (se acepta hasta el 2027-01-05 23:59, hora de México), `LIGHTNING` (relámpago), `SMART` «Crece tus ventas» y `PRICE_MATCHING` «Ajuste ganador» (las dos hasta el 2027-03-03) |
-| Publicaciones invitadas | Por promoción: 71 a DEAL y 29 a relámpago; 0 a SMART y 0 a PRICE_MATCHING (las co-fondeadas automáticas). Por publicación, sobre las 71 activas: 71 DEAL, **32** relámpago y 71 `PRICE_DISCOUNT` |
+| Publicaciones invitadas | Por promoción: 70 a DEAL (71 en la primera sonda del mismo día; Mercado Libre sacó una) y 29 a relámpago; 0 a SMART y 0 a PRICE_MATCHING (las co-fondeadas automáticas). Por publicación, sobre las 71 activas: 70 DEAL, **32** relámpago y 71 `PRICE_DISCOUNT` |
 | Las dos lecturas | 3 publicaciones salen como candidatas a relámpago solo en la lectura por publicación. En los 29 relámpagos comunes el `ref_id` es **el mismo** en las dos lecturas. La lectura por publicación devuelve una **lista** |
 | `PRICE_DISCOUNT` | Aparece como `candidate` en las 71 publicaciones activas. Es el descuento propio, siempre disponible: no es una invitación |
 | Quién paga lo de hoy | **David, el 100 %**. Ninguna fila trae `meli_percentage` |
 | Rangos de Mercado Libre | DEAL: de 5 % (mínimo) a 60–80 % según la publicación; sugiere de 10 a 20 %. Relámpago: de 10 % a 80 %, sugiere 15 % y pide un stock mínimo de 5 piezas |
 | Promociones corriendo hoy en Mercado Libre | Ninguna: `original_price` es nulo en las 71 activas |
 | Evaluación con el precio sugerido | DEAL pide vender de 14 a 43 % más para ganar lo mismo; relámpago, de 24 a 61 % más. Ejemplo: SET-CAR-AZU-CEN-PLA (101 piezas en 180 días) pasa de 1,189 a 980, gana 638.80 → 489.48 por pieza y necesita **31 % más** |
-| Evaluación con el descuento mínimo | DEAL al 5 % pide de 6 a 14 % más: 63 de 71 quedan en 10 % o menos. Relámpago al 10 % pide de 15 a 34 % más |
+| Evaluación con el descuento mínimo | DEAL al 5 % pide de 6 a 14 % más: 62 de 70 quedan en 10 % o menos. Relámpago al 10 % pide de 15 a 34 % más |
 | Si Mercado Libre pusiera la mitad | El mismo DEAL pide 13.2 % más (si el reembolso paga comisión e impuestos) o 7.5 % (si llega limpio). No está comprobado (sección 11) |
 | Amazon, conexión de promociones | La v2025-12-01 responde 200 en MX y US con los permisos actuales: **0 promociones** en cualquier estado. Solo tiene 3 GET: **no hay forma de crear, cambiar ni cancelar** cupones u ofertas (modelo oficial `promotions_2025-12-01.json`) |
 | Amazon, precios rebajados en Listings | De 428 publicaciones legibles, **21 traen `discounted_price`** (8 MX, 13 US), **todos vencidos**: los pusieron entre 2023-10 y 2024-07. Hoy no hay ninguno vigente ni programado. Esta conexión no los ve como promoción |
@@ -166,7 +166,7 @@ El lector nuevo:
 - Rechaza un estado distinto de `disponible` o una fila de más de 48 h, como `HORAS_MARGEN` de MELI ADS.
 - Usa la columna `fee_variable`, que en Amazon ya incluye el multiplicador de IVA de 1.16 (`app/estimacion_siembra.py:521`). Las piezas de `componentes` no lo traen.
 
-**Reglas** (el prototipo las ejecuta tal cual):
+**Reglas.** El prototipo ejecuta las de la cuenta: quién paga (incluido `plataforma` = 100 %), precio de lista, pérdida de hoy, umbral de $299, desfase contra la lista, ganancia, reembolso y veredicto. La edad de 48 h y el desfase contra un precio promocional activo los cubre el lector y no se ejercitan con la foto de hoy, porque es del día y no hay promociones activas:
 - Devuelve `sin_datos`, con su motivo, cuando:
   - no hay cuenta o la cuenta tiene más de 48 h;
   - falta el precio de lista o es 0 o menos;
@@ -215,7 +215,7 @@ CREATE VIEW v_promo_vigente AS ...;  -- filas de la ÚLTIMA corrida ok=true por 
                                      -- sin ofertas con fin pasado; la edad sale de ingest_run
 ```
 
-Son unas 270 filas por día en Mercado Libre: 100 por promoción y 174 por publicación (medido). Las fotos son la historia que AUTO-08 no tuvo.
+Son unas 270 filas por día en Mercado Libre: 99 por promoción y 173 por publicación (medido). Las fotos son la historia que AUTO-08 no tuvo.
 
 ### 6.4 Lectura de cada plataforma
 
@@ -249,8 +249,9 @@ ALTER TABLE meli_publicacion_observation
   ADD COLUMN precio_original money_amount,
   ADD COLUMN precio_original_estado text
     CHECK (precio_original_estado IN ('ninguno','con_original','ilegible')),   -- NULL = fila anterior a 0108
-  ADD CHECK (precio_original IS NULL OR (precio_original > 0 AND precio_original_estado = 'con_original'));
-  -- la moneda es la de `moneda`, la misma del item
+  ADD CHECK (precio_original IS NULL OR (precio_original > 0 AND precio_original_estado = 'con_original'
+                                        AND moneda IS NOT NULL));
+  -- la moneda es la de `moneda`, la misma del item; un monto sin moneda no entra (Regla 4)
 
 ALTER TABLE spapi_listing_estado_observation
   ADD COLUMN our_price money_amount, ADD COLUMN our_price_currency currency,
@@ -404,7 +405,7 @@ La v1 son los bloques 0 a 3 y no escribe nada en ninguna plataforma. La v2 son l
 
 ## 13. Decisiones de David (tomadas el 2026-12-04)
 
-1. **Umbral de «te cuesta poco»: 10 %.** Con 10 %, hoy saldrían «te cuesta poco» 63 de 71 invitaciones de DEAL al 5 % mínimo, y ninguna al precio sugerido. Es apetito de riesgo, no evidencia: AUTO-08 no vio aumento medible con descuentos de 10 a 19 %.
+1. **Umbral de «te cuesta poco»: 10 %.** Con 10 %, hoy saldrían «te cuesta poco» 62 de 70 invitaciones de DEAL al 5 % mínimo, y ninguna al precio sugerido. Es apetito de riesgo, no evidencia: AUTO-08 no vio aumento medible con descuentos de 10 a 19 %.
 2. **v2 desde Orbit: sí.** Orbit acepta y sale de promociones de Mercado Libre con el clic de David (bloques 5 y 6), y pone y quita precios rebajados con fechas en Amazon (bloque 7). Los cupones y ofertas de Amazon se siguen creando en Seller Central, porque no hay API.
 3. **Avisos por Telegram: no.** Se quitan el bloque 4 y la tabla `promo_aviso`.
 4. **Cargo de cupón u oferta de Amazon para el simulador** (sin respuesta; queda el comportamiento propuesto): el primero que se cree queda leído por la API. Hasta entonces, el simulador pide el monto.
@@ -425,7 +426,7 @@ La v1 son los bloques 0 a 3 y no escribe nada en ninguna plataforma. La v2 son l
 | 1 | 8 | P1 | Regla 4, TRUNCATE, GRANTs, avisos sin estado | Sí | Sección 6.3; `promo_aviso` (quitada después por la decisión 3) |
 | 1 | 9 | P1 | `updateDateAfter`, 5xx de Amazon, `Retry-After`, modo, doble clic, carrera | Sí | Secciones 6.4, 8 y 10 |
 | 1 | 10–11 | P2 | `get_lista`; números; horario; `sanear` | Sí | Secciones 2, 4, 6.3 y 6.4 |
-| 2 | 1 | P1 | UNIQUE sin `fuente`; `ref_id` entre lecturas; `PRICE_DISCOUNT` como invitación | Sí; `ref_id` igual en 29 de 29 (sonda nueva) | `fuente` en UNIQUE; `es_invitacion`; aviso al descuento mínimo |
+| 2 | 1 | P1 | UNIQUE sin `fuente`; `ref_id` entre lecturas; `PRICE_DISCOUNT` como invitación | Sí; `ref_id` igual en 29 de 29 (sonda nueva) | `fuente` en UNIQUE; `es_invitacion` |
 | 2 | 2 | P1 | `leer_cuenta` caduca a las 6 h; desfase con promo activa; `paga=plataforma` | Sí (`estimacion_insumos.py:41`, `estimacion_reader.py:124-136`) | `leer_cuentas_para_promos` (48 h); desfase contra lista o promo; plataforma = 100 % |
 | 2 | 3 | P1 | Descuento programado; huérfanas por `precio_vivo`; el O en el cierre | Sí (`cambios.py:577`) | `vigente_o_futuro`; `estado_vivo` en huérfanas; `lista_obs` sin O; ventana de Listings en Amazon |
 | 2 | 4 | P1 | Tabla mal nombrada; Regla 4; ventanas múltiples; `ilegible`; corte agnóstico; aserción | Sí (`spapi_listing_estado_observation`, 0035) | Migración 0108 en la sección 7; señal por `Vitrina`; aserción corregida |

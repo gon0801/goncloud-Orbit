@@ -42,7 +42,12 @@ def evaluar(tipo: str, lista: Decimal | None, precio_promo: Decimal, plataforma_
         return "sin_datos", {"motivo": f"tipo {tipo} sin regla de quien paga"}
     if paga == "compartido" and plataforma_pct is None:
         return "sin_datos", {"motivo": "co-fondeada sin porcentaje"}
-    pct = (plataforma_pct or Decimal(0)) / 100 if paga == "compartido" else Decimal(0)
+    if paga == "plataforma":
+        pct = (plataforma_pct if plataforma_pct is not None else Decimal(100)) / 100
+    elif paga == "compartido":
+        pct = plataforma_pct / 100
+    else:
+        pct = Decimal(0)
     if m is None or m["estado"] != "disponible" or m["precio"] is None or m["costo"] is None:
         return "sin_datos", {"motivo": "sin cuenta S4 disponible"}
     if lista is None or lista <= 0:
