@@ -118,7 +118,13 @@ def _siembra_amazon(conn) -> int:
     return lid
 
 
-def _accion_efectiva(conn, *, accion: str = "aceptar", externo: str = "MLM1") -> int:
+def _accion_efectiva(
+    conn,
+    *,
+    accion: str = "aceptar",
+    externo: str = "MLM1",
+    estado: str = "aceptada",
+) -> int:
     pid = int(
         conn.execute(
             "INSERT INTO promo_accion"
@@ -137,10 +143,19 @@ def _accion_efectiva(conn, *, accion: str = "aceptar", externo: str = "MLM1") ->
         ).fetchone()[0]
     )
     conn.execute(
-        "UPDATE promo_accion SET estado = 'aceptada', acuse = '{}'::jsonb, sellada_en = %s"
-        " WHERE id = %s",
-        (HACE_1H, pid),
+        "UPDATE promo_accion SET estado = %s, acuse = '{}'::jsonb, sellada_en = %s WHERE id = %s",
+        (estado, HACE_1H, pid),
     )
+    if estado == "aceptada":
+        # Espejo de `_SQL_SUPERA_CONTRARIA` en `_sella`: la accion contraria
+        # anterior queda superada al sellar una aceptada nueva.
+        conn.execute(
+            "UPDATE promo_accion SET estado = 'superada'"
+            " WHERE platform = 'meli' AND promo_ref = 'P-MELI-DEAL' AND clave_oferta = ''"
+            "   AND externo = %s AND accion <> %s"
+            "   AND estado IN ('aceptada', 'enviada_sin_acuse') AND id <> %s",
+            (externo, accion, pid),
+        )
     return pid
 
 
@@ -220,7 +235,29 @@ def test_invitacion_aceptada_muestra_salir(base):
     assert 'data-accion="aplicar"' not in html
 
 
-def test_invitacion_con_salir_posterior_vuelve_a_aplicar(base):
+def test_invitacion_con_salir_sin_acuse_sigue_ofreciendo_salir(base):
+    """A9 no esconde el reintento de Salir que A4 deja abierto (P2 review).
+
+    El `aceptar` sigue `aceptada`; la `salir` quedo `enviada_sin_acuse` (5xx o
+    timeout). La invitacion debe seguir mostrando «Salir», no un «Aplicar» que
+    responde 409 por el indice unico.
+    """
+    conn, api = base
+    _config(conn)
+    _siembra_meli(conn)
+    _accion_efectiva(conn, accion="aceptar")
+    _accion_efectiva(conn, accion="salir", estado="enviada_sin_acuse")
+    datos = carga_promociones(conn, "meli", ahora=AHORA)
+    fila = datos["invitaciones"][0]["ofertas"][0]
+    assert fila["aplicada_esperando"] is True
+    html = api.get("/promociones").text
+    assert "Aplicada, esperando confirmación." in html
+    assert 'data-accion="salir"' in html
+    assert 'data-accion="aplicar"' not in html
+
+
+def test_invitacion_con_salir_aceptado_vuelve_a_aplicar(base):
+    """Una `salir` sellada `aceptada` supera el `aceptar` (flujo real)."""
     conn, api = base
     _config(conn)
     _siembra_meli(conn)

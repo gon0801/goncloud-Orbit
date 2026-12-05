@@ -72,9 +72,14 @@ _SQL_NOMBRES = (
     " FROM listing l JOIN product p ON p.id = l.product_id"
     " WHERE l.id = ANY(%s)"
 )
-_SQL_ACCIONES_EFECTIVAS = (
-    "SELECT id, promo_ref, clave_oferta, externo, accion FROM promo_accion"
-    " WHERE platform = %s AND estado IN ('aceptada', 'enviada_sin_acuse')"
+# A9: solo los `aceptar` efectivos. Una `salir` `aceptada` ya marco el
+# `aceptar` como `superada` (`_SQL_SUPERA_CONTRARIA`), asi que no aparece; una
+# `salir` `enviada_sin_acuse` NO debe esconder el boton porque A4 permite
+# reintentarla.
+_SQL_ACEPTAR_EFECTIVO = (
+    "SELECT promo_ref, clave_oferta, externo FROM promo_accion"
+    " WHERE platform = %s AND accion = 'aceptar'"
+    "   AND estado IN ('aceptada', 'enviada_sin_acuse')"
     " ORDER BY id"
 )
 _SQL_PRODUCTOS = (
@@ -306,15 +311,10 @@ def carga_promociones(
     else:
         claves_ref = sorted({str(fila[2]) for fila in filas_productos if fila[2]})
     referencias = precios_de_referencia(conn, plataforma, claves_ref, ahora)
-    acciones_meli: dict[tuple[str, str, str], tuple[int, str]] = {}
+    aceptadas_efectivas: set[tuple[str, str, str]] = set()
     if plataforma == "meli":
-        for accion_id, promo_ref, clave, externo, accion in conn.execute(
-            _SQL_ACCIONES_EFECTIVAS, (plataforma,)
-        ):
-            acciones_meli[(str(promo_ref), str(clave or ""), str(externo))] = (
-                int(accion_id),
-                str(accion),
-            )
+        for promo_ref, clave, externo in conn.execute(_SQL_ACEPTAR_EFECTIVO, (plataforma,)):
+            aceptadas_efectivas.add((str(promo_ref), str(clave or ""), str(externo)))
 
     invitaciones = []
     for grupo in _promociones(ofertas):
@@ -345,12 +345,11 @@ def carga_promociones(
                     ),
                     "se_puede_aplicar": oferta.tipo.se_puede_aplicar,
                     "aplicada_esperando": (
-                        acciones_meli.get(
-                            (oferta.promo_ref, oferta.clave_oferta, oferta.externo),
-                            (0, ""),
-                        )[1]
-                        == "aceptar"
-                    ),
+                        oferta.promo_ref,
+                        oferta.clave_oferta,
+                        oferta.externo,
+                    )
+                    in aceptadas_efectivas,
                     "evaluacion_sugerido": _evaluar(
                         oferta,
                         base,

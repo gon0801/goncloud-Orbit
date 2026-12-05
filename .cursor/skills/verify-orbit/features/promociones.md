@@ -64,7 +64,9 @@ El simulador pide su cuenta por `GET`.
     observación). El resultado se pinta en `#promos-write-resultado`.
   - Una invitación con un `aceptar` en `aceptada` o `enviada_sin_acuse` sin un `salir`
     posterior efectivo muestra «Aplicada, esperando confirmación.» y el botón «Salir» en
-    lugar de «Aplicar» (A9).
+    lugar de «Aplicar» (A9). Si el último «Salir» quedó `enviada_sin_acuse`, sigue
+    mostrando «Salir» para reintentarlo (A4); solo una `salir` sellada `aceptada` (que ya
+    superó el `aceptar`) devuelve la invitación a «Aplicar».
 - `promociones-escritura-amazon` `section.promos-escritura[data-modo-escritura]` solo en
   Amazon MX y US (P7): el mismo `input#promos-token` (`x-orbit-token`) y el formulario
   `form#promos-amazon-form` con `select#promos-amazon-producto` (la misma cuenta del
