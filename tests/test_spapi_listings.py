@@ -14,6 +14,7 @@ import os
 import socket
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -26,11 +27,19 @@ from app.spapi.client import SpapiClient
 ROOT = Path(__file__).resolve().parents[1]
 ORDEN = (
     "0001_initial.sql",
+    "0028_estimacion_venta.sql",
     "0033_ingest_run_llamadas.sql",
     "0034_ingest_run_llamadas_grant.sql",
     "0035_spapi_listings_inventario.sql",
     "0036_ingest_run_platform.sql",
     "0037_ingest_run_salud_idx.sql",
+    # PROMOCIONES 01 P1: la 0108 altera las dos observaciones, y las columnas
+    # de `meli_publicacion_observation` nacen en la cadena de precio 02.
+    "0039_precio.sql",
+    "0047_familias.sql",
+    "0053_precio02_canal_meli.sql",
+    "0054_precio02_base.sql",
+    "0108_promociones01_lista.sql",
 )  # A.5: el sello escribe platform
 
 AHORA = datetime(2026, 9, 9, 12, 0, 0, tzinfo=UTC)
@@ -409,6 +418,70 @@ def test_listing_intacto_tras_ambas_ingestas():
             " listing_price, price_currency FROM listing ORDER BY id"
         ).fetchall()
         assert antes == despues
+
+
+@_skip_db
+def test_pase_guarda_our_price_y_las_ventanas_de_la_entrada_all():
+    """PROMOCIONES 01 P1: our_price con moneda y ventanas normalizadas (0108).
+
+    La entrada `B2B` se ignora: solo manda `ALL` del marketplace. Los montos
+    de la ventana se guardan como TEXTO en el jsonb (regla 4: ningun float).
+    """
+    llamadas: list = []
+    cuerpo = _cuerpo_listings([_summary()], sku="SKU-A4-1")
+    cuerpo["attributes"] = {
+        "purchasable_offer": [
+            {
+                "audience": "B2B",
+                "marketplace_id": MID_MX,
+                "currency": "MXN",
+                "our_price": [{"schedule": [{"value_with_tax": 1000.0}]}],
+            },
+            {
+                "audience": "ALL",
+                "marketplace_id": MID_MX,
+                "currency": "MXN",
+                "our_price": [{"schedule": [{"value_with_tax": 1295.86}]}],
+                "discounted_price": [
+                    {
+                        "schedule": [
+                            {
+                                "start_at": "2024-03-19T06:00:00Z",
+                                "end_at": "2024-03-21T06:00:00Z",
+                                "value_with_tax": 688.0,
+                            },
+                            {
+                                "start_at": "2026-12-01T06:00:00Z",
+                                "end_at": "2027-01-01T06:00:00Z",
+                                "value_with_tax": 980.0,
+                            },
+                        ]
+                    }
+                ],
+            },
+        ]
+    }
+    cliente = SpapiClient(
+        credentials=CRED,
+        transport=httpx.MockTransport(_handler_pase({"SKU-A4-1": cuerpo}, llamadas)),
+        sleep=lambda _s: None,
+        clock=lambda: 1000.0,
+    )
+    with db_listings() as conn:
+        _sembrar_universo(conn, [("amazon_mx", "SKU-A4-1", "B0TEST0001")])
+        listings.ejecutar_ingesta(conn, cliente, platform="amazon_mx", ahora=AHORA)
+        assert llamadas[0].url.params.get("includedData") == "summaries,attributes"
+        fila = conn.execute(
+            "SELECT our_price, our_price_currency, descuentos, descuento_estado"
+            " FROM spapi_listing_estado_observation WHERE seller_sku = 'SKU-A4-1'"
+        ).fetchone()
+    assert fila[0] == Decimal("1295.86")
+    assert isinstance(fila[0], Decimal)
+    assert fila[1] == "MXN"
+    assert fila[3] == "vigente_o_futuro"
+    assert [v["value_with_tax"] for v in fila[2]] == ["688.0", "980.0"]
+    assert all(isinstance(v["value_with_tax"], str) for v in fila[2])
+    assert [v["currency"] for v in fila[2]] == ["MXN", "MXN"]
 
 
 def test_cli_sin_dsn_falla_cerrado(monkeypatch):

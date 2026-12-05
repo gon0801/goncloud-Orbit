@@ -136,8 +136,14 @@ def llamar_json_spapi(
     fuente: str,
     clave: str,
     error_cls: type[Exception],
+    parse_float: Callable[[str], Any] | None = None,
 ) -> Any:
-    """GET con limitador + verificacion de status 200 + saneamiento JSON."""
+    """GET con limitador + verificacion de status 200 + saneamiento JSON.
+
+    `parse_float` se pasa tal cual a `resp.json()`; sin el, el comportamiento
+    es el de siempre (floats de la libreria). Solo Listings pasa `Decimal`
+    para no perder precision en un monto (PROMOCIONES 01, regla 4).
+    """
     resp = client.get(path, params=params, limitador=cubo)
     if resp.status_code != 200:
         try:
@@ -145,8 +151,11 @@ def llamar_json_spapi(
         except ValueError:
             cuerpo_err = None
         raise FalloHttp(fuente, clave, resp.status_code, cuerpo=cuerpo_err)
+    extra: dict[str, Any] = {}
+    if parse_float is not None:
+        extra["parse_float"] = parse_float
     try:
-        return sanear(resp.json(), fuente)
+        return sanear(resp.json(**extra), fuente)
     except ValueError:
         raise error_cls(f"{fuente} {clave} respuesta no JSON") from None
 

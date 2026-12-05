@@ -10,6 +10,14 @@ que calza con el marketplaceId; sin summary = fila no escrita). `status`
 se guarda TEXT tal cual (lista oficial OPEN/CLOSED/etc., sin enum
 inventado).
 
+PROMOCIONES 01 (0108): el pase pide tambien `attributes` y guarda
+`our_price` con su moneda y las ventanas de `discounted_price` de la
+entrada `ALL` del mercado, con `descuento_estado` (`ninguno`,
+`solo_vencidos`, `vigente_o_futuro`, `ilegible`). El JSON se parsea con
+`parse_float=Decimal` (regla 4: ningun float en un monto). Si `attributes`
+no se puede leer, la fila se escribe igual con `ilegible`: el SKU no sale
+del universo canonico.
+
 Transacciones y fallos (patron pricing F1/F2): una transaccion por SKU,
 error por SKU (404/403/5xx) = skip contado y la corrida sigue; racha de
 fallos aborta con el mismo criterio de _vigilar_umbral.
@@ -26,15 +34,15 @@ import logging
 import time
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import psycopg
+from psycopg.types.json import Json
 
 from app.redaction import install_scrub_filter
 from app.spapi._ingesta import (
-    AvanceEntidad as _Avance,
-)
-from app.spapi._ingesta import (
+    MONEDAS_SPAPI,
     abrir_run_spapi,
     ejecutar_cli_spapi,
     ejecutar_con_politica_f2,
@@ -44,6 +52,9 @@ from app.spapi._ingesta import (
     sellar_spapi,
     texto_limpio,
     vigilar_umbral,
+)
+from app.spapi._ingesta import (
+    AvanceEntidad as _Avance,
 )
 from app.spapi.client import (
     MERCADOS,
@@ -73,10 +84,14 @@ _SQL_UNIVERSO = (
 _SQL_INSERTAR = """
 INSERT INTO spapi_listing_estado_observation
     (seller_sku, asin, platform, status, product_type,
-     last_updated_date, api_version, observed_at, ingest_run_id)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+     last_updated_date, api_version, observed_at, ingest_run_id,
+     our_price, our_price_currency, descuentos, descuento_estado)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (seller_sku, platform, observed_at) DO NOTHING
 """
+
+# Tope de cordura de un monto SP-API (mismo criterio que _ingesta).
+_MAX_MONTO = Decimal(10) ** 10
 
 
 class EstadoOmitido(Exception):
@@ -98,6 +113,10 @@ class EstadoParseado:
     status: str | None
     product_type: str | None
     last_updated_date: datetime.datetime | None
+    our_price: Decimal | None
+    our_price_currency: str | None
+    descuentos: list[dict] | None
+    descuento_estado: str
 
 
 @dataclass(frozen=True)
@@ -142,11 +161,193 @@ def _parsear_tiempo(valor: Any) -> datetime.datetime | None:
     return momento.astimezone(datetime.UTC)
 
 
-def parsear_estado(sku: str, cuerpo: Any, *, marketplace_id: str) -> EstadoParseado:
+def _moneda_valida(valor: Any) -> str | None:
+    """Moneda de SP-API que el esquema admite (MXN/USD); si no, None."""
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip()
+    return limpio if limpio in MONEDAS_SPAPI else None
+
+
+def _monto(valor: Any) -> Decimal | None:
+    """Decimal de un monto del JSON (con `parse_float=Decimal` ya viene asi).
+
+    Nunca un float en el camino: un `float` solo se convierte via `str`, que
+    conserva lo que Amazon mando. Fuera de rango = None (regla 3).
+    """
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, Decimal):
+        monto = valor
+    elif isinstance(valor, (int, float, str)):
+        try:
+            monto = Decimal(str(valor))
+        except (InvalidOperation, ValueError):
+            return None
+    else:
+        return None
+    if not monto.is_finite() or abs(monto) >= _MAX_MONTO:
+        return None
+    return monto
+
+
+def _instante(valor: Any) -> tuple[datetime.datetime | None, bool]:
+    """(instante UTC, legible). Ausente/NULL = (None, True): ventana abierta."""
+    if valor is None:
+        return None, True
+    if not isinstance(valor, str) or not valor.strip():
+        return None, False
+    texto = valor.strip()
+    iso = texto[:-1] + "+00:00" if texto.endswith("Z") else texto
+    try:
+        momento = datetime.datetime.fromisoformat(iso)
+    except ValueError:
+        return None, False
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=datetime.UTC)
+    return momento.astimezone(datetime.UTC), True
+
+
+def _entrada_all(attributes: Any) -> tuple[dict | None, bool]:
+    """Entrada `ALL` del mercado dentro de `purchasable_offer` (E/0.3).
+
+    `attributes` ausente o de otra forma = no se pudo leer (`ilegible`): la
+    fila se escribe igual y el SKU no sale del universo. Una entrada `ALL`
+    valida sin `purchasable_offer` (7 SKUs `DISCOVERABLE` en la sonda del
+    2026-12-04) si es `ninguno`: no hay descuento que leer.
+    """
+    if not isinstance(attributes, dict):
+        return None, False
+    oferta = attributes.get("purchasable_offer")
+    if oferta is None:
+        return None, True
+    if not isinstance(oferta, list):
+        return None, False
+    for entrada in oferta:
+        if isinstance(entrada, dict) and entrada.get("audience") == "ALL":
+            return entrada, True
+    return None, True
+
+
+def _ventanas(
+    entrada: dict, moneda: str | None
+) -> tuple[list[tuple[datetime.datetime | None, dict]] | None, bool]:
+    """Ventanas de `discounted_price` normalizadas y su fin (para el estado).
+
+    Forma normalizada (jsonb): `[{start_at, end_at, value_with_tax, currency}]`.
+    `value_with_tax` va como TEXTO: un numero JSON volveria a float y la regla
+    4 prohibe floats en un monto.
+    """
+    crudo = entrada.get("discounted_price")
+    if crudo is None:
+        return None, True
+    if not isinstance(crudo, list):
+        return None, False
+    ventanas: list[tuple[datetime.datetime | None, dict]] = []
+    for bloque in crudo:
+        if not isinstance(bloque, dict):
+            return None, False
+        horarios = bloque.get("schedule")
+        if horarios is None:
+            continue
+        if not isinstance(horarios, list):
+            return None, False
+        for tramo in horarios:
+            if not isinstance(tramo, dict):
+                return None, False
+            monto = _monto(tramo.get("value_with_tax"))
+            if monto is None or monto <= 0:
+                return None, False
+            inicio, inicio_ok = _instante(tramo.get("start_at"))
+            fin, fin_ok = _instante(tramo.get("end_at"))
+            if not inicio_ok or not fin_ok:
+                return None, False
+            ventanas.append(
+                (
+                    fin,
+                    {
+                        "start_at": inicio.isoformat() if inicio is not None else None,
+                        "end_at": fin.isoformat() if fin is not None else None,
+                        "value_with_tax": str(monto),
+                        "currency": moneda,
+                    },
+                )
+            )
+    return ventanas, True
+
+
+def parsear_descuento(
+    attributes: Any, *, ahora: datetime.datetime
+) -> tuple[list[dict] | None, str]:
+    """(ventanas normalizadas, `descuento_estado`) de la entrada ALL.
+
+    `vigente_o_futuro` cubre la ventana vigente, la programada y la que no
+    trae `end_at` (sin fin, no se puede probar que termino). Una ventana sin
+    `start_at` sigue siendo legible: el fin es lo que decide el estado.
+    """
+    entrada, legible = _entrada_all(attributes)
+    if not legible:
+        return None, "ilegible"
+    if entrada is None:
+        return None, "ninguno"
+    moneda = _moneda_valida(entrada.get("currency"))
+    ventanas, ventanas_ok = _ventanas(entrada, moneda)
+    if not ventanas_ok:
+        return None, "ilegible"
+    if not ventanas:
+        return None, "ninguno"
+    estado = "solo_vencidos"
+    for fin, _ in ventanas:
+        if fin is None or fin >= ahora:
+            estado = "vigente_o_futuro"
+            break
+    return [ventana for _, ventana in ventanas], estado
+
+
+def parsear_our_price(attributes: Any) -> tuple[Decimal | None, str | None]:
+    """(precio de lista, moneda) de `our_price`; sin monto o sin moneda = None.
+
+    Un monto sin moneda no entra (regla 4): se guarda NULL en las dos
+    columnas, nunca un numero suelto.
+    """
+    entrada, legible = _entrada_all(attributes)
+    if not legible or entrada is None:
+        return None, None
+    moneda = _moneda_valida(entrada.get("currency"))
+    crudo = entrada.get("our_price")
+    if not isinstance(crudo, list):
+        return None, None
+    for bloque in crudo:
+        if not isinstance(bloque, dict):
+            continue
+        horarios = bloque.get("schedule")
+        if not isinstance(horarios, list):
+            continue
+        for tramo in horarios:
+            if not isinstance(tramo, dict):
+                continue
+            monto = _monto(tramo.get("value_with_tax"))
+            if monto is None or monto <= 0:
+                continue
+            if moneda is None:
+                return None, None
+            return monto, moneda
+    return None, None
+
+
+def parsear_estado(
+    sku: str,
+    cuerpo: Any,
+    *,
+    marketplace_id: str,
+    ahora: datetime.datetime | None = None,
+) -> EstadoParseado:
     """Normaliza el item de Listings al estado del marketplace pedido (E/0.3).
 
     Sin summaries, o sin summary de ese marketplace = EstadoOmitido
-    ("sin_summary"): la fila no se escribe.
+    ("sin_summary"): la fila no se escribe. `ahora` decide vigencia de las
+    ventanas de descuento y por defecto es el reloj; la ingesta le pasa su
+    `observed_at` para que la fila sea determinista.
     """
     cont = cuerpo if isinstance(cuerpo, dict) else None
     if cont is None:
@@ -162,12 +363,22 @@ def parsear_estado(sku: str, cuerpo: Any, *, marketplace_id: str) -> EstadoParse
     )
     if resumen is None:
         raise EstadoOmitido("sin_summary")
+    momento = ahora or datetime.datetime.now(datetime.UTC)
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=datetime.UTC)
+    attributes = cont.get("attributes")
+    our_price, our_price_currency = parsear_our_price(attributes)
+    descuentos, descuento_estado = parsear_descuento(attributes, ahora=momento)
     return EstadoParseado(
         seller_sku=sku,
         asin=_texto(resumen.get("asin")),
         status=_estado_texto(resumen.get("status")),
         product_type=_texto(resumen.get("productType")),
         last_updated_date=_parsear_tiempo(resumen.get("lastUpdatedDate")),
+        our_price=our_price,
+        our_price_currency=our_price_currency,
+        descuentos=descuentos,
+        descuento_estado=descuento_estado,
     )
 
 
@@ -185,6 +396,8 @@ def _llamar(client: SpapiClient, cubo: CuboTasa, *, path: str, params: dict, sku
         fuente="listings",
         clave=sku,
         error_cls=IngestaListingsError,
+        # Regla 4: el unico pase que parsea montos con Decimal.
+        parse_float=Decimal,
     )
 
 
@@ -226,6 +439,10 @@ def _fila_insert(
         API_VERSION,
         observed_at,
         run_id,
+        estado.our_price,
+        estado.our_price_currency,
+        Json(estado.descuentos) if estado.descuentos is not None else None,
+        estado.descuento_estado,
     )
 
 
@@ -259,10 +476,18 @@ def _procesar_sku(
             client,
             cubo,
             path=ruta,
-            params={"marketplaceIds": marketplace_id},
+            params={
+                "marketplaceIds": marketplace_id,
+                "includedData": "summaries,attributes",
+            },
             sku=sku,
         )
-        return parsear_estado(sku, cuerpo, marketplace_id=marketplace_id)
+        return parsear_estado(
+            sku,
+            cuerpo,
+            marketplace_id=marketplace_id,
+            ahora=momento,
+        )
 
     ok, estado = ejecutar_con_politica_f2(
         clave=sku,

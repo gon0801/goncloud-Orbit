@@ -64,8 +64,9 @@ _SQL_BAJA_TODOS = (
 _SQL_OBSERVA = """
 INSERT INTO meli_publicacion_observation
     (item_id, metric_date, observed_at, estado, precio, moneda, stock,
+     precio_original, precio_original_estado,
      tipo_publicacion, categoria_id, logistica, visitas, variantes, ingest_run_id)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 
@@ -87,6 +88,8 @@ class PlanItem:
     estado: str
     precio: Decimal | None
     moneda: str | None
+    precio_original: Decimal | None
+    precio_original_estado: str
     stock: int | None
     tipo: str | None
     categoria: str | None
@@ -171,6 +174,28 @@ def _precio_moneda(datos: dict) -> tuple[Decimal | None, str | None]:
     return precio, moneda
 
 
+def _precio_original(datos: dict, moneda: str | None) -> tuple[Decimal | None, str]:
+    """`original_price` del item y su estado (PROMOCIONES 01, 0108).
+
+    `ninguno`: el item no trae original_price (hoy todos los activos).
+    `con_original`: monto valido y positivo con la moneda del item; el monto
+    sin moneda no entra (regla 4) y por eso cae en `ilegible`.
+    `ilegible`: vino algo que no se puede leer como monto.
+    """
+    bruto = datos.get("original_price")
+    if bruto is None:
+        return None, "ninguno"
+    if isinstance(bruto, bool):
+        return None, "ilegible"
+    try:
+        monto = Decimal(str(bruto))
+    except (InvalidOperation, ValueError, TypeError):
+        return None, "ilegible"
+    if not monto.is_finite() or monto <= 0 or moneda is None:
+        return None, "ilegible"
+    return monto, "con_original"
+
+
 def _visitas(cliente: ClienteCatalogo, item_id: str) -> int | None:
     try:
         respuesta, _ = cliente.get(
@@ -215,6 +240,7 @@ def _fetch_item(cliente: ClienteCatalogo, item_id: str) -> PlanItem:
     else:
         stock = _entero_o_none(datos.get("available_quantity"))
     precio, moneda = _precio_moneda(datos)
+    precio_original, precio_original_estado = _precio_original(datos, moneda)
     envio = datos.get("shipping")
     logistica = _texto_o_none(envio.get("mode")) if isinstance(envio, dict) else None
     visitas = _visitas(cliente, item_id) if estado == "active" else None
@@ -223,6 +249,8 @@ def _fetch_item(cliente: ClienteCatalogo, item_id: str) -> PlanItem:
         estado=estado,
         precio=precio,
         moneda=moneda,
+        precio_original=precio_original,
+        precio_original_estado=precio_original_estado,
         stock=stock,
         tipo=_texto_o_none(datos.get("listing_type_id")),
         categoria=_texto_o_none(datos.get("category_id")),
@@ -271,6 +299,8 @@ def _observa(
             plan.precio,
             plan.moneda,
             plan.stock,
+            plan.precio_original,
+            plan.precio_original_estado,
             plan.tipo,
             plan.categoria,
             plan.logistica,

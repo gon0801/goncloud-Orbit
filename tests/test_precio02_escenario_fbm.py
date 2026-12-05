@@ -775,6 +775,8 @@ ORDEN_FILTRO = (
     "0053_precio02_canal_meli.sql",
     "0054_precio02_base.sql",
     "0055_precio02_escenario_exige.sql",
+    # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
+    "0108_promociones01_lista.sql",
 )
 
 EJEC = RAIZ / "docs" / "evidencia" / "repricing-02" / "ejecucion"

@@ -47,6 +47,8 @@ ORDEN59 = (
     "0058_precio02_decision_exige.sql",
     # ARREGLOS 01 J: /salud lee el acta de listado por plataforma (0051).
     "0051_ads_acta_listado.sql",
+    # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
+    "0108_promociones01_lista.sql",
 )
 
 _skip_sin_pg = pytest.mark.skipif(
@@ -90,6 +92,8 @@ def _db_nueva(*, omit=()):
             "0053_precio02_canal_meli.sql",
             "0054_precio02_base.sql",
             "0058_precio02_decision_exige.sql",
+            # PROMOCIONES 01 P1: la 0108 altera una tabla de la cadena 0054.
+            "0108_promociones01_lista.sql",
         }
     admin = psycopg.connect(dsn, autocommit=True)
     creada = False
