@@ -1,6 +1,7 @@
 # PROMOCIONES 01: ver las promociones de Mercado Libre y Amazon, calcular si convienen y aplicarlas con aprobación
 
-Estado: **diseño y prototipo, sin código de Orbit** (v6). **APROBADO por el relevo, sin P0/P1.** Lo revisó Gemini 4 Neon XHigh en modo adversarial y de solo lectura:
+Estado: **diseño y prototipo, sin código de Orbit** (v7). **APROBADO por el relevo, sin P0/P1.**
+**Decisiones de David del 2026-12-04** (sección 13): umbral 10 %; la v2 se aplica desde Orbit (Mercado Libre y precio rebajado de Amazon); sin avisos por Telegram. Por ahora no se implementa. Lo revisó Gemini 4 Neon XHigh en modo adversarial y de solo lectura:
 - **Ronda 1:** CAMBIOS REQUERIDOS, con 9 P1 y 2 P2.
 - **Ronda 2:** CAMBIOS REQUERIDOS, con 6 P1 y 1 P2.
 - **Ronda 3:** la v1 (bloques 0 a 4) queda **sin P0/P1**. Quedaron 2 P1 en la v2 (bloque 7 y `promo_accion`), corregidos en la sección 8 y pasados al relevo que pide la política de rondas.
@@ -75,7 +76,7 @@ Los choques C1 a C5 ya existen aunque este módulo no se construya: David puede 
 | Lectura de MeLi | `app/meli/client.py` | `get_lista` angosto (ruta `^/seller-promotions/items/MLM\d+$`, todos los elementos son objetos, actualiza `ultimo_estado` y `ultimo_retry_after`); `get()` sigue igual |
 | Lectura de Amazon | `app/spapi/client.py` | 3 rutas GET de promociones en `validar_get` |
 | Ingesta | `ingest_run` | Una corrida por plataforma y día |
-| Avisos | `app/notifica.py::envia_aviso` + `promo_aviso` | Una vez por oferta |
+| Avisos | — | No se usan (decisión 3) |
 | Configuración (v2) | `app/config_write.py` | Modo de la escritura de promociones |
 | Escritura (v2) | puerta nueva `MeliPromoWriteClient`; bloque 7: un PATCH `merge` propio por `write_client` (el cuerpo del motor no cambia) | Sección 8 |
 | Candados de arquitectura | `tests/test_arq_precio_m.py`, `tests/test_architecture.py` | Métodos de `ClienteMeli`; importadores de `write_client`; techos de tamaño de `app/etiquetas.py` (1115/1115) y `app/config_write.py` (948/948). Se actualizan a propósito, con su razón |
@@ -210,7 +211,6 @@ CREATE TABLE promo_observacion (            -- solo se agrega (prohibir_mutacion
   CHECK (precio_promo IS NULL OR estado IN ('activa','pendiente')),
   UNIQUE (ingest_run_id, platform, fuente, promo_ref, clave_oferta, externo)
 );
-CREATE TABLE promo_aviso (... PRIMARY KEY (platform, promo_ref, clave_oferta, externo));  -- sellado solo si envia_aviso devolvió True
 CREATE VIEW v_promo_vigente AS ...;  -- filas de la ÚLTIMA corrida ok=true por plataforma (filtro por ingest_run_id),
                                      -- sin ofertas con fin pasado; la edad sale de ingest_run
 ```
@@ -288,7 +288,7 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
   - Aceptar: `POST /seller-promotions/items/{id}?app_version=v2`, con el cuerpo de cada tipo en el registro.
   - Salir: `DELETE /seller-promotions/items/{id}`, con `promotion_type` y `promotion_id` en `params=` (la ruta sigue con `prohibir_query=True`).
   - Las rutas y los cuerpos se sellan en la sonda del bloque 5.
-- Amazon, precio rebajado con fechas: solo el bloque 7, que es una decisión aparte de David (decisión 2).
+- Amazon, precio rebajado con fechas: bloque 7 (decisión 2: sí).
 - **Amazon, cupones y ofertas: no hay API para crearlos.** Orbit los simula, David los crea en Seller Central y Orbit los lee.
 
 **`promo_accion`** (migración 0110):
@@ -322,7 +322,7 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 - **Salir** (la reversa, Regla 7) funciona en `off` y en `live`, y su botón se ve en los dos.
 - `MeliPromoWriteClient` recibe el permiso por operación: `aceptar` exige `live`; `salir` no.
 
-**Bloque 7, Amazon** (solo si David lo pide):
+**Bloque 7, Amazon** (decisión 2: sí):
 - **El motor no cambia.** `construir_cuerpo_parche` queda igual: su `replace` no borra `discounted_price`. Está comprobado con ventanas vencidas (C1); el paso 3 de la sonda lo sella con una ventana futura.
 - **Poner precio rebajado:** `op: "merge"` sobre `/attributes/purchasable_offer`, con los selectores (`marketplace_id`, `audience: "ALL"`, `currency`) y solo `discounted_price: [{"schedule": [{"start_at", "end_at", "value_with_tax": "<texto con 2 decimales>"}]}]`.
 - **Salir (reversa, Regla 7):** el mismo `merge`, con `"discounted_price": null`.
@@ -363,7 +363,7 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
   - En Mercado Libre, «Aplicar» usa el precio elegido dentro del rango de la invitación (sugerido, mínimo u otro).
   - En Amazon (bloque 7), «Aplicar» abre un formulario con precio rebajado, inicio y fin. La cuenta es la misma del simulador y se guarda en `promo_accion`.
 - **Textos:** cada uno se lee como usuario antes de aprobar, sin jerga. La ficha va a `.cursor/skills/verify-orbit/features/promociones.md`.
-- **Aviso por Telegram:** solo invitaciones nuevas que sean co-fondeadas, o que te cuesten poco **evaluadas al descuento mínimo** que permite la plataforma. Incluye la fecha límite. Llega una vez por oferta y queda sellado en `promo_aviso` solo si salió bien.
+- **Sin avisos por Telegram** (decisión 3): las invitaciones solo se ven en la pantalla.
 
 ## 10. Matriz de fallos
 
@@ -396,23 +396,20 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 | 1 | Modelo, migración 0109, ingesta MeLi y vista | No |
 | 2 | Ingesta Amazon (3 rutas GET y proyección de Listings) | No |
 | 3 | Lector de cuentas, evaluador, pantalla, simulador y ficha verify-orbit | No |
-| 4 | Aviso por Telegram | No |
 | 5 | Sonda de sellado MeLi: aceptar y salir de un DEAL en una publicación de poca venta, ida y vuelta | Sí: 1 publicación, con permiso del plan |
 | 6 | `MeliPromoWriteClient`, migración 0110, modo y botones | Sí, con clic de David |
-| 7 | Solo si David lo pide: sonda del `merge` (poner y quitar) y escritura del precio rebajado | Sí: 1 SKU |
+| 7 | Sonda del `merge` (poner y quitar) y escritura del precio rebajado de Amazon | Sí: 1 SKU en la sonda; después, con clic de David |
 
-La v1 son los bloques 0 a 4 y no escribe nada en ninguna plataforma.
+La v1 son los bloques 0 a 3 y no escribe nada en ninguna plataforma. La v2 son los bloques 5 a 7 (el 4, avisos, se quitó por la decisión 3).
 
-## 13. Decisiones de David
+## 13. Decisiones de David (tomadas el 2026-12-04)
 
-1. **Umbral de «te cuesta poco»:** la venta extra que estás dispuesto a necesitar. La propuesta es 10 %.
-   - Con 10 %, hoy saldrían «te cuesta poco» 63 de 71 invitaciones de DEAL al 5 % mínimo, y ninguna al precio sugerido.
-   - AUTO-08 no vio aumento medible con descuentos de 10 a 19 %: el umbral es apetito de riesgo, no evidencia.
-2. **v2:**
-   - Mercado Libre: que Orbit acepte y salga de promociones con tu clic, o quedarse en la v1, donde Orbit dice qué conviene y tú lo haces en el panel.
-   - Amazon: si también quieres poner precios rebajados con fechas desde Orbit (bloque 7) o seguir haciéndolo en Seller Central, donde Orbit ya los lee.
-3. **Avisos por Telegram:** solo co-fondeadas y las que te cuestan poco (propuesta), o ninguno.
-4. **Cargo de cupón u oferta de Amazon para el simulador:** el primero que crees queda leído por la API. Hasta entonces, el simulador te pide el monto.
+1. **Umbral de «te cuesta poco»: 10 %.** Con 10 %, hoy saldrían «te cuesta poco» 63 de 71 invitaciones de DEAL al 5 % mínimo, y ninguna al precio sugerido. Es apetito de riesgo, no evidencia: AUTO-08 no vio aumento medible con descuentos de 10 a 19 %.
+2. **v2 desde Orbit: sí.** Orbit acepta y sale de promociones de Mercado Libre con el clic de David (bloques 5 y 6), y pone y quita precios rebajados con fechas en Amazon (bloque 7). Los cupones y ofertas de Amazon se siguen creando en Seller Central, porque no hay API.
+3. **Avisos por Telegram: no.** Se quitan el bloque 4 y la tabla `promo_aviso`.
+4. **Cargo de cupón u oferta de Amazon para el simulador** (sin respuesta; queda el comportamiento propuesto): el primero que se cree queda leído por la API. Hasta entonces, el simulador pide el monto.
+
+**Implementación: todavía no** (David, 2026-12-04). Este documento queda como plan aprobado. El plan de implementación por bloques se escribe cuando David lo pida.
 
 ## Revisión: dónde quedó cada hallazgo
 
@@ -425,7 +422,7 @@ La v1 son los bloques 0 a 4 y no escribe nada en ninguna plataforma.
 | 1 | 5 | P1 | Tolerancia cero y vista sin vigencia | Sí | Sección 6.4, fallos aislados; vista por corrida y fin |
 | 1 | 6 | P1 | IVA 1.16 de Amazon, base del reembolso, contratos de `sin_datos` | Sí (`estimacion_siembra.py:521`) | Sección 6.2; sección 11, punto 3 |
 | 1 | 7 | P1 | Solo lectura por publicación; UNIQUE; paginación | Sí, y la sonda mostró 3 relámpagos extra | Sección 6.4, tres lecturas |
-| 1 | 8 | P1 | Regla 4, TRUNCATE, GRANTs, avisos sin estado | Sí | Sección 6.3; `promo_aviso` |
+| 1 | 8 | P1 | Regla 4, TRUNCATE, GRANTs, avisos sin estado | Sí | Sección 6.3; `promo_aviso` (quitada después por la decisión 3) |
 | 1 | 9 | P1 | `updateDateAfter`, 5xx de Amazon, `Retry-After`, modo, doble clic, carrera | Sí | Secciones 6.4, 8 y 10 |
 | 1 | 10–11 | P2 | `get_lista`; números; horario; `sanear` | Sí | Secciones 2, 4, 6.3 y 6.4 |
 | 2 | 1 | P1 | UNIQUE sin `fuente`; `ref_id` entre lecturas; `PRICE_DISCOUNT` como invitación | Sí; `ref_id` igual en 29 de 29 (sonda nueva) | `fuente` en UNIQUE; `es_invitacion`; aviso al descuento mínimo |
