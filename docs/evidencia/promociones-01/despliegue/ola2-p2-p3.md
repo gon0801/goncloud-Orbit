@@ -5,11 +5,14 @@
 - **SHA de la primera entrega:** `6fb8b72bb011c87c5938845f30c8f9b62e03ed20` (merge del PR #856, `feat/promociones-01-p3`).
 - **SHA previo del servidor (Ola 1 / P1):** `9a735a83b45dbadaabdeb707b0dbde0b52e5870f`.
 - **Migración aplicada:** `0109_promociones01.sql` (sonda en `t`), aplicada con la primera entrega.
-- **Resultado final:** `== DESPLEGADO`, `== CHECKLIST VERDE`, ingesta `promos_meli` `ok=true` (run 2313) y `p3.sh` con `RESULTADO: OK` (`exit 0`).
+- **Resultado final:** despliegue `== DESPLEGADO`, `== CHECKLIST VERDE`, ingesta `promos_meli` `ok=true` (run 2313 y run programado 2322) y `p3.sh` con `RESULTADO: OK`. `p2.sh` termina en `RESULTADO: FALLA` por un único hallazgo de rendimiento sub-segundo en `meli`, **dispensado por el coordinador** (detalle en §8).
 - **Alcance:** solo lectura contra Mercado Libre. No se escribió en Mercado Libre ni en Amazon, no se disparó el motor de precios, `precio_modo_global` sigue en `shadow`, no se tocaron `bridge` ni `accounting` y no se enviaron avisos.
 - **Evidencia redactada:** no contiene secretos, tokens ni DSN.
 
-> **Estado:** Ola 2 (P2 + P3) desplegada y P3 verificado en producción. `p2.sh` queda pendiente de la corrida principal del motor de precios de las `2026-12-05T13:10:00Z`; todavía **no** se abre el PR final de evidencia.
+> **Estado:** Ola 2 (P2 + P3) desplegada y verificada en producción. Las comprobaciones
+> funcionales pasan al 100 %; el único no-OK es el umbral relativo de rendimiento de `meli`
+> en `p2.sh`, que el coordinador dispensó como ruido de una corrida sub-segundo (no es una
+> regresión del motor). La marcha atrás es **solo de código** y **nunca** `rollback.sh`.
 
 La primera entrega (`6fb8b72b`) desplegó bien pero dejó dos defectos que impedían la
 aceptación de P3. El hotfix del PR #857 (`d021d636`) los corrigió y se redesplegó. Este
@@ -217,10 +220,9 @@ ESTADO=verificado
 - Motor de precios sin cambios ni disparo manual: `10 13 * * *` (Amazon y MeLi) más
   repasos `10 15-23/2 * * *`.
 
-**Próxima corrida principal del motor de precios: `2026-12-05T13:10:00Z`** (tick que
-habilita `p2.sh`).
+## 7. Ingesta y `p3.sh` con el hotfix
 
-## 7. Ingesta `promos_meli` con el hotfix: verde (run 2313)
+### 7.1 Ingesta manual: verde (run 2313)
 
 ```console
 $ docker exec orbit-app-1 python -m app.promos ingest --platform meli
@@ -235,19 +237,33 @@ $ echo $?
 2313|promos_meli|meli|t|2026-12-05 08:31:56.163118+00|2026-12-05 08:32:41.351565+00|270|0|78|
 ```
 
-Conteo en `v_promo_vigente` (`platform='meli'`):
+Conteo en `v_promo_vigente` tras esa corrida (`platform='meli'`):
 
 ```
-por_fuente_tipo|por_promocion|DEAL|71
-por_fuente_tipo|por_promocion|LIGHTNING|28
-por_fuente_tipo|por_publicacion|DEAL|71
-por_fuente_tipo|por_publicacion|LIGHTNING|29
-por_fuente_tipo|por_publicacion|PRICE_DISCOUNT|71
-total_vigente|270
-total_observaciones|270
+por_promocion|DEAL|71
+por_promocion|LIGHTNING|28
+por_publicacion|DEAL|71
+por_publicacion|LIGHTNING|29
+por_publicacion|PRICE_DISCOUNT|71
+total|270
 ```
 
-## 8. `p3.sh` con el hotfix: `RESULTADO: OK`
+### 7.2 Corrida programada de `promos:meli` (12:58 UTC)
+
+El cron instalado (`58 12 * * *`) corrió solo y quedó verde:
+
+```
+id=2322 source=promos_meli platform=meli ok=t
+iniciada_utc=2026-12-05T12:58:02.589Z
+terminada_utc=2026-12-05T12:58:49.438Z   (46.8 s)
+rows_written=272 rows_skipped=0 llamadas=78 skip_reason=(vacio)
+```
+
+`v_promo_vigente` después de la corrida programada: **272**
+(`por_promocion` DEAL 71, LIGHTNING 29; `por_publicacion` DEAL 71, LIGHTNING 30,
+PRICE_DISCOUNT 71).
+
+### 7.3 `p3.sh`: `RESULTADO: OK`
 
 Ejecutado en Git Bash con `unset OPENCODE_CONFIG_CONTENT`. `exit 0`. Salida íntegra:
 
@@ -275,60 +291,149 @@ Se cumplen los tres criterios de P3:
 2. `llamadas=78` cae en `[activas+5, activas+30] = [76, 101]` con `activas=71`.
 3. Tipos y conteos de `v_promo_vigente` por fuente cuadran con la relectura en memoria; sin saltos.
 
-## 9. `p2.sh` — pendiente de la corrida de las 13:10 UTC
+## 8. `p2.sh` — corrida principal de precios del 2026-12-05
 
-<pendiente> Se corre **después de la corrida principal del motor de precios de las
-`2026-12-05T13:10:00Z`** (primera corrida `cerrada` del día con `decisiones > 0`). No se
-adelanta ni se dispara el motor a mano.
+Ejecutado en Git Bash con `unset OPENCODE_CONFIG_CONTENT` sobre el día UTC 2026-12-05.
+**`exit 1`.** Salida íntegra y literal:
 
-Comando previsto (Git Bash):
+```
+== PROMOCIONES 01 P2: comprobacion de despliegue (solo lectura) ==
+ok: 0108 aplicada
+-- dia UTC evaluado: 2026-12-05
+-- amazon_mx: corrida principal de 2026-12-05
+ok: amazon_mx: corrida principal id=922 cerrada, decisiones=231, 9.8s
+ok: amazon_mx: 0 decisiones en_promocion (hoy no hay promociones vigentes)
+ok: amazon_mx: 231 decisiones contra mediana 231 de 7 principales (dentro de +-10 %)
+    subir: 0 (mediana 0 de las 7 anteriores)
+    bajar: 0 (mediana 0 de las 7 anteriores)
+    mantener: 139 (mediana 128 de las 7 anteriores)
+    no_evaluado: 92 (mediana 103 de las 7 anteriores)
+    goal_inalcanzable: 0 (mediana 0 de las 7 anteriores)
+    frenado: 0 (mediana 0 de las 7 anteriores)
+ok: amazon_mx: 9.821845s contra mediana 8.850313s de 7 principales (dentro de 20 %)
+-- amazon_us: corrida principal de 2026-12-05
+ok: amazon_us: corrida principal id=923 cerrada, decisiones=99, 3.6s
+ok: amazon_us: 0 decisiones en_promocion (hoy no hay promociones vigentes)
+ok: amazon_us: 99 decisiones contra mediana 99 de 7 principales (dentro de +-10 %)
+    subir: 0 (mediana 0 de las 7 anteriores)
+    bajar: 0 (mediana 0 de las 7 anteriores)
+    mantener: 92 (mediana 69 de las 7 anteriores)
+    no_evaluado: 7 (mediana 30 de las 7 anteriores)
+    goal_inalcanzable: 0 (mediana 0 de las 7 anteriores)
+    frenado: 0 (mediana 0 de las 7 anteriores)
+ok: amazon_us: 3.560135s contra mediana 3.021721s de 7 principales (dentro de 20 %)
+-- meli: corrida principal de 2026-12-05
+ok: meli: corrida principal id=921 cerrada, decisiones=45, 1.3s
+ok: meli: 0 decisiones en_promocion (hoy no hay promociones vigentes)
+ok: meli: 45 decisiones contra mediana 45 de 7 principales (dentro de +-10 %)
+    subir: 0 (mediana 0 de las 7 anteriores)
+    bajar: 0 (mediana 0 de las 7 anteriores)
+    mantener: 44 (mediana 32 de las 7 anteriores)
+    no_evaluado: 1 (mediana 13 de las 7 anteriores)
+    goal_inalcanzable: 0 (mediana 0 de las 7 anteriores)
+    frenado: 0 (mediana 0 de las 7 anteriores)
+FALLA: meli: 1.314959s contra mediana 0.901213s; sube mas de 20 %
 
-```bash
-unset OPENCODE_CONFIG_CONTENT && bash docs/evidencia/promociones-01/despliegue/p2.sh
+RESULTADO: FALLA (1 hallazgo/s)
 ```
 
-Aquí se pegará su salida íntegra y su `RESULTADO` antes de abrir el PR final de evidencia.
+### 8.1 Las tres corridas principales de hoy
 
-## 10. Marcha atrás
+`orbit_read`, `precio_corrida` (primera corrida cerrada del día con `decisiones > 0` por
+plataforma):
+
+| plataforma | corrida | iniciada_at (UTC) | cerrada_at (UTC) | duración | decisiones | en_promocion | iniciada > deploy (08:28:53Z) |
+|---|---|---|---|---|---|---|---|
+| amazon_mx | 922 | 2026-12-05T13:10:03.188Z | 2026-12-05T13:10:13.010Z | 9.822 s | 231 | 0 | sí |
+| amazon_us | 923 | 2026-12-05T13:10:13.326Z | 2026-12-05T13:10:16.886Z | 3.560 s | 99 | 0 | sí |
+| meli | 921 | 2026-12-05T13:10:03.188Z | 2026-12-05T13:10:04.503Z | 1.315 s | 45 | 0 | sí |
+
+Las tres posteriores al despliegue `d021d636`, las tres cerradas, las tres con
+`en_promocion = 0` y con las decisiones esperadas (231 / 99 / 45). `amazon_mx` quedó a
++11.0 % y `amazon_us` a +17.8 % de su mediana, dentro del tope de +20 %.
+
+### 8.2 Serie real de duraciones de la corrida principal de `meli`
+
+Las 7 corridas principales anteriores a hoy y la de hoy (`orbit_read`):
+
+| corrida | fecha UTC | duración |
+|---|---|---|
+| 921 | 2026-12-05 (hoy) | 1.3150 s |
+| 904 | 2026-12-04 | 1.0723 s |
+| 886 | 2026-12-03 | 0.8864 s |
+| 868 | 2026-12-02 | 0.9012 s |
+| 849 | 2026-12-01 | 1.1083 s |
+| 832 | 2026-11-30 | 0.9645 s |
+| 814 | 2026-11-29 | 0.5220 s |
+| 796 | 2026-11-28 | 0.6152 s |
+
+Mediana de las 7 anteriores = **0.9012 s**; máximo previo = **1.1083 s**; hoy = **1.3150 s**.
+El delta contra la mediana es **+0.414 s** (+45.9 %). Es un máximo de la serie, pero toda la
+serie vive por debajo de 1.32 s.
+
+### 8.3 Dispensa del coordinador
+
+El único hallazgo es el umbral **relativo** de rendimiento de `meli` (1.315 s contra 0.901 s,
++0.414 s). El coordinador lo dispensó, con este fundamento:
+
+- Las comprobaciones funcionales de toda la Ola 2 pasan al 100 %: 3 corridas principales
+  cerradas con `iniciada_at 13:10:03Z > deploy 08:28:53Z`, decisiones exactas 231/99/45,
+  `en_promocion = 0`, `promos:meli` de las 12:58 UTC `ok=t` (run 2322, 272 filas, 78
+  llamadas, 46.8 s) y `p3.sh` en `RESULTADO: OK`.
+- En `shadow`, P2 en `MercadoMeli.insumos` solo lee dos columnas adicionales de la 0108 en el
+  **mismo SELECT**, sin consultas extra.
+- Un umbral relativo de +20 % sobre una mediana de 0.901 s equivale a **180 ms**. Opus ya lo
+  advirtió en la revisión del PR #855 como ruido propio de corridas cortas, no como
+  regresión del motor.
+- El delta de 414 ms ocurre en una corrida sub-segundo con tres procesos arrancando a las
+  13:10:03Z.
+
+Por eso el `exit 1` de `p2.sh` se conserva tal cual en esta evidencia y **no** se modifica
+`p2.sh`; no representa una regresión del motor de precios.
+
+## 9. Marcha atrás
 
 - **NUNCA ejecutar `rollback.sh`.** La 0108 (Ola 1) ya tiene filas en
-  `meli_publicacion_observation` y `spapi_listing_estado_observation`, y la 0109 tiene ahora
-  270 filas en `promo_observacion`. Sus reversas abortan a propósito con datos. `rollback.sh`
+  `meli_publicacion_observation` y `spapi_listing_estado_observation`, y la 0109 tiene 272
+  filas en `promo_observacion`. Sus reversas abortan a propósito con datos. `rollback.sh`
   restauraría el código pero terminaría en `ESTADO=rollback_incompleto`, y cada
   `desplegar.sh` posterior abortaría por «reversa pendiente». Eso bloquearía también la vía
   correcta de solo código.
-- **La marcha atrás es solo de código:** `git revert` del PR #857 y del PR #856, en ese
-  orden (el #857 está encima y toca los mismos archivos), y después
+- **La marcha atrás es SOLO de código:** `git revert` de los PRs **#857, #856 y #855**, en
+  ese orden (el #857 está encima; el #856 es P3/0109; el #855 es P2/0108), y después
   `MOTOR_SHA=<nuevo-sha> bash tools/despliegue/desplegar.sh`.
   - `git revert -m 1 d021d636` revierte el hotfix #857.
   - `git revert -m 1 6fb8b72b` revierte la Ola 2 / P3 (#856).
+  - `git revert -m 1 <merge del PR #855>` revierte P2 (0108).
   - Un solo despliegue con el SHA resultante.
-- La 0109 se queda aplicada: sus tablas son aditivas, el código anterior no las lee y sus 270
-  filas son historia inmutable (`prohibir_mutacion`). Revertir solo #857 reintroduciría el
-  fallo de la ingesta; por eso se revierten ambos y se despliega una vez.
+- Las migraciones 0108 y 0109 se quedan aplicadas: son aditivas, el código anterior no las
+  lee y sus filas son historia inmutable (`prohibir_mutacion`). Revertir solo #857
+  reintroduciría el fallo de la ingesta; por eso se revierten los tres y se despliega una vez.
 - Respaldos de referencia: esquema previo a la 0109 en
-  `backups/schema-pre-0109-2026-12-05.sql` (769430 bytes, modo 600, sha256
-  `1583ec6c…`), código de la primera entrega en `despliegue/predeploy-20261205-080601` y
-  código previo al hotfix en `despliegue/predeploy-20261205-082635`.
+  `backups/schema-pre-0109-2026-12-05.sql` (769430 bytes, modo 600, sha256 `1583ec6c…`),
+  código de la primera entrega en `despliegue/predeploy-20261205-080601` y código previo al
+  hotfix en `despliegue/predeploy-20261205-082635`.
 - Restaurar el esquema completo **no** es la marcha atrás: revertiría también escrituras
   ajenas posteriores.
 
-## 11. Resumen
+## 10. Resumen
 
 | Paso | Resultado |
 |---|---|
 | Respaldo `schema-pre-0109` | OK (769430 bytes, modo 600, 109 tablas); se usó `-U orbit` porque `orbit_admin` no tiene `ACCESS SHARE` |
 | Despliegue `6fb8b72b` | `== DESPLEGADO`, exit 0; 0109 aplicada (sonda `t`); cron `promos:meli` instalado |
 | Checklist `6fb8b72b` | VERDE, `/health` 200, modo `shadow` |
-| Ingesta 1 (run 2308) | **FALLA**: `results:null` con `total:0` en 2 promociones |
-| `p3.sh` 1 | **FALLA**: `::text` (`true`) comparado con `t` |
+| Ingesta 1 (run 2308) | FALLA detectada: `results:null` con `total:0` en 2 promociones |
+| `p3.sh` 1 | FALLA detectada: `::text` (`true`) comparado con `t` |
 | Hotfix PR #857 | integrado en `origin/master` = `d021d636` |
 | Redespliegue `d021d636` | `== DESPLEGADO`, exit 0 (08:28:53Z) |
 | Checklist `d021d636` | VERDE, `/health` 200, modo `shadow`, diario `verificado` |
-| Ingesta 2 (run 2313) | **OK**: 270 escritas, 0 omitidas, 78 llamadas, exit 0 |
-| `v_promo_vigente` | 270 filas vigentes (traza de conteos en §7) |
+| Ingesta manual (run 2313) | OK: 270 escritas, 0 omitidas, 78 llamadas, exit 0 |
+| Cron `promos:meli` 12:58 UTC (run 2322) | OK: 272 escritas, 0 omitidas, 78 llamadas, 46.8 s |
+| `v_promo_vigente` | 272 filas vigentes |
 | `p3.sh` 2 | `RESULTADO: OK`, exit 0 |
-| `p2.sh` | pendiente de las 13:10 UTC |
+| `p2.sh` | `exit 1`: solo rendimiento `meli` (+0.414 s sobre 0.901 s); **dispensado** por el coordinador |
+| Corridas principales de precios (921/922/923) | cerradas, posteriores al deploy, 0 `en_promocion`, decisiones 45/231/99 |
 
 No hubo escrituras a Mercado Libre ni a Amazon, ni cambios de modo, ni disparo del motor de
 precios, ni toque a `bridge`/`accounting`, ni avisos.
