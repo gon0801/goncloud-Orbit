@@ -921,6 +921,34 @@ línea del crontab (converge en el siguiente despliegue) y aplicar
 `0106_reversa_meli_ads_01.sql`. La historia de propuestas se pierde con la
 tabla, así que va con backup verificado y aprobación del operador.
 
+## Promociones de Mercado Libre (PROMOCIONES 01 P3, solo lectura)
+
+`app/promos/` observa las promociones de MeLi sin escribir nada en la
+plataforma: invitaciones candidatas y pendientes por promocion, mas el descuento
+propio y los relampagos de cada publicacion activa. Cada corrida guarda una foto
+append-only en `promo_observacion` (migracion `0109`) y la vista
+`v_promo_vigente` muestra solo la ultima corrida `ok = true` por plataforma.
+
+- **Cron:** `58 12 * * *` con `# job_key=promos:meli`, `cron-avisa` y
+  `flock -n -E 75 /tmp/promos-meli.lock` en el bloque canonico
+  `tools/despliegue/crontab-orbit.txt`. Comando:
+  `docker exec orbit-app-1 python -m app.promos ingest --platform meli`.
+  Cae despues de la estimacion de las 12:45 y antes de la corrida de precios de
+  las 13:10 (solo lee; no toca precios).
+- **Comprobacion de despliegue:** `docs/evidencia/promociones-01/despliegue/p3.sh`
+  (solo lectura contra produccion). Pasa si la ultima corrida quedo `ok`, si sus
+  `llamadas` caen entre `activas + 5` y `activas + 30`, si los tipos y conteos de
+  `v_promo_vigente` por fuente (`por_promocion` y `por_publicacion`) cuadran con
+  una relectura en memoria de `ClienteMeli` y si la corrida duro 5 minutos o
+  menos.
+- **Correr a mano:** `docker exec orbit-app-1 python -m app.promos ingest --platform meli`
+  (usa `ORBIT_DSN_INGEST`; sin DSN falla en cerrado). La corrida queda en
+  `ingest_run` con `source = 'promos_meli'`.
+- **Reversa:** antes de la primera fila, `rollback.sh` revierte codigo + `0109`.
+  Despues de la primera corrida, `git revert` del PR y desplegar: la migracion se
+  queda aplicada porque la reversa se niega con filas (la historia no se borra).
+  Las tablas nuevas no las lee el codigo anterior.
+
 ## Crons de Orbit (crontab de `gon`, ADITIVO)
 
 Tres jobs NUEVOS en el crontab de `gon`. Los de accounting (y el resto:
@@ -944,6 +972,7 @@ El server está en UTC: estas horas SON UTC.
 | 13:10 + repasos 15-23/2 | `precio:amazon_mx,amazon_us` | `python -m app.cli precio --platform amazon_mx --platform amazon_us` (REPRICING 02 D.3: diaria 13:10 + repasos cada 2 h, MX y US en serie; flock + log, lineas exactas abajo) |
 | 11:30 | `meli-catalogo` | `python -m app.meli.catalogo` (REPRICING 02 D.4: catalogo MeLi antes de la corrida) |
 | 12:25 | `precio-muestras:meli` | `python -m app.envio_muestras --platform meli --canal meli` (REPRICING 02 D.4: muestras MeLi antes de la estimacion) |
+| 12:58 | `promos:meli` | `python -m app.promos ingest --platform meli` (PROMOCIONES 01 P3: solo lectura de promociones de MeLi, despues de la estimacion de las 12:45 y antes de la corrida de precios de las 13:10; flock + log, ver «Promociones de Mercado Libre») |
 | 13:10 + repasos 15-23/2 | `precio:meli` | `python -m app.cli precio --platform meli` (REPRICING 02 D.4: diaria 13:10 + repasos cada 2 h; flock propio + log, lineas exactas abajo) |
 | 02:25, 06:25, 10:25, 14:25, 18:25, 22:25 | `envios:amazon_mx` | `python -m app.cli ingest spapi_orders --platform amazon_mx` (ENVIOS 01: pedidos y paquetes; en el bloque canónico, ver «Envíos cada 4 h») |
 | 02:32, 06:32, 10:32, 14:32, 18:32, 22:32 | `envios:amazon_us` | `python -m app.cli ingest spapi_orders --platform amazon_us` (ENVIOS 01: pedidos y paquetes; en el bloque canónico, ver «Envíos cada 4 h») |

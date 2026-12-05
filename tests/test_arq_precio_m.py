@@ -116,7 +116,9 @@ def test_candado_importador_caza_fuga_sembrada(tmp_path):
     }
 
 
-_METODOS_CLIENTE_MELI = frozenset({"__init__", "close", "_request", "get", "items_seller"})
+_METODOS_CLIENTE_MELI = frozenset(
+    {"__init__", "close", "_request", "get", "get_lista", "items_seller"}
+)
 
 
 def _metodos_cliente_meli(path: Path) -> tuple[bool, set[str]]:
