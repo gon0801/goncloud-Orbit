@@ -327,9 +327,47 @@ corrida y por debajo del tope de 1.5 s.
     evaluacion).
   - `git revert -m 1 69f72b2f` revierte P4 (PR #858: ingesta de Amazon y las dos lineas de
     cron).
-  - `MOTOR_SHA=<nuevo-sha> bash tools/despliegue/desplegar.sh` con el commit del revert: el
-    paso 5b converge el bloque canonico del crontab al del SHA revertido y **quita** las lineas
-    `promos:amazon_mx` y `promos:amazon_us`.
+  - `MOTOR_SHA=<nuevo-sha> bash tools/despliegue/desplegar.sh` con el commit del revert.
+- **Ojo: el paso 5b por si solo NO puede quitar las dos lineas.** El
+  `crontab-orbit.txt` del SHA revertido es el de `d021d636`, con dos lineas `cron-avisa`
+  menos; `cron_orbit revisa` falla y `cron_orbit prepara` (`prepara_reemplazo` en
+  `tools/despliegue/cron_orbit.sh`) cuenta las lineas `cron-avisa` antes y despues y sale con
+  `ABORTA: el bloque canonico dejaria menos avisos (40 < 42); no escribo` (invariante de
+  ARREGLOS 01 N: el instalador nunca baja avisos). Medido en el servidor: el crontab vigente
+  tiene **42** lineas `cron-avisa` y el respaldo previo al despliegue **40**, y el diff del
+  bloque es exactamente las dos lineas `promos:amazon_mx` y `promos:amazon_us`.
+  `desplegar.sh` en ese caso sale **`exit 1` («no pude preparar el bloque Orbit del crontab»)
+  DESPUES de cambiar el codigo, recrear `orbit-app-1` y escribir `$SRV/despliegue/sha`**: el
+  diario queda en `ESTADO=guardas` con `CODIGO=`, que no es un estado terminal; el checklist no
+  pasa, otro `desplegar.sh` aborta por ese diario y las dos lineas `promos:amazon_*` se quedan
+  instaladas fallando a diario (en `d021d636` `PLATAFORMAS` solo tiene `meli`, asi que argparse
+  sale 2 y `cron-avisa` avisa). Si lo corre el motor, ese `exit 1` dispara `rollback.sh`, que
+  restaura el codigo de `c9594189` y deshace la marcha atras.
+- **Orden correcto: primero se quita el bloque con `restaura` y despues se despliega el
+  revert.** `cron_orbit.sh restaura` es la reversa del instalador y **no aplica la guarda de
+  avisos**. El script no vive en `$SRV/tools` (el `Dockerfile` solo copia sus 7 tools), asi
+  que se transmite desde un checkout del repo, igual que lo hace el motor:
+
+  ```bash
+  # 1) Devolver el bloque Orbit previo al despliegue. No aplica la guarda de avisos.
+  git show c9594189:tools/despliegue/cron_orbit.sh \
+    | ssh goncloud "ORBIT_CRON_ARCHIVO=/mnt/data/appdata/orbit/archive bash -s -- \
+        restaura /mnt/data/appdata/orbit/archive/crontab-gon.20261205-170745.cron-orbit-prepara"
+  #    -> "bloque Orbit restaurado" y deja respaldo nuevo en $SRV/archive
+
+  # 2) Desplegar el revert. El paso 5b ahora dice "el bloque Orbit ya era el canonico"
+  #    (revisa compara contra el crontab-orbit.txt del SHA revertido) y no pasa por prepara.
+  MOTOR_SHA=<nuevo-sha> bash tools/despliegue/desplegar.sh
+  ```
+
+  Tras el paso 1 la app sigue siendo la de P4/P5 y ya no tiene las lineas de Amazon: una
+  ventana sin ingesta de promociones de Amazon (que hoy escribe 0) y sin ningun otro efecto,
+  porque nada mas lee esas lineas.
+- **Si ya se corrio el `desplegar.sh` del revert y 5b aborto:** correr el paso 1 de arriba y
+  volver a correr el mismo `desplegar.sh` con el mismo `MOTOR_SHA`. El diario no es terminal
+  pero es del mismo SHA, asi que lo **reanuda** (`reanudo la corrida de <sha>`), reutiliza el
+  respaldo de codigo ya anotado, reescribe el codigo y el `sha`, y en 5b encuentra el bloque ya
+  canonico.
 - **No hay migracion que revertir.** `0108` y `0109` se quedan aplicadas: son aditivas, el
   codigo de la Ola 1/2 no las necesita y el codigo anterior no las lee; sus filas son historia
   inmutable (`prohibir_mutacion`). Revertir tambien P2/P3 queda fuera de esta ola.
