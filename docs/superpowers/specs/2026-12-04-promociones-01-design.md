@@ -294,7 +294,14 @@ Las filas anteriores a 0108 (estado `NULL`) no frenan nada, porque hoy no hay de
 
 **`promo_accion`** (migración 0110):
 - **Columnas:** `accion IN ('aceptar','salir')`, la oferta (`platform`, `promo_ref`, `clave_oferta`, `externo`), `precio_pedido money_amount` + `precio_pedido_currency currency` (Regla 4: los dos nulos en `salir`, con CHECK de pareja) y el modo.
-- **Estados:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar`. Las transiciones las sella un trigger.
+- **Estados:** `pendiente → aceptada | rechazada | enviada_sin_acuse → observada_activa | observada_no_activa | terminada_sin_observar | superada`. Las transiciones las sella un trigger.
+  - **Precisión del plan de implementación (2026-12-04)**, que reemplaza a los dos índices descritos abajo y al cierre del par:
+    - Índice 1: `UNIQUE (platform, promo_ref, clave_oferta, externo) WHERE estado = 'pendiente'`. Impide dos llamadas en vuelo sobre la misma oferta.
+    - Índice 2: igual que abajo, con `accion`.
+    - «Salir» siempre puede insertarse sobre un `aceptar` en `aceptada` o `enviada_sin_acuse` (P2 #1 del relevo).
+    - Al sellar `aceptada` una acción, `app_admin` pasa a `superada` la acción contraria anterior de la misma oferta (P2 #2).
+    - Solo la última acción efectiva se juzga contra la observación (P2 #3).
+    - El detalle está en P6 de `docs/superpowers/plans/2026-12-04-promociones-01.md`.
   - **Huérfanas:** una fila `pendiente` con más de 5 minutos, porque el proceso murió entre el INSERT y el sello, también la cierra la lectura por observación (`pendiente → observada_* | terminada_sin_observar`). Así un reinicio a la mitad nunca deja una oferta atorada. Es el espejo de `cerrar_huerfanas`.
 - **Roles:** `app_admin` inserta y sella el acuse; `app_ingest` cierra por observación, también las huérfanas.
 - **Dos índices únicos parciales**, en lugar de uno:
