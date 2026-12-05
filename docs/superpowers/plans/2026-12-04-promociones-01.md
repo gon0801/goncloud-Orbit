@@ -24,17 +24,17 @@ Orbit muestra todas las promociones de Mercado Libre y de Amazon con lo que cues
 
 ## PRs en orden de aterrizaje y dependencias
 
-| PR | Bloque del diseño | Qué | Depende de | Ola | Espera revisión de David |
+| PR | Bloque del diseño | Qué | Depende de | Ola | Toca la interacción |
 |---|---|---|---|---|---|
 | **P1** | 0 (datos) | Migración 0108: `precio_original` en el catálogo de MeLi; `our_price` y ventanas de `discounted_price` en Listings | — | 1 | No |
 | **P2** | 0 (motor) | El motor de precios usa esos datos | P1 desplegado y con sus ingestas corridas | 2 | No |
 | **P3** | 1 | `app/promos/`: modelo, migración 0109, ingesta de MeLi, vista y cron | P1 desplegado | 2 | No |
 | **P4** | 2 | Ingesta de Amazon: Promotions API y proyección de Listings | P3 integrado | 3 | No |
-| **P5** | 3 | Lector de cuentas, evaluador, pantalla `promociones` y simulador | P3 y P4 integrados | 3 | **Sí** (pantalla nueva) |
+| **P5** | 3 | Lector de cuentas, evaluador, pantalla `promociones` y simulador | P3 y P4 integrados | 3 | Sí (pantalla nueva) |
 | **S5** | 5 | Sonda de sellado de MeLi: aceptar y salir de un DEAL en 1 publicación | P2 y P5 desplegados | 4 | No (sonda con permiso del plan) |
-| **P6** | 6 | `MeliPromoWriteClient`, migración 0110 (`promo_accion`), modos y botones de MeLi | S5 sellada | 4 | **Sí** (botones que escriben) |
+| **P6** | 6 | `MeliPromoWriteClient`, migración 0110 (`promo_accion`), modos y botones de MeLi | S5 sellada | 4 | Sí (botones que escriben) |
 | **S7** | 7 | Sonda de Amazon: `merge` de ventana futura, `replace` del motor encima, `merge` con `null` | P1 y P2 desplegados | 5 | No (sonda con permiso del plan) |
-| **P7** | 7 | Escritura del precio rebajado de Amazon con botones | S7 sellada y P6 integrado (reutiliza `promo_accion`) | 5 | **Sí** (botones que escriben) |
+| **P7** | 7 | Escritura del precio rebajado de Amazon con botones | S7 sellada y P6 integrado (reutiliza `promo_accion`) | 5 | Sí (botones que escriben) |
 
 Grafo:
 - P1 → (P2 ∥ P3). P2 y P3 son independientes entre sí y salen de `master` después de P1.
@@ -280,7 +280,7 @@ despliegue: tools/despliegue/desplegar.sh
   - los conteos por promoción de la página cuadran con `v_promo_vigente`;
   - el tiempo de respuesta queda en 1.5 s o menos.
 - [ ] **Rendimiento:** dentro de `p5.sh`, el tiempo de `/promociones` contra `/cortes`, medido en la misma corrida. Falla si pasa de 1.5 s.
-- [ ] **Espera la revisión de David** antes de integrar (pantalla nueva).
+- [ ] **Integración:** la revisa Opus como cualquier PR. No espera a David: el plan aprobado es su autorización completa (memoria `plan-es-autorizacion-completa`).
 
 ## S5. Sonda de sellado de Mercado Libre (bloque 5)
 
@@ -373,8 +373,8 @@ despliegue: tools/despliegue/desplegar.sh (con la migración 0110), con el modo 
   - `promo_accion` está vacía;
   - el modo efectivo es `off`: la clave `promos_escritura.meli` falta o vale `off` (la ausencia cuenta como `off`, por diseño);
   - `GET /promociones` responde 200 y, en las invitaciones abiertas, «Aplicar» aparece deshabilitado con el motivo «modo apagado». «Salir» solo se comprueba si hay filas en «Corriendo ahora»; hoy no hay, y el caso con filas lo cubre `orbit-verify`.
-- [ ] **Encendido:** paso propio, después de la revisión de David. `python -m app.promos modo --platform meli --modo live --actor david`, y `despliegue/p6-encendido.sh` comprueba la configuración. La primera aceptación real la hace David.
-- [ ] **Espera la revisión de David** antes de integrar (botones que escriben en Mercado Libre).
+- [ ] **Encendido:** paso propio del coordinador, después de desplegar P6 y de que `p6.sh` pase. `python -m app.promos modo --platform meli --modo live --actor coordinador`, y `despliegue/p6-encendido.sh` comprueba la configuración. Encender solo habilita los botones: cada aceptación o salida real es un clic de David (decisión 2).
+- [ ] **Integración:** la revisa Opus. No espera a David.
 
 ## S7. Sonda de Amazon: `merge` de precio rebajado (bloque 7)
 
@@ -436,8 +436,8 @@ despliegue: tools/despliegue/desplegar.sh, con el modo `off`
   - El cuerpo pasa `_exigir_cuerpo_serializable`.
 - [ ] **Local:** `orbit-verify` con `drive-promociones` en Amazon: el formulario con «Aplicar» deshabilitado en `off`.
 - [ ] **En vivo:** `despliegue/p7.sh`, solo lectura. Pasa si el modo efectivo es `off` en `amazon_mx` y `amazon_us` (clave ausente o `off`), y `GET /promociones?plataforma=amazon_mx` responde 200 con el formulario y «Aplicar» deshabilitado.
-- [ ] **Encendido:** paso propio, después de la revisión de David. El subcomando `modo` con `--modo live` en `amazon_mx` y `amazon_us`, y `despliegue/p7-encendido.sh` comprueba la configuración.
-- [ ] **Espera la revisión de David** antes de integrar.
+- [ ] **Encendido:** paso propio del coordinador, después de desplegar P7 y de que `p7.sh` pase. El subcomando `modo` con `--modo live` en `amazon_mx` y `amazon_us`, y `despliegue/p7-encendido.sh` comprueba la configuración. Cada precio rebajado real es un clic de David.
+- [ ] **Integración:** la revisa Opus. No espera a David.
 
 ---
 
