@@ -25,6 +25,7 @@ from app.api_envios import router as envios_router
 from app.api_fabrica import router as fabrica_router
 from app.api_precios import router as precios_router
 from app.api_precios_write import router as precios_write_router
+from app.api_promos import router as promos_router
 from app.api_reputacion import router as reputacion_router
 from app.api_temporada import router as temporada_router
 from app.api_write import router as ads_optimizer_write_router
@@ -68,6 +69,7 @@ app.include_router(precios_write_router)
 app.include_router(fabrica_router)
 app.include_router(reputacion_router)
 app.include_router(envios_router)
+app.include_router(promos_router)
 app.include_router(dashboard_ui_router)
 
 

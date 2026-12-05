@@ -20,7 +20,8 @@ def test_subnavegacion_agrupa_todas_las_rutas():
         "busquedas-sin-venta": ("Oportunidades", "/cortes", "/keywords-danadas"),
         "keywords-danadas": ("Oportunidades", "/cortes", "/productos-sin-clics"),
         "productos-sin-clics": ("Oportunidades", "/cortes", "/inertes"),
-        "inertes": ("Oportunidades", "/cortes", "/gasto-sin-venta"),
+        "inertes": ("Oportunidades", "/cortes", "/promociones"),
+        "promociones": ("Oportunidades", "/cortes", "/promociones"),
         "decisiones": ("Decisiones", "/ruido", "/decisiones"),
         "ruido": ("Decisiones", "/decisiones", "/ruido"),
         "contribucion": ("Rendimiento", "/donde-poner-el-dinero", "/contribucion"),
@@ -55,6 +56,25 @@ def test_el_shell_no_fija_dos_canales_ni_asume_amazon_o_meli():
     assert 'Orbit.etiqueta(plataforma, "plataforma")' in shell
 
 
+def test_promociones_entra_al_grupo_oportunidades():
+    """PROMOCIONES 01 P5: el grupo pasa de 6 a 7 opciones y la pantalla nueva
+    lleva el enlace exacto y la seccion activa."""
+    html = _base("promociones")
+    nav = re.search(r'<nav class="subnavegacion"[^>]*>.*?</nav>', html, re.DOTALL)
+    assert nav is not None
+    bloque = nav.group(0)
+    enlaces = re.findall(r'<a href="([^"]+)"', bloque)
+    assert enlaces[-1] == "/promociones"
+    assert len(enlaces) == 7
+    assert ">Promociones</a>" in bloque
+    assert re.search(r'<a href="/promociones"[^>]*aria-current="page"', bloque)
+    movil = re.search(r'<nav class="tab-bar"[^>]*>(.*)</nav>\s*<script', html, re.DOTALL)
+    assert movil is not None
+    assert re.search(
+        r'<a class="tab tab-activo" href="/cortes" aria-current="page">', movil.group(1)
+    )
+
+
 def test_subnavegacion_movil_usa_select_nativo_y_conserva_enlaces():
     """En escritorio siguen los enlaces de `nav.subnavegacion`; en movil el
     mismo grupo se elige con un `<select>` nativo, sin pestañas con scroll."""
@@ -74,7 +94,7 @@ def test_subnavegacion_movil_usa_select_nativo_y_conserva_enlaces():
     opciones = re.findall(r'<option value="([^"]+)"([^>]*)>', select.group(0))
     enlaces = re.findall(r'<a href="([^"]+)"', bloque)
     assert [valor for valor, _ in opciones] == enlaces
-    assert len(opciones) == 6
+    assert len(opciones) == 7
     elegida = {valor: atributos for valor, atributos in opciones}
     assert " selected" in elegida["/cortes"]
     assert 'aria-current="page"' in bloque

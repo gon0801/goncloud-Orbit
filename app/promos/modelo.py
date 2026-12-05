@@ -70,10 +70,11 @@ def _tipo(
     es_invitacion: bool = True,
     se_puede_aplicar: bool = True,
     cargo: Cargo = "ninguno",
+    plataforma: Plataforma = "meli",
 ) -> TipoPromo:
     return TipoPromo(
         codigo=codigo,
-        plataforma="meli",
+        plataforma=plataforma,
         paga_por_defecto=paga,
         es_invitacion=es_invitacion,
         etiqueta=etiqueta,
@@ -93,6 +94,61 @@ TIPOS: Mapping[tuple[Plataforma, str], TipoPromo] = {
     ),
     ("meli", "SMART"): _tipo("SMART", "compartido", "Crece tus ventas con Mercado Libre"),
     ("meli", "PRICE_MATCHING"): _tipo("PRICE_MATCHING", "compartido", "Ajuste ganador con MeLi"),
+    # Amazon (P5, pantalla y simulador): el precio rebajado de Listings
+    # (`PRICE_DISCOUNT`, el mismo codigo que proyecta P4) y las dos figuras que
+    # se simulan porque Promotions API no las crea (seccion 8 del diseno):
+    # un cupon, que cobra por unidad canjeada, y una oferta, que cobra por
+    # campana. Sin registro el tipo cae en `desconocido` y no se evalua.
+    ("amazon_mx", "PRICE_DISCOUNT"): _tipo(
+        "PRICE_DISCOUNT",
+        "vendedor",
+        "Precio rebajado de Amazon",
+        es_invitacion=False,
+        plataforma="amazon_mx",
+    ),
+    ("amazon_us", "PRICE_DISCOUNT"): _tipo(
+        "PRICE_DISCOUNT",
+        "vendedor",
+        "Precio rebajado de Amazon",
+        es_invitacion=False,
+        plataforma="amazon_us",
+    ),
+    ("amazon_mx", "COUPON"): _tipo(
+        "COUPON",
+        "vendedor",
+        "Cupón de Amazon",
+        es_invitacion=False,
+        se_puede_aplicar=False,
+        cargo="por_unidad",
+        plataforma="amazon_mx",
+    ),
+    ("amazon_us", "COUPON"): _tipo(
+        "COUPON",
+        "vendedor",
+        "Cupón de Amazon",
+        es_invitacion=False,
+        se_puede_aplicar=False,
+        cargo="por_unidad",
+        plataforma="amazon_us",
+    ),
+    ("amazon_mx", "PERCENTAGE_OFF"): _tipo(
+        "PERCENTAGE_OFF",
+        "vendedor",
+        "Oferta de Amazon",
+        es_invitacion=False,
+        se_puede_aplicar=False,
+        cargo="por_campana",
+        plataforma="amazon_mx",
+    ),
+    ("amazon_us", "PERCENTAGE_OFF"): _tipo(
+        "PERCENTAGE_OFF",
+        "vendedor",
+        "Oferta de Amazon",
+        es_invitacion=False,
+        se_puede_aplicar=False,
+        cargo="por_campana",
+        plataforma="amazon_us",
+    ),
 }
 
 TIPO_DESCONOCIDO = TipoPromo(

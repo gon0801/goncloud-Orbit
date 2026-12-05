@@ -9,7 +9,7 @@ es el UNICO lugar que conoce la forma del JSON `componentes` del escenario:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -19,6 +19,7 @@ from app.estimacion_insumos import FRESHNESS_LIMIT
 from app.estimacion_venta import DetalleFee, detalles_fee_desde_json
 from app.precio.puerto import RefsAuditoria
 from app.precio.tipos import Componentes, Importe, MuestraEnvio, Tasas
+from app.promos.evaluacion import EDAD_MAXIMA, CuentaBase, SinCuenta, es_vieja
 
 __all__ = [
     "ProcedenciaRefs",
@@ -26,6 +27,7 @@ __all__ = [
     "CuentaLeida",
     "leer_escenarios",
     "leer_cuenta",
+    "leer_cuentas_para_promos",
     "ultimo_contexto",
 ]
 
@@ -396,6 +398,103 @@ def leer_cuenta(
         fee_cotizable=fee_cot,
         referral_fee_iva_multiplicador=mult_ref,
     )
+
+
+_SQL_CUENTAS_PROMOS = (
+    "SELECT DISTINCT ON (e.listing_id)"
+    " e.listing_id, e.estado, e.observed_at, e.moneda,"
+    " e.fee_variable, e.fee_fijo, e.componentes"
+    " FROM estimacion_escenario e"
+    " WHERE e.listing_id = ANY(%s) AND e.observed_at <= %s"
+    " ORDER BY e.listing_id, e.observed_at DESC, e.id DESC"
+)
+
+
+def _importe_componente(partes: dict, nombre: str) -> Decimal | None:
+    """`importe_normalizado` de una pieza de `componentes` como Decimal."""
+    parte = partes.get(nombre)
+    if not isinstance(parte, dict):
+        return None
+    valor = parte.get("importe_normalizado")
+    if valor is None:
+        return None
+    try:
+        return Decimal(str(valor))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+
+def leer_cuentas_para_promos(
+    conn: psycopg.Connection,
+    listing_ids: list[int],
+    *,
+    as_of: datetime,
+    max_edad: timedelta = EDAD_MAXIMA,
+) -> dict[int, CuentaBase | SinCuenta]:
+    """La cuenta S4 mas reciente por publicacion, en la forma de la seccion 6.2.
+
+    No filtra por formula: en Amazon una transicion negativa escribe S3 y la
+    cuenta tambien sirve. Devuelve la fila cruda (estado, `observed_at` y
+    montos) y NUNCA un motivo: los motivos de `sin_datos` son de
+    `app/promos/evaluacion.py`, y este modulo no toca el candado de
+    `MOTIVOS_ESTIMACION` (`tests/test_precio02_contratos.py`).
+
+    Sin cuenta, un estado distinto de `disponible`, una pieza faltante o una
+    fila de mas de `max_edad` dan `SinCuenta`; `evaluar` lo convierte en el
+    motivo visible.
+    """
+    if not listing_ids:
+        return {}
+    if as_of.tzinfo is None:
+        raise ValueError("as_of debe incluir zona horaria")
+    as_of_utc = as_of.astimezone(UTC)
+    filas = conn.execute(_SQL_CUENTAS_PROMOS, (list(listing_ids), as_of_utc)).fetchall()
+    cuentas: dict[int, CuentaBase | SinCuenta] = {}
+    for listing_id, estado, observada_en, moneda, fee_variable, fee_fijo, componentes in filas:
+        observada = observada_en if isinstance(observada_en, datetime) else None
+        if estado != "disponible" or observada is None:
+            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
+            continue
+        if es_vieja(observada, as_of_utc, max_edad):
+            cuentas[int(listing_id)] = SinCuenta(
+                estado=estado, observada_en=observada, vencida=True
+            )
+            continue
+        try:
+            partes = _componentes_por_nombre(list(componentes or []))
+        except ValueError:
+            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
+            continue
+        precio = _importe_componente(partes, "precio_bruto")
+        costo = _importe_componente(partes, "costo_normalizado")
+        envio = _importe_componente(partes, "logistica")
+        isr = _importe_componente(partes, "isr")
+        retencion_iva = _importe_componente(partes, "retencion_iva")
+        if retencion_iva is None:
+            retencion_iva = _importe_componente(partes, "retencion_iva_conciliacion")
+        if (
+            precio is None
+            or precio <= 0
+            or costo is None
+            or envio is None
+            or isr is None
+            or retencion_iva is None
+            or fee_variable is None
+            or fee_fijo is None
+        ):
+            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
+            continue
+        proporcional = (Decimal(fee_variable) + isr + retencion_iva) / precio
+        cuentas[int(listing_id)] = CuentaBase(
+            moneda=str(moneda),  # type: ignore[arg-type]
+            precio=precio,
+            costo=costo,
+            envio=envio,
+            fee_fijo=Decimal(fee_fijo),
+            proporcional=proporcional,
+            observada_en=observada,
+        )
+    return cuentas
 
 
 def ultimo_contexto(

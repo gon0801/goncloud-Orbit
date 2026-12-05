@@ -4,10 +4,144 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import ui
 from app.main import app
+
+
+def test_promociones_usa_js_externo_y_no_script_en_linea():
+    """La CSP default-src 'self' prohibe el JS en linea: el simulador vive en
+    /static/js/promociones.js y el unico <script> sin src es el JSON inerte."""
+    plantilla = (Path(ui.__file__).parent / "templates" / "promociones.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'src="/static/js/promociones.js?v={{ asset_version }}"' in plantilla
+    assert 'type="application/json" id="datos-promociones"' in plantilla
+    assert re.findall(r"<script(?![^>]*(?:src=|type=\"application/json\"))", plantilla) == []
+    guion = (Path(ui.__file__).parent / "static" / "js" / "promociones.js").read_text(
+        encoding="utf-8"
+    )
+    assert "Orbit.getJson" in guion
+    assert "innerHTML" not in guion
+
+
+def test_simulador_de_promociones_recalcula_y_pinta_sin_guardar():
+    """El JS del simulador pide la cuenta al backend y pinta; no calcula dinero
+    ni escribe. Se conduce con un DOM falso y `Orbit.getJson` espiado."""
+    import os
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        if "CI" in os.environ:
+            pytest.fail("Node es obligatorio en CI para verificar el simulador")
+        pytest.skip("Node no disponible")
+    guion = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+class Nodo {
+  constructor(id) {
+    this.id = id;
+    this.value = "";
+    this.textContent = "";
+    this.hijos = [];
+    this.escuchas = {};
+  }
+  addEventListener(tipo, fn) { (this.escuchas[tipo] ||= []).push(fn); }
+  replaceChildren(...nodos) { this.hijos = nodos; }
+  appendChild(nodo) { this.hijos.push(nodo); return nodo; }
+  despachar(tipo, evento = {}) {
+    evento.preventDefault ||= () => {};
+    for (const fn of this.escuchas[tipo] || []) fn(evento);
+  }
+}
+
+const datos = new Nodo("datos-promociones");
+datos.textContent = JSON.stringify({
+  plataforma: "amazon_mx",
+  endpoint: "/api/promos/simulador",
+  cargo_permitido: true,
+});
+const form = new Nodo("promos-simulador");
+const producto = new Nodo("sim-producto");
+const descuento = new Nodo("sim-descuento");
+const cargo = new Nodo("sim-cargo");
+const salida = new Nodo("sim-resultado");
+producto.value = "7";
+descuento.value = "18";
+cargo.value = "15";
+const nodos = {
+  "datos-promociones": datos,
+  "promos-simulador": form,
+  "sim-producto": producto,
+  "sim-descuento": descuento,
+  "sim-cargo": cargo,
+  "sim-resultado": salida,
+};
+global.document = { getElementById(id) { return nodos[id] || null; } };
+const llamadas = [];
+global.Orbit = {
+  getJson(url) {
+    llamadas.push(url);
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      data: {
+        evaluacion: {
+          veredicto: "te_cuesta_mucho",
+          motivo: null,
+          precio: "820.00",
+          descuento: "0.18",
+          ganancia_hoy: "638.80",
+          ganancia_promo: "489.48",
+          venta_extra: "0.3051",
+          cargo: "15",
+          supuesto_reembolso: false,
+        },
+      },
+    });
+  },
+  etiqueta(codigo) { return String(codigo); },
+  dinero(valor) { return "$" + valor; },
+  fraccionPct(valor) { return valor + " %"; },
+  el(tag, attrs, ...hijos) {
+    const nodo = new Nodo(tag);
+    nodo.className = (attrs || {}).class || "";
+    for (const hijo of hijos) {
+      if (hijo === null || hijo === undefined) continue;
+      if (typeof hijo === "object") nodo.appendChild(hijo);
+      else nodo.appendChild(hijo);
+    }
+    return nodo;
+  },
+};
+
+vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
+form.despachar("submit");
+setImmediate(() => {
+  assert.equal(llamadas.length, 1, "el submit pide la cuenta al backend");
+  assert.match(llamadas[0], /listing_id=7/);
+  assert.match(llamadas[0], /descuento_pct=18/);
+  assert.match(llamadas[0], /cargo=15/);
+  assert.equal(salida.hijos.length, 1, "el resultado reemplaza el mensaje inicial");
+  const bloque = salida.hijos[0];
+  assert.equal(bloque.hijos.length > 0, true, "la cuenta se pinta dentro del bloque");
+  assert.equal(llamadas.length, 1, "no hay escrituras: solo GET");
+});
+"""
+    resultado = subprocess.run(
+        [node, "-e", guion, str(Path(ui.__file__).parent / "static" / "js" / "promociones.js")],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
 
 
 def test_html_versiona_todos_los_css_y_js():

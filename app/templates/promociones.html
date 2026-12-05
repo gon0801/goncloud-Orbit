@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block estilos %}
+<link rel="stylesheet" href="/static/css/promociones.css?v={{ asset_version }}">
+{% endblock %}
+{% block subtitulo_pagina %}Invitaciones y descuentos con lo que cuesta cada uno · solo lectura{% endblock %}
+
+{% block contenido %}
+{% macro chip_veredicto(ev) -%}
+{%- if ev.veredicto == 'te_cuesta_poco' -%}
+<span class="chip ok">{{ ev.veredicto | etiqueta("veredicto_promo") }}</span>
+{%- elif ev.veredicto in ('te_cuesta_mucho', 'pierdes_dinero') -%}
+<span class="chip alerta">{{ ev.veredicto | etiqueta("veredicto_promo") }}</span>
+{%- else -%}
+<span class="chip aviso">{{ ev.veredicto | etiqueta("veredicto_promo") }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro cuenta(ev, titulo) -%}
+<div class="promo-cuenta">
+  <p class="promo-cuenta-titulo">{{ titulo }}</p>
+  {% if ev is none %}
+  <p class="leyenda">Sin precio para calcular esta opción.</p>
+  {% else %}
+  <p>{{ chip_veredicto(ev) }}</p>
+  {% if ev.motivo %}<p class="leyenda promo-motivo">{{ ev.motivo | etiqueta("motivo_promo") }}</p>{% endif %}
+  {% if ev.ganancia_hoy is not none %}
+  <p class="promo-datos">Precio con la promoción: <strong>{{ ev.precio | dinero_miles_ui }}</strong>{% if ev.descuento is not none %} ({{ ev.descuento | porcentaje_ui }} menos){% endif %}</p>
+  <p class="promo-datos">Ganas hoy {{ ev.ganancia_hoy | dinero_miles_ui }} por pieza y con la promoción {{ ev.ganancia_promo | dinero_miles_ui }}.</p>
+  <p class="promo-datos">Necesitas vender <strong>{{ ev.venta_extra | porcentaje_ui }}</strong> más para ganar lo mismo.</p>
+  {% if ev.cargo is not none %}<p class="leyenda">Incluye {{ ev.cargo | dinero_miles_ui }} de cargo por canje.</p>{% endif %}
+  {% if ev.supuesto_reembolso %}<p class="leyenda">Suponemos que el reembolso de la plataforma paga comisión e impuestos como el precio.</p>{% endif %}
+  {% endif %}
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% set plataforma_nombre = plataforma | etiqueta("plataforma") %}
+<div class="selector-plataforma-layout">
+{% include "_selector_plataforma.html" with context %}
+<div class="promos-vista">
+
+{% if datos.leido.aviso %}
+<p class="aviso" id="promos-aviso-lectura">
+  {% if datos.leido.sin_lectura %}
+  Todavía no hay una lectura de promociones de {{ plataforma_nombre }}. Lo que veas puede estar incompleto.
+  {% else %}
+  La última lectura de promociones de {{ plataforma_nombre }} fue hace {{ datos.leido.horas }} horas. Los números pueden estar viejos.
+  {% endif %}
+</p>
+{% endif %}
+
+<section class="promos-intro superficie" aria-label="Cómo leer esta pantalla">
+  <p>Aquí ves las invitaciones que {{ plataforma_nombre }} te hace hoy y lo que corre ahora, con lo que ganas por pieza con y sin la promoción.</p>
+  <p class="leyenda">La cuenta no incluye el gasto en anuncios ni las devoluciones. Una promoción te conviene si necesitas vender poco más para ganar lo mismo; si necesitas vender mucho más, te cuesta caro.</p>
+  {% if datos.supuesto_conservador %}
+  <p class="leyenda" id="promos-supuesto">Supuesto conservador: cuando la plataforma comparte el descuento, contamos que su reembolso paga comisión e impuestos como el precio. Se ajustará con el primer pedido compartido real.</p>
+  {% endif %}
+</section>
+
+<section class="promos-bloque" aria-label="Invitaciones abiertas">
+  <h2>Invitaciones abiertas</h2>
+  {% if not datos.invitaciones %}
+  <p class="leyenda">Hoy no hay invitaciones abiertas en {{ plataforma_nombre }}.</p>
+  {% endif %}
+  {% for grupo in datos.invitaciones %}
+  <article class="promo-grupo superficie" data-promocion="{{ grupo.promo_ref }}" data-estado="candidata" data-ofertas="{{ grupo.ofertas | length }}">
+    <header class="promo-grupo-cabecera">
+      <div>
+        <h3>{{ grupo.nombre or grupo.promo_ref }}</h3>
+        <p class="leyenda">
+          {% if grupo.paga == 'compartido' and grupo.plataforma_pct is not none %}
+          {{ plataforma_nombre }} pone el {{ grupo.plataforma_pct | pct }} del descuento.
+          {% else %}
+          {{ grupo.paga | etiqueta("paga_promo") }}.
+          {% endif %}
+          {% if grupo.limite_aceptar %}Se acepta hasta el {{ grupo.limite_aceptar | fecha_hora }}, hora de México.{% endif %}
+        </p>
+      </div>
+      <span class="chip">{{ grupo.ofertas | length }} producto{{ "s" if grupo.ofertas | length != 1 }}</span>
+    </header>
+    <div class="promo-productos">
+      {% for fila in grupo.ofertas %}
+      <div class="promo-producto">
+        <div class="promo-producto-cabecera">
+          <strong>{{ fila.producto.nombre }}</strong>
+          <span class="mutado mono">{{ fila.producto.sku }}</span>
+          <span class="leyenda">Precio hoy: {{ (fila.precio_lista | dinero_miles_ui) if fila.precio_lista else "sin precio" }}</span>
+        </div>
+        <div class="promo-cuentas">
+          {% if fila.precio_sugerido is not none %}
+          {{ cuenta(fila.evaluacion_sugerido, "Al precio que sugiere " ~ plataforma_nombre ~ " (" ~ (fila.precio_sugerido | dinero_miles_ui) ~ ")") }}
+          {% endif %}
+          {% if fila.precio_minimo is not none %}
+          {{ cuenta(fila.evaluacion_minimo, "Al precio mínimo que acepta (" ~ (fila.precio_minimo | dinero_miles_ui) ~ ")") }}
+          {% endif %}
+          {% if fila.precio_sugerido is none and fila.precio_minimo is none %}
+          <p class="leyenda">Esta invitación no trae un precio sugerido ni un mínimo.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="promos-bloque" aria-label="Corriendo ahora">
+  <h2>Corriendo ahora</h2>
+  {% if not datos.corriendo %}
+  <p class="leyenda">No hay promociones corriendo en {{ plataforma_nombre }}.</p>
+  {% else %}
+  <div class="tarjeta-lista">
+    <div class="promo-corriendo-encabezado" aria-hidden="true">
+      <span>Producto</span><span>Promoción</span><span>Precio</span><span>Termina</span><span>Cuenta</span>
+    </div>
+    {% for fila in datos.corriendo %}
+    <article class="promo-corriendo">
+      <div><strong>{{ fila.producto.nombre }}</strong><br><span class="mutado mono">{{ fila.producto.sku }}</span></div>
+      <div>
+        <span>{{ fila.tipo_etiqueta }}</span>
+        <br><span class="chip">{{ fila.estado | etiqueta("estado_oferta_promo") }}</span>
+        {% if fila.nombre %}<br><span class="leyenda">{{ fila.nombre }}</span>{% endif %}
+      </div>
+      <div>
+        <strong>{{ (fila.precio_promo | dinero_miles_ui) if fila.precio_promo else "sin precio" }}</strong>
+        {% if fila.precio_lista %}<br><span class="leyenda">antes {{ fila.precio_lista | dinero_miles_ui }}</span>{% endif %}
+      </div>
+      <div>{{ fila.fin | fecha_hora if fila.fin else "Sin fecha de fin" }}</div>
+      <div>
+        {% if fila.evaluacion %}
+        {{ cuenta(fila.evaluacion, "Con la promoción") }}
+        {% else %}
+        <span class="leyenda">Sin precio promocional para calcular.</span>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="promos-bloque promos-simulador" aria-label="Simulador">
+  <h2>Simulador</h2>
+  <p class="leyenda">Elige un producto y un descuento para ver la misma cuenta. No guarda nada ni cambia precios.</p>
+  {% if not datos.productos %}
+  <p class="leyenda">No hay productos con una cuenta de hoy para simular en {{ plataforma_nombre }}.</p>
+  {% else %}
+  <form id="promos-simulador" class="promos-simulador-form" method="get" action="/promociones">
+    <label>Producto
+      <select id="sim-producto" name="producto">
+        <option value="">Elige un producto</option>
+        {% for p in datos.productos %}
+        <option value="{{ p.listing_id }}">{{ p.nombre }}{% if p.sku %} · {{ p.sku }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Descuento
+      <input id="sim-descuento" name="descuento" type="number" min="1" max="99" step="1" value="10" inputmode="numeric"> %
+    </label>
+    {% if simulador.cargo_permitido %}
+    <label>Cargo por canje del cupón
+      <input id="sim-cargo" name="cargo" type="number" min="0" step="0.01" value="0" inputmode="decimal">
+    </label>
+    {% endif %}
+    <button type="submit">Calcular</button>
+  </form>
+  <div id="sim-resultado" class="promo-sim-resultado" role="status" aria-live="polite">
+    <p class="leyenda" id="sim-inicial">Elige un producto para ver la cuenta.</p>
+  </div>
+  {% endif %}
+</section>
+
+<footer class="promos-pie">
+  {% if datos.leido.sin_lectura %}
+  <p class="leyenda">Todavía no hay una lectura de promociones de {{ plataforma_nombre }}.</p>
+  {% else %}
+  <p class="leyenda">Leído hace {{ datos.leido.horas }} hora{{ "s" if datos.leido.horas != 1 }} · última lectura {{ datos.leido.terminada_en | fecha_hora }}, hora de México.</p>
+  {% endif %}
+</footer>
+
+</div>
+</div>
+<script type="application/json" id="datos-promociones">{{ simulador | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/promociones.js?v={{ asset_version }}"></script>
+{% endblock %}
