@@ -492,6 +492,44 @@ def test_proyecta_la_ventana_vigente_de_listings():
 
 
 @_skip_sin_pg
+def test_un_sku_con_ultima_lectura_de_mas_de_36_horas_no_proyecta_su_ventana():
+    ventana = {
+        "start_at": "2026-12-01T00:00:00+00:00",
+        "end_at": "2026-12-31T00:00:00+00:00",
+        "value_with_tax": "80.0000",
+        "currency": "MXN",
+    }
+    with _db() as conn:
+        _listing(conn, sku="SKU-FRESCO", asin="B000000001")
+        _listing(conn, sku="SKU-VIEJO", asin="B000000002")
+        _observacion(
+            conn,
+            sku="SKU-FRESCO",
+            asin="B000000001",
+            observed_at=AHORA,
+            our_price=Decimal("100.00"),
+            currency="MXN",
+            descuentos=[ventana],
+            estado="vigente_o_futuro",
+        )
+        _observacion(
+            conn,
+            sku="SKU-VIEJO",
+            asin="B000000002",
+            observed_at=AHORA - dt.timedelta(hours=37),
+            our_price=Decimal("200.00"),
+            currency="MXN",
+            descuentos=[ventana],
+            estado="vigente_o_futuro",
+        )
+        resultado = _corre(conn, SpapiFalso())
+        assert resultado.ok is True, resultado.skip_reason
+        filas = _filas(conn)
+        assert {fila[3] for fila in filas} == {"SKU-FRESCO"}
+        assert all(fila[0] == "amazon_listings" for fila in filas)
+
+
+@_skip_sin_pg
 def test_una_ventana_futura_queda_pendiente():
     ventana = {
         "start_at": "2026-12-10T00:00:00+00:00",

@@ -99,7 +99,7 @@ SELECT DISTINCT ON (seller_sku)
        seller_sku, observed_at, our_price, our_price_currency,
        descuentos, descuento_estado
   FROM spapi_listing_estado_observation
- WHERE platform = %s
+ WHERE platform = %s AND observed_at >= %s
  ORDER BY seller_sku, observed_at DESC, id DESC
 """
 
@@ -731,7 +731,8 @@ def ingesta_promos(
         with conn.transaction():
             ultima = conn.execute(_SQL_EDAD_LISTA, (plataforma,)).fetchone()
             _exigir_listings_frescos(ultima[0] if ultima else None, momento)
-            filas_listings = conn.execute(_SQL_ULTIMA_LISTA, (plataforma,)).fetchall()
+            corte = momento - dt.timedelta(hours=HORAS_LISTINGS)
+            filas_listings = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, corte)).fetchall()
             listings = _listings_de(conn, plataforma)
             update_after = _ultima_corrida_ok(conn, source)
         lectura = lector.leer(plataforma, update_after=update_after, listings=listings)

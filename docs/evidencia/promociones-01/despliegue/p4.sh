@@ -101,6 +101,7 @@ from app.spapi.client import CuboTasa, SpapiClient
 
 PLATAFORMAS = ("amazon_mx", "amazon_us")
 MONEDA = {"amazon_mx": "MXN", "amazon_us": "USD"}
+HORAS_LISTINGS = 36
 
 
 def dsn_red(dsn):
@@ -196,11 +197,11 @@ with psycopg.connect(dsn, connect_timeout=15) as conn:
             "  SELECT DISTINCT ON (seller_sku)"
             "         seller_sku, observed_at, descuentos, descuento_estado"
             "    FROM spapi_listing_estado_observation"
-            "   WHERE platform = %s"
+            "   WHERE platform = %s AND observed_at >= %s"
             "   ORDER BY seller_sku, observed_at DESC, id DESC"
             ") ultima"
             " WHERE descuento_estado = 'vigente_o_futuro'",
-            (plataforma,),
+            (plataforma, ahora - datetime.timedelta(hours=HORAS_LISTINGS)),
         ).fetchall()
         esperado_listings = set()
         for seller_sku, descuentos, _estado in filas:
