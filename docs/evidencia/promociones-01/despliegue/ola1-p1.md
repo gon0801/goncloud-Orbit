@@ -1,6 +1,6 @@
 # PROMOCIONES 01 — Ola 1 (P1): despliegue y verificación en `goncloud`
 
-- **Fecha de la corrida:** 2026-12-05 (UTC), madrugada del 2026-12-04 en America/Los_Angeles.
+- **Fecha de la corrida:** 2026-12-05 (UTC), noche del 2026-12-04 en America/Los_Angeles.
 - **SHA desplegado:** `9a735a83b45dbadaabdeb707b0dbde0b52e5870f` (merge del PR #853).
 - **SHA previo en el servidor:** `a4b05f5d85b15204576043323f45a1b128a72be8`.
 - **Migración aplicada:** `0108_promociones01_lista.sql` (sonda en `t`).
