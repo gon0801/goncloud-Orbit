@@ -1,6 +1,6 @@
 # Mapa de verificación de Orbit
 
-Este directorio es la fuente mantenida del comportamiento que un usuario ve en las 20 rutas del dashboard. Lee el índice, luego el archivo de la feature. No conduzcas producción (`10.13.13.1:8010`).
+Este directorio es la fuente mantenida del comportamiento que un usuario ve en las 21 rutas del dashboard. Lee el índice, luego el archivo de la feature. No conduzcas producción (`10.13.13.1:8010`).
 
 ## Precondiciones baseline
 
@@ -30,7 +30,7 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 - Prueba de lado: cuando exista, el JSON gemelo debe coincidir con lo visible.
 - Anota feature id y entry point en cada artefacto.
 - Un camino inalcanzable se reporta con el comando intentado y la precondición que faltó. No lo des por verificado por otro path.
-- Los 21 recorridos completos exigen HTTP 200 y navegación activa; un 503 fail-closed no se marca como `ok`.
+- Los 22 recorridos completos exigen HTTP 200 y navegación activa; un 503 fail-closed no se marca como `ok`.
 
 ## Features por tarea
 
@@ -48,6 +48,7 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 - [Keywords dañadas](./keywords_danadas.md) — `/keywords-danadas`; pérdida de visitas tras recortes y regresos. POST fuera del baseline.
 - [Productos sin clics](./productos.md) — `/productos-sin-clics`; candidatos, metas, pausas y límites. POST fuera del baseline.
 - [Inertes](./inertes.md) — `/inertes`; keywords y productos sin visitas 14d. La semilla baseline llega vacía.
+- [Promociones](./promociones.md) — `/promociones`; invitaciones, lo que corre y el simulador. Solo lectura.
 
 ### Decisiones y Rendimiento
 

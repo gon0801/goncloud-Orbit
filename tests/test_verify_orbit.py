@@ -48,6 +48,7 @@ def dashboard(harness, monkeypatch):
                     "run_id": "prueba",
                     "base_url": "http://127.0.0.1:18010",
                     "port": 18010,
+                    "dsn": dsn,
                     "seed": semilla,
                 }
             )
@@ -67,6 +68,34 @@ def test_drive_cortes_conduce_la_pantalla_vigente(dashboard):
     dashboard.cmd_drive_cortes(argparse.Namespace(run_id="prueba"))
     prueba = json.loads((dashboard.EVIDENCE_ROOT / "prueba/cortes/PROOF.json").read_text())
     assert prueba["ok"] is True
+
+
+def test_drive_promociones_conduce_invitaciones_y_simulador(dashboard, monkeypatch):
+    monkeypatch.setattr(dashboard, "_chrome_screenshot", lambda *args, **kwargs: True)
+    dashboard.cmd_drive_promociones(argparse.Namespace(run_id="prueba"))
+    prueba = json.loads((dashboard.EVIDENCE_ROOT / "prueba/promociones/PROOF.json").read_text())
+    assert prueba["ok"] is True
+    for check in (
+        "http_200",
+        "data-pantalla=promociones",
+        "nav_activa",
+        "selector_tres_plataformas",
+        "invitacion_sembrada",
+        "veredicto_mucho",
+        "veredicto_poco",
+        "corriendo_pending",
+        "simulador",
+        "js_externo",
+        "sin_js_en_linea",
+        "pie_leido",
+        "api_conteo_cuadra",
+        "simulador_recalcula",
+        "simulador_no_guarda",
+        "amazon_cargo_cupon",
+        "screenshot",
+        "screenshot_390",
+    ):
+        assert prueba["checks"][check] is True
 
 
 @pytest.mark.parametrize(

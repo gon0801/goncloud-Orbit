@@ -1,0 +1,273 @@
+{
+  "_fuente": "docs/evidencia/promociones-01/prototipo.out.txt (2026-12-04) y prototipo.py: casos sinteticos con la forma de la seccion 6.2. La prueba de paridad exige que prototipo.evaluar y app.promos.evaluacion.evaluar den el mismo veredicto en cada caso.",
+  "umbral": "0.10",
+  "ahora": "2026-12-04T12:58:00+00:00",
+  "observada_en": "2026-12-04T11:30:00+00:00",
+  "casos": [
+    {
+      "nombre": "deal_sugerido_set_car",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "te_cuesta_mucho"
+    },
+    {
+      "nombre": "deal_minimo_set_car",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "1129.54",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "te_cuesta_poco"
+    },
+    {
+      "nombre": "lightning_sugerido_set_arr",
+      "tipo": "LIGHTNING",
+      "plataforma": "meli",
+      "lista": "989",
+      "precio": "840.65",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "989",
+        "fee_var": "250.0000",
+        "fee_fijo": "30.0000",
+        "costo": "200.0000",
+        "envio": "150.4800",
+        "isr": "16.0000",
+        "ret_iva": "16.3000"
+      },
+      "esperado": "te_cuesta_mucho"
+    },
+    {
+      "nombre": "lightning_minimo_set_arr",
+      "tipo": "LIGHTNING",
+      "plataforma": "meli",
+      "lista": "989",
+      "precio": "890.10",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "989",
+        "fee_var": "250.0000",
+        "fee_fijo": "30.0000",
+        "costo": "200.0000",
+        "envio": "150.4800",
+        "isr": "16.0000",
+        "ret_iva": "16.3000"
+      },
+      "esperado": "te_cuesta_mucho"
+    },
+    {
+      "nombre": "cofinanciada_0_pct",
+      "tipo": "MARKETPLACE_CAMPAIGN",
+      "paga": "compartido",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": "0",
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "te_cuesta_mucho"
+    },
+    {
+      "nombre": "cofinanciada_50_pct",
+      "tipo": "MARKETPLACE_CAMPAIGN",
+      "paga": "compartido",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": "50",
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "te_cuesta_mucho"
+    },
+    {
+      "nombre": "cofinanciada_75_pct",
+      "tipo": "MARKETPLACE_CAMPAIGN",
+      "paga": "compartido",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": "75",
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "te_cuesta_poco"
+    },
+    {
+      "nombre": "pierdes_dinero",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "1000",
+      "precio": "400",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1000",
+        "fee_var": "400.0000",
+        "fee_fijo": "50.0000",
+        "costo": "200.0000",
+        "envio": "150.0000",
+        "isr": "50.0000",
+        "ret_iva": "50.0000"
+      },
+      "esperado": "pierdes_dinero"
+    },
+    {
+      "nombre": "sin_datos_tipo_sin_regla",
+      "tipo": "TIPO_RARO",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_compartida_sin_porcentaje",
+      "tipo": "SMART",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_sin_cuenta",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": null,
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_sin_precio_lista",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": null,
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1189",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_cruza_299",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "400",
+      "precio": "250",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "400",
+        "fee_var": "100.0000",
+        "fee_fijo": "20.0000",
+        "costo": "50.0000",
+        "envio": "30.0000",
+        "isr": "8.0000",
+        "ret_iva": "6.0000"
+      },
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_hoy_pierde_dinero",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "500",
+      "precio": "450",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "500",
+        "fee_var": "300.0000",
+        "fee_fijo": "100.0000",
+        "costo": "100.0000",
+        "envio": "90.0000",
+        "isr": "10.0000",
+        "ret_iva": "10.0000"
+      },
+      "esperado": "sin_datos"
+    },
+    {
+      "nombre": "sin_datos_cuenta_desfasada",
+      "tipo": "DEAL",
+      "plataforma": "meli",
+      "lista": "1189",
+      "precio": "980.00",
+      "plataforma_pct": null,
+      "cuenta": {
+        "precio": "1000",
+        "fee_var": "300.0000",
+        "fee_fijo": "50.0000",
+        "costo": "120.0000",
+        "envio": "40.6800",
+        "isr": "20.0000",
+        "ret_iva": "19.5200"
+      },
+      "esperado": "sin_datos"
+    }
+  ]
+}
