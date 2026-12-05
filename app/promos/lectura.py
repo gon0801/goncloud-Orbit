@@ -37,6 +37,7 @@ from app.promos.modelo import (
     moneda_de,
     tipo_de,
 )
+from app.promos.referencia import precios_de_referencia
 
 __all__ = [
     "EDAD_AVISO",
@@ -70,6 +71,11 @@ _SQL_NOMBRES = (
     "SELECT l.id, p.name, l.seller_sku, l.external_id"
     " FROM listing l JOIN product p ON p.id = l.product_id"
     " WHERE l.id = ANY(%s)"
+)
+_SQL_ACCIONES_EFECTIVAS = (
+    "SELECT id, promo_ref, clave_oferta, externo, accion FROM promo_accion"
+    " WHERE platform = %s AND estado IN ('aceptada', 'enviada_sin_acuse')"
+    " ORDER BY id"
 )
 _SQL_PRODUCTOS = (
     "SELECT DISTINCT ON (e.listing_id)"
@@ -289,6 +295,26 @@ def carga_promociones(
     )
     cuentas = leer_cuentas_para_promos(conn, listing_ids, as_of=ahora)
     nombres = _nombres(conn, listing_ids)
+    if plataforma == "meli":
+        claves_ref = sorted(
+            {
+                oferta.externo
+                for oferta in ofertas
+                if oferta.estado == "candidata" and es_invitacion(oferta.tipo)
+            }
+        )
+    else:
+        claves_ref = sorted({str(fila[2]) for fila in filas_productos if fila[2]})
+    referencias = precios_de_referencia(conn, plataforma, claves_ref, ahora)
+    acciones_meli: dict[tuple[str, str, str], tuple[int, str]] = {}
+    if plataforma == "meli":
+        for accion_id, promo_ref, clave, externo, accion in conn.execute(
+            _SQL_ACCIONES_EFECTIVAS, (plataforma,)
+        ):
+            acciones_meli[(str(promo_ref), str(clave or ""), str(externo))] = (
+                int(accion_id),
+                str(accion),
+            )
 
     invitaciones = []
     for grupo in _promociones(ofertas):
@@ -314,6 +340,17 @@ def carga_promociones(
                     "precio_minimo": _texto_decimal(precio_descuento_minimo),
                     "precio_rango_min": _texto_literal(rango.minimo if rango else None),
                     "precio_rango_max": _texto_literal(rango.maximo if rango else None),
+                    "precio_referencia": _texto_decimal(
+                        referencias.get(oferta.externo, (None, None))[0]
+                    ),
+                    "se_puede_aplicar": oferta.tipo.se_puede_aplicar,
+                    "aplicada_esperando": (
+                        acciones_meli.get(
+                            (oferta.promo_ref, oferta.clave_oferta, oferta.externo),
+                            (0, ""),
+                        )[1]
+                        == "aceptar"
+                    ),
                     "evaluacion_sugerido": _evaluar(
                         oferta,
                         base,
@@ -352,6 +389,8 @@ def carga_promociones(
                 "nombre": oferta.nombre,
                 "tipo": oferta.tipo.codigo,
                 "tipo_etiqueta": oferta.tipo.etiqueta,
+                "fuente": oferta.fuente,
+                "se_puede_aplicar": oferta.tipo.se_puede_aplicar,
                 "promo_ref": oferta.promo_ref,
                 "clave_oferta": oferta.clave_oferta,
                 "externo": oferta.externo,
@@ -371,6 +410,9 @@ def carga_promociones(
 
     productos = [_producto_simulador(fila, cuentas) for fila in filas_productos]
     productos = [p for p in productos if p is not None]
+    for producto in productos:
+        clave = producto["externo"] if plataforma == "meli" else producto["sku"]
+        producto["precio_referencia"] = _texto_decimal(referencias.get(clave, (None, None))[0])
     supuesto = any(
         (fila["evaluacion_sugerido"] or {}).get("supuesto_reembolso")
         or (fila["evaluacion_minimo"] or {}).get("supuesto_reembolso")

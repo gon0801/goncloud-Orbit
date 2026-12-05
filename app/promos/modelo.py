@@ -36,6 +36,21 @@ ESTADOS: tuple[EstadoOferta, ...] = (
     "rechazada",
 )
 
+# Tope de descuento sobre el precio de referencia (PROMOCIONES 02, decision 1):
+# una sola constante para las tres plataformas y para la pantalla.
+TOPE_DESCUENTO = Decimal("0.30")
+
+# Texto unico de los tipos que aun no tienen sonda de escritura (A2). Lo usan
+# el servidor, la puerta de MeLi y la pantalla.
+TEXTO_TIPO_NO_APLICABLE = (
+    "este tipo de promoción todavía no se puede aplicar desde Orbit; "
+    "hazlo desde el panel de Mercado Libre"
+)
+
+
+class PrecioFueraDelTope(ValueError):
+    """El precio pedido no es un descuento valido frente a la referencia."""
+
 
 def moneda_de(plataforma: Plataforma) -> Moneda:
     """Moneda de la plataforma, de la fuente unica que ya existe.
@@ -47,6 +62,30 @@ def moneda_de(plataforma: Plataforma) -> Moneda:
     if plataforma == "meli":
         return "MXN"
     return PLATAFORMAS_MONEDA[plataforma]  # type: ignore[return-value]
+
+
+def valida_tope(
+    precio: Decimal,
+    referencia: Decimal,
+    moneda_precio: Moneda | str,
+    moneda_ref: Moneda | str,
+) -> None:
+    """El precio pedido es un descuento dentro del tope (puro, sin base).
+
+    Regla 4: solo se comparan `Decimal` de la misma moneda. Un precio igual o
+    mayor a la referencia no es un descuento; por debajo de `1 - TOPE_DESCUENTO`
+    el descuento es mayor al tope y se hace desde el panel de la plataforma.
+    """
+    if moneda_precio != moneda_ref:
+        raise PrecioFueraDelTope(
+            f"la referencia esta en {moneda_ref} y el precio en {moneda_precio}: "
+            "no se pueden comparar"
+        )
+    if precio >= referencia:
+        raise PrecioFueraDelTope("ese precio no es un descuento")
+    minimo = referencia * (Decimal(1) - TOPE_DESCUENTO)
+    if precio < minimo:
+        raise PrecioFueraDelTope("descuento mayor al 30 %; si lo quieres, hazlo desde el panel")
 
 
 @dataclass(frozen=True)
@@ -87,13 +126,24 @@ def _tipo(
 # PRICE_DISCOUNT (descuento propio, siempre disponible: no es invitacion),
 # SMART y PRICE_MATCHING (co-fondeadas: MeLi pone un porcentaje).
 TIPOS: Mapping[tuple[Plataforma, str], TipoPromo] = {
-    ("meli", "LIGHTNING"): _tipo("LIGHTNING", "vendedor", "Relámpago"),
+    # PROMOCIONES 02 (decision 3): solo DEAL esta sellado por la sonda S5.
+    # Los demas tipos se abren uno por uno con su propia sonda; mientras,
+    # `se_puede_aplicar=False` y la pantalla manda al panel de Mercado Libre.
+    ("meli", "LIGHTNING"): _tipo("LIGHTNING", "vendedor", "Relámpago", se_puede_aplicar=False),
     ("meli", "DEAL"): _tipo("DEAL", "vendedor", "Oferta del día"),
     ("meli", "PRICE_DISCOUNT"): _tipo(
-        "PRICE_DISCOUNT", "vendedor", "Descuento propio", es_invitacion=False
+        "PRICE_DISCOUNT",
+        "vendedor",
+        "Descuento propio",
+        es_invitacion=False,
+        se_puede_aplicar=False,
     ),
-    ("meli", "SMART"): _tipo("SMART", "compartido", "Crece tus ventas con Mercado Libre"),
-    ("meli", "PRICE_MATCHING"): _tipo("PRICE_MATCHING", "compartido", "Ajuste ganador con MeLi"),
+    ("meli", "SMART"): _tipo(
+        "SMART", "compartido", "Crece tus ventas con Mercado Libre", se_puede_aplicar=False
+    ),
+    ("meli", "PRICE_MATCHING"): _tipo(
+        "PRICE_MATCHING", "compartido", "Ajuste ganador con MeLi", se_puede_aplicar=False
+    ),
     # Amazon (P5, pantalla y simulador): el precio rebajado de Listings
     # (`PRICE_DISCOUNT`, el mismo codigo que proyecta P4) y las dos figuras que
     # se simulan porque Promotions API no las crea (seccion 8 del diseno):
@@ -347,7 +397,9 @@ def fusionar(ofertas: Iterable[OfertaPromo]) -> list[OfertaPromo]:
 __all__ = [
     "ESTADOS",
     "TIPO_DESCONOCIDO",
+    "TEXTO_TIPO_NO_APLICABLE",
     "TIPOS",
+    "TOPE_DESCUENTO",
     "Cargo",
     "EstadoOferta",
     "Financiamiento",
@@ -355,6 +407,7 @@ __all__ = [
     "Moneda",
     "OfertaPromo",
     "Plataforma",
+    "PrecioFueraDelTope",
     "QuienPaga",
     "Rango",
     "TipoPromo",
@@ -365,4 +418,5 @@ __all__ = [
     "instante",
     "moneda_de",
     "tipo_de",
+    "valida_tope",
 ]

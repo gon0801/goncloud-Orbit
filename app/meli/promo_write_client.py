@@ -46,6 +46,7 @@ import httpx
 
 from app.http_base import parse_retry_after_finito, validar_ruta_relativa
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
+from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, tipo_de
 from app.redaction import install_scrub_filter, scrub
 
 __all__ = [
@@ -98,6 +99,12 @@ def _validar_promo(promotion_id: str, promotion_type: str) -> tuple[str, str]:
     if not isinstance(promotion_type, str) or not _PROMO_TIPO.match(promotion_type):
         raise ValueError(f"promotion_type invalido: {promotion_type!r}")
     return promotion_id, promotion_type
+
+
+def _exigir_tipo_aplicable(promotion_type: str) -> None:
+    """Solo los tipos con `se_puede_aplicar` llegan a la red (PROMOCIONES 02 A2)."""
+    if not tipo_de("meli", promotion_type).se_puede_aplicar:
+        raise ValueError(TEXTO_TIPO_NO_APLICABLE)
 
 
 def _texto_precio(precio: Decimal) -> str:
@@ -197,6 +204,7 @@ class MeliPromoWriteClient:
             )
         validar_item_promo(item_id)
         promotion_id, promotion_type = _validar_promo(promotion_id, promotion_type)
+        _exigir_tipo_aplicable(promotion_type)
         ruta = f"/seller-promotions/items/{item_id}"
         validar_ruta_relativa(ruta, error_cls=ValueError, etiqueta="ruta MeLi promociones")
         cuerpo = _cuerpo_aceptar(precio, promotion_id, promotion_type)
@@ -220,6 +228,7 @@ class MeliPromoWriteClient:
             raise ValueError(f"modo invalido para salir: {modo!r}")
         validar_item_promo(item_id)
         promotion_id, promotion_type = _validar_promo(promotion_id, promotion_type)
+        _exigir_tipo_aplicable(promotion_type)
         ruta = f"/seller-promotions/items/{item_id}"
         # La query viaja por `params=`; la ruta misma no admite query.
         validar_ruta_relativa(

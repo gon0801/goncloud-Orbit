@@ -67,6 +67,15 @@ def _oferta(conn, externo: str = "MLM1", *, run_id: int | None = None) -> int:
         precio_sugerido="1000.00",
         observed_at=AHORA,
     )
+    # Referencia del tope (PROMOCIONES 02 A1): lista 1189, precio pedido 1100.
+    conn.execute(
+        "INSERT INTO meli_publicacion_observation"
+        " (item_id, metric_date, observed_at, estado, precio, moneda,"
+        "  precio_original_estado, ingest_run_id)"
+        " VALUES (%s, %s, %s, 'active', 1189, 'MXN', 'ninguno', %s)"
+        " ON CONFLICT (item_id, observed_at) DO NOTHING",
+        (externo, AHORA.date(), AHORA, run_id),
+    )
     return run_id
 
 
@@ -128,6 +137,7 @@ def test_tabla_de_respuestas(base, estado_http, esperado):
     _oferta(conn)
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -153,6 +163,7 @@ def test_cuerpo_y_params_sellados(base):
 
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -172,7 +183,7 @@ def test_cuerpo_y_params_sellados(base):
 
     # Salir: DELETE con las tres llaves en params y sin cuerpo.
     salir_id = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
     acciones.aplicar_accion(conn, salir_id, cliente=_cliente(handler))
     metod, ruta, params, cuerpo = vistos[1]
@@ -197,6 +208,7 @@ def test_429_reintenta_una_vez_honrando_retry_after(base):
 
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -221,6 +233,7 @@ def test_segundo_429_rechaza_con_motivo(base):
 
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -245,6 +258,7 @@ def test_5xx_no_se_reintenta(base):
 
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -268,6 +282,7 @@ def test_timeout_queda_enviada_sin_acuse(base):
 
     accion_id = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -285,15 +300,19 @@ def test_doble_clic_lo_rechaza_el_indice(base):
     _oferta(conn)
     acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
         externo="MLM1",
         precio=Decimal("1100"),
     )
-    with pytest.raises(acciones.AccionDuplicada):
+    # PROMOCIONES 02 A4: el segundo clic dentro de los 5 minutos es una espera
+    # (409), no un duplicado del indice.
+    with pytest.raises(acciones.EsperandoConfirmacion):
         acciones.crea_aceptar(
             conn,
+            actor="prueba",
             plataforma="meli",
             promo_ref=PROMO,
             clave_oferta="",
@@ -308,6 +327,7 @@ def test_salir_inmediato_sobre_aceptada_y_enviada_sin_acuse(base):
     _oferta(conn)
     aceptada = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -316,7 +336,7 @@ def test_salir_inmediato_sobre_aceptada_y_enviada_sin_acuse(base):
     )
     acciones.aplicar_accion(conn, aceptada, cliente=_cliente(_handler(201)))
     salida = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
     acciones.aplicar_accion(conn, salida, cliente=_cliente(_handler(200, cuerpo={})))
     assert _estado_fila(conn, aceptada)["estado"] == "superada"
@@ -326,6 +346,7 @@ def test_salir_inmediato_sobre_aceptada_y_enviada_sin_acuse(base):
     _oferta(conn, externo="MLM2")
     dudosa = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -335,7 +356,7 @@ def test_salir_inmediato_sobre_aceptada_y_enviada_sin_acuse(base):
     acciones.aplicar_accion(conn, dudosa, cliente=_cliente(_handler(503)))
     assert _estado_fila(conn, dudosa)["estado"] == "enviada_sin_acuse"
     salida2 = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM2"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM2"
     )
     acciones.aplicar_accion(conn, salida2, cliente=_cliente(_handler(200, cuerpo={})))
     assert _estado_fila(conn, dudosa)["estado"] == "superada"
@@ -347,7 +368,7 @@ def test_huerfana_de_seis_minutos_se_cierra_y_de_uno_espera(base):
     _oferta(conn)
     vieja = _pendiente(conn, "MLM1", AHORA - dt.timedelta(minutes=6))
     salida = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
     assert _estado_fila(conn, vieja)["estado"] == "terminada_sin_observar"
     assert _estado_fila(conn, salida)["estado"] == "pendiente"
@@ -356,7 +377,12 @@ def test_huerfana_de_seis_minutos_se_cierra_y_de_uno_espera(base):
     nueva = _pendiente(conn, "MLM2", AHORA - dt.timedelta(minutes=1))
     with pytest.raises(acciones.EsperandoConfirmacion):
         acciones.crea_salir(
-            conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM2"
+            conn,
+            actor="prueba",
+            plataforma="meli",
+            promo_ref=PROMO,
+            clave_oferta="",
+            externo="MLM2",
         )
     assert _estado_fila(conn, nueva)["estado"] == "pendiente"
     total = conn.execute("SELECT count(*) FROM promo_accion WHERE externo = 'MLM2'").fetchone()[0]
@@ -369,6 +395,7 @@ def test_aceptar_salir_aceptar_el_mismo_dia(base):
     _oferta(conn)
     primera = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -377,11 +404,12 @@ def test_aceptar_salir_aceptar_el_mismo_dia(base):
     )
     acciones.aplicar_accion(conn, primera, cliente=_cliente(_handler(201)))
     salida = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
     acciones.aplicar_accion(conn, salida, cliente=_cliente(_handler(200, cuerpo={})))
     segunda = acciones.crea_aceptar(
         conn,
+        actor="prueba",
         plataforma="meli",
         promo_ref=PROMO,
         clave_oferta="",
@@ -401,6 +429,7 @@ def test_off_rechaza_aplicar_y_deja_salir(base):
     with pytest.raises(acciones.AccionNoPermitida, match="modo apagado"):
         acciones.crea_aceptar(
             conn,
+            actor="prueba",
             plataforma="meli",
             promo_ref=PROMO,
             clave_oferta="",
@@ -408,7 +437,7 @@ def test_off_rechaza_aplicar_y_deja_salir(base):
             precio=Decimal("1100"),
         )
     salida = acciones.crea_salir(
-        conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+        conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
     resultado = acciones.aplicar_accion(conn, salida, cliente=_cliente(_handler(200, cuerpo={})))
     assert resultado["estado"] == "aceptada"
@@ -421,6 +450,7 @@ def test_precio_fuera_de_rango_y_oferta_desconocida(base):
     with pytest.raises(acciones.PrecioFueraDeRango):
         acciones.crea_aceptar(
             conn,
+            actor="prueba",
             plataforma="meli",
             promo_ref=PROMO,
             clave_oferta="",
@@ -430,6 +460,7 @@ def test_precio_fuera_de_rango_y_oferta_desconocida(base):
     with pytest.raises(acciones.OfertaDesconocida):
         acciones.crea_aceptar(
             conn,
+            actor="prueba",
             plataforma="meli",
             promo_ref=PROMO,
             clave_oferta="",
@@ -451,6 +482,7 @@ def test_crea_aplicar_y_salir_son_durables_sin_autocommit():
 
             accion_id = acciones.crea_aceptar(
                 conn,
+                actor="prueba",
                 plataforma="meli",
                 promo_ref=PROMO,
                 clave_oferta="",
@@ -471,7 +503,12 @@ def test_crea_aplicar_y_salir_son_durables_sin_autocommit():
             assert acuse is not None
 
             salir_id = acciones.crea_salir(
-                conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+                conn,
+                actor="prueba",
+                plataforma="meli",
+                promo_ref=PROMO,
+                clave_oferta="",
+                externo="MLM1",
             )
             assert (
                 observador.execute(

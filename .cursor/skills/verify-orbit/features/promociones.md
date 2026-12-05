@@ -47,12 +47,24 @@ El simulador pide su cuenta por `GET`.
 - `promociones-escritura` `section.promos-escritura[data-modo-escritura]` solo en Mercado
   Libre: pide el token de escritura (`input#promos-token`, viaja en `x-orbit-token`) y
   muestra el modo efectivo de `promos_escritura.meli` (la ausencia es `off`).
+  - Solo `DEAL` pinta botones (PROMOCIONES 02 A2). Los demás tipos muestran
+    `p.promo-no-aplicable` con «este tipo de promoción todavía no se puede aplicar desde
+    Orbit; hazlo desde el panel de Mercado Libre» y no tienen formulario.
+  - Cada `form.promo-aplicar` lleva `data-precio-referencia` y `data-tope-pct`; mientras se
+    escribe el precio, `[data-tope-precio]` muestra «X % de descuento sobre $referencia» y el
+    tope de 30 %. Sin referencia el texto es «sin precio de referencia reciente: no se puede
+    aplicar desde aquí» y el botón queda `disabled` (A1).
   - En `off`, cada `button[data-accion-aplicar]` sale `disabled` con
     `aria-describedby="promos-modo-apagado"` y el motivo «Modo apagado»; el botón
     `button[data-accion-salir]` sigue habilitado. En `live`, «Aplicar» se habilita con un
-    `input[name="precio"]` cuyo `min`/`max` es el rango de la invitación.
+    `input[name="precio"]` cuyo `min`/`max` es el rango de la invitación y cuyo valor cae
+    dentro del tope.
   - «Aplicar» manda `POST /api/promos/meli/aplicar` y «Salir»
-    `POST /api/promos/meli/salir`; el resultado se pinta en `#promos-write-resultado`.
+    `POST /api/promos/meli/salir`; el cuerpo NO lleva `tipo` (el servidor lo resuelve de la
+    observación). El resultado se pinta en `#promos-write-resultado`.
+  - Una invitación con un `aceptar` en `aceptada` o `enviada_sin_acuse` sin un `salir`
+    posterior efectivo muestra «Aplicada, esperando confirmación.» y el botón «Salir» en
+    lugar de «Aplicar» (A9).
 - `promociones-escritura-amazon` `section.promos-escritura[data-modo-escritura]` solo en
   Amazon MX y US (P7): el mismo `input#promos-token` (`x-orbit-token`) y el formulario
   `form#promos-amazon-form` con `select#promos-amazon-producto` (la misma cuenta del
@@ -60,10 +72,17 @@ El simulador pide su cuenta por `GET`.
   `input[name="fin"]` y dos botones.
   - En `off`, `button[data-accion-aplicar]` sale `disabled` con
     `aria-describedby="promos-modo-apagado"` y «Modo apagado»; `button[data-accion-salir]`
-    sigue habilitado. En `live`, «Aplicar» se habilita.
+    sigue habilitado. En `live`, «Aplicar» se habilita, sujeto al tope de 30 %.
+  - Cada `option` del producto lleva `data-precio-referencia`; `#promos-amazon-tope` muestra
+    el descuento y el tope mientras se escribe, y sin referencia dice «sin precio de
+    referencia reciente: no se puede aplicar desde aquí» y deshabilita «Aplicar» (A1).
   - «Aplicar» manda `POST /api/promos/<plataforma>/precio-rebajado`; «Salir»
     `POST /api/promos/<plataforma>/precio-rebajado/salir`. `p#promos-salir-aviso` avisa que
     Salir quita también lo puesto en Seller Central.
+  - «Corriendo ahora» pinta «Salir» en Amazon SOLO en las filas con
+    `fuente == "amazon_listings"` (precio rebajado), hacia
+    `.../precio-rebajado/salir`; las filas de `amazon_promociones` (`COUPON`,
+    `PERCENTAGE_OFF`) dicen «Cancélala desde Seller Central.» y no tienen botón (A8).
 - `promociones-css-js` el diseño vive en `static/css/promociones.css` y el simulador en
   `static/js/promociones.js` (cargado con `asset_version`). La CSP `default-src 'self'`
   prohíbe el JS en línea: el único `<script>` sin `src` es el JSON inerte
@@ -124,4 +143,6 @@ Preconditions:
   precio rebajado cuando es cero o vacío.
 - `/promociones` es la ficha de escritura de P6 para Mercado Libre y de P7 para el precio
   rebajado de Amazon. «Salir» de Amazon quita todas las ventanas del producto, también las
-  de Seller Central.
+  de Seller Central; en «Corriendo ahora» solo aparece en las filas `amazon_listings`.
+- Mercado Libre solo aplica y sale de `DEAL`; los demás tipos remiten al panel. El tope es
+  30 % sobre la referencia y lo manda el servidor, no el navegador.

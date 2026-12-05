@@ -51,7 +51,14 @@ from app.promos.amazon_escritura import (
     construir_escritor_promos,
     ejecutar_merge,
 )
-from app.promos.modelo import Plataforma, moneda_de, tipo_de
+from app.promos.modelo import (
+    TEXTO_TIPO_NO_APLICABLE,
+    Plataforma,
+    moneda_de,
+    tipo_de,
+    valida_tope,
+)
+from app.promos.referencia import SinReferencia, precio_de_referencia
 from app.redaction import install_scrub_filter
 
 logger = logging.getLogger(__name__)
@@ -93,8 +100,8 @@ SELECT tipo, estado, precio_min, precio_max, precio_promo
 _SQL_INSERTA = """
 INSERT INTO promo_accion
     (platform, promo_ref, clave_oferta, externo, accion, estado, modo,
-     precio_pedido, precio_pedido_currency)
-VALUES (%s, %s, %s, %s, %s, 'pendiente', %s, %s, %s)
+     precio_pedido, precio_pedido_currency, actor)
+VALUES (%s, %s, %s, %s, %s, 'pendiente', %s, %s, %s, %s)
 RETURNING id
 """
 _SQL_SELLO = """
@@ -108,16 +115,22 @@ UPDATE promo_accion
  WHERE platform = %s AND promo_ref = %s AND clave_oferta = %s AND externo = %s
    AND accion <> %s AND estado IN ('aceptada', 'enviada_sin_acuse') AND id <> %s
 """
-_SQL_HUERFANA_ACEPTAR = """
+_SQL_PENDIENTE_DE_LA_OFERTA = """
 SELECT id, creada_en FROM promo_accion
  WHERE platform = %s AND promo_ref = %s AND clave_oferta = %s AND externo = %s
-   AND accion = 'aceptar' AND estado = 'pendiente'
+   AND estado = 'pendiente'
  ORDER BY id DESC LIMIT 1
 """
 _SQL_CIERRA_HUERFANA = """
 UPDATE promo_accion
    SET estado = 'terminada_sin_observar', sellada_en = COALESCE(sellada_en, %s)
- WHERE id = %s
+ WHERE id = %s AND estado = 'pendiente'
+"""
+_SQL_SUPERA_SALIR_SIN_ACUSE = """
+UPDATE promo_accion
+   SET estado = 'superada'
+ WHERE platform = %s AND promo_ref = %s AND clave_oferta = %s AND externo = %s
+   AND accion = 'salir' AND estado = 'enviada_sin_acuse'
 """
 _SQL_PENDIENTES_VIEJAS = """
 SELECT id, creada_en FROM promo_accion
@@ -220,6 +233,58 @@ def _tipo_de_la_oferta(
     return tipo.codigo, minimo, maximo, estado
 
 
+def _firma(actor: str | None) -> str:
+    """Normaliza el actor; una cadena vacia se rechaza antes de tocar la base."""
+    firma = (actor or "").strip()
+    if not firma:
+        raise ValueError("el actor no puede estar vacio")
+    return firma
+
+
+def _prepara_oferta(
+    conn: psycopg.Connection,
+    plataforma: str,
+    promo_ref: str,
+    clave_oferta: str,
+    externo: str,
+    accion: str,
+    momento: dt.datetime,
+) -> None:
+    """Unica duena de las `pendiente` de la oferta antes de insertar (A4).
+
+    1. Cualquier `pendiente` (de `aceptar` o `salir`) con menos de 5 min sigue
+       en vuelo: `EsperandoConfirmacion`. Con 5 min o mas se cierra
+       `terminada_sin_observar` (huerfana).
+    2. Solo para `salir`, la ultima `salir` en `enviada_sin_acuse` se marca
+       `superada` (sin tocar `sellada_en`) para permitir reintentar la reversa.
+    """
+    pendiente = conn.execute(
+        _SQL_PENDIENTE_DE_LA_OFERTA,
+        (plataforma, promo_ref, clave_oferta, externo),
+    ).fetchone()
+    if pendiente is not None:
+        creada_en = pendiente[1]
+        if not isinstance(creada_en, dt.datetime):
+            raise EsperandoConfirmacion("no se pudo datar la accion en vuelo")
+        if momento - creada_en < EDAD_HUERFANA:
+            raise EsperandoConfirmacion(
+                "la accion de esta oferta sigue en vuelo: espera su confirmacion"
+            )
+        try:
+            conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(pendiente[0])))
+        except psycopg.errors.CheckViolation as exc:
+            # Solo el UPDATE de la huerfana se traduce a espera; un CHECK del
+            # INSERT es un error real y nunca se disfraza de 409 (A5).
+            raise EsperandoConfirmacion(
+                "la oferta se esta confirmando: espera unos segundos y vuelve a intentar"
+            ) from exc
+    if accion == "salir":
+        conn.execute(
+            _SQL_SUPERA_SALIR_SIN_ACUSE,
+            (plataforma, promo_ref, clave_oferta, externo),
+        )
+
+
 def crea_aceptar(
     conn: psycopg.Connection,
     *,
@@ -228,19 +293,25 @@ def crea_aceptar(
     clave_oferta: str,
     externo: str,
     precio: Decimal,
+    actor: str | None = None,
+    ahora: dt.datetime | None = None,
 ) -> int:
-    """INSERT + COMMIT de un `aceptar` pendiente; exige modo live y rango."""
+    """INSERT + COMMIT de un `aceptar` pendiente; exige modo live, rango y tope."""
+    firma = _firma(actor)
     if plataforma != "meli":
         raise AccionDesconocida(f"P6 solo escribe en meli; llego {plataforma!r}")
     if not isinstance(precio, Decimal) or not precio.is_finite() or precio <= 0:
         raise PrecioFueraDeRango(f"precio invalido: {precio!r}")
+    momento = _ahora_utc(ahora)
     if modo_actual(conn, plataforma) != "live":
         raise AccionNoPermitida(
             "modo apagado: Aplicar solo se abre con promos_escritura.meli = live"
         )
-    _tipo, minimo, maximo, estado = _tipo_de_la_oferta(
+    tipo_codigo, minimo, maximo, estado = _tipo_de_la_oferta(
         conn, plataforma, promo_ref, clave_oferta, externo
     )
+    if not tipo_de(plataforma, tipo_codigo).se_puede_aplicar:
+        raise AccionNoPermitida(TEXTO_TIPO_NO_APLICABLE)
     if estado != "candidata":
         raise AccionNoPermitida(
             f"la oferta ya no es una invitacion abierta (estado observado: {estado!r})"
@@ -251,8 +322,18 @@ def crea_aceptar(
         raise PrecioFueraDeRango(
             f"el precio {precio} cae fuera del rango [{minimo}, {maximo}] de la invitacion"
         )
+    if precio != precio.quantize(Decimal("0.01")):
+        raise PrecioFueraDeRango(f"precio excede centavos: {precio!r}")
+    referencia, moneda_ref = precio_de_referencia(conn, plataforma, externo, momento)
+    try:
+        valida_tope(precio, referencia, moneda_de(plataforma), moneda_ref)
+    except SinReferencia:
+        raise
+    except ValueError as exc:
+        raise PrecioFueraDeRango(str(exc)) from None
     try:
         with tx_durable(conn):
+            _prepara_oferta(conn, plataforma, promo_ref, clave_oferta, externo, "aceptar", momento)
             fila = conn.execute(
                 _SQL_INSERTA,
                 (
@@ -264,6 +345,7 @@ def crea_aceptar(
                     "live",
                     precio,
                     moneda_de(plataforma),
+                    firma,
                 ),
             ).fetchone()
     except psycopg.errors.UniqueViolation as exc:
@@ -280,48 +362,41 @@ def crea_salir(
     promo_ref: str,
     clave_oferta: str,
     externo: str,
-    tipo: str | None = None,
+    actor: str | None = None,
     ahora: dt.datetime | None = None,
 ) -> int:
     """INSERT + COMMIT de un `salir` pendiente; funciona en off y en live.
 
-    Antes de insertar cierra un `aceptar` pendiente huerfano (mas de 5 min).
-    Si ese pendiente es mas joven, la llamada sigue en vuelo y Salir responde
-    "esperando confirmacion" en vez de encolar un DELETE contradictorio.
+    El tipo sale SIEMPRE de la observacion (nunca del cuerpo HTTP) y solo DEAL
+    se puede aplicar. Antes de insertar `_prepara_oferta` cierra una `pendiente`
+    huerfana (mas de 5 min) y supera una `salir` previa sin acuse.
     """
+    firma = _firma(actor)
     if plataforma != "meli":
         raise AccionDesconocida(f"P6 solo escribe en meli; llego {plataforma!r}")
     momento = _ahora_utc(ahora)
     modo = modo_actual(conn, plataforma)
-    if tipo is None:
-        tipo_codigo, _minimo, _maximo, _estado = _tipo_de_la_oferta(
-            conn, plataforma, promo_ref, clave_oferta, externo
-        )
-    else:
-        tipo_obj = tipo_de(plataforma, tipo)
-        if tipo_obj.paga_por_defecto == "desconocido":
-            raise OfertaDesconocida(f"tipo de promocion sin regla: {tipo!r}")
-        tipo_codigo = tipo_obj.codigo
-    if not isinstance(tipo_codigo, str) or not tipo_codigo.strip():
-        raise OfertaDesconocida(f"tipo de promocion invalido para {promo_ref!r}")
+    tipo_codigo, _minimo, _maximo, _estado = _tipo_de_la_oferta(
+        conn, plataforma, promo_ref, clave_oferta, externo
+    )
+    if not tipo_de(plataforma, tipo_codigo).se_puede_aplicar:
+        raise AccionNoPermitida(TEXTO_TIPO_NO_APLICABLE)
     try:
         with tx_durable(conn):
-            huerfana = conn.execute(
-                _SQL_HUERFANA_ACEPTAR,
-                (plataforma, promo_ref, clave_oferta, externo),
-            ).fetchone()
-            if huerfana is not None:
-                creada_en = huerfana[1]
-                if not isinstance(creada_en, dt.datetime):
-                    raise EsperandoConfirmacion("no se pudo datar el Aplicar en vuelo")
-                if momento - creada_en < EDAD_HUERFANA:
-                    raise EsperandoConfirmacion(
-                        "el Aplicar de esta oferta sigue en vuelo: espera su confirmacion"
-                    )
-                conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(huerfana[0])))
+            _prepara_oferta(conn, plataforma, promo_ref, clave_oferta, externo, "salir", momento)
             fila = conn.execute(
                 _SQL_INSERTA,
-                (plataforma, promo_ref, clave_oferta, externo, "salir", modo, None, None),
+                (
+                    plataforma,
+                    promo_ref,
+                    clave_oferta,
+                    externo,
+                    "salir",
+                    modo,
+                    None,
+                    None,
+                    firma,
+                ),
             ).fetchone()
     except psycopg.errors.UniqueViolation as exc:
         raise AccionDuplicada(
@@ -380,6 +455,8 @@ def aplicar_accion(
         tipo_codigo, _minimo, _maximo, _estado_obs = _tipo_de_la_oferta(
             conn, plataforma, str(promo_ref), str(clave_oferta or ""), str(externo)
         )
+        if not tipo_de(plataforma, tipo_codigo).se_puede_aplicar:  # type: ignore[arg-type]
+            raise AccionNoPermitida(TEXTO_TIPO_NO_APLICABLE)
         puerta = cliente if cliente is not None else _cliente_por_defecto()
         if accion == "aceptar":
             if precio_pedido is None:
@@ -417,14 +494,37 @@ def aplicar_accion(
         acuse = ejecutar_merge(puerta, str(externo), cuerpo)
     else:  # pragma: no cover - el vocabulario de `platform` ya lo impide
         raise AccionDesconocida(f"plataforma sin escritura: {platform!r}")
-    _sella(conn, accion_id, accion, acuse, momento)
+    if not _sella(conn, accion_id, accion, acuse, momento):
+        return {
+            "accion_id": int(accion_id),
+            "accion": accion,
+            "estado": "terminada_sin_observar",
+            "codigo": acuse.codigo,
+            "motivo": TEXTO_HUERFANA_AL_SELLAR,
+        }
+    motivo = acuse.motivo
+    if (
+        accion == "salir"
+        and acuse.estado == "rechazada"
+        and acuse.estado_http is not None
+        and 400 <= acuse.estado_http < 500
+    ):
+        # Un reintento de Salir cuyo primer DELETE si llego puede volver 4xx:
+        # la lectura siguiente confirma si ya se salio.
+        aviso = "puede que ya hayas salido; la lectura siguiente lo confirma"
+        motivo = f"{motivo}. {aviso}" if motivo else aviso
     return {
         "accion_id": int(accion_id),
         "accion": accion,
         "estado": acuse.estado,
         "codigo": acuse.codigo,
-        "motivo": acuse.motivo,
+        "motivo": motivo,
     }
+
+
+TEXTO_HUERFANA_AL_SELLAR = (
+    "la acción se envió pero ya se había dado por perdida; la siguiente lectura confirma el estado"
+)
 
 
 def _sella(
@@ -433,9 +533,15 @@ def _sella(
     accion: str,
     acuse: AcusePromo | AcuseAmazon,
     momento: dt.datetime,
-) -> None:
+) -> bool:
+    """Sella el acuse; False si la fila ya se cerro como huerfana (A6).
+
+    `_SQL_SELLO` filtra `estado = 'pendiente'`. Un `rowcount` en cero significa
+    que la lectura cerro la fila mientras volvia el HTTP: se avisa en el log y
+    NO se marca la accion contraria como `superada`.
+    """
     with tx_durable(conn):
-        conn.execute(
+        cursor = conn.execute(
             _SQL_SELLO,
             (
                 acuse.estado,
@@ -445,6 +551,14 @@ def _sella(
                 accion_id,
             ),
         )
+        if cursor.rowcount == 0:
+            logger.warning(
+                "promo_accion %s: el sello llego sobre una fila ya cerrada; "
+                "no se marca la accion contraria. acuse=%s",
+                accion_id,
+                dict(acuse.cuerpo),
+            )
+            return False
         if acuse.estado == "aceptada":
             fila = conn.execute(_SQL_ACCION, (accion_id,)).fetchone()
             if fila is not None:
@@ -452,6 +566,7 @@ def _sella(
                     _SQL_SUPERA_CONTRARIA,
                     (fila[1], fila[2], fila[3], fila[4], accion, accion_id),
                 )
+    return True
 
 
 def cambia_modo_promos(

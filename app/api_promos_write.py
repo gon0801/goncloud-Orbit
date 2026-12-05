@@ -44,12 +44,15 @@ ConexionEscritura = Annotated[psycopg.Connection, Depends(_conexion_escritura)]
 
 
 class CuerpoAplicar(BaseModel):
-    """ "Aplicar": la oferta, su tipo y el precio elegido dentro del rango."""
+    """ "Aplicar": la oferta y el precio elegido dentro del rango.
+
+    El tipo NO viaja: `crea_aceptar` lo resuelve de la observacion, la unica
+    fuente (PROMOCIONES 02 A2). Pydantic ignora un `tipo` extra.
+    """
 
     promo_ref: str = Field(min_length=1, max_length=200)
     clave_oferta: str = Field(default="", max_length=200)
     externo: str = Field(min_length=1, max_length=100)
-    tipo: str = Field(min_length=1, max_length=50)
     precio: Decimal = Field(gt=0)
     actor: str = Field(min_length=1, max_length=200)
 
@@ -60,7 +63,6 @@ class CuerpoSalir(BaseModel):
     promo_ref: str = Field(min_length=1, max_length=200)
     clave_oferta: str = Field(default="", max_length=200)
     externo: str = Field(min_length=1, max_length=100)
-    tipo: str | None = Field(default=None, max_length=50)
     actor: str = Field(min_length=1, max_length=200)
 
 
@@ -113,6 +115,7 @@ def aplicar_promocion(
             clave_oferta=cuerpo.clave_oferta,
             externo=cuerpo.externo,
             precio=cuerpo.precio,
+            actor=cuerpo.actor,
         )
         return acciones.aplicar_accion(conn, accion_id)
     except tuple(_ERRORES_ACCION) as exc:
@@ -136,7 +139,7 @@ def salir_promocion(
             promo_ref=cuerpo.promo_ref,
             clave_oferta=cuerpo.clave_oferta,
             externo=cuerpo.externo,
-            tipo=cuerpo.tipo,
+            actor=cuerpo.actor,
         )
         return acciones.aplicar_accion(conn, accion_id)
     except tuple(_ERRORES_ACCION) as exc:
@@ -168,6 +171,7 @@ def aplicar_precio_rebajado(
             precio=cuerpo.precio,
             inicio=_a_utc(cuerpo.inicio, "inicio"),
             fin=_a_utc(cuerpo.fin, "fin"),
+            actor=cuerpo.actor,
         )
         return acciones.aplicar_accion(conn, accion_id)
     except tuple(_ERRORES_ACCION) as exc:
@@ -189,6 +193,7 @@ def salir_precio_rebajado(
             conn,
             plataforma=plataforma,
             externo=cuerpo.externo,
+            actor=cuerpo.actor,
         )
         return acciones.aplicar_accion(conn, accion_id)
     except tuple(_ERRORES_ACCION) as exc:

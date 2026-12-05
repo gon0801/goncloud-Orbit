@@ -56,6 +56,7 @@ from app.optimizer.goals import PELDANOS_CASCADA
 from app.precio import cobertura as cobertura_precio
 from app.precio import fuentes as fuentes_precio
 from app.promos import lectura as promos_lectura
+from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, TOPE_DESCUENTO
 from app.redaction import scrub
 from app.ui_campanas import (  # noqa: F401 - reexport para pruebas y tabla
     COLUMNAS_NUMERICAS,
@@ -833,7 +834,12 @@ def pagina_promociones(
                 "endpoint": "/api/promos/simulador",
                 "cargo_permitido": elegida != "meli",
             },
-            "escritura": {"modo": modo_escritura, "endpoint": "/api/promos"},
+            "escritura": {
+                "modo": modo_escritura,
+                "endpoint": "/api/promos",
+                "tope_pct": format((TOPE_DESCUENTO * 100).normalize(), "f"),
+                "texto_no_aplicable": TEXTO_TIPO_NO_APLICABLE,
+            },
         },
     )
 

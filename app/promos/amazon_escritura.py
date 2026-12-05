@@ -49,6 +49,7 @@ __all__ = [
     "ListingsVigente",
     "RechazoDeClic",
     "SkuDesconocido",
+    "aceptar_abierto",
     "construir_cuerpo_merge",
     "construir_escritor_promos",
     "ejecutar_merge",
@@ -76,7 +77,7 @@ SELECT 1
   FROM promo_accion
  WHERE platform = %s AND promo_ref = 'discounted_price' AND clave_oferta = ''
    AND externo = %s AND accion = 'aceptar'
-   AND estado IN ('pendiente', 'aceptada', 'enviada_sin_acuse')
+   AND estado IN ('aceptada', 'enviada_sin_acuse')
  LIMIT 1
 """
 
@@ -204,6 +205,21 @@ def construir_cuerpo_merge(
     return cuerpo
 
 
+def aceptar_abierto(
+    conn: psycopg.Connection,
+    *,
+    plataforma: str,
+    externo: str,
+) -> None:
+    """Un `aceptar` efectivo (aceptada o enviada sin acuse) bloquea otro.
+
+    Las `pendiente` NO se miran aqui: son de `_prepara_oferta`, que las cierra
+    como huerfanas pasados 5 minutos (PROMOCIONES 02 A4).
+    """
+    if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
+        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo!r}: recarga la pantalla")
+
+
 def valida_clic_aceptar(
     conn: psycopg.Connection,
     *,
@@ -211,7 +227,12 @@ def valida_clic_aceptar(
     externo: str,
     ahora: dt.datetime,
 ) -> None:
-    """Las tres causas de rechazo del clic de "Aplicar" (diseno, seccion 8)."""
+    """Las lecturas de Listings del clic de "Aplicar" (diseno, seccion 8).
+
+    Rechaza SKU sin lectura, descuento `vigente_o_futuro` y lectura de mas de
+    36 h. El `aceptar` abierto vive en `aceptar_abierto`, despues de
+    `_prepara_oferta` (PROMOCIONES 02 A4).
+    """
     fila = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, externo)).fetchone()
     if fila is None:
         raise SkuDesconocido(f"no hay lectura de Listings del SKU {externo!r}: no se puede aplicar")
@@ -230,8 +251,6 @@ def valida_clic_aceptar(
         raise ListingsViejo(
             f"la lectura de Listings de {externo!r} tiene {horas:.1f} h (tope {HORAS_LISTINGS} h)"
         )
-    if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
-        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo!r}: recarga la pantalla")
 
 
 def construir_escritor_promos(

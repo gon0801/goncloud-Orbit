@@ -26,18 +26,17 @@ from app.db import tx_durable
 from app.promos.acciones import (
     _SQL_CIERRA_ACCION,
     _SQL_CIERRA_HUERFANA,
-    _SQL_HUERFANA_ACEPTAR,
     _SQL_PENDIENTES_VIEJAS,
-    EDAD_HUERFANA,
     MARGEN_CIERRE,
     PLATAFORMAS_AMAZON,
     AccionDesconocida,
     AccionDuplicada,
     AccionNoPermitida,
-    EsperandoConfirmacion,
     OfertaDesconocida,
     PrecioFueraDeRango,
     _ahora_utc,
+    _firma,
+    _prepara_oferta,
     modo_actual,
 )
 from app.promos.amazon_escritura import (
@@ -46,10 +45,12 @@ from app.promos.amazon_escritura import (
     ListingsViejo,
     ListingsVigente,
     SkuDesconocido,
+    aceptar_abierto,
     valida_clic_aceptar,
     validar_precio_y_ventana,
 )
-from app.promos.modelo import Plataforma, moneda_de
+from app.promos.modelo import Plataforma, moneda_de, valida_tope
+from app.promos.referencia import SinReferencia, precio_de_referencia
 
 __all__ = [
     "cerrar_acciones_amazon_por_observacion",
@@ -63,8 +64,8 @@ PROMO_REF_AMAZON = "discounted_price"
 _SQL_INSERTA_AMAZON = """
 INSERT INTO promo_accion
     (platform, promo_ref, clave_oferta, externo, accion, estado, modo,
-     precio_pedido, precio_pedido_currency, ventana_inicio, ventana_fin)
-VALUES (%s, 'discounted_price', '', %s, %s, 'pendiente', %s, %s, %s, %s, %s)
+     precio_pedido, precio_pedido_currency, ventana_inicio, ventana_fin, actor)
+VALUES (%s, 'discounted_price', '', %s, %s, 'pendiente', %s, %s, %s, %s, %s, %s)
 RETURNING id
 """
 _SQL_EFECTIVAS_AMAZON = """
@@ -105,14 +106,16 @@ def crea_aceptar_amazon(
     precio: Decimal,
     inicio: dt.datetime,
     fin: dt.datetime,
+    actor: str | None = None,
     ahora: dt.datetime | None = None,
 ) -> int:
     """INSERT + COMMIT de un `aceptar` de precio rebajado; exige modo live.
 
-    Antes de insertar rechaza las tres causas del diseno: Listings con un
-    descuento `vigente_o_futuro`, un `aceptar` abierto del mismo SKU, o una
-    lectura de Listings de mas de 36 h.
+    Orden de A4: primero las lecturas de Listings y el tope (no dependen de
+    acciones); despues, dentro de la transaccion, `_prepara_oferta` cierra una
+    `pendiente` huerfana; y solo despues se comprueba un `aceptar` efectivo.
     """
+    firma = _firma(actor)
     if plataforma not in PLATAFORMAS_AMAZON:
         raise AccionDesconocida(f"P7 solo escribe en Amazon; llego {plataforma!r}")
     momento = _ahora_utc(ahora)
@@ -126,10 +129,30 @@ def crea_aceptar_amazon(
         )
     try:
         valida_clic_aceptar(conn, plataforma=plataforma, externo=externo, ahora=momento)
-    except (AceptarAbierto, SkuDesconocido, ListingsVigente, ListingsViejo) as exc:
+    except (SkuDesconocido, ListingsVigente, ListingsViejo) as exc:
         raise _traduce_rechazo(exc) from None
+    referencia, moneda_ref = precio_de_referencia(conn, plataforma, externo, momento)
+    try:
+        valida_tope(precio, referencia, moneda_de(plataforma), moneda_ref)
+    except SinReferencia:
+        raise
+    except ValueError as exc:
+        raise PrecioFueraDeRango(str(exc)) from None
     try:
         with tx_durable(conn):
+            _prepara_oferta(
+                conn,
+                plataforma,
+                PROMO_REF_AMAZON,
+                "",
+                externo,
+                "aceptar",
+                momento,
+            )
+            try:
+                aceptar_abierto(conn, plataforma=plataforma, externo=externo)
+            except AceptarAbierto as exc:
+                raise AccionDuplicada(str(exc)) from None
             fila = conn.execute(
                 _SQL_INSERTA_AMAZON,
                 (
@@ -141,6 +164,7 @@ def crea_aceptar_amazon(
                     moneda_de(plataforma),
                     inicio_utc,
                     fin_utc,
+                    firma,
                 ),
             ).fetchone()
     except psycopg.errors.UniqueViolation as exc:
@@ -155,35 +179,33 @@ def crea_salir_amazon(
     *,
     plataforma: Plataforma,
     externo: str,
+    actor: str | None = None,
     ahora: dt.datetime | None = None,
 ) -> int:
     """INSERT + COMMIT de un `salir` de Amazon; funciona en off y en live.
 
-    Cierra antes un `aceptar` pendiente huerfano (mas de 5 min) y responde
-    "esperando confirmacion" si el Aplicar sigue en vuelo, igual que MeLi.
+    `_prepara_oferta` cierra cualquier `pendiente` huerfana y supera una
+    `salir` previa sin acuse, igual que MeLi.
     """
+    firma = _firma(actor)
     if plataforma not in PLATAFORMAS_AMAZON:
         raise AccionDesconocida(f"P7 solo escribe en Amazon; llego {plataforma!r}")
     momento = _ahora_utc(ahora)
     modo = modo_actual(conn, plataforma)
     try:
         with tx_durable(conn):
-            huerfana = conn.execute(
-                _SQL_HUERFANA_ACEPTAR,
-                (plataforma, PROMO_REF_AMAZON, "", externo),
-            ).fetchone()
-            if huerfana is not None:
-                creada_en = huerfana[1]
-                if not isinstance(creada_en, dt.datetime):
-                    raise EsperandoConfirmacion("no se pudo datar el Aplicar en vuelo")
-                if momento - creada_en < EDAD_HUERFANA:
-                    raise EsperandoConfirmacion(
-                        "el Aplicar de este SKU sigue en vuelo: espera su confirmacion"
-                    )
-                conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(huerfana[0])))
+            _prepara_oferta(
+                conn,
+                plataforma,
+                PROMO_REF_AMAZON,
+                "",
+                externo,
+                "salir",
+                momento,
+            )
             fila = conn.execute(
                 _SQL_INSERTA_AMAZON,
-                (plataforma, externo, "salir", modo, None, None, None, None),
+                (plataforma, externo, "salir", modo, None, None, None, None, firma),
             ).fetchone()
     except psycopg.errors.UniqueViolation as exc:
         raise AccionDuplicada(
