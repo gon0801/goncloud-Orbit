@@ -1,6 +1,7 @@
 # Plan de implementación: PROMOCIONES 02 (pendientes de PROMOCIONES 01)
 
 - **Pedido de David (2026-12-05):** convertir en el siguiente encargo las mejoras que dejaron las auditorías de PROMOCIONES 01.
+- **Veredicto del plan:** Gemini 4 Neon XHigh en 3 rondas y relevo de Claude Fable: **APROBADO, sin P0/P1** (sección «Revisión»).
 - **Diseño que manda:** [docs/superpowers/specs/2026-12-04-promociones-01-design.md](../specs/2026-12-04-promociones-01-design.md) (v7). Este plan no lo rehace: corrige lo que el uso real y las auditorías mostraron. Si un punto choca con el diseño, este plan lo dice y corrige el diseño en el mismo PR.
 - **Fuentes de los pendientes:** los informes de auditoría de Opus de las olas 2 a 5 (copiados en `docs/evidencia/promociones-02/auditorias-promociones-01/`) y las notas de cierre del coordinador.
 - **Base verificada (2026-12-05):** `origin/master` `6be88676`; producción en `f705e0cd` (solo cambia un documento de evidencia).
@@ -68,7 +69,7 @@ Cada nota tiene destino. «No aplica» lleva su razón.
 
 | PR | Qué | Depende de | Ola | Toca la interacción |
 |---|---|---|---|---|
-| **A** | Clic seguro: tope, solo DEAL, centavos, huérfanas y reintento de «Salir», `actor` (0111), «Salir» de Amazon en «Corriendo ahora» | — | 1 | Sí |
+| **A** | Clic seguro: tope, solo DEAL, centavos, huérfanas y reintento de «Salir», `actor` (0111), «Salir» de Amazon en «Corriendo ahora», «Salir» de MeLi justo después de «Aplicar» | — | 1 | Sí |
 | **B** | El motor ve las promociones de Mercado Libre | — | 1 | No |
 | **C** | Detalles de lectura, simulador e ingesta | A integrado (comparten `lectura.py` y la plantilla) | 2 | Sí (textos del simulador) |
 | **S8** | Sonda de solo lectura: descuentos en pedidos de Mercado Libre | — | 2 | No |
@@ -117,7 +118,7 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 - `app/promos/referencia.py` (nuevo, solo lectura): `precio_de_referencia(conn, plataforma, externo, ahora) -> (Decimal, moneda)` con las reglas de la decisión 2. Levanta `SinReferencia` si no hay fila de 36 h o menos, o si el precio no es legible.
 - `crea_aceptar` (MeLi) y `crea_aceptar_amazon` llaman a las dos **antes** del INSERT, después de validar el modo. Las excepciones salen como `PrecioFueraDeRango` → HTTP 422 con el texto en español. `crea_aceptar` gana el parámetro `ahora: dt.datetime | None = None` (lo necesitan el tope de 36 h y las huérfanas de A4), igual que los otros tres `crea_*`.
 - `lectura.py` arma la referencia de cada formulario de «Aplicar» con `precios_de_referencia(conn, plataforma, claves, ahora)` (la versión por lote, mismo SQL y mismas reglas). En Amazon la clave es el `seller_sku` (`p["sku"]`), no el ASIN de `p["externo"]`; en MeLi, el `item_id`. El valor va en un campo propio, `precio_referencia`, sin tocar el `precio_lista` del simulador.
-- Pantalla: cada formulario de «Aplicar» muestra, mientras se escribe el precio, «X % de descuento sobre $referencia» y el tope. El botón queda deshabilitado en el navegador fuera del tope, pero quien manda es el servidor.
+- Pantalla: cada formulario de «Aplicar» muestra, mientras se escribe el precio, «X % de descuento sobre $referencia» y el tope. El botón queda deshabilitado en el navegador fuera del tope, pero quien manda es el servidor. Sin referencia, el formulario dice «sin precio de referencia reciente: no se puede aplicar desde aquí» y el botón queda deshabilitado (hoy hay 8 SKU de Amazon MX sin `our_price`).
 
 ### A2. Mercado Libre: solo DEAL
 
@@ -135,7 +136,7 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 - Una función común `_prepara_oferta(conn, plataforma, promo_ref, clave_oferta, externo, accion, momento)` corre dentro de la transacción del INSERT, en los cuatro `crea_*`. Es la única dueña de las `pendiente` de la oferta:
   1. Busca **cualquier** `pendiente` de la oferta (no solo de `aceptar`). Si tiene menos de 5 min → `EsperandoConfirmacion` (409). Si tiene 5 min o más → la cierra `terminada_sin_observar` (transición ya permitida a `app_admin`).
   2. Solo para `salir`: si la última `salir` de la oferta está `enviada_sin_acuse`, la marca `superada` con un UPDATE filtrado por `AND accion = 'salir' AND estado = 'enviada_sin_acuse'` (sin tocar `sellada_en`), igual que `_SQL_SUPERA_CONTRARIA`, (transición `enviada_sin_acuse → superada` ya permitida a `app_admin` en la 0110) y deja insertar el nuevo `salir`. «Salir» es idempotente en las dos plataformas (DELETE de MeLi y `merge` con `null` de Amazon), así que reintentar no tiene costo.
-  3. Para `aceptar` no hay reintento automático: un `aceptar` `enviada_sin_acuse` sigue bloqueando otro «Aplicar» hasta la lectura (protege contra un doble descuento).
+  3. Para `aceptar` no hay reintento automático: un `aceptar` `enviada_sin_acuse` sigue bloqueando otro «Aplicar» hasta la lectura. Una `pendiente` huérfana de `aceptar`, en cambio, sí deja otro «Aplicar» tras 5 min: hace falta que el proceso muera entre el HTTP y el sello, y aun así el segundo pedido no apila descuentos (Mercado Libre lo rechaza o cambia el precio; el `merge` de Amazon reemplaza la ventana). La razón queda escrita en la sección 8 del diseño.
 - `_SQL_CIERRA_HUERFANA` suma `AND estado = 'pendiente'`. Si `_sella` cerró la fila entre el SELECT y el UPDATE, el UPDATE no toca nada y el trigger no salta.
 - **Orden en `crea_aceptar_amazon`:** primero las lecturas que no dependen de acciones (`SkuDesconocido`, `ListingsVigente`, `ListingsViejo` y el tope de A1); después, dentro de `tx_durable`, `_prepara_oferta`; y solo después la comprobación de un `aceptar` efectivo. `_SQL_ACEPTAR_ABIERTO` deja de mirar `pendiente` (de eso se encargan `_prepara_oferta` y el índice 1) y mira solo `aceptada` y `enviada_sin_acuse`.
 - **Al pasar de `live` a `off`:** «Salir» sigue funcionando igual, con el cierre de huérfanas y el reintento tras `enviada_sin_acuse`. «Aplicar» queda cerrado por el modo.
@@ -162,8 +163,15 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 
 - `lectura.py` agrega `fuente` a cada elemento de `corriendo`.
 - La plantilla pinta «Salir» en Amazon **solo** en las filas con `fuente == "amazon_listings"` (el precio rebajado, `PRICE_DISCOUNT`), con el SKU de la fila y el aviso de Seller Central. Manda a `.../precio-rebajado/salir`. Funciona en `off` y en `live`, como hoy.
+- La frase «Salir… es la reversa que siempre está disponible» de MeLi se ajusta: vale para DEAL; los demás tipos se salen desde el panel.
+- La ficha `.cursor/skills/verify-orbit/features/promociones.md` se actualiza en PR A y PR C con los selectores y flujos nuevos.
 - Las filas de `amazon_promociones` (`COUPON`, `PERCENTAGE_OFF`) no tienen botón: dicen «Cancélala desde Seller Central». Amazon no tiene API para cancelar cupones ni ofertas, y un «Salir» ahí borraría otra cosa.
 - El formulario `#promos-amazon-form` («Escribir en Amazon») conserva su «Salir».
+
+### A9. «Salir» de Mercado Libre justo después de «Aplicar»
+
+- Hoy «Corriendo ahora» sale de la última lectura, así que una oferta recién aceptada sigue como invitación (solo con «Aplicar») hasta las 12:58 UTC del día siguiente, y un error se tendría que deshacer desde el panel.
+- `lectura.py` cruza cada invitación con `promo_accion`: si la oferta tiene un `aceptar` en `aceptada` o `enviada_sin_acuse` sin un `salir` posterior efectivo, la fila muestra «Aplicada, esperando confirmación» y el botón «Salir» (DEAL), en lugar de «Aplicar». Prueba entrando por `carga_promociones` y `orbit-verify`.
 
 ### Matriz de fallos (PR A)
 
@@ -172,7 +180,8 @@ A y B son independientes y salen de `master`. Una ola se despliega completa y pa
 | Lectura del precio de referencia (base) | Por producto y clic: el tope es de ese precio | No hay red | No aplica | Sin fila de 36 h, precio nulo o `ilegible` → `SinReferencia` → 422, sin INSERT | Ingesta caída → la fila envejece: en MeLi 422 (`SinReferencia`); en Amazon 409 (`ListingsViejo`, que corre antes del tope) | No guarda estado; con `off`, «Aplicar» ya está cerrado antes | `test_tope_*` (en el límite, por encima, por debajo, moneda distinta, sin referencia, `ilegible`), entrando por `crea_aceptar` y `crea_aceptar_amazon` |
 | Tipo de la oferta de MeLi (base) | Por oferta: el cuerpo sellado es por tipo | No hay red | No aplica | Sin observación → `OfertaDesconocida` 404; tipo que no se puede aplicar → `AccionNoPermitida` 409 (códigos actuales de `_ERRORES_ACCION`) | — | Igual en `off` y `live` | `test_salir_no_deal_rechazado` y `test_aceptar_no_deal_rechazado`, entrando por `crea_aceptar` y `crea_salir`; `test_salir_tipo_del_cuerpo_no_manda`, entrando por `POST /api/promos/meli/salir` con `tipo="DEAL"` sobre una `LIGHTNING` → 409; `test_puerta_meli_rechaza_no_deal` entrando por `MeliPromoWriteClient.aceptar` y `.salir` con un transporte que falla si se llama |
 | INSERT de la acción (base) | Por oferta | No aplica | No aplica | `actor` vacío → 422 antes del INSERT | Base caída → 500 sin red tocada | Proceso muere tras el COMMIT → `pendiente`; el siguiente clic tras 5 min la cierra (A4). `live → off`: «Salir» sigue igual | `test_huerfana_salir_se_cierra_en_el_clic` (`crea_salir`, `crea_salir_amazon`), `test_huerfana_aceptar_amazon_se_cierra` (`crea_aceptar_amazon` con una `pendiente` de más de 5 min), `test_salir_reintenta_tras_sin_acuse` (`crea_salir`, `crea_salir_amazon`), `test_aceptar_sin_acuse_sigue_bloqueando` (`crea_aceptar`, `crea_aceptar_amazon`), `test_limite_5_min_da_409` (`crea_salir`), `test_check_del_insert_no_es_409` (`crea_aceptar_amazon`), `test_salir_en_off_tras_sin_acuse` (`crea_salir_amazon`) |
-| HTTP a MeLi o Amazon | Por acción | Igual que hoy: `enviada_sin_acuse`; «Salir» se puede reintentar (A4) | Igual que hoy: `rechazada`, sin reintento | Igual que hoy | — | Fila cerrada como huérfana durante el HTTP → A6 | `test_sello_sobre_huerfana_no_supera`, entrando por `aplicar_accion` |
+| HTTP a MeLi o Amazon | Por acción | Igual que hoy: `enviada_sin_acuse`; «Salir» se puede reintentar (A4). Si el primer «Salir» sí llegó y solo se perdió la respuesta, el reintento puede volver 4xx: la pantalla dice «puede que ya hayas salido; la lectura siguiente lo confirma» cuando el rechazado es un reintento de «Salir» | Igual que hoy: `rechazada`, sin reintento | Igual que hoy | — | Fila cerrada como huérfana durante el HTTP → A6 | `test_sello_sobre_huerfana_no_supera`, entrando por `aplicar_accion` |
+| Invitación de MeLi con un `aceptar` reciente (A9) | Por oferta | No hay red | No aplica | Sin acción → igual que hoy | — | Igual en `off` y `live` | `test_invitacion_aceptada_muestra_salir`, entrando por `carga_promociones` |
 | Pantalla «Corriendo ahora» de Amazon | Por fila: solo el precio rebajado se puede quitar por API | No hay red | No aplica | Sin filas → sin botones | — | Igual en `off` y `live` | `orbit-verify` (`drive-promociones`) con una fila `amazon_listings` (con «Salir») y una `amazon_promociones` (sin botón), entrando por `GET /promociones?plataforma=amazon_mx` |
 | 0111 en despliegue | Una vez | — | — | — | — | Despliegue a medias → `rollback.sh` con la reversa (sin filas con `actor`) | `test_0111_reversa_vuelve_la_sonda_a_f` |
 
@@ -182,7 +191,7 @@ Pasa si:
 - la 0111 está aplicada (`actor` existe, booleano `t`) y `promo_accion` no cambió de conteo por el despliegue;
 - dentro del contenedor, `python -c` con `valida_tope` rechaza un precio igual a la referencia y uno 31 % abajo, y acepta uno 10 % abajo (función pura, sin base ni red);
 - `precio_de_referencia` devuelve una referencia para 1 SKU de Amazon MX y 1 publicación de MeLi activos (lectura con `orbit_read`);
-- `GET /promociones?plataforma=meli` responde 200: los DEAL tienen «Aplicar» con el texto del tope, y una invitación `LIGHTNING` (hoy hay unas 30 tras la fusión de las dos lecturas) muestra «hazlo desde el panel» y no tiene botones. Si ese día no hay ninguna, el caso lo cubre `orbit-verify`;
+- `GET /promociones?plataforma=meli` responde 200: al menos un DEAL con referencia muestra «Aplicar» con el texto del tope (si ese día no hay ninguno, lo cubre `orbit-verify`), y una invitación `LIGHTNING` (hoy hay unas 30 tras la fusión de las dos lecturas) muestra «hazlo desde el panel» y no tiene botones. Si ese día no hay ninguna, el caso lo cubre `orbit-verify`;
 - `GET /promociones?plataforma=amazon_mx` responde 200 con el texto del tope. Si «Corriendo ahora» tiene filas `amazon_listings` (`PRICE_DISCOUNT`), cada una trae «Salir» hacia `.../precio-rebajado/salir`; las de `amazon_promociones` (`COUPON`, `PERCENTAGE_OFF`) dicen «Cancélala desde Seller Central» y no tienen botón. Si no hay filas (hoy), los dos casos los cubre `orbit-verify`.
 
 ---
@@ -196,6 +205,7 @@ Pasa si:
 - Además de `GET /items/{id}`, lee `get_lista("/seller-promotions/items/{id}", {"app_version": "v2"})` (ruta ya permitida por la regex de `get_lista` y por `tests/test_arq_precio_m.py`).
 - Cada oferta se traduce con `estado_desde_meli` (vocabulario cerrado). `en_promocion = True` si `original_price` está presente (como hoy), si alguna oferta queda `activa` o `pendiente`, **o** si alguna trae un `status` nulo o desconocido (falla en cerrado). Contar `pendiente` cierra la asimetría con Amazon (Ola 2 #8): una promoción programada también frena la escritura.
 - **404** en `/seller-promotions/items/{id}` (publicación no elegible para promociones, diseño 6.4) = sin ofertas: no es error. Se lee con `ultimo_estado` del cliente.
+- **400** queda como `PrecioVivoAusente` (en cerrado), aunque la ingesta lo trata como «no elegible». En la corrida real no hubo ni un 400 ni un 404. Antes de encender el motor en Mercado Libre se decide el 400 con evidencia; mientras, con el motor en `shadow`, no tiene efecto.
 - Cualquier otro fallo de esa lectura (429/5xx agotados, 401/403, 400, respuesta que no es lista) → `PrecioVivoAusente`, igual que un fallo de `GET /items` hoy. Consecuencias, iguales a las de hoy y escritas aquí para que no sorprendan: en `aplicar` el cambio queda `error` y cuenta para el cortacircuito y `freno_por_error`; en `cerrar_huerfanas` la huérfana se sella `huerfana_sin_patch`; en `revertir_lote` (manual, nunca de corrida) la reversa queda `saltado("sin_precio_vivo")` y se reintenta a mano.
 - Si `GET /items` ya trajo `original_price`, no se llama a `get_lista`: ya es promoción, y un fallo aislado de esa lectura no convierte un `saltado("en_promocion")` en error.
 - `estado_vivo` exige solo `self._lector` (no `_escritor` ni `_fees`), para que una vitrina de solo lectura pueda llamarlo (`test_vitrina_sin_clientes_solo_lee` sigue en verde).
@@ -234,7 +244,7 @@ Pasa si:
 
 ## PR C. Detalles de lectura, simulador e ingesta
 
-- **Simulador:** `simula()` comprueba que `listing_id` sea de la plataforma pedida y que la moneda de la cuenta sea la de la plataforma; si no, 422. Además `evaluacion.evaluar()` levanta `ValueError` si `base.moneda != oferta.moneda` (Regla 4 en todos los llamadores). No se crea un motivo nuevo de `sin_datos`, porque `app/etiquetas.py` está en su techo.
+- **Simulador:** `simula()` comprueba que `listing_id` sea de la plataforma pedida y que la moneda de la cuenta sea la de la plataforma; si no, 422. Además `evaluacion.evaluar()` levanta `ValueError` si `base.moneda != oferta.moneda` (Regla 4 en todos los llamadores). `carga_promociones` atrapa ese error por fila y la pinta sin cuenta («Sin precio para calcular esta opción»), para que una fila rara no tumbe la pantalla con los botones dentro; prueba entrando por `carga_promociones`. No se crea un motivo nuevo de `sin_datos`, porque `app/etiquetas.py` está en su techo.
 - **Límite de 200:** si la plataforma tiene más cuentas frescas que `LIMITE_SIMULADOR`, la pantalla dice «mostrando 200 de N». El límite se queda.
 - **Símbolo `$`:** `promociones.js` pinta los montos con `$` con un formato propio de la pantalla (sin `"$—"` en los nulos). `Orbit.dinero` no cambia, porque lo usan otras 6 pantallas.
 - **`amazon.py` y `meli.py`:** el cliente se crea dentro del `try` que sella la corrida, con `lector = None` antes del `try` y `llamadas = lector.llamadas if lector is not None else 0` en los `except`. Un fallo de credenciales al crear el cliente (`SpapiAuthError` en Amazon, `ReputacionError` en MeLi) se convierte en `PromosAmazonError` / `PromosError`, igual que un 401/403: la corrida queda sellada `ok=false` con su motivo, `ingesta_promos` devuelve `ResultadoPromos(ok=False)` y `__main__` devuelve 1, para que `cron-avisa` avise.
@@ -273,7 +283,7 @@ Pasa si:
   - cuántos pedidos traen descuentos;
   - las llaves de la respuesta y, por cada descuento, el tipo de promoción y cómo se reparte el monto (vendedor y plataforma), con montos y sin códigos de cupón;
   - los `order_id` solo de los pedidos con descuento (no son datos personales);
-  - si `/orders/{id}/discounts` responde objeto o lista (`ClienteMeli.get` hoy solo acepta objeto: la sonda usa la lectura cruda de solo lectura que corresponda y lo anota);
+  - si `/orders/{id}/discounts` responde objeto o lista. `ClienteMeli.get` solo acepta objeto y `get_lista` solo la ruta de promociones, así que la sonda hace su propio GET con `httpx` y el pase del bridge (`MeliCredentials.from_secrets_dir()`), como S5 y S7, sin tocar `ClienteMeli`;
   - para cada pedido con un descuento compartido, sus filas `sale`, `fee` y `withholding` de `ledger_event` (con `orbit_read`), para ver si la comisión y las retenciones se cobraron sobre el precio pagado o sobre precio + reembolso. Esa es la pregunta abierta del diseño (sección 11, punto 3).
 - **Resultado y siguiente paso:**
   - Si hay al menos un pedido con descuento compartido y el reparto y su base fiscal son legibles: el contrato queda sellado. El coordinador lo reporta en el cierre y PR D se escribe como adenda de plan propia (no entra en este encargo sin ella).
@@ -295,6 +305,7 @@ Pasa si:
   1. A y B (`a.sh`, `b.sh`).
   2. C y S8 (`c.sh` y la salida de la sonda).
 - Si una comprobación falla, la ola se detiene y se aplica «Marcha atrás».
+- La parte de `b.sh` que espera la corrida de las 13:10 UTC corre en paralelo y no frena la ola 2: C y S8 no dependen de B. Si falla, se revierte solo B.
 
 ## Revisión
 
@@ -323,3 +334,5 @@ Revisión independiente contra la matriz de fallos con Gemini 4 Neon XHigh, tope
 - **Ronda 3: CAMBIOS REQUERIDOS, 1 P1 y 3 P2.** Neon confirmó resueltas todas las correcciones de la ronda 2 salvo una, que abrió el P1:
   1. Borrar `tipo` solo de «Salir» rompía «Aplicar», porque el JS arma un solo cuerpo para las dos acciones y `CuerpoAplicar.tipo` es obligatorio → se borra de los dos cuerpos, con prueba del cuerpo real del JS (A2). Verificado contra `app/api_promos_write.py:52` y `app/static/js/promociones.js:164`.
   - P2: mismo texto del aviso en la decisión 3, A2 y `a.sh`; UPDATE filtrado al marcar `superada`; `dormir` en la prueba de `get_lista`.
+- **Relevo con contexto limpio (Claude Fable, política de 3 rondas + 1 relevo): APROBADO, sin P0/P1** (`docs/evidencia/promociones-02/revisiones/relevo-fable.md`). Confirmó completo el arreglo de la ronda 3, todas las transiciones de `promo_accion` permitidas para el rol que las corre, ninguna escritura a plataformas ni cambio de modo, techos respetados y ninguna comprobación que falle en falso. Sus 9 notas P2 se incorporaron:
+  - F-01 formulario sin referencia y `a.sh` sin DEAL; F-02 `carga_promociones` no se cae por una fila; F-03 la espera de `b.sh` no frena la ola 2; F-04 y F-05 razones y texto de reintento escritos; F-06 «Salir» justo después de «Aplicar» (A9 nuevo); F-07 frase de la reversa y ficha de `verify-orbit`; F-08 el 400 se decide antes de encender el motor en MeLi; F-09 S8 hace su propio GET.
