@@ -1,0 +1,168 @@
+/* PROMOCIONES 01 P5: pantalla /promociones. Solo presentacion; los tonos,
+   chips y tarjetas salen de dashboard.css. */
+
+.promos-vista {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.promos-intro p {
+  margin: 0 0 8px;
+}
+
+.promos-bloque h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+
+.promos-bloque {
+  min-width: 0;
+}
+
+.promo-grupo {
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.promo-grupo-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.promo-grupo-cabecera h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.promo-productos {
+  display: grid;
+  gap: 12px;
+}
+
+.promo-producto {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.promo-producto-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.promo-cuentas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.promo-cuenta {
+  border-left: 3px solid var(--accent-line);
+  padding: 2px 0 2px 10px;
+}
+
+.promo-cuenta-titulo {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.promo-cuenta p,
+.promo-datos {
+  margin: 4px 0;
+}
+
+.promo-motivo {
+  color: var(--warn);
+}
+
+.promo-corriendo-encabezado,
+.promo-corriendo {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.4fr) minmax(140px, 1.1fr) minmax(90px, .7fr) minmax(90px, .7fr) minmax(220px, 2fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+}
+
+.promo-corriendo-encabezado {
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.promo-corriendo {
+  border-bottom: 1px solid var(--line);
+}
+
+.promo-corriendo:last-child {
+  border-bottom: 0;
+}
+
+.promos-simulador-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.promos-simulador-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.promos-simulador-form select,
+.promos-simulador-form input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.promo-sim-resultado {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.promos-pie {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .promo-corriendo-encabezado {
+    display: none;
+  }
+
+  .promo-corriendo {
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 10px;
+  }
+
+  .promo-corriendo > div:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+
+  .promos-simulador-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

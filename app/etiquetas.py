@@ -91,6 +91,10 @@ Dominio = Literal[
     "estado_envio",
     "tipo_envio",
     "motivo_envio",
+    "paga_promo",
+    "veredicto_promo",
+    "motivo_promo",
+    "estado_oferta_promo",
 ]
 
 _SUBIDA_SIN_ECONOMIA = "Subida de puja frenada: las visitas de más no pagaron el gasto extra"
@@ -987,6 +991,45 @@ MOTIVO_ENVIO: dict[str, str] = {
     "entrega_vencida": "Entrega atrasada",
 }
 
+# PROMOCIONES 01 P5: la pantalla /promociones. Quien paga, el veredicto, el
+# porque de «sin datos» y el estado de cada oferta, en espanol de usuario.
+PAGA_PROMO: dict[str, str] = {
+    "vendedor": "Tú pagas todo el descuento",
+    "compartido": "El descuento se comparte con la plataforma",
+    "plataforma": "La plataforma paga todo el descuento",
+    "desconocido": "No sabemos quién paga",
+}
+
+VEREDICTO_PROMO: dict[str, str] = {
+    "te_cuesta_poco": "Te cuesta poco",
+    "te_cuesta_mucho": "Te cuesta mucho",
+    "pierdes_dinero": "Pierdes dinero",
+    "sin_datos": "Sin datos",
+}
+
+MOTIVO_PROMO: dict[str, str] = {
+    "sin_cuenta": "No hay una cuenta de hoy para este producto",
+    "cuenta_vieja": "La cuenta de este producto tiene más de 48 horas",
+    "sin_precio_lista": "Falta el precio de lista",
+    "cuenta_desfasada": "La cuenta se calculó con otro precio: hay que volver a calcularla",
+    "cruza_299": (
+        "El precio con la promoción queda debajo de $299: cambian el envío y el cargo fijo"
+    ),
+    "hoy_pierde_dinero": "Hoy ya se pierde dinero con este producto",
+    "paga_desconocido": "No sabemos quién paga esta promoción",
+    "compartido_sin_porcentaje": (
+        "La promoción es compartida, pero no dice cuánto pone la plataforma"
+    ),
+}
+
+ESTADO_OFERTA_PROMO: dict[str, str] = {
+    "candidata": "Invitación abierta",
+    "pendiente": "Aceptada, por empezar",
+    "activa": "Corriendo",
+    "terminada": "Terminada",
+    "rechazada": "Rechazada",
+}
+
 ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "plataforma": PLATAFORMA,
     "motivo_decision": MOTIVO_DECISION,
@@ -1060,6 +1103,10 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "estado_envio": ESTADO_ENVIO,
     "tipo_envio": TIPO_ENVIO,
     "motivo_envio": MOTIVO_ENVIO,
+    "paga_promo": PAGA_PROMO,
+    "veredicto_promo": VEREDICTO_PROMO,
+    "motivo_promo": MOTIVO_PROMO,
+    "estado_oferta_promo": ESTADO_OFERTA_PROMO,
 }
 
 

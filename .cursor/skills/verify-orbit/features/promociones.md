@@ -1,0 +1,96 @@
+# Promociones (`/promociones`)
+
+Promociones muestra las invitaciones abiertas de Mercado Libre, Amazon MX y Amazon US, lo
+que corre ahora y lo que costaría cada descuento, con un simulador que recalcula sin
+guardar nada. Es solo lectura: no hay botones de aplicar ni de salir (esos llegan en P6 y
+P7) y el simulador pide su cuenta por `GET`.
+
+## Sub-features
+
+- `promociones-nav` abre `/promociones` desde la subnavegación de Oportunidades (la
+  séptima opción, después de Inertes) y marca `aria-current="page"` en el enlace exacto.
+  En móvil la sección activa es la pestaña Oportunidades.
+- `promociones-aviso` `p#promos-aviso-lectura` arriba de todo cuando la última lectura
+  `ok` de `promos_<plataforma>` tiene más de 36 h o no existe. Dice cuántas horas pasaron.
+- `promociones-intro` `section.promos-intro`: explica que la cuenta no incluye el gasto en
+  anuncios ni las devoluciones. Si hay una promoción compartida, agrega
+  `p#promos-supuesto`: el reembolso se cuenta como si pagara comisión e impuestos como el
+  precio (supuesto conservador hasta el primer pedido compartido real).
+- `promociones-selector` `div.selector-plataforma-layout` con el parcial
+  `_selector_plataforma.html`: Mercado Libre, Amazon MX y Amazon US. Cada enlace es
+  `/promociones?plataforma=<canal>` y la plataforma activa lleva `.seleccionada` y
+  `aria-current="page"`. Un valor ajeno da 422.
+- `promociones-invitaciones` `section[aria-label="Invitaciones abiertas"]`: una
+  `article.promo-grupo[data-promocion][data-estado="candidata"][data-ofertas]` por
+  promoción, con nombre, quién paga («Tú pagas todo el descuento» o «Mercado Libre pone el
+  N %»), la fecha límite en hora de México y el conteo de productos. Solo entran tipos con
+  `es_invitacion` y ofertas `candidata`; `PRICE_DISCOUNT` no es una invitación.
+- `promociones-producto` dentro de cada grupo: nombre y SKU, precio hoy, y una cuenta por
+  precio («Al precio que sugiere …» y «Con el descuento mínimo que acepta …») con el
+  veredicto («Te cuesta poco», «Te cuesta mucho», «Pierdes dinero», «Sin datos»), el
+  motivo cuando falta un dato, la ganancia por pieza hoy y con la promoción, y la venta
+  extra necesaria. La caja del descuento mínimo usa `max_discounted_price` (el 5 % del
+  diseño), no `min_discounted_price` (el descuento más profundo, 60–80 %).
+- `promociones-corriendo` `section[aria-label="Corriendo ahora"]`: ofertas `activa` y
+  `pendiente` (una aceptada de Mercado Libre que aún no empieza también corre), incluido el
+  descuento propio y el precio rebajado de Amazon, con su fecha de fin y la misma cuenta.
+- `promociones-simulador` `form#promos-simulador`: `select#sim-producto` (productos con
+  cuenta de hoy), `input#sim-descuento` (1 a 99 %) y, solo en Amazon,
+  `input#sim-cargo` (cargo por canje del cupón, que David captura hasta que exista uno
+  real). El botón `Calcular` y los cambios de los campos llaman a
+  `GET /api/promos/simulador`; el resultado se pinta en `#sim-resultado`. No guarda nada;
+  el evaluador del backend es el mismo de la pantalla.
+- `promociones-pie` `footer.promos-pie`: «Leído hace X horas» y la última lectura, tomados
+  de `ingest_run`.
+- `promociones-css-js` el diseño vive en `static/css/promociones.css` y el simulador en
+  `static/js/promociones.js` (cargado con `asset_version`). La CSP `default-src 'self'`
+  prohíbe el JS en línea: el único `<script>` sin `src` es el JSON inerte
+  `#datos-promociones`.
+- `promociones-api` `GET /api/promos?plataforma=meli` devuelve el mismo modelo que la
+  pantalla; `GET /api/promos/simulador?plataforma=&listing_id=&descuento_pct=&cargo=`
+  recalcula. El dinero viaja como cadena decimal, nunca como `float`.
+
+## How to get to it (user POV)
+
+- Elegir `Oportunidades` en el sidebar (o la pestaña Oportunidades en móvil) y después
+  `Promociones` en `nav.subnavegacion`.
+- Elegir la plataforma en el rail (escritorio) o en el disparador con hoja inferior (móvil).
+- En el simulador, elegir un producto, mover el descuento y pulsar `Calcular`; en Amazon,
+  capturar también el cargo por canje.
+
+## Driving it with curl
+
+Preconditions:
+
+- `orbit-verify doctor` en verde. La semilla siembra dos publicaciones de MeLi y una de
+  Amazon con cuenta S4 disponible, una invitación DEAL de dos productos, un relámpago
+  `pendiente`, un descuento propio y la corrida `promos_meli` de hace 2 h.
+- Sin la semilla, `/promociones` responde 200 con los estados vacíos y el aviso de que no
+  hay lectura.
+
+- **Abrir Promociones.** `curl -sS "$BASE/promociones"` → 200, `data-pantalla="promociones"`,
+  `article.promo-grupo[data-promocion="P-VERIFY-DEAL"]` con `data-ofertas="2"`, los textos
+  «Te cuesta mucho» y «Te cuesta poco», y «Corriendo ahora» con «Aceptada, por empezar».
+- **Elegir plataforma.** `curl -sS "$BASE/promociones?plataforma=amazon_mx"` → 200 con el
+  campo del cargo del cupón (`#sim-cargo`) y «Hoy no hay invitaciones abiertas en Amazon MX».
+  `?plataforma=ebay` → 422.
+- **Lado JSON.** `curl -sS "$BASE/api/promos?plataforma=meli"` lista el mismo grupo y el
+  mismo número de ofertas que la página.
+- **Simulador.** `curl -sS "$BASE/api/promos/simulador?plataforma=meli&listing_id=<id>&descuento_pct=10"`
+  y con `30`: el veredicto y la venta extra cambian, y el conteo de `promo_observacion` no.
+- **Proof.** Guarda HTML, JSON y capturas (1440 y 390 px) en `evidence/<run_id>/promociones/`.
+
+## Gotchas
+
+- La pantalla no escribe: no hay POST, ni botones de aplicar o salir, ni token.
+- «Invitaciones abiertas» solo muestra tipos con `es_invitacion`; el descuento propio vive
+  en el simulador y en «Corriendo ahora» cuando está activo.
+- Una cuenta de más de 48 h da «Sin datos» con el motivo; no se inventa una ganancia.
+- Con «Pierdes dinero» no hay venta extra que iguale la ganancia: la tarjeta dice «Con la
+  promoción pierdes dinero en cada pieza» en lugar de «Necesitas vender …».
+- En Mercado Libre, un precio promocional debajo de $299 da «Sin datos»: cambian el cargo
+  fijo y el envío, hay que recotizar.
+- El simulador de Amazon usa el cupón cuando el cargo capturado es mayor que cero y el
+  precio rebajado cuando es cero o vacío.
+- `/promociones` no es la ficha de escritura de P6/P7: esa amplía esta misma pantalla con
+  «Aplicar» y «Salir».

@@ -13,6 +13,7 @@ Subcomandos:
   drive-fabrica   Receta curl de Crear campanas + evidencia (HTML y JSON)
   drive-settings  Receta curl de Settings + evidencia (HTML y JSON)
   drive-productos Receta curl de Productos sin clics (meta, pausa, limites y encendido)
+  drive-promociones Receta curl de /promociones con su simulador y capturas
   drive-secundarias Recorre las pantallas de subnavegacion sin drive especifico
   drive-campanas  Receta curl de la pantalla Campanas + captura de evidencia
   maintain-verification-skill
@@ -38,6 +39,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -398,6 +400,7 @@ def _sembrar(conn) -> dict:
         "queue_id": queue_id,
         "target_peldano": "goal_plataforma",
         "target_valor": "25.00",
+        "promociones": _sembrar_promociones(conn),
     }
 
 
@@ -705,6 +708,276 @@ def _sembrar_pausa(conn, entidad, ahora: datetime, hoja: int) -> dict:
     }
 
 
+def _sembrar_promociones(conn) -> dict:
+    """PROMOCIONES 01 P5: dos publicaciones de MeLi con cuenta y una de Amazon.
+
+    Siembra lo que pinta /promociones: una invitacion DEAL con veredicto, un
+    relampago aceptado (pending, va en «Corriendo ahora») y un descuento propio.
+    Las cuentas son escenarios `disponible` reales (con sus referencias), no
+    filas sueltas: el lector las lee por el mismo camino que produccion.
+    """
+    from psycopg.types.json import Jsonb
+
+    ahora = datetime.now(UTC)
+    observada = ahora - timedelta(hours=1)
+    validado = observada - timedelta(hours=1)
+
+    def run(source: str, platform: str, finished: datetime) -> int:
+        return conn.execute(
+            "INSERT INTO ingest_run (source, platform, started_at, finished_at, ok)"
+            " VALUES (%s, %s, %s, %s, true) RETURNING id",
+            (source, platform, finished - timedelta(minutes=4), finished),
+        ).fetchone()[0]
+
+    run_costos = run("accounting_sku_costs", "meli", validado)
+
+    def cuenta(
+        platform: str,
+        external: str,
+        sku: str,
+        nombre: str,
+        precio: str,
+        *,
+        fee_var: str = "300.0000",
+        costo: str = "120.0000",
+        envio: str = "40.6800",
+        isr: str = "20.0000",
+        ret_iva: str = "19.5200",
+    ) -> int:
+        moneda = {"meli": "MXN", "amazon_mx": "MXN", "amazon_us": "USD"}[platform]
+        canal = "meli" if platform == "meli" else "fba"
+        run_cuentas = run(f"cuentas_verify_{platform}", platform, observada)
+        product_id = conn.execute(
+            "INSERT INTO product (odoo_sku, name) VALUES (%s, %s) RETURNING id",
+            (f"VERIFY-{external}", nombre),
+        ).fetchone()[0]
+        listing_id = conn.execute(
+            "INSERT INTO listing (product_id, platform, external_id, seller_sku)"
+            " VALUES (%s, %s, %s, %s) RETURNING id",
+            (product_id, platform, external, sku),
+        ).fetchone()[0]
+        if platform == "meli":
+            conn.execute(
+                "INSERT INTO listing_miembro"
+                " (listing_id, platform, variante_ext, seller_sku, product_id, activo, visto_at)"
+                " VALUES (%s, 'meli', '', %s, %s, true, %s)",
+                (listing_id, sku, product_id, observada),
+            )
+        conn.execute(
+            "INSERT INTO sku_cost"
+            " (product_id, cost_amount, cost_currency, includes_tax, valid_from, ingest_run_id)"
+            " VALUES (%s, %s, %s, false, '2026-01-01', %s)",
+            (product_id, costo, moneda, run_costos),
+        )
+        politica_id = conn.execute(
+            "INSERT INTO estimacion_politica_version"
+            " (created_at, label, universo, formula_version, settings, valid_from)"
+            " VALUES (%s, %s, %s, 'S4', %s, '2026-01-01') RETURNING id",
+            (
+                observada - timedelta(days=1),
+                f"verify-promos-{external}",
+                f"{platform}/{canal}",
+                Jsonb(
+                    {
+                        "iva_divisor": "1.16",
+                        "isr_tasa": "0.01",
+                        "logistica": "5",
+                        "precio_incluye_iva": True,
+                        "fee_tax_amount_requiere_politica": True,
+                        "referral_fee_iva_multiplicador": "1.16",
+                        "retencion_iva_tasa": "0.08",
+                    }
+                ),
+            ),
+        ).fetchone()[0]
+        oferta_id = conn.execute(
+            "INSERT INTO estimacion_oferta_observation"
+            " (listing_id, platform, seller_sku, asin, canal, price_amount, price_currency,"
+            "  fetched_at, observed_at, source_event_id, canonical_input, context_fingerprint,"
+            "  ingest_run_id)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '{}'::jsonb, %s, %s)"
+            " RETURNING id",
+            (
+                listing_id,
+                platform,
+                sku,
+                external,
+                canal,
+                precio,
+                moneda,
+                observada,
+                observada,
+                f"verify-oferta-{external}",
+                f"verify-fp-{external}",
+                run_cuentas,
+            ),
+        ).fetchone()[0]
+        fee_id = conn.execute(
+            "INSERT INTO estimacion_fee_observation"
+            " (oferta_observation_id, listing_id, platform, seller_sku, asin, canal,"
+            "  quoted_price_amount, quoted_price_currency, total_fees, fee_details,"
+            "  fees_estimated_at, fetched_at, observed_at, estado, source_event_id,"
+            "  canonical_input, context_fingerprint, ingest_run_id)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '100.0000', '[]'::jsonb, %s, %s, %s,"
+            "  'success', %s, '{}'::jsonb, %s, %s) RETURNING id",
+            (
+                oferta_id,
+                listing_id,
+                platform,
+                sku,
+                external,
+                canal,
+                precio,
+                moneda,
+                observada,
+                observada,
+                observada,
+                f"verify-fee-{external}",
+                f"verify-fp-{external}",
+                run_cuentas,
+            ),
+        ).fetchone()[0]
+        componentes = [
+            {"nombre": "precio_bruto", "importe_normalizado": precio, "moneda_normalizada": moneda},
+            {"nombre": "costo_normalizado", "importe_normalizado": costo, "moneda_normalizada": moneda},
+            {"nombre": "logistica", "importe_normalizado": envio, "moneda_normalizada": moneda},
+            {"nombre": "isr", "importe_normalizado": isr, "moneda_normalizada": moneda},
+            {
+                "nombre": "retencion_iva",
+                "importe_normalizado": ret_iva,
+                "moneda_normalizada": moneda,
+            },
+        ]
+        conn.execute(
+            "INSERT INTO estimacion_escenario"
+            " (listing_id, platform, seller_sku, asin, canal, valoracion_date, observed_at,"
+            "  politica_version_id, formula_version, oferta_observation_id,"
+            "  fee_observation_id, sku_cost_id, costo_validation_run_id, costo_validated_at,"
+            "  moneda, contribucion, contribucion_pct, estado, componentes, canonical_input,"
+            "  context_fingerprint, source_event_id, fee_variable, fee_fijo,"
+            "  miembro_product_id, logistica_origen, fee_cotizable)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'S4', %s, %s,"
+            "  (SELECT id FROM sku_cost WHERE product_id = %s ORDER BY id LIMIT 1), %s, %s,"
+            "  %s, '500.0000', '42.0500', 'disponible', %s, '{}'::jsonb, %s, %s, %s, %s,"
+            "  %s, 'politica', true)",
+            (
+                listing_id,
+                platform,
+                sku,
+                external,
+                canal,
+                observada.date(),
+                observada,
+                politica_id,
+                oferta_id,
+                fee_id,
+                product_id,
+                run_costos,
+                validado,
+                moneda,
+                Jsonb(componentes),
+                f"verify-fp-{external}",
+                f"verify-escenario-{external}",
+                fee_var,
+                "50.0000",
+                product_id,
+            ),
+        )
+        return listing_id
+
+    lid1 = cuenta("meli", "MLM-VERIFY-1", "VERIFY-SKU-1", "Set de cocina de prueba", "1189")
+    lid2 = cuenta("meli", "MLM-VERIFY-2", "VERIFY-SKU-2", "Juego de sábanas de prueba", "1880",
+                  fee_var="500.0000", costo="200.0000", envio="100.0000", isr="30.0000",
+                  ret_iva="30.0000")
+    lid_amazon = cuenta("amazon_mx", "B0VERIFY01", "VERIFY-AMZ-1", "Producto de Amazon", "1000")
+
+    corrida_promos = run("promos_meli", "meli", ahora - timedelta(hours=2))
+
+    def promo(
+        promo_ref: str,
+        tipo: str,
+        externo: str,
+        listing_id: int,
+        *,
+        estado: str = "candidata",
+        nombre: str | None = "Descuentos de prueba",
+        es_invitacion: bool = True,
+        precio_lista: str = "1189",
+        precio_promo: str | None = None,
+        minimo: str | None = "470.84",
+        maximo: str | None = "1129.54",
+        sugerido: str | None = "980.00",
+        paga: str = "vendedor",
+        fin: datetime | None = None,
+    ) -> None:
+        conn.execute(
+            "INSERT INTO promo_observacion"
+            " (ingest_run_id, platform, fuente, promo_ref, clave_oferta, tipo, es_invitacion,"
+            "  nombre, inicio, fin, limite_aceptar, externo, listing_id, estado, moneda,"
+            "  precio_lista, precio_promo, precio_min, precio_max, precio_sugerido,"
+            "  paga, crudo, observed_at)"
+            " VALUES (%s, 'meli', 'por_promocion', %s, '', %s, %s, %s, NULL, %s, %s, %s, %s,"
+            "  %s, 'MXN', %s, %s, %s, %s, %s, %s, '{}'::jsonb, %s)",
+            (
+                corrida_promos,
+                promo_ref,
+                tipo,
+                es_invitacion,
+                nombre,
+                fin,
+                ahora + timedelta(days=20),
+                externo,
+                listing_id,
+                estado,
+                precio_lista,
+                precio_promo,
+                minimo,
+                maximo,
+                sugerido,
+                paga,
+                ahora - timedelta(hours=2),
+            ),
+        )
+
+    promo("P-VERIFY-DEAL", "DEAL", "MLM-VERIFY-1", lid1)
+    promo(
+        "P-VERIFY-DEAL",
+        "DEAL",
+        "MLM-VERIFY-2",
+        lid2,
+        precio_lista="1880",
+        minimo="376.00",
+        maximo="1786",
+        sugerido="1692",
+    )
+    promo(
+        "LGH-VERIFY-1",
+        "LIGHTNING",
+        "MLM-VERIFY-1",
+        lid1,
+        estado="pendiente",
+        nombre="Relámpago de prueba",
+        precio_promo="840.65",
+        fin=ahora + timedelta(hours=3),
+    )
+    promo(
+        "PRICE_DISCOUNT",
+        "PRICE_DISCOUNT",
+        "MLM-VERIFY-1",
+        lid1,
+        es_invitacion=False,
+        nombre=None,
+    )
+    return {
+        "meli_run": corrida_promos,
+        "lid1": lid1,
+        "lid2": lid2,
+        "lid_amazon": lid_amazon,
+        "promo_deal": "P-VERIFY-DEAL",
+        "oferta_deal": 2,
+    }
+
+
 def _http(url: str, timeout: float = 5.0) -> tuple[int, dict[str, str], bytes]:
     req = urllib.request.Request(url, method="GET")
     try:
@@ -858,7 +1131,7 @@ def _foco_y_ancho(
     perfil = None
     try:
         navegador = _navegador()
-        perfil = Path("/tmp") / f"orbit-foco-{os.getpid()}"
+        perfil = Path(tempfile.gettempdir()) / f"orbit-foco-{os.getpid()}"
         shutil.rmtree(perfil, ignore_errors=True)
         perfil.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen(
@@ -1173,6 +1446,25 @@ def _chrome_screenshot(
 
 
 def _cmdline(pid: int) -> str:
+    if sys.platform == "win32":
+        # Windows del escritorio del humano: el helper corre con su Python y no
+        # hay /proc ni `ps`; la linea de comandos sale de CIM.
+        try:
+            salida = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}').CommandLine",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return salida.stdout.strip()
     try:
         return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\x00", b" ").decode()
     except OSError:
@@ -1191,6 +1483,18 @@ def _cmdline(pid: int) -> str:
 
 
 def _pid_vive(pid: int) -> bool:
+    if sys.platform == "win32":
+        try:
+            salida = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return f'"{pid}"' in salida.stdout
     try:
         os.kill(pid, 0)
     except OSError:
@@ -1287,6 +1591,10 @@ def cmd_launch(args: argparse.Namespace) -> None:
     env.pop("ORBIT_DSN_DECIDE", None)
     env.pop("ORBIT_DSN_INGEST", None)
     python = REPO_ROOT / ".venv" / "bin" / "python"
+    if not python.is_file():
+        # Windows ejecuta el helper con su propio interprete (Scripts/python.exe):
+        # el layout `bin/python` es del venv de Linux y aqui no existe.
+        python = Path(sys.executable)
     if not python.is_file():
         _die(f"no existe {python}: corre uv sync")
     cmd = [
@@ -2884,6 +3192,136 @@ def cmd_drive_productos(args: argparse.Namespace) -> None:
         _die("drive-productos FALLA: " + ", ".join(fallaron))
 
 
+def cmd_drive_promociones(args: argparse.Namespace) -> None:
+    run_id = args.run_id or _latest_run_id()
+    state = _load_state(run_id)
+    base = state["base_url"]
+    if any(h in base for h in FORBIDDEN_HOSTS) or state["port"] in FORBIDDEN_PORTS:
+        _die(f"rehuso conducir {base}: no es instancia local de verificacion")
+
+    evidence = _evidence_dir(run_id) / "promociones"
+    evidence.mkdir(parents=True, exist_ok=True)
+    semilla = (state.get("seed") or {}).get("promociones") or {}
+
+    st0, html0 = _get_html(base, "/")
+    (evidence / "01-resumen.html").write_bytes(html0)
+    if st0 != 200 or 'data-pantalla="resumen"' not in html0.decode("utf-8", errors="replace"):
+        _die(f"punto de partida GET / fallo: {st0}")
+
+    st_html, html = _get_html(base, "/promociones", timeout_s=15.0)
+    (evidence / "02-promociones.html").write_bytes(html)
+    texto = html.decode("utf-8", errors="replace")
+    conteos = dict(
+        re.findall(
+            r'data-promocion="([^"]+)" data-estado="candidata" data-ofertas="(\d+)"',
+            texto,
+        )
+    )
+    checks: dict[str, bool] = {
+        "http_200": st_html == 200,
+        "data-pantalla=promociones": 'data-pantalla="promociones"' in texto,
+        "nav_activa": _nav_activa(texto, "/promociones"),
+        "subnavegacion": 'class="subnavegacion"' in texto
+        and 'id="subnavegacion-select"' in texto,
+        "selector_tres_plataformas": texto.count("/promociones?plataforma=") >= 3,
+        "invitacion_sembrada": conteos.get(semilla.get("promo_deal"))
+        == str(semilla.get("oferta_deal")),
+        "veredicto_mucho": "Te cuesta mucho" in texto,
+        "veredicto_poco": "Te cuesta poco" in texto,
+        "corriendo_pending": "Corriendo ahora" in texto
+        and "Aceptada, por empezar" in texto,
+        "simulador": 'id="promos-simulador"' in texto and 'id="sim-producto"' in texto,
+        "js_externo": "/static/js/promociones.js" in texto,
+        "sin_js_en_linea": re.findall(
+            r"<script(?![^>]*(?:src=|type=\"application/json\"))", texto
+        )
+        == [],
+        "pie_leido": "Leído hace" in texto,
+        "sin_estilos_inline": "style=" not in texto,
+    }
+
+    stj, _, rawj = _http(f"{base}/api/promos?plataforma=meli")
+    (evidence / "03-promociones.json").write_bytes(rawj)
+    cuerpo = json.loads(rawj.decode("utf-8")) if stj == 200 else {}
+    invitaciones = cuerpo.get("invitaciones") or []
+    checks["api_http_200"] = stj == 200
+    checks["api_conteo_cuadra"] = any(
+        g.get("promo_ref") == semilla.get("promo_deal")
+        and len(g.get("ofertas") or []) == semilla.get("oferta_deal")
+        for g in invitaciones
+    ) and conteos.get(semilla.get("promo_deal")) == str(semilla.get("oferta_deal"))
+
+    antes = None
+    dsn = state.get("dsn")
+    if dsn:
+        try:
+            import psycopg
+
+            with psycopg.connect(dsn, connect_timeout=5) as conn:
+                antes = conn.execute("SELECT count(*) FROM promo_observacion").fetchone()[0]
+        except Exception as exc:  # noqa: BLE001 — la prueba del simulador es best-effort aqui
+            (evidence / "db-error.txt").write_text(str(exc), encoding="utf-8")
+
+    simulaciones = {}
+    for pct in ("10", "30"):
+        sts, _, raws = _http(
+            f"{base}/api/promos/simulador?plataforma=meli&listing_id={semilla.get('lid1')}"
+            f"&descuento_pct={pct}"
+        )
+        (evidence / f"04-simulador-{pct}.json").write_bytes(raws)
+        if sts == 200:
+            simulaciones[pct] = json.loads(raws.decode("utf-8")).get("evaluacion") or {}
+    checks["simulador_http_200"] = len(simulaciones) == 2
+    checks["simulador_recalcula"] = (
+        len(simulaciones) == 2
+        and simulaciones["10"].get("venta_extra") != simulaciones["30"].get("venta_extra")
+    )
+    if antes is not None:
+        import psycopg
+
+        with psycopg.connect(dsn, connect_timeout=5) as conn:
+            despues = conn.execute("SELECT count(*) FROM promo_observacion").fetchone()[0]
+        checks["simulador_no_guarda"] = antes == despues
+
+    st_amz, html_amz = _get_html(base, "/promociones?plataforma=amazon_mx", timeout_s=15.0)
+    (evidence / "05-promociones-amazon.html").write_bytes(html_amz)
+    texto_amz = html_amz.decode("utf-8", errors="replace")
+    checks["amazon_http_200"] = st_amz == 200
+    checks["amazon_cargo_cupon"] = 'id="sim-cargo"' in texto_amz
+    checks["amazon_sin_invitaciones"] = "Hoy no hay invitaciones abiertas en Amazon MX" in texto_amz
+
+    checks["screenshot"] = _chrome_screenshot(
+        base + "/promociones",
+        evidence / "06-promociones.png",
+        evidence / "06-chrome.stderr.txt",
+        timeout_s=30,
+        ancho=1440,
+        alto=2400,
+    )
+    checks["screenshot_390"] = _chrome_screenshot(
+        base + "/promociones",
+        evidence / "07-promociones-390.png",
+        evidence / "07-chrome.stderr.txt",
+        timeout_s=30,
+        ancho=390,
+        alto=2400,
+    )
+
+    prueba = {
+        "feature": "promociones",
+        "entry_point": "nav /promociones",
+        "base_url": base,
+        "action": "GET / -> /promociones, JSON gemelo, simulador 10/30 % y capturas 1440/390",
+        "checks": checks,
+        "ok": all(checks.values()),
+        "evidence_dir": str(evidence),
+    }
+    (evidence / "PROOF.json").write_text(json.dumps(prueba, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(prueba, indent=2))
+    if not prueba["ok"]:
+        _die("drive-promociones FALLA")
+
+
 def cmd_drive_secundarias(args: argparse.Namespace) -> None:
     run_id = args.run_id or _latest_run_id()
     state = _load_state(run_id)
@@ -2951,6 +3389,7 @@ def cmd_drive_maintain_verification_skill(args: argparse.Namespace) -> None:
             cmd_drive_fabrica,
             cmd_drive_settings,
             cmd_drive_productos,
+            cmd_drive_promociones,
             cmd_drive_secundarias,
         ):
             try:
@@ -3076,6 +3515,12 @@ def main() -> None:
     )
     p_drive_productos.add_argument("--run-id", default=None)
     p_drive_productos.set_defaults(func=cmd_drive_productos)
+
+    p_drive_promos = sub.add_parser(
+        "drive-promociones", help="Conduce la pantalla Promociones y su simulador"
+    )
+    p_drive_promos.add_argument("--run-id", default=None)
+    p_drive_promos.set_defaults(func=cmd_drive_promociones)
 
     p_drive = sub.add_parser("drive-campanas", help="Conduce la pantalla Campanas")
     p_drive.add_argument("--run-id", default=None)

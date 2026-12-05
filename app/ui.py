@@ -55,6 +55,7 @@ from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.goals import PELDANOS_CASCADA
 from app.precio import cobertura as cobertura_precio
 from app.precio import fuentes as fuentes_precio
+from app.promos import lectura as promos_lectura
 from app.redaction import scrub
 from app.ui_campanas import (  # noqa: F401 - reexport para pruebas y tabla
     COLUMNAS_NUMERICAS,
@@ -662,6 +663,12 @@ def pagina_goals(request: Request, conn: ConexionLectura) -> HTMLResponse:
 
 PLATAFORMAS_REPUTACION = frozenset({"meli", "amazon_mx", "amazon_us"})
 TENDENCIAS_REPUTACION = frozenset({"sube", "baja", "estable", "sin-dato"})
+PLATAFORMAS_PROMOS = frozenset({"meli", "amazon_mx", "amazon_us"})
+PROMOS_OFERTAS_DETALLE = {
+    "meli": "Invitaciones y descuentos de Mercado Libre",
+    "amazon_mx": "Cupones, ofertas y precios rebajados de Amazon MX",
+    "amazon_us": "Cupones, ofertas y precios rebajados de Amazon US",
+}
 
 
 def filtra_listings_reputacion(
@@ -769,6 +776,51 @@ def pagina_envios(
             else None,
             "href_anterior": _href_envios(filtros, page - 1) if page > 1 else None,
             "href_siguiente": _href_envios(filtros, page + 1) if page < datos["paginas"] else None,
+        },
+    )
+
+
+@router.get("/promociones", response_class=HTMLResponse)
+def pagina_promociones(
+    request: Request,
+    conn: ConexionLectura,
+    plataforma: Annotated[str | None, Query()] = None,
+) -> HTMLResponse:
+    """Promociones (PROMOCIONES 01 P5, seccion 9): invitaciones abiertas de
+    cada plataforma con su veredicto, lo que corre ahora y un simulador que
+    recalcula sin guardar nada. Solo lectura: los botones de aplicar y salir
+    llegan en P6/P7."""
+    elegida = _vocab_o_422(plataforma, PLATAFORMAS_PROMOS, "plataforma") or "meli"
+    datos = promos_lectura.carga_promociones(
+        conn,
+        elegida,
+        ahora=dt.datetime.now(dt.UTC),  # type: ignore[arg-type]
+    )
+    selector_plataformas = [
+        {
+            "id": canal,
+            "nombre": etiqueta(canal, "plataforma"),
+            "detalle": PROMOS_OFERTAS_DETALLE[canal],
+            "href": f"/promociones?plataforma={canal}",
+        }
+        for canal in ("meli", "amazon_mx", "amazon_us")
+    ]
+    return templates.TemplateResponse(
+        request,
+        "promociones.html",
+        {
+            "pantalla": "promociones",
+            "datos": datos,
+            "plataforma": elegida,
+            "selector_plataformas": selector_plataformas,
+            "selector_actual": elegida,
+            "selector_titulo": "Plataformas",
+            "selector_id": "promociones",
+            "simulador": {
+                "plataforma": elegida,
+                "endpoint": "/api/promos/simulador",
+                "cargo_permitido": elegida != "meli",
+            },
         },
     )
 

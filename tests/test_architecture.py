@@ -114,7 +114,10 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # PROMOCIONES 01 P3: las tres fuentes de ingesta de promociones
     # (promos_meli, promos_amazon_mx y promos_amazon_us) en FUENTE_INGESTA:
     # +3 exacto sobre 1116 (1119 con las dos entradas de la Ola 2).
-    "app/etiquetas.py": 1119,
+    # PROMOCIONES 01 P5: cuatro vocabularios de la pantalla /promociones
+    # (paga_promo, veredicto_promo, motivo_promo y estado_oferta_promo):
+    # +47 exacto sobre 1119.
+    "app/etiquetas.py": 1166,
     # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
     "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
@@ -2585,6 +2588,52 @@ def test_candado_promos_caza_fugas_sembradas(tmp_path):
         encoding="utf-8",
     )
     assert _fugas_promos(tmp_path) == {}
+
+
+# PROMOCIONES 01 P5: el evaluador tambien es PURO. Ni base, ni red, ni el
+# lector (que hace SQL) ni el reloj: `ahora` entra como argumento, igual que en
+# el modelo. Importar tipos puros de `app.promos.modelo` si esta permitido.
+PROHIBIDOS_PROMOS_EVALUACION = (
+    "psycopg",
+    "httpx",
+    "time",
+    "app.db",
+    "app.meli.client",
+    "app.spapi.client",
+    "app.estimacion_reader",
+    "app.promos.lectura",
+    "<import-relativo-nivel-2>",
+)
+
+
+def _fugas_evaluacion(raiz: Path) -> dict[str, list[str]]:
+    path = raiz / "evaluacion.py"
+    if not path.exists():
+        return {}
+    hallado = _violaciones(_imports_runtime(path), PROHIBIDOS_PROMOS_EVALUACION)
+    hallado += _usos_reloj(ast.parse(path.read_text(encoding="utf-8")))
+    return {"evaluacion.py": hallado} if hallado else {}
+
+
+def test_promos_evaluacion_puro_sin_io_ni_reloj():
+    """`app/promos/evaluacion.py` decide sin IO ni reloj: la hora entra como
+    argumento y el SQL vive en `estimacion_reader` (Regla 2)."""
+    assert (APP / "promos" / "evaluacion.py").is_file()
+    assert _fugas_evaluacion(APP / "promos") == {}
+
+
+def test_candado_evaluacion_caza_fugas_sembradas(tmp_path):
+    """Regla 9 del candado: una fuga sembrada lo hace fallar con su nombre."""
+    (tmp_path / "evaluacion.py").write_text(
+        "import psycopg\nfrom datetime import datetime\nhoy = datetime.now()\n",
+        encoding="utf-8",
+    )
+    assert _fugas_evaluacion(tmp_path) == {"evaluacion.py": ["psycopg", ".now"]}
+    (tmp_path / "evaluacion.py").write_text(
+        "from app.promos.modelo import OfertaPromo\n",
+        encoding="utf-8",
+    )
+    assert _fugas_evaluacion(tmp_path) == {}
 
 
 # ---------------------------------------------------------------------------
