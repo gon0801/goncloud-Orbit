@@ -36,6 +36,7 @@ from app.config_write import (
     lock_config_version,
     modo_promos_escritura,
 )
+from app.db import tx_durable
 from app.meli.promo_write_client import AcusePromo, MeliPromoWriteClient
 from app.promos.modelo import Plataforma, moneda_de, tipo_de
 from app.redaction import install_scrub_filter
@@ -236,7 +237,7 @@ def crea_aceptar(
             f"el precio {precio} cae fuera del rango [{minimo}, {maximo}] de la invitacion"
         )
     try:
-        with conn.transaction():
+        with tx_durable(conn):
             fila = conn.execute(
                 _SQL_INSERTA,
                 (
@@ -289,7 +290,7 @@ def crea_salir(
     if not isinstance(tipo_codigo, str) or not tipo_codigo.strip():
         raise OfertaDesconocida(f"tipo de promocion invalido para {promo_ref!r}")
     try:
-        with conn.transaction():
+        with tx_durable(conn):
             huerfana = conn.execute(
                 _SQL_HUERFANA_ACEPTAR,
                 (plataforma, promo_ref, clave_oferta, externo),
@@ -385,7 +386,7 @@ def _sella(
     acuse: AcusePromo,
     momento: dt.datetime,
 ) -> None:
-    with conn.transaction():
+    with tx_durable(conn):
         conn.execute(
             _SQL_SELLO,
             (
@@ -422,7 +423,7 @@ def cambia_modo_promos(
     if not firma:
         raise ValueError("el cambio de modo exige un actor no vacio")
     momento = _ahora_utc(ahora)
-    with conn.transaction():
+    with tx_durable(conn):
         lock_config_version(conn)
         fila = conn.execute(_SQL_SETTINGS).fetchone()
         if fila is None:
@@ -520,7 +521,7 @@ def cerrar_acciones_por_observacion(
         "observada_no_activa": 0,
         "terminada_sin_observar": 0,
     }
-    with conn.transaction():
+    with tx_durable(conn):
         pendientes = conn.execute(_SQL_PENDIENTES_VIEJAS, (platform,)).fetchall()
         for pid, _creada in pendientes:
             conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(pid)))
@@ -556,7 +557,7 @@ def cerrar_acciones_por_observacion(
             veredicto = _veredicto(str(ultima[4]), str(elegida[0]), elegida[1], ultima[6])
         if veredicto is None:  # pragma: no cover - hoy todos los caminos deciden
             continue
-        with conn.transaction():
+        with tx_durable(conn):
             for anterior in filas[:-1]:
                 conn.execute(
                     _SQL_CIERRA_ACCION,

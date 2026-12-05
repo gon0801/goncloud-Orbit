@@ -21,6 +21,7 @@ import json
 from decimal import Decimal
 
 import httpx
+import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
@@ -435,6 +436,81 @@ def test_precio_fuera_de_rango_y_oferta_desconocida(base):
             externo="MLM-SIN-OBS",
             precio=Decimal("1100"),
         )
+
+
+def test_crea_aplicar_y_salir_son_durables_sin_autocommit():
+    """El INSERT, el sello y el salir se confirman aunque la conexion no sea
+    autocommit (rutas reales de `_conexion_escritura` y del CLI). Se leen desde
+    OTRA conexion, no desde la que escribio."""
+    with db_desde_template("orbit_promos_p6_durable", autocommit=False) as (conn, dsn):
+        observador = psycopg.connect(dsn, autocommit=True)
+        try:
+            _config(conn, "live")
+            _oferta(conn)
+            conn.commit()
+
+            accion_id = acciones.crea_aceptar(
+                conn,
+                plataforma="meli",
+                promo_ref=PROMO,
+                clave_oferta="",
+                externo="MLM1",
+                precio=Decimal("1100"),
+            )
+            assert (
+                observador.execute(
+                    "SELECT estado FROM promo_accion WHERE id = %s", (accion_id,)
+                ).fetchone()[0]
+                == "pendiente"
+            )
+            acciones.aplicar_accion(conn, accion_id, cliente=_cliente(_handler(201)))
+            estado, acuse = observador.execute(
+                "SELECT estado, acuse FROM promo_accion WHERE id = %s", (accion_id,)
+            ).fetchone()
+            assert estado == "aceptada"
+            assert acuse is not None
+
+            salir_id = acciones.crea_salir(
+                conn, plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
+            )
+            assert (
+                observador.execute(
+                    "SELECT estado FROM promo_accion WHERE id = %s", (salir_id,)
+                ).fetchone()[0]
+                == "pendiente"
+            )
+            acciones.aplicar_accion(conn, salir_id, cliente=_cliente(_handler(200, cuerpo={})))
+            assert (
+                observador.execute(
+                    "SELECT estado FROM promo_accion WHERE id = %s", (salir_id,)
+                ).fetchone()[0]
+                == "aceptada"
+            )
+            assert (
+                observador.execute(
+                    "SELECT estado FROM promo_accion WHERE id = %s", (accion_id,)
+                ).fetchone()[0]
+                == "superada"
+            )
+        finally:
+            observador.close()
+
+
+def test_modo_es_durable_sin_autocommit():
+    with db_desde_template("orbit_promos_p6_modo_durable", autocommit=False) as (conn, dsn):
+        observador = psycopg.connect(dsn, autocommit=True)
+        try:
+            conn.execute(
+                "INSERT INTO config_version (label, settings) VALUES ('base P6', '{}'::jsonb)"
+            )
+            conn.commit()
+            acciones.cambia_modo_promos(conn, plataforma="meli", modo="live", actor="prueba")
+            fila = observador.execute(
+                "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            assert fila[0]["promos_escritura"] == {"meli": "live"}
+        finally:
+            observador.close()
 
 
 def test_subcomando_modo_escribe_y_quita_la_llave(base, monkeypatch):

@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
+import psycopg
 import pytest
 
 from app.promos.acciones import cerrar_acciones_por_observacion
@@ -264,3 +265,28 @@ def test_ingesta_promos_llama_al_cierre(base):
         conn.execute("SELECT estado FROM promo_accion WHERE id = %s", (pid,)).fetchone()[0]
         == "observada_activa"
     )
+
+
+def test_ingesta_promos_cierra_durable_sin_autocommit():
+    """Con la conexion real (sin autocommit) el cierre se ve desde otra conexion."""
+    with db_desde_template("orbit_promos_p6_cie_durable", autocommit=False) as (conn, dsn):
+        observador = psycopg.connect(dsn, autocommit=True)
+        try:
+            ahora_real = observador.execute("SELECT now()").fetchone()[0]
+            pid = _accion(
+                conn,
+                externo="MLM1",
+                sellada_en=ahora_real - dt.timedelta(minutes=6),
+                creada_en=ahora_real - dt.timedelta(minutes=6),
+            )
+            conn.commit()
+            resultado = ingesta_promos(
+                conn, "meli", cliente=_ClienteFalso(), ahora=dt.datetime.now(dt.UTC)
+            )
+            assert resultado.ok is True
+            estado = observador.execute(
+                "SELECT estado FROM promo_accion WHERE id = %s", (pid,)
+            ).fetchone()[0]
+            assert estado == "observada_activa"
+        finally:
+            observador.close()

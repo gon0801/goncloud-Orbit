@@ -39,4 +39,8 @@ sobre la base porque la pantalla aun no tiene ningun boton.)
 DESPUES (rama feat/promociones-01-p6)
 -------------------------------------------------------------------------------
 
-57 passed, 1 warning in 21.95s
+60 passed, 1 warning in 22.71s
+
+(Incluye las 3 pruebas nuevas de durabilidad con conexion sin autocommit:
+crea_aceptar + aplicar_accion, salir y el cierre dentro de ingesta_promos,
+todas leidas desde otra conexion.)
