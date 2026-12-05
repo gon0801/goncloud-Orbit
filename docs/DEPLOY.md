@@ -949,6 +949,39 @@ append-only en `promo_observacion` (migracion `0109`) y la vista
   queda aplicada porque la reversa se niega con filas (la historia no se borra).
   Las tablas nuevas no las lee el codigo anterior.
 
+## Promociones de Amazon (PROMOCIONES 01 P4, solo lectura)
+
+`app/promos/amazon.py` lee la Promotions API v2025-12-01 y proyecta los precios
+rebajados de Listings a `promo_observacion`, sin escribir nada en Amazon. Cada
+corrida deja una foto append-only con `source = 'promos_amazon_mx'` o
+`'promos_amazon_us'` y la vista `v_promo_vigente` muestra solo la ultima corrida
+`ok = true` por plataforma.
+
+- **Cron:** `5 6 * * *` con `# job_key=promos:amazon_mx` y `10 6 * * *` con
+  `# job_key=promos:amazon_us`, las dos con `cron-avisa` y
+  `flock -n -E 75 /tmp/promos-amazon-{mx,us}.lock` en el bloque canonico
+  `tools/despliegue/crontab-orbit.txt`. Comandos:
+  `docker exec orbit-app-1 python -m app.promos ingest --platform amazon_mx` y
+  `... --platform amazon_us`. Caen despues de `spapi-diario` (05:00–05:47) y
+  antes de `ingest:structure` (06:45).
+- **Que lee:** `searchPromotions` en dos llamadas (estados abiertos sin filtro
+  de fecha y estados cerrados desde la ultima corrida `ok`), `getPromotion` y
+  `getSelection` para mapear cada SKU a su `listing`, y las ventanas
+  `vigente_o_futuro` de la ultima observacion de `spapi_listing_estado_observation`.
+  Su cubo es propio a 0.1 consultas por segundo (1 cada 10 s).
+- **Frescura:** si la ultima lectura de Listings de esa plataforma tiene mas de
+  36 h, la corrida queda `ok = false` con motivo «Listings sin leer» y no se
+  gasta cuota de Promotions API. Un 403 de Promotions API es fatal con motivo
+  «falta rol».
+- **Comprobacion de despliegue:** `docs/evidencia/promociones-01/despliegue/p4.sh`
+  (solo lectura contra produccion). Pasa si la 0109 esta aplicada, si las dos
+  ultimas corridas quedaron `ok` en 120 s o menos, si `v_promo_vigente` de
+  `amazon_promociones` cuadra con una relectura de `searchPromotions` y si
+  `amazon_listings` cuadra con las ventanas `vigente_o_futuro` de la ultima
+  observacion de Listings.
+- **Correr a mano:** `docker exec orbit-app-1 python -m app.promos ingest --platform amazon_mx`
+  (o `amazon_us`; usa `ORBIT_DSN_INGEST`; sin DSN falla en cerrado).
+
 ## Crons de Orbit (crontab de `gon`, ADITIVO)
 
 Tres jobs NUEVOS en el crontab de `gon`. Los de accounting (y el resto:
@@ -959,6 +992,8 @@ El server está en UTC: estas horas SON UTC.
 
 | UTC   | job_key | comando |
 |-------|---------|---------|
+| 06:05 | `promos:amazon_mx` | `python -m app.promos ingest --platform amazon_mx` (PROMOCIONES 01 P4: solo lectura de Promotions API y proyeccion de Listings de Amazon MX; cae despues de `spapi-diario` (05:00–05:47) y antes de `ingest:structure` (06:45); flock + log, ver «Promociones de Amazon») |
+| 06:10 | `promos:amazon_us` | `python -m app.promos ingest --platform amazon_us` (PROMOCIONES 01 P4: igual que MX, con 5 min de separacion y antes de `ingest:structure`; flock + log, ver «Promociones de Amazon») |
 | 06:45 | `ingest:structure` | `python -m app.cli ingest structure` |
 | 08:10, 10:40, 13:15 | `ingest:diario` | `python -m app.cli ingest diario` (ingesta-01 A.2: métricas + productos + placements en UNA descarga; rango de 31 días que termina en el último día ya cerrado en MX y en US: con ARREGLOS 03 D-E el «ayer» de US se guarda cuando termina en Los Ángeles, a las 08:00 UTC en invierno y 07:00 UTC en verano, por eso la primera corrida es a las 08:10; los tres horarios salen de `HORARIOS_INGESTA` en `app/ads/diario.py` y cada corrida reintenta lo que faltó: `--solo-faltantes` salta los grupos ya al día) |
 | 09:05, 10:05, 13:05, 16:05 | `avisos-campana` | `python -m app.cli avisos-campana` (BIDS 02 V.4; reintenta si la ingesta llega tarde; en el bloque canónico `tools/despliegue/crontab-orbit.txt`) |

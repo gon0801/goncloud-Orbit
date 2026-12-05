@@ -7,9 +7,10 @@ instancia por proceso y se reutiliza en las cuatro ingestas diarias.
 
 Guard default-deny por igualdad literal (espejo de `app/ads/client.py`):
 solo los GET de las cinco fuentes (Orders v0 + 2026-01-01, Pricing ofertas
-y competitivos, Listings 2021-08-01, Inventario FBA v1, Sellers v1) mas
-Catalog Items 2022-04-01, y un unico POST de lectura implementada como
-POST (`/products/fees/v0/listings/{sku}/feesEstimate`, mismo criterio que
+y competitivos, Listings 2021-08-01, Inventario FBA v1, Sellers v1), mas
+Catalog Items 2022-04-01 y Promotions 2025-12-01 (solo lectura), y un unico
+POST de lectura implementada como POST
+(`/products/fees/v0/listings/{sku}/feesEstimate`, mismo criterio que
 `recommend_bids` en Ads). Todo lo demas falla ANTES de red, sin HTTP.
 
 Politica de reintentos: 401 -> un refresh forzado y una re-emision;
@@ -84,6 +85,7 @@ RUTA_PRECIO = "/products/pricing/v0/price"
 RUTA_INVENTARIO = "/fba/inventory/v1/summaries"
 RUTA_SELLERS_CUENTA = "/sellers/v1/account"
 RUTA_SELLERS_PARTICIPACIONES = "/sellers/v1/marketplaceParticipations"
+RUTA_PROMOCIONES = "/promotions/2025-12-01/promotions"
 
 RUTAS_FIJAS = frozenset(
     {
@@ -94,6 +96,7 @@ RUTAS_FIJAS = frozenset(
         RUTA_PRECIO,
         RUTA_PRECIO_COMPETITIVO,
         RUTA_INVENTARIO,
+        RUTA_PROMOCIONES,
     }
 )
 
@@ -106,6 +109,9 @@ FEES_PATH_SUFFIX = "/feesEstimate"
 
 _ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")
 _SELLER_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,63}$")
+# IDs de Promotions v2025-12-01 (UUIDs en la API; se acepta cualquier segmento
+# alfanumerico corto, sin '/', '%', puntos ni espacios). Falla antes de red.
+_PROMOTION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
 
 class SpapiError(Exception):
@@ -185,13 +191,37 @@ def _validar_segmento_sku(segmento: str) -> str:
     return decodificado
 
 
+def _validar_id_promociones(segmento: str, etiqueta: str) -> str:
+    """Un safety identifier de Promotions API: UUID o id alfanumerico corto."""
+    if not _PROMOTION_ID_RE.match(segmento or ""):
+        raise SpapiNoPermitida(f"{etiqueta} invalido en ruta de promociones")
+    return segmento
+
+
+def construir_ruta_promocion(promotion_id: str) -> str:
+    """`/promotions/2025-12-01/promotions/{promotionId}` (getPromotion)."""
+    limpio = (promotion_id or "").strip()
+    _validar_id_promociones(limpio, "promotionId")
+    return f"{RUTA_PROMOCIONES}/{limpio}"
+
+
+def construir_ruta_seleccion(promotion_id: str, selection_id: str) -> str:
+    """`/promotions/2025-12-01/promotions/{promotionId}/selections/{selectionId}`."""
+    promo = (promotion_id or "").strip()
+    seleccion = (selection_id or "").strip()
+    _validar_id_promociones(promo, "promotionId")
+    _validar_id_promociones(seleccion, "selectionId")
+    return f"{RUTA_PROMOCIONES}/{promo}/selections/{seleccion}"
+
+
 def validar_get(path: str) -> str:
     """Valida un path GET contra la allowlist; devuelve el path sin query.
 
-    Solo paths relativos que calzan literal con RUTAS_FIJAS o con las tres
+    Solo paths relativos que calzan literal con RUTAS_FIJAS o con las
     plantillas (listings por sellerId+sku, ofertas por ASIN, catalogo por
-    ASIN). Rechaza traversal (..), encodings de barra (%2f), query/fragment
-    embebidos y parametros malformados. Falla antes de red.
+    ASIN y promociones por promotionId/selectionId). Rechaza traversal (..),
+    encodings de barra (%2f), query/fragment embebidos y parametros
+    malformados. Falla antes de red.
     """
     solo = validar_ruta_relativa(
         path,
@@ -202,6 +232,17 @@ def validar_get(path: str) -> str:
     )
     if solo in RUTAS_FIJAS:
         return solo
+    if solo.startswith(RUTA_PROMOCIONES + "/"):
+        resto = solo[len(RUTA_PROMOCIONES) + 1 :]
+        partes = resto.split("/")
+        if len(partes) == 1:
+            _validar_id_promociones(partes[0], "promotionId")
+            return solo
+        if len(partes) == 3 and partes[1] == "selections":
+            _validar_id_promociones(partes[0], "promotionId")
+            _validar_id_promociones(partes[2], "selectionId")
+            return solo
+        raise SpapiNoPermitida(f"ruta promotions invalida: {solo}")
     if solo.startswith(_PREFIJO_LISTINGS):
         resto = solo[len(_PREFIJO_LISTINGS) :]
         partes = resto.split("/")
