@@ -144,9 +144,10 @@ class LectorContador:
 
 
 dsn = dsn_red(os.environ["ORBIT_DSN_READ"])
-lector = LectorContador(ClienteMeli(MeliCredentials.from_secrets_dir()))
-mercado = MercadoMeli("meli", lector=lector)  # vitrina: sin escritor ni fees
+mercado = None
 try:
+    lector = LectorContador(ClienteMeli(MeliCredentials.from_secrets_dir()))
+    mercado = MercadoMeli("meli", lector=lector)  # vitrina: sin escritor ni fees
     # La conexion se mantiene abierta MIENTRAS corre el bucle: `unidades` hace
     # SELECT con esta misma `conn`. Cerrarla al salir del `with` antes de leer
     # la unidad dejaria `conn` cerrada y la Parte 1 nunca podria pasar.
@@ -200,7 +201,8 @@ try:
                     " /seller-promotions/items respondio (solo GET)"
                 )
 finally:
-    mercado.cerrar()
+    if mercado is not None:
+        mercado.cerrar()
 
 sys.exit(1 if fallos else 0)
 PY
