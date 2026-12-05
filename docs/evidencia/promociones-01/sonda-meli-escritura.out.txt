@@ -1,0 +1,20 @@
+== PROMOCIONES 01 S5: sonda de escritura de Mercado Libre (EN VIVO) ==
+[candidatas] 71 publicaciones DEAL con cuenta S4 valida; se elige la de menos piezas en 180 dias
+[candidata] item=MLM1890586139 sku=SET-CAR-ROJ-CEN-DOR unidades_180d=0 promo=P-MLM18117190
+[paso1] GET /items/MLM1890586139 -> HTTP 200 status="active"
+[rutas] GET /seller-promotions/items/MLM1890586139?app_version=v2 -> HTTP 200 (lista)
+[rutas] GET /marketplace/seller-promotions/items/MLM1890586139?app_version=v2 -> HTTP 403 (dict)
+[paso1] oferta DEAL P-MLM18117190: price_inicial=1189.00 original_price=None min=237.80 max=1129.54 sugerido=989.99
+[plan] item=MLM1890586139 ruta=/seller-promotions/items/MLM1890586139 precio_inicial=1189.00 original_price=None elegido=max_discounted_price=1129.54 descuento=5.0008% (tope 10%)
+[plan] POST body={"deal_price": 1129.54, "promotion_id": "P-MLM18117190", "promotion_type": "DEAL"}
+[plan] DELETE params={"app_version": "v2", "promotion_id": "P-MLM18117190", "promotion_type": "DEAL"}
+[plan] ofertas started/pending iniciales: 0 (DEAL=candidate)
+[paso2] POST /seller-promotions/items/MLM1890586139 params={"app_version": "v2"} body={"deal_price": 1129.54, "promotion_id": "P-MLM18117190", "promotion_type": "DEAL"}
+[paso2] HTTP 201 respuesta={"currency_id": "MXN", "original_price": 1189, "price": 1129.54}
+[paso3] oferta DEAL P-MLM18117190 activa tras 10.9s estado=started
+[paso3] GET /items/MLM1890586139 durante la promo -> HTTP 200 price=1189 original_price=None
+[paso4] DELETE /seller-promotions/items/MLM1890586139 params={"app_version": "v2", "promotion_id": "P-MLM18117190", "promotion_type": "DEAL"} -> HTTP 200 respuesta={"_texto": ""}
+[paso5] sin ofertas started/pending tras 10.8s; DEAL=candidate
+[paso6] GET /items/MLM1890586139 price=1189.00 original_price=None DEAL=candidate
+[paso6] OK: precio, original_price y ofertas iguales al estado inicial
+== RESULTADO: OK (exit 0) ==
