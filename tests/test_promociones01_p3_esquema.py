@@ -372,6 +372,28 @@ def test_la_vista_no_mezcla_plataformas():
 
 
 @_skip_sin_pg
+def test_vista_ignora_corridas_que_no_son_de_promociones():
+    # La ultima corrida ok se calcula UNA vez sobre las fuentes `promos_*`: una
+    # corrida de catalogo con filas en la tabla no se cuela en la foto.
+    with _db() as conn:
+        run = _corrida(conn, source="meli_catalogo", platform="meli")
+        _fila(conn, run)
+        total = conn.execute("SELECT count(*) FROM v_promo_vigente").fetchone()[0]
+    assert total == 0
+
+
+@_skip_sin_pg
+def test_vista_empareja_la_plataforma_con_la_fuente_de_su_corrida():
+    # El join por (ingest_run_id, platform) evita que una fila con plataforma
+    # distinta a la de su corrida aparezca como vigente.
+    with _db() as conn:
+        run = _corrida(conn, source="promos_meli", platform="meli")
+        _fila(conn, run, platform="amazon_mx", fuente="amazon_listings", externo="SKU-1")
+        total = conn.execute("SELECT count(*) FROM v_promo_vigente").fetchone()[0]
+    assert total == 0
+
+
+@_skip_sin_pg
 def test_reversa_sin_datos_vuelve_atras():
     with _db() as conn:
         conn.execute(_sql("0109_reversa_promociones01.sql"))

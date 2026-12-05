@@ -93,7 +93,7 @@ CREATE TABLE promo_observacion (
 );
 
 CREATE INDEX promo_observacion_por_corrida
-    ON promo_observacion (platform, ingest_run_id);
+    ON promo_observacion (ingest_run_id, platform);
 CREATE INDEX promo_observacion_por_externo
     ON promo_observacion (platform, externo);
 
@@ -108,21 +108,31 @@ CREATE TRIGGER promo_observacion_append_only_truncate
 -- caida no puede retirar ofertas: deja de haber corrida nueva y la foto
 -- anterior sigue visible (con su edad, que el lector calcula con ingest_run).
 -- Una corrida ok con cero filas si limpia todo, que es un hecho observado.
+--
+-- La ultima corrida sale UNA sola vez (`DISTINCT ON (source)` sobre `ingest_run`,
+-- 3 filas) y se une por `ingest_run_id`: una subconsulta correlacionada por fila
+-- obligaria a Postgres a recorrer todas las corridas de la fuente una vez por
+-- oferta (173 `por_publicacion` al dia, todas con `fin` NULL) y el costo crece
+-- con los dias. El indice `promo_observacion_por_corrida` empieza por
+-- `ingest_run_id` para que la vista toque solo las filas de la foto vigente.
 CREATE VIEW v_promo_vigente AS
+WITH ultima AS (
+    SELECT DISTINCT ON (source)
+           id,
+           started_at,
+           finished_at,
+           substr(source, length('promos_') + 1)::platform AS platform
+      FROM ingest_run
+     WHERE ok
+       AND source IN ('promos_meli', 'promos_amazon_mx', 'promos_amazon_us')
+     ORDER BY source, finished_at DESC NULLS LAST, id DESC
+)
 SELECT o.*,
-       r.started_at  AS corrida_iniciada_en,
-       r.finished_at AS corrida_terminada_en
+       u.started_at  AS corrida_iniciada_en,
+       u.finished_at AS corrida_terminada_en
   FROM promo_observacion o
-  JOIN ingest_run r ON r.id = o.ingest_run_id AND r.ok
- WHERE o.ingest_run_id = (
-       SELECT r2.id
-         FROM ingest_run r2
-        WHERE r2.ok
-          AND r2.source = 'promos_' || o.platform::text
-        ORDER BY r2.finished_at DESC NULLS LAST, r2.id DESC
-        LIMIT 1
- )
-   AND (o.fin IS NULL OR o.fin >= now());
+  JOIN ultima u ON u.id = o.ingest_run_id AND u.platform = o.platform
+ WHERE o.fin IS NULL OR o.fin >= now();
 
 COMMENT ON TABLE promo_observacion IS
   'PROMOCIONES 01 (0109): una foto por corrida de lo que Mercado Libre (y luego '
