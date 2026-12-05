@@ -456,6 +456,46 @@ def test_el_monto_guardado_es_decimal_con_su_moneda():
     assert fila[2] == "MXN"
 
 
+@_skip_sin_pg
+def test_un_tipo_no_registrado_conserva_su_codigo_en_la_historia():
+    # Regla 3: `tipo` guarda el codigo observado (MARKETPLACE_CAMPAIGN), no la
+    # constante `desconocido`; la politica si queda en desconocido y no se
+    # evalua. Asi P5 podra reclasificar la historia cuando registre el tipo.
+    promo = {
+        "id": "P-MLM999",
+        "type": "MARKETPLACE_CAMPAIGN",
+        "name": "Campana de la plataforma",
+        "start_date": "2026-12-01T06:00:00.000Z",
+        "finish_date": "2027-01-06T05:59:00.000Z",
+        "deadline_date": "2027-01-06T05:59:00.000Z",
+    }
+    with _db() as conn:
+        fake = MeliFalso(
+            promociones={"results": [promo], "paging": {"total": 1}},
+            por_promocion={promo["id"]: {"results": [_item("MLM1")], "paging": {}}},
+            por_item={"MLM1": []},
+        )
+        resultado = _corre(conn, fake, activos=("MLM1",))
+        assert resultado.ok is True
+        fila = conn.execute(
+            "SELECT tipo, paga, es_invitacion FROM promo_observacion WHERE fuente = 'por_promocion'"
+        ).fetchone()
+    assert fila == ("MARKETPLACE_CAMPAIGN", "desconocido", False)
+
+
+def test_tipo_de_conserva_el_codigo_real_de_un_tipo_no_registrado():
+    from app.promos.modelo import tipo_de
+
+    tipo = tipo_de("meli", " marketplace_campaign ")
+    assert tipo.codigo == "MARKETPLACE_CAMPAIGN"
+    assert tipo.paga_por_defecto == "desconocido"
+    assert tipo.es_invitacion is False
+    assert tipo.se_puede_aplicar is False
+    # Lo que si esta registrado no cambia.
+    assert tipo_de("meli", "DEAL").codigo == "DEAL"
+    assert tipo_de("meli", None).codigo == "desconocido"
+
+
 # --- El contrato de `get_lista` (sin base) -----------------------------------
 
 

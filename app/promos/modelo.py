@@ -107,11 +107,22 @@ TIPO_DESCONOCIDO = TipoPromo(
 
 
 def tipo_de(plataforma: Plataforma, codigo: str | None) -> TipoPromo:
-    """El tipo registrado, o el marcador `desconocido` (que no se evalua)."""
+    """El tipo registrado, o el marcador `desconocido` (que no se evalua).
+
+    Un tipo real no registrado conserva su `codigo` (Regla 3: la historia
+    append-only no puede guardar la constante `desconocido` en lugar del dato
+    observado; cuando P5 registre el tipo, esa historia se podra reclasificar).
+    Solo la politica (`paga`, invitacion, aplicabilidad) queda en desconocido.
+    """
     if codigo is None:
         return TIPO_DESCONOCIDO
-    encontrado = TIPOS.get((plataforma, codigo.strip().upper()))
-    return encontrado if encontrado is not None else TIPO_DESCONOCIDO
+    limpio = codigo.strip().upper()
+    if not limpio:
+        return TIPO_DESCONOCIDO
+    encontrado = TIPOS.get((plataforma, limpio))
+    if encontrado is not None:
+        return encontrado
+    return replace(TIPO_DESCONOCIDO, codigo=limpio)
 
 
 def es_invitacion(tipo: TipoPromo) -> bool:
