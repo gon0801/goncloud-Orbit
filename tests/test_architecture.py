@@ -1578,6 +1578,11 @@ PERMITIDOS_IMPORTAR_SPAPI_WRITE = {
         "REPRICING 02 0.b: el adaptador valida la ruta del PATCH antes del"
         " INSERT (r1-A2) y arma el escritor via `precio_write`; nunca PATCH directo"
     ),
+    "app/promos/amazon_escritura.py": (
+        "PROMOCIONES 01 P7: unico armador del merge de precio rebajado y de su"
+        " reversa; manda por `SpapiWriteClient` (misma puerta sellada) y clasifica"
+        " el acuse; nunca hace PATCH directo"
+    ),
 }
 
 

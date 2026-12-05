@@ -33,6 +33,24 @@ SELLER_MX = VENDEDORES_PROPIOS[MARKETPLACE_MX]
 SKU = "SKU-P1"
 RUTA = construir_ruta_listings(SELLER_MX, SKU)
 CUERPO = {"patches": [{"op": "replace", "path": "/attributes/purchasable_offer"}]}
+# PROMOCIONES 01 P7: el unico cuerpo que se abre fuera de `live`.
+CUERPO_REVERSA = {
+    "productType": "PRODUCT",
+    "patches": [
+        {
+            "op": "merge",
+            "path": "/attributes/purchasable_offer",
+            "value": [
+                {
+                    "marketplace_id": MARKETPLACE_MX,
+                    "currency": "MXN",
+                    "audience": "ALL",
+                    "discounted_price": None,
+                }
+            ],
+        }
+    ],
+}
 
 
 class _RedFalsa:
@@ -82,10 +100,74 @@ def _escritor(red, **kw):
 # ---------------------------------------------------------- constructor
 
 
-def test_constructor_sin_live_no_construye():
+def test_constructor_sin_modo_valido_no_construye():
+    """`shadow` (o cualquier modo fuera de live/off) sigue fail-closed.
+
+    P7 abrio `off` SOLO para la reversa del precio rebajado; el constructor
+    valida el vocabulario de modos antes de armar nada.
+    """
     red = _RedFalsa([])
     with pytest.raises(MutationNotAllowedError, match="live"):
         SpapiWriteClient(platform="amazon_mx", modo_confirmado="shadow", lector=_lector(red))
+    assert red.pedidos == [] and red.tokens == 0
+
+
+def test_modo_off_permite_la_reversa_del_precio_rebajado():
+    """P7 (Regla 7): la reversa funciona con el interruptor apagado."""
+    red = _RedFalsa([(200, {}, {"submissionId": "s", "status": "ACCEPTED"})])
+    escritor = _escritor(red, modo_confirmado="off")
+    resp = escritor.patch_listing(SKU, CUERPO_REVERSA)
+    assert resp.status_code == 200
+    assert len(red.llamadas_patch) == 1
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        CUERPO,
+        {
+            "productType": "PRODUCT",
+            "patches": [
+                {
+                    "op": "merge",
+                    "path": "/attributes/purchasable_offer",
+                    "value": [
+                        {
+                            "marketplace_id": MARKETPLACE_MX,
+                            "currency": "MXN",
+                            "audience": "ALL",
+                            "discounted_price": [{"schedule": [{"value_with_tax": "1.00"}]}],
+                        }
+                    ],
+                }
+            ],
+        },
+        {
+            "productType": "PRODUCT",
+            "patches": [
+                {
+                    "op": "merge",
+                    "path": "/attributes/purchasable_offer",
+                    "value": [
+                        {
+                            "marketplace_id": MARKETPLACE_MX,
+                            "currency": "MXN",
+                            "audience": "ALL",
+                            "discounted_price": None,
+                            "our_price": [{"schedule": [{"value_with_tax": "1.00"}]}],
+                        }
+                    ],
+                }
+            ],
+        },
+    ],
+    ids=["replace", "merge-con-descuento", "merge-con-otro-atributo"],
+)
+def test_modo_off_rechaza_cualquier_otro_cuerpo_antes_de_red(cuerpo):
+    red = _RedFalsa([(200, {}, {"submissionId": "s", "status": "ACCEPTED"})])
+    escritor = _escritor(red, modo_confirmado="off")
+    with pytest.raises(MutationNotAllowedError, match="reversa"):
+        escritor.patch_listing(SKU, cuerpo)
     assert red.pedidos == [] and red.tokens == 0
 
 
@@ -111,6 +193,11 @@ def test_sin_instancia_compartida():
 
 
 def test_superficie_publica_exacta():
+    """P7 no agrega metodos publicos: la reversa es el mismo `patch_listing`.
+
+    El permiso vive en el cuerpo (`_es_merge_de_reversa`), no en una superficie
+    nueva; por eso el conjunto publico sigue siendo exactamente este.
+    """
     publicos = {n for n in dir(SpapiWriteClient) if not n.startswith("_")}
     assert publicos == {"patch_listing", "platform", "seller_id"}
 

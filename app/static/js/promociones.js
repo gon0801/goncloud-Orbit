@@ -197,4 +197,79 @@
       });
     });
   }
+
+  // PROMOCIONES 01 P7: precio rebajado de Amazon. El formulario comparte el
+  // token de escritura. "Aplicar" manda precio rebajado, inicio y fin (en UTC);
+  // "Salir" manda solo el SKU y quita todas las ventanas (tambien las de
+  // Seller Central).
+  var formAmazon = document.getElementById("promos-amazon-form");
+
+  function isoDeLocal(valor) {
+    if (!valor) return null;
+    var fecha = new Date(valor);
+    if (isNaN(fecha.getTime())) return null;
+    return fecha.toISOString();
+  }
+
+  function enviaAmazon(modo) {
+    if (!formAmazon) return;
+    if (!token || !token.value.trim()) {
+      avisoEscritura("Escribe el token de escritura para mandar la acción.");
+      if (token) token.focus();
+      return;
+    }
+    var producto = document.getElementById("promos-amazon-producto");
+    if (!producto || !producto.value) {
+      avisoEscritura("Elige un producto.");
+      if (producto) producto.focus();
+      return;
+    }
+    var cuerpo = { externo: producto.value, actor: "pantalla-promociones" };
+    var url = formAmazon.dataset.endpointSalir;
+    if (modo === "aplicar") {
+      var precio = document.getElementById("promos-amazon-precio");
+      var inicio = isoDeLocal(document.getElementById("promos-amazon-inicio").value);
+      var fin = isoDeLocal(document.getElementById("promos-amazon-fin").value);
+      if (!precio || !precio.value) {
+        avisoEscritura("Escribe el precio rebajado.");
+        if (precio) precio.focus();
+        return;
+      }
+      if (!inicio || !fin) {
+        avisoEscritura("Elige la fecha de inicio y la de fin.");
+        return;
+      }
+      cuerpo.precio = precio.value;
+      cuerpo.inicio = inicio;
+      cuerpo.fin = fin;
+      url = formAmazon.dataset.endpointAplicar;
+    }
+    avisoEscritura("Enviando…");
+    Orbit.postJson(url, cuerpo, token.value)
+      .then(function (respuesta) {
+        if (respuesta.ok) {
+          var final = (respuesta.data && respuesta.data.estado) || "pendiente";
+          avisoEscritura("Amazon respondió: " + final + ". La próxima lectura confirma el resultado.");
+        } else {
+          avisoEscritura(detalleError(respuesta));
+        }
+      })
+      .catch(function () {
+        avisoEscritura("Error de red al mandar la acción.");
+      });
+  }
+
+  if (formAmazon) {
+    formAmazon.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      enviaAmazon("aplicar");
+    });
+    var salirAmazon = formAmazon.querySelector("[data-accion-salir]");
+    if (salirAmazon) {
+      salirAmazon.addEventListener("click", function (evento) {
+        evento.preventDefault();
+        enviaAmazon("salir");
+      });
+    }
+  }
 })();

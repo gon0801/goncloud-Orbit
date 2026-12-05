@@ -5,8 +5,15 @@ Compone un `SpapiClient` solo para el token (patron D5 de
 HTTP. No hereda de `SpapiClient`, no usa `cliente_compartido`, no se
 cachea: una instancia por operacion, con `platform` en vocabulario
 cerrado y `seller_id` sellado a la instancia desde `VENDEDORES_PROPIOS`
-(ningun metodo acepta otro). `modo_confirmado == "live"` exacto en el
-constructor o `MutationNotAllowedError` antes de construir nada.
+(ningun metodo acepta otro).
+
+Modos (PROMOCIONES 01 P7, permiso de reversa): `modo_confirmado == "live"`
+abre la escritura completa; `modo_confirmado == "off"` solo acepta la
+REVERSA del precio rebajado de Amazon: un unico `op: "merge"` sobre
+`/attributes/purchasable_offer` cuyo unico contenido no-selector sea
+`"discounted_price": None`. Cualquier otro cuerpo, o cualquier otro modo,
+se rechaza con `MutationNotAllowedError` ANTES de tocar la red (Regla 7:
+la reversa existe y funciona con el interruptor apagado).
 
 Reintentos (nunca un loop): 401 -> un refresh forzado y un reintento;
 429 -> un reintento honrando `Retry-After`; 5xx y error de red -> sin
@@ -39,6 +46,15 @@ from app.spapi.client import (
 
 PLATAFORMAS_ESCRITURA = frozenset(MERCADOS)
 MODO_CONFIRMADO_LIVE = "live"
+MODO_CONFIRMADO_OFF = "off"
+MODOS_CONFIRMADOS = (MODO_CONFIRMADO_LIVE, MODO_CONFIRMADO_OFF)
+
+# El unico contenido que se permite fuera de `live`: la reversa de la Regla 7
+# (PROMOCIONES 01 P7). Los selectores identifican la oferta; el unico
+# sub-atributo es `discounted_price` y tiene que ir en `None`.
+_SELECTORES_REVERSA = frozenset({"marketplace_id", "currency", "audience"})
+_LLAVES_PATCH = frozenset({"op", "path", "value"})
+_RUTA_REVERSA = "/attributes/purchasable_offer"
 
 
 class MutationNotAllowedError(SpapiError):
@@ -83,6 +99,41 @@ def _exigir_cuerpo_serializable(cuerpo, ruta: str = "$") -> None:
             _exigir_cuerpo_serializable(valor, f"{ruta}[{i}]")
 
 
+def _es_merge_de_reversa(cuerpo: object) -> bool:
+    """La unica escritura abierta fuera de `live` (PROMOCIONES 01 P7).
+
+    Un solo PATCH `merge` sobre `/attributes/purchasable_offer`; cada entrada
+    lleva los tres selectores y, como unico contenido no-selector,
+    `discounted_price: None`. Un `replace`, un `op` distinto, otro `path` o un
+    `discounted_price` con valor no pasan.
+    """
+    if not isinstance(cuerpo, dict):
+        return False
+    if set(cuerpo) - {"productType", "patches"}:
+        return False
+    patches = cuerpo.get("patches")
+    if not isinstance(patches, list) or len(patches) != 1:
+        return False
+    patch = patches[0]
+    if not isinstance(patch, dict) or set(patch) != _LLAVES_PATCH:
+        return False
+    if patch.get("op") != "merge" or patch.get("path") != _RUTA_REVERSA:
+        return False
+    value = patch.get("value")
+    if not isinstance(value, list) or not value:
+        return False
+    for entrada in value:
+        if not isinstance(entrada, dict):
+            return False
+        if set(entrada) - (_SELECTORES_REVERSA | {"discounted_price"}):
+            return False
+        if not set(entrada) >= _SELECTORES_REVERSA:
+            return False
+        if "discounted_price" not in entrada or entrada["discounted_price"] is not None:
+            return False
+    return True
+
+
 def _espera_retry_after(resp: httpx.Response) -> float:
     segundos = parse_retry_after_finito(
         resp.headers.get("Retry-After"), techo=ESPERA_429_MAX, ahora_ts=time.time()
@@ -108,14 +159,16 @@ class SpapiWriteClient:
                 f"platform invalida: {platform!r} "
                 f"(vocabulario cerrado: {sorted(PLATAFORMAS_ESCRITURA)})"
             )
-        if modo_confirmado != MODO_CONFIRMADO_LIVE:
+        if modo_confirmado not in MODOS_CONFIRMADOS:
             raise MutationNotAllowedError(
                 f"modo_confirmado={modo_confirmado!r}: el cliente de escritura "
-                f"SOLO se construye en '{MODO_CONFIRMADO_LIVE}'"
+                f"SOLO se construye en {MODOS_CONFIRMADOS} (fuera de 'live' solo "
+                "se abre la reversa del precio rebajado de Amazon)"
             )
         logging.getLogger("httpx").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         self._platform = platform
+        self._modo = modo_confirmado
         self._seller_id = VENDEDORES_PROPIOS[MERCADOS[platform]]
         self._lector = lector
         self._transport = transport
@@ -142,6 +195,11 @@ class SpapiWriteClient:
             construir_ruta_listings(self._seller_id, sku), self._seller_id, sku
         )
         _exigir_cuerpo_serializable(cuerpo)
+        if self._modo != MODO_CONFIRMADO_LIVE and not _es_merge_de_reversa(cuerpo):
+            raise MutationNotAllowedError(
+                f"modo_confirmado={self._modo!r}: fuera de 'live' el unico PATCH "
+                "abierto es la reversa (merge con discounted_price=None)"
+            )
         url = f"{SP_API_BASE}{ruta}"
         query = {"marketplaceIds": MERCADOS[self._platform]}
         token = self._lector.token_acceso()

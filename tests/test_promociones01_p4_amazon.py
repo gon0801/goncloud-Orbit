@@ -86,6 +86,8 @@ def _db():
         for nombre in ORDEN:
             conn.execute(_sql(nombre))
         conn.execute(_sql("0109_promociones01.sql"))
+        # P7: la ingesta cierra las acciones del precio rebajado al sellar.
+        conn.execute(_sql("0110_promociones01_acciones.sql"))
         yield conn
     finally:
         if conn is not None:

@@ -13,7 +13,8 @@ Subcomandos:
   drive-fabrica   Receta curl de Crear campanas + evidencia (HTML y JSON)
   drive-settings  Receta curl de Settings + evidencia (HTML y JSON)
   drive-productos Receta curl de Productos sin clics (meta, pausa, limites y encendido)
-  drive-promociones Receta curl de /promociones con su simulador y capturas
+  drive-promociones Receta curl de /promociones con su simulador, el
+                    formulario de Amazon y capturas
   drive-secundarias Recorre las pantallas de subnavegacion sin drive especifico
   drive-campanas  Receta curl de la pantalla Campanas + captura de evidencia
   maintain-verification-skill
@@ -3298,6 +3299,21 @@ def cmd_drive_promociones(args: argparse.Namespace) -> None:
     checks["amazon_http_200"] = st_amz == 200
     checks["amazon_cargo_cupon"] = 'id="sim-cargo"' in texto_amz
     checks["amazon_sin_invitaciones"] = "Hoy no hay invitaciones abiertas en Amazon MX" in texto_amz
+    # PROMOCIONES 01 P7: el formulario de precio rebajado existe y, con el
+    # modo apagado, «Aplicar» sale deshabilitado mientras «Salir» sigue vivo.
+    checks["amazon_formulario_precio_rebajado"] = (
+        'id="promos-amazon-form"' in texto_amz
+        and 'name="precio_rebajado"' in texto_amz
+        and 'name="inicio"' in texto_amz
+        and 'name="fin"' in texto_amz
+    )
+    checks["amazon_aplicar_deshabilitado"] = bool(
+        re.search(r"<button[^>]*data-accion-aplicar[^>]*disabled[^>]*>", texto_amz)
+    )
+    checks["amazon_salir_habilitado"] = bool(
+        re.search(r"<button[^>]*data-accion-salir(?![^>]*disabled)[^>]*>", texto_amz)
+    )
+    checks["amazon_aviso_seller_central"] = "Seller Central" in texto_amz
 
     checks["screenshot"] = _chrome_screenshot(
         base + "/promociones",
@@ -3320,7 +3336,8 @@ def cmd_drive_promociones(args: argparse.Namespace) -> None:
         "feature": "promociones",
         "entry_point": "nav /promociones",
         "base_url": base,
-        "action": "GET / -> /promociones, JSON gemelo, simulador 10/30 % y capturas 1440/390",
+        "action": "GET / -> /promociones, JSON gemelo, simulador 10/30 %,"
+        " formulario de Amazon y capturas 1440/390",
         "checks": checks,
         "ok": all(checks.values()),
         "evidence_dir": str(evidence),

@@ -41,6 +41,7 @@ import psycopg
 
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.promos import store
+from app.promos.acciones import cerrar_acciones_amazon_por_observacion
 from app.promos.modelo import (
     Financiamiento,
     OfertaPromo,
@@ -788,6 +789,18 @@ def ingesta_promos(
             llamadas=lector.llamadas,
         )
         raise
+    # PROMOCIONES 01 P7: la foto recien escrita juzga las acciones del precio
+    # rebajado. Corre DESPUES de sellar la corrida y no puede tumbar una
+    # ingesta exitosa; `tx_durable` deja el sello visible aun con
+    # `autocommit=False`. Si falla, la siguiente lectura lo reintenta.
+    try:
+        cerrar_acciones_amazon_por_observacion(conn, run_id, ahora=momento)
+    except Exception as exc:  # noqa: BLE001 - el cierre nunca invalida la foto
+        logger.warning(
+            "promos_amazon: el cierre por observacion fallo (%s): %s",
+            type(exc).__name__,
+            scrub(str(exc)),
+        )
     return ResultadoPromos(
         run_id=run_id,
         ok=True,

@@ -94,7 +94,7 @@ Harness: **curl** (mismo transporte que `docs/DEPLOY.md` y que TestClient). Sele
 | `form.rep-toolbar`, `.tabla-reputacion`, `.rep-estrellas` | Reputacion |
 | `#familias-arbol`, `#familias-productos`, `#familias-crear`, `#familias-asignar` | Familias; no POST en baseline |
 | `#bloque-seguridad-<plataforma>`, `#bloque-cobertura-<plataforma>`, `#bloque-goals-<plataforma>` | Precios |
-| `article.promo-grupo[data-promocion][data-ofertas]`, `#promos-simulador`, `#sim-producto`, `#sim-descuento`, `#sim-cargo`, `#sim-resultado`, `#promos-aviso-lectura` | Promociones; el drive no POSTea nada |
+| `article.promo-grupo[data-promocion][data-ofertas]`, `#promos-simulador`, `#sim-producto`, `#sim-descuento`, `#sim-cargo`, `#sim-resultado`, `#promos-aviso-lectura`, `#promos-amazon-form`, `#promos-token` | Promociones; el drive no POSTea nada |
 | `GET /api/dashboard/*`, `GET /api/reputacion/resumen`, `GET /api/fabrica/{catalogo,lotes}` | JSON gemelo cuando existe; no son endpoints de test |
 
 La lista completa de selectores y estados vacios vive en `features/README.md` y sus 22 fichas. `drive-secundarias` verifica `/gasto-sin-venta`, `/busquedas-sin-venta`, `/keywords-danadas`, `/ruido`, `/donde-poner-el-dinero`, `/reputacion`, `/familias` y `/precios` con HTTP 200, `data-pantalla` y el enlace activo correcto; guarda un HTML por ruta y `secundarias/PROOF.json`.

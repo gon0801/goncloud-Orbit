@@ -2,7 +2,7 @@
 
 Con el modo `off` (clave ausente) "Aplicar" sale deshabilitado con el motivo
 "modo apagado" y "Salir" habilitado; con `live`, "Aplicar" se habilita dentro
-del rango de la invitacion. Amazon sigue sin escritura (es P7). La CSP no
+del rango de la invitacion. Amazon estrena su propia escritura en P7. La CSP no
 permite JS en linea.
 """
 
@@ -111,7 +111,12 @@ def test_live_habilita_aplicar_dentro_del_rango(base):
     assert "disabled" not in _boton(html, "data-accion-salir")
 
 
-def test_amazon_no_tiene_escritura_en_p6(base):
+def test_amazon_estrena_su_escritura_en_p7(base):
+    """P7 abrio la escritura de Amazon: la vista ya trae su seccion y su token.
+
+    La prueba de P6 queda como candado de que la seccion de Amazon es la suya
+    (formulario de precio rebajado), no la de MeLi.
+    """
     conn, cliente = base
     _siembra(conn)
     conn.execute(
@@ -119,7 +124,8 @@ def test_amazon_no_tiene_escritura_en_p6(base):
         (Jsonb({"promos_escritura": {"meli": "live", "amazon_mx": "live"}}),),
     )
     html = cliente.get("/promociones?plataforma=amazon_mx").text
-    assert "data-modo-escritura" not in html
-    assert "data-accion-aplicar" not in html
-    assert "data-accion-salir" not in html
-    assert 'id="promos-token"' not in html
+    assert 'data-modo-escritura="live"' in html
+    assert 'id="promos-amazon-form"' in html
+    assert 'id="promos-token"' in html
+    assert "data-accion-aplicar" in html
+    assert "data-accion-salir" in html
