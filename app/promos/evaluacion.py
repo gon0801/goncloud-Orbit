@@ -208,6 +208,14 @@ def evaluar(
         if isinstance(base, SinCuenta) and base.vencida:
             return _sin_datos(oferta, precio, "cuenta_vieja")
         return _sin_datos(oferta, precio, "sin_cuenta")
+    # Regla 4: solo se comparan montos de la misma moneda. Una cuenta de otra
+    # moneda no se evalua; el llamador la pinta sin cuenta (nunca se inventa un
+    # tipo de cambio).
+    if base.moneda != oferta.moneda:
+        raise ValueError(
+            f"la cuenta esta en {base.moneda} y la oferta en {oferta.moneda}:"
+            " monedas distintas, no se pueden comparar"
+        )
     if es_vieja(base.observada_en, ahora):
         return _sin_datos(oferta, precio, "cuenta_vieja")
 

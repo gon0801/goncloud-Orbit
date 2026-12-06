@@ -52,7 +52,7 @@ from app.promos.modelo import (
     tipo_de,
 )
 from app.redaction import install_scrub_filter, scrub
-from app.spapi.client import MERCADOS, CuboTasa, SpapiClient, SpapiError
+from app.spapi.client import MERCADOS, CuboTasa, SpapiAuthError, SpapiClient, SpapiError
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
@@ -81,6 +81,7 @@ _SALTO_ESTADO = "estado_desconocido"
 _SALTO_ARTICULO = "articulo_sin_sku"
 _SALTO_VENTANA = "ventana_ilegible"
 _SALTO_VENCIDA = "ventana_vencida"
+_SALTO_MONEDA = "moneda_distinta"
 
 # Estados de la Promotions API al vocabulario propio. Una promocion en
 # `CANCELLING` sigue corriendo hasta que la cancelacion se publica; por eso se
@@ -205,12 +206,15 @@ def _saneado(valor: Any) -> Any:
 
 
 def _monto_moneda(obj: object) -> tuple[Decimal | None, str | None]:
-    """Moneda de Promotions (`{amount, currencyCode}`) validada; nunca float."""
+    """Moneda de Promotions (`{amount, currencyCode}`) tal como llega; nunca float.
+
+    La moneda NO se descarta aqui: el llamador compara contra `moneda_de` y
+    manda a `rows_skipped` con `moneda_distinta` cualquier otra (incluidas las
+    que estan fuera de MXN/USD), sin escribir una fila con la moneda equivocada.
+    """
     if not isinstance(obj, dict):
         return None, None
     moneda = _texto(obj.get("currencyCode"))
-    if moneda not in ("MXN", "USD"):
-        return None, None
     monto = _decimal(obj.get("amount"))
     if monto is None or monto <= 0:
         return None, None
@@ -548,7 +552,14 @@ class LectorAmazon:
                 descuento: Decimal | None = None
                 if isinstance(beneficio, dict):
                     if _texto(beneficio.get("type")) == "FIXED_PRICE":
-                        precio_promo, _ = _monto_moneda(beneficio.get("price"))
+                        precio_promo, moneda_precio = _monto_moneda(beneficio.get("price"))
+                        if precio_promo is not None and moneda_precio != moneda_de(
+                            plataforma  # type: ignore[arg-type]
+                        ):
+                            # Regla 4: un precio en otra moneda (o sin moneda) no
+                            # se convierte ni se guarda; queda como salto contado.
+                            saltos[_SALTO_MONEDA] += 1
+                            continue
                     descuento_obj = beneficio.get("discount")
                     if (
                         isinstance(descuento_obj, dict)
@@ -725,10 +736,19 @@ def ingesta_promos(
         capacidad=PROMOCIONES_BURST,
         tasa=PROMOCIONES_TASA,
     )
-    if cliente is None:
-        cliente = SpapiClient(transport=transport, sleep=dormir)
-    lector = LectorAmazon(cliente, cubo=cubo, dormir=dormir)
+    # PROMOCIONES 02 C: el cliente se crea DENTRO del `try` que sella la
+    # corrida. Si faltan credenciales (`SpapiAuthError`), la corrida queda
+    # `ok=false` con su motivo y `__main__` devuelve 1, igual que un 401/403.
+    lector = None
     try:
+        try:
+            if cliente is None:
+                cliente = SpapiClient(transport=transport, sleep=dormir)
+        except SpapiAuthError as exc:
+            raise PromosAmazonError(
+                f"credenciales de SP-API rechazadas: {scrub(str(exc))}"
+            ) from None
+        lector = LectorAmazon(cliente, cubo=cubo, dormir=dormir)
         with conn.transaction():
             ultima = conn.execute(_SQL_EDAD_LISTA, (plataforma,)).fetchone()
             _exigir_listings_frescos(ultima[0] if ultima else None, momento)
@@ -745,12 +765,15 @@ def ingesta_promos(
         )
         saltos = lectura.saltos + saltos_listings
         with conn.transaction():
-            escritos = store.insertar(
+            escritos, duplicadas = store.insertar(
                 conn,
                 lectura.ofertas + proyeccion,
                 run_id=run_id,
                 observed_at=momento,
             )
+            # Las filas absorbidas por `ON CONFLICT DO NOTHING` no se pierden en
+            # silencio: cuentan en `rows_skipped` con su motivo (Regla 3/10).
+            saltos["duplicada"] += duplicadas
             omitidos = sum(saltos.values())
             sellar_run(
                 conn,
@@ -762,6 +785,7 @@ def ingesta_promos(
                 llamadas=lector.llamadas,
             )
     except PromosAmazonError as exc:
+        llamadas = lector.llamadas if lector is not None else 0
         sellar_fallo_seguro(
             conn,
             run_id,
@@ -769,14 +793,14 @@ def ingesta_promos(
             rows_written=0,
             rows_skipped=0,
             motivo=f"fallo la corrida: {scrub(str(exc)) or type(exc).__name__}",
-            llamadas=lector.llamadas,
+            llamadas=llamadas,
         )
         return ResultadoPromos(
             run_id=run_id,
             ok=False,
             escritos=0,
             omitidos=0,
-            llamadas=lector.llamadas,
+            llamadas=llamadas,
             skip_reason=scrub(str(exc)) or type(exc).__name__,
         )
     except BaseException as exc:
@@ -786,7 +810,7 @@ def ingesta_promos(
             exc,
             rows_written=0,
             rows_skipped=0,
-            llamadas=lector.llamadas,
+            llamadas=lector.llamadas if lector is not None else 0,
         )
         raise
     # PROMOCIONES 01 P7: la foto recien escrita juzga las acciones del precio

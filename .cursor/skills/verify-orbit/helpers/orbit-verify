@@ -1221,6 +1221,7 @@ def _foco_y_ancho(
     con_foco: bool = True,
     auditar_estilos: bool = False,
     alto: int = 844,
+    evaluar: list[str] | None = None,
 ) -> dict:
     """Mide foco, estilos y geometria real a 390 px, via el navegador."""
     proc = None
@@ -1375,6 +1376,20 @@ def _foco_y_ancho(
             foco = llamar("Runtime.evaluate", {"expression": expresion, "returnByValue": True})[
                 "result"
             ]["result"]["value"]
+        evaluaciones = []
+        for expresion_extra in evaluar or ():
+            try:
+                respuesta = llamar(
+                    "Runtime.evaluate",
+                    {
+                        "expression": expresion_extra,
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                    },
+                )
+                evaluaciones.append(respuesta["result"]["result"].get("value"))
+            except Exception:  # noqa: BLE001 - una evaluacion rota no tumba la medicion
+                evaluaciones.append(None)
         llamar(
             "Emulation.setDeviceMetricsOverride",
             {"width": 390, "height": alto, "deviceScaleFactor": 1, "mobile": True},
@@ -1452,6 +1467,7 @@ def _foco_y_ancho(
             "subnavegacionSelect": anchos.get("subnavegacionSelect"),
             "subnavegacionDesborde": anchos.get("subnavegacionDesborde", False),
             "senal": anchos.get("senal", []),
+            "evaluaciones": evaluaciones,
             "png": png.is_file() and png.stat().st_size > 0,
         }
         detalle.write_text(json.dumps(salida, indent=2) + "\n", encoding="utf-8")
@@ -1539,6 +1555,36 @@ def _chrome_screenshot(
     except OSError as exc:
         stderr_path.write_text(f"chrome no ejecutable ({chrome}): {exc}\n", encoding="utf-8")
     return png.is_file() and png.stat().st_size > 0
+
+
+def _promociones_simulador_dinero(url: str, detalle: Path) -> dict:
+    """Ejercita el simulador de `/promociones` con el JS real del navegador.
+
+    Elige el primer producto, pide un 10 % y devuelve el texto que pinta
+    `#sim-resultado`. Asi se comprueba el signo `$` y que un monto nulo no
+    salga como `$—` (el formateo propio de la pantalla vive en promociones.js).
+    """
+    expresion = """(async () => {
+      const producto = document.getElementById('sim-producto');
+      const descuento = document.getElementById('sim-descuento');
+      const salida = document.getElementById('sim-resultado');
+      if (!producto || !descuento || !salida) return {ok: false, motivo: 'sin simulador'};
+      if (producto.options.length < 2) return {ok: false, motivo: 'sin productos'};
+      producto.value = producto.options[1].value;
+      descuento.value = '10';
+      descuento.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((listo) => setTimeout(listo, 2000));
+      return {ok: true, texto: salida.textContent || ''};
+    })()"""
+    png = Path(tempfile.gettempdir()) / f"orbit-promos-sim-{os.getpid()}.png"
+    medicion = _foco_y_ancho(url, png, detalle, con_foco=False, evaluar=[expresion])
+    try:
+        png.unlink(missing_ok=True)
+    except OSError:
+        pass
+    valores = medicion.get("evaluaciones") or []
+    valor = valores[0] if valores else None
+    return valor if isinstance(valor, dict) else {}
 
 
 def _cmdline(pid: int) -> str:
@@ -3422,6 +3468,23 @@ def cmd_drive_promociones(args: argparse.Namespace) -> None:
         and "/amazon_mx/precio-rebajado/salir" in texto_amz
     )
     checks["amazon_cupon_sin_boton"] = "Cancélala desde Seller Central." in texto_amz
+
+    # PROMOCIONES 02 C: el simulador pinta sus montos con `$` y nunca `$—` en
+    # los nulos. El aviso del tope de 200 solo se exige si la semilla lo supera.
+    simulador_navegador = _promociones_simulador_dinero(
+        base + "/promociones", evidence / "08-simulador.stderr.txt"
+    )
+    texto_simulador = str(simulador_navegador.get("texto") or "")
+    checks["simulador_dinero_con_signo"] = (
+        simulador_navegador.get("ok") is True and "$" in texto_simulador
+    )
+    checks["simulador_sin_guion_en_nulos"] = "$—" not in texto_simulador
+    if 'id="promos-lista-limitada"' in texto:
+        checks["aviso_limite_simulador"] = bool(
+            re.search(r"Mostrando \d+ de \d+ productos", texto)
+        )
+    else:
+        checks["aviso_limite_simulador"] = True
 
     checks["screenshot"] = _chrome_screenshot(
         base + "/promociones",

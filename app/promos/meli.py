@@ -499,14 +499,27 @@ def ingesta_promos(
         raise ValueError("ahora debe ser tz-aware (UTC)")
     with conn.transaction():
         run_id = abrir_run(conn, SOURCE, platform=PLATAFORMA)
-    lector = LectorMeli(cliente if cliente is not None else _cliente(transport), dormir=dormir)
+    # PROMOCIONES 02 C: el cliente (y su pase del bridge) se crea DENTRO del
+    # `try` que sella la corrida. Si faltan credenciales (`ReputacionError`), la
+    # corrida queda `ok=false` con su motivo y `__main__` devuelve 1.
+    lector = None
     try:
+        try:
+            cliente = cliente if cliente is not None else _cliente(transport)
+        except ReputacionError as exc:
+            raise PromosError(f"credenciales de MeLi rechazadas: {scrub(str(exc))}") from None
+        lector = LectorMeli(cliente, dormir=dormir)
         with conn.transaction():
             activos = store.universo_activo(conn)
             listings = store.listings_por_externo(conn)
         lectura = lector.leer(activos, listings)
         with conn.transaction():
-            escritos = store.insertar(conn, lectura.ofertas, run_id=run_id, observed_at=momento)
+            escritos, duplicadas = store.insertar(
+                conn, lectura.ofertas, run_id=run_id, observed_at=momento
+            )
+            # Las absorbidas por `ON CONFLICT DO NOTHING` cuentan en
+            # `rows_skipped` con su motivo (Regla 3/10).
+            lectura.saltos["duplicada"] += duplicadas
             omitidos = sum(lectura.saltos.values())
             sellar_run(
                 conn,
@@ -518,6 +531,7 @@ def ingesta_promos(
                 llamadas=lectura.llamadas,
             )
     except PromosError as exc:
+        llamadas = lector.llamadas if lector is not None else 0
         sellar_fallo_seguro(
             conn,
             run_id,
@@ -525,14 +539,14 @@ def ingesta_promos(
             rows_written=0,
             rows_skipped=0,
             motivo=f"fallo la corrida: {scrub(str(exc)) or type(exc).__name__}",
-            llamadas=lector.llamadas,
+            llamadas=llamadas,
         )
         return ResultadoPromos(
             run_id=run_id,
             ok=False,
             escritos=0,
             omitidos=0,
-            llamadas=lector.llamadas,
+            llamadas=llamadas,
             skip_reason=scrub(str(exc)) or type(exc).__name__,
         )
     except BaseException as exc:
@@ -542,7 +556,7 @@ def ingesta_promos(
             exc,
             rows_written=0,
             rows_skipped=0,
-            llamadas=lector.llamadas,
+            llamadas=lector.llamadas if lector is not None else 0,
         )
         raise
     # PROMOCIONES 01 P6: la foto recien escrita juzga las acciones de la

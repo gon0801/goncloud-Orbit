@@ -93,6 +93,16 @@ _SQL_PRODUCTOS = (
     " ORDER BY e.listing_id, e.observed_at DESC, e.id DESC"
     " LIMIT %s"
 )
+# El total sin el tope: la pantalla avisa «mostrando 200 de N» cuando N supera
+# `LIMITE_SIMULADOR`, con la misma condicion que `_SQL_PRODUCTOS`.
+_SQL_TOTAL_PRODUCTOS = (
+    "SELECT count(DISTINCT e.listing_id)"
+    "  FROM estimacion_escenario e"
+    "  JOIN listing l ON l.id = e.listing_id"
+    " WHERE l.platform = %s AND e.estado = 'disponible'"
+    "   AND e.observed_at <= %s AND e.observed_at >= %s"
+)
+_SQL_PLATAFORMA_LISTING = "SELECT platform FROM listing WHERE id = %s"
 
 
 def _decimal(valor: object) -> Decimal | None:
@@ -212,7 +222,13 @@ def _evaluar(
 ) -> dict | None:
     if precio is None:
         return None
-    return _evaluacion_json(evaluar(oferta, base, precio, umbral, ahora=ahora))
+    try:
+        evaluacion = evaluar(oferta, base, precio, umbral, ahora=ahora)
+    except ValueError:
+        # Una fila rara (cuenta de otra moneda, Regla 4) no puede tumbar la
+        # pantalla con los botones dentro: esa fila se pinta sin cuenta.
+        return None
+    return _evaluacion_json(evaluacion)
 
 
 def _nombres(conn: psycopg.Connection, listing_ids: list[int]) -> dict[int, dict]:
@@ -409,6 +425,7 @@ def carga_promociones(
 
     productos = [_producto_simulador(fila, cuentas) for fila in filas_productos]
     productos = [p for p in productos if p is not None]
+    total_productos = _total_productos(conn, plataforma, ahora)
     for producto in productos:
         clave = producto["externo"] if plataforma == "meli" else producto["sku"]
         producto["precio_referencia"] = _texto_decimal(referencias.get(clave, (None, None))[0])
@@ -423,6 +440,7 @@ def carga_promociones(
         "invitaciones": invitaciones,
         "corriendo": corriendo,
         "productos": productos,
+        "productos_total": total_productos,
         "supuesto_conservador": supuesto,
         "leido": _leido(_ultima_corrida(conn, plataforma), ahora=ahora),
     }
@@ -433,6 +451,19 @@ def _filas_productos(conn: psycopg.Connection, plataforma: Plataforma, ahora: dt
         _SQL_PRODUCTOS,
         (plataforma, ahora, ahora - EDAD_MAXIMA, LIMITE_SIMULADOR),
     ).fetchall()
+
+
+def _total_productos(conn: psycopg.Connection, plataforma: Plataforma, ahora: dt.datetime) -> int:
+    fila = conn.execute(
+        _SQL_TOTAL_PRODUCTOS,
+        (plataforma, ahora, ahora - EDAD_MAXIMA),
+    ).fetchone()
+    return int(fila[0]) if fila is not None and fila[0] is not None else 0
+
+
+def _plataforma_del_listing(conn: psycopg.Connection, listing_id: int) -> str | None:
+    fila = conn.execute(_SQL_PLATAFORMA_LISTING, (listing_id,)).fetchone()
+    return str(fila[0]) if fila is not None and fila[0] is not None else None
 
 
 def _producto_simulador(fila: tuple, cuentas: dict) -> dict | None:
@@ -507,8 +538,17 @@ def simula(
         raise ValueError("descuento_pct debe estar entre 0 y 100 sin incluirlos")
     if cargo is not None and cargo < 0:
         raise ValueError("cargo no puede ser negativo")
+    # El simulador pide un producto de ESTA plataforma: un listing_id de MeLi
+    # con plataforma=amazon_us no se evalua con otra moneda ni otra cuenta.
+    if _plataforma_del_listing(conn, listing_id) != plataforma:
+        raise ValueError(f"el producto {listing_id} no es de la plataforma {plataforma}")
     cuentas = leer_cuentas_para_promos(conn, [listing_id], as_of=ahora)
     base = cuentas.get(listing_id)
+    if isinstance(base, CuentaBase) and base.moneda != moneda_de(plataforma):
+        raise ValueError(
+            f"la cuenta del producto {listing_id} esta en {base.moneda}"
+            f" y {plataforma} usa {moneda_de(plataforma)}: monedas distintas"
+        )
     detalle = _nombres(conn, [listing_id]).get(listing_id, {})
     salida = {
         "plataforma": plataforma,

@@ -99,20 +99,21 @@ def insertar(
     *,
     run_id: int,
     observed_at: dt.datetime,
-) -> int:
-    """Inserta el lote de una corrida; devuelve las filas escritas.
+) -> tuple[int, int]:
+    """Inserta el lote de una corrida; devuelve `(escritos, duplicadas)`.
 
     `ON CONFLICT DO NOTHING` cubre una oferta repetida dentro de la misma
     lectura (dos paginas que se solapan): la corrida no revienta y la segunda
-    copia no se cuenta como escrita.
+    copia se cuenta como duplicada, no como escrita. El llamador suma esas
+    duplicadas a `rows_skipped` con su motivo (Regla 3/10).
     """
-    escritas = 0
+    escritos = 0
     with conn.transaction():
         for oferta in ofertas:
             fila = conn.execute(_SQL_INSERT, _parametros(oferta, run_id, observed_at)).fetchone()
             if fila is not None:
-                escritas += 1
-    return escritas
+                escritos += 1
+    return escritos, len(ofertas) - escritos
 
 
 def universo_activo(conn: psycopg.Connection) -> list[str]:

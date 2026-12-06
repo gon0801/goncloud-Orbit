@@ -41,7 +41,10 @@ El simulador pide su cuenta por `GET`.
   `input#sim-cargo` (cargo por canje del cupón, que David captura hasta que exista uno
   real). El botón `Calcular` y los cambios de los campos llaman a
   `GET /api/promos/simulador`; el resultado se pinta en `#sim-resultado`. No guarda nada;
-  el evaluador del backend es el mismo de la pantalla.
+  el evaluador del backend es el mismo de la pantalla. Los montos salen con `$` y el
+  formato propio de la pantalla (`$1,070.10`); un monto nulo se pinta `—` sin el signo
+  (nunca `$—`). Si la plataforma tiene más de 200 cuentas frescas, `p#promos-lista-limitada`
+  dice «Mostrando 200 de N productos con cuenta de hoy.» y el selector conserva el tope.
 - `promociones-pie` `footer.promos-pie`: «Leído hace X horas» y la última lectura, tomados
   de `ingest_run`.
 - `promociones-escritura` `section.promos-escritura[data-modo-escritura]` solo en Mercado
@@ -128,6 +131,12 @@ Preconditions:
   mismo número de ofertas que la página.
 - **Simulador.** `curl -sS "$BASE/api/promos/simulador?plataforma=meli&listing_id=<id>&descuento_pct=10"`
   y con `30`: el veredicto y la venta extra cambian, y el conteo de `promo_observacion` no.
+  En el navegador (`drive-promociones`), elegir el producto pinta `#sim-resultado` con `$`
+  (por ejemplo `$1,070.10`) y sin `$—`; si la semilla supera 200 cuentas, se exige el aviso
+  `#promos-lista-limitada` «Mostrando 200 de N productos con cuenta de hoy.».
+- **Producto de otra plataforma.** `curl -sS -o /dev/null -w '%{http_code}'
+  "$BASE/api/promos/simulador?plataforma=amazon_us&listing_id=<id de MeLi>&descuento_pct=10"`
+  → `422` (el simulador exige que el producto y su moneda sean de la plataforma pedida).
 - **Proof.** Guarda HTML, JSON y capturas (1440 y 390 px) en `evidence/<run_id>/promociones/`.
 
 ## Gotchas

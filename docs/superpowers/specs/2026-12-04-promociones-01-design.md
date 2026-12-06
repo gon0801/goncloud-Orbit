@@ -223,7 +223,7 @@ Son unas 270 filas por día en Mercado Libre: 99 por promoción y 173 por public
 
 **Mercado Libre** (`python -m app.promos ingest --platform meli`, diario a las 12:58 UTC: después de la estimación de las 12:45 y antes de la corrida de precios de las 13:10):
 1. `GET /seller-promotions/users/{seller}?app_version=v2`, paginado.
-2. `GET /seller-promotions/promotions/{id}/items?promotion_type=…`, en los estados `candidate`, `pending` y `started`, paginado con `search_after`. Es la única lectura que ve publicaciones sin mapear en Orbit, y la que trae los porcentajes de las co-fondeadas [docs].
+2. `GET /seller-promotions/promotions/{id}/items?promotion_type=…`, sin filtro por estado (la ruta no recibe un parámetro de estado; cada oferta trae el suyo), paginado con `search_after`. Es la única lectura que ve publicaciones sin mapear en Orbit, y la que trae los porcentajes de las co-fondeadas [docs].
 3. `GET /seller-promotions/items/{id}?app_version=v2` (lista), para cada publicación **activa** según la última observación `active` del catálogo. Hoy son 71. Es la única lectura que trae `PRICE_DISCOUNT`, y trajo 3 relámpagos que la 2 no trajo.
 
 Reintentos y fallos:

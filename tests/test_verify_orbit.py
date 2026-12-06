@@ -72,6 +72,14 @@ def test_drive_cortes_conduce_la_pantalla_vigente(dashboard):
 
 def test_drive_promociones_conduce_invitaciones_y_simulador(dashboard, monkeypatch):
     monkeypatch.setattr(dashboard, "_chrome_screenshot", lambda *args, **kwargs: True)
+    monkeypatch.setattr(
+        dashboard,
+        "_promociones_simulador_dinero",
+        lambda *args, **kwargs: {
+            "ok": True,
+            "texto": "Ganas hoy $1,070.10 por pieza y con la promoción $900.00.",
+        },
+    )
     dashboard.cmd_drive_promociones(argparse.Namespace(run_id="prueba"))
     prueba = json.loads((dashboard.EVIDENCE_ROOT / "prueba/promociones/PROOF.json").read_text())
     assert prueba["ok"] is True
@@ -92,6 +100,9 @@ def test_drive_promociones_conduce_invitaciones_y_simulador(dashboard, monkeypat
         "simulador_recalcula",
         "simulador_no_guarda",
         "amazon_cargo_cupon",
+        "simulador_dinero_con_signo",
+        "simulador_sin_guion_en_nulos",
+        "aviso_limite_simulador",
         "screenshot",
         "screenshot_390",
     ):

@@ -208,7 +208,13 @@ class ClienteMeli:
         contrato roto y aborta. Deja `ultimo_estado` y `ultimo_retry_after`
         (parseado con `parse_retry_after_finito`) para que el llamador
         distinga 401/403 de 429/5xx y honre la espera anunciada.
+
+        PROMOCIONES 02 C: el estado se limpia ANTES de validar la ruta, para
+        que un llamador que rechaza la ruta no lea el estado de la peticion
+        anterior como si fuera de esta.
         """
+        self.ultimo_estado = None
+        self.ultimo_retry_after = None
         if not isinstance(path, str) or not RUTA_LISTA_PROMOCIONES.fullmatch(path):
             raise ReputacionError(
                 "cliente MeLi get_lista: ruta fuera del contrato (/seller-promotions/items/MLM<n>)"
