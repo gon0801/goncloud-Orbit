@@ -1,0 +1,483 @@
+== PROMOCIONES 02 S8: descuentos en pedidos de Mercado Libre (solo lectura) ==
+[base] ledger_event: 256 pedidos de venta MeLi en los ultimos 120 dias
+[api] GET https://api.mercadolibre.com/orders/{oid}/discounts a 1 llamada por segundo
+[progreso] 20/256 consultados (con_descuento=2, sin_200=0, sin_404=18, fallidos=0)
+[progreso] 40/256 consultados (con_descuento=4, sin_200=0, sin_404=36, fallidos=0)
+[progreso] 60/256 consultados (con_descuento=7, sin_200=0, sin_404=53, fallidos=0)
+[progreso] 80/256 consultados (con_descuento=10, sin_200=0, sin_404=70, fallidos=0)
+[progreso] 100/256 consultados (con_descuento=11, sin_200=0, sin_404=89, fallidos=0)
+[progreso] 120/256 consultados (con_descuento=13, sin_200=0, sin_404=107, fallidos=0)
+[progreso] 140/256 consultados (con_descuento=17, sin_200=0, sin_404=123, fallidos=0)
+[progreso] 160/256 consultados (con_descuento=19, sin_200=0, sin_404=141, fallidos=0)
+[progreso] 180/256 consultados (con_descuento=23, sin_200=0, sin_404=157, fallidos=0)
+[progreso] 200/256 consultados (con_descuento=27, sin_200=0, sin_404=173, fallidos=0)
+[progreso] 220/256 consultados (con_descuento=33, sin_200=0, sin_404=187, fallidos=0)
+[progreso] 240/256 consultados (con_descuento=35, sin_200=0, sin_404=205, fallidos=0)
+[progreso] 256/256 consultados (con_descuento=37, sin_200=0, sin_404=219, fallidos=0)
+
+== RESUMEN ==
+pedidos_consultados: 256
+http_200_con_descuento: 37
+http_200_sin_descuento: 0
+http_404_sin_descuento: 219
+fallidos: 0
+401/403: 0 (la sonda no se detuvo por acceso rechazado)
+forma de la respuesta 200:
+  1x dict llaves=['cashback', 'counter_currency', 'coupon', 'items', 'supplier', 'type']
+  12x dict llaves=['cashback', 'counter_currency', 'items', 'supplier', 'type']
+  24x dict llaves=['coupon', 'items', 'supplier', 'type']
+forma de la respuesta 404:
+  219x 404: ['cause', 'error', 'message', 'status']
+
+== PEDIDOS CON DESCUENTO (order_id) ==
+2000017979964688
+2000017985231296
+2000018388755544
+2000018438319836
+2000018491300666
+2000018536328726
+2000018627628696
+2000018660458752
+2000018713074964
+2000018763524932
+2000018789145900
+2000018876247954
+2000018931718342
+2000018977902512
+2000018978813904
+2000018984596314
+2000019051651754
+2000019080399858
+2000019208270822
+2000019299588014
+2000019301750344
+2000019371562436
+2000019404934116
+2000019407291754
+2000019459038354
+2000019464112242
+2000019478734852
+2000019548090620
+2000019550955614
+2000019566834276
+2000019572349378
+2000019590729904
+2000019604895038
+2000019706293372
+2000019757965264
+2000019860404524
+2000019974276054
+
+== DETALLE POR PEDIDO CON DESCUENTO ==
+pedido 2000017979964688
+  descuento 1: tipo=coupon campaign_id=2251816333572510 meli_campaign=None vendedor=0.0000 plataforma=97.9100 total=97.9100
+pedido 2000017985231296
+  descuento 1: tipo=coupon campaign_id=2251816335715060 meli_campaign=None vendedor=0.0000 plataforma=118.9000 total=118.9000
+pedido 2000018388755544
+  descuento 1: tipo=cashback campaign_id=2251816551080550 meli_campaign=None vendedor=0.0000 plataforma=19.5800 total=19.5800
+pedido 2000018438319836
+  descuento 1: tipo=coupon campaign_id=2251816584447963 meli_campaign=None vendedor=0.0000 plataforma=160.0000 total=160.0000
+pedido 2000018491300666
+  descuento 1: tipo=cashback campaign_id=2251816616366675 meli_campaign=None vendedor=0.0000 plataforma=19.9300 total=19.9300
+pedido 2000018536328726
+  descuento 1: tipo=cashback campaign_id=2251816648449760 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018627628696
+  descuento 1: tipo=cashback campaign_id=2251816703570044 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018660458752
+  descuento 1: tipo=cashback campaign_id=2251816724166478 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018713074964
+  descuento 1: tipo=coupon campaign_id=2251816748805455 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000018763524932
+  descuento 1: tipo=cashback campaign_id=2251816784281855 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018789145900
+  descuento 1: tipo=coupon campaign_id=2251816804952788 meli_campaign=None vendedor=0.0000 plataforma=67.3700 total=67.3700
+pedido 2000018876247954
+  descuento 1: tipo=coupon campaign_id=2251816849713073 meli_campaign=None vendedor=0.0000 plataforma=223.3600 total=223.3600
+pedido 2000018931718342
+  descuento 1: tipo=coupon campaign_id=2251816885572367 meli_campaign=None vendedor=0.0000 plataforma=50.8800 total=50.8800
+pedido 2000018977902512
+  descuento 1: tipo=coupon campaign_id=2251816917865422 meli_campaign=None vendedor=0.0000 plataforma=50.0000 total=50.0000
+pedido 2000018978813904
+  descuento 1: tipo=coupon campaign_id=2251816914299565 meli_campaign=None vendedor=0.0000 plataforma=50.8300 total=50.8300
+  descuento 2: tipo=coupon campaign_id=2251816914299567 meli_campaign=None vendedor=0.0000 plataforma=9.1700 total=9.1700
+pedido 2000018984596314
+  descuento 1: tipo=cashback campaign_id=2251816918100311 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019051651754
+  descuento 1: tipo=cashback campaign_id=2251816962113937 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019080399858
+  descuento 1: tipo=coupon campaign_id=2251816979353289 meli_campaign=None vendedor=0.0000 plataforma=127.8100 total=127.8100
+pedido 2000019208270822
+  descuento 1: tipo=cashback campaign_id=2251817061609026 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019299588014
+  descuento 1: tipo=coupon campaign_id=2251817116589426 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019301750344
+  descuento 1: tipo=coupon campaign_id=2251817117839822 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019371562436
+  descuento 1: tipo=cashback campaign_id=2251817155326419 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019404934116
+  descuento 1: tipo=coupon campaign_id=2251817175770171 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019407291754
+  descuento 1: tipo=coupon campaign_id=2251817177032499 meli_campaign=None vendedor=0.0000 plataforma=120.7700 total=120.7700
+pedido 2000019459038354
+  descuento 1: tipo=cashback campaign_id=2251817205920165 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019464112242
+  descuento 1: tipo=coupon campaign_id=2251817212959014 meli_campaign=None vendedor=0.0000 plataforma=94.0000 total=94.0000
+pedido 2000019478734852
+  descuento 1: tipo=coupon campaign_id=2251817221907116 meli_campaign=None vendedor=0.0000 plataforma=105.3300 total=105.3300
+pedido 2000019548090620
+  descuento 1: tipo=coupon campaign_id=2251817263641928 meli_campaign=None vendedor=0.0000 plataforma=100.0000 total=100.0000
+pedido 2000019550955614
+  descuento 1: tipo=coupon campaign_id=2251817265433708 meli_campaign=None vendedor=0.0000 plataforma=117.4900 total=117.4900
+  descuento 2: tipo=cashback campaign_id=2251817265432716 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019566834276
+  descuento 1: tipo=cashback campaign_id=2251817271197893 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019572349378
+  descuento 1: tipo=coupon campaign_id=2251817278143728 meli_campaign=None vendedor=0.0000 plataforma=87.6100 total=87.6100
+  descuento 2: tipo=coupon campaign_id=2251817278143722 meli_campaign=None vendedor=0.0000 plataforma=108.3000 total=108.3000
+pedido 2000019590729904
+  descuento 1: tipo=coupon campaign_id=2251817287832310 meli_campaign=None vendedor=0.0000 plataforma=160.0000 total=160.0000
+pedido 2000019604895038
+  descuento 1: tipo=coupon campaign_id=2251817295280038 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019706293372
+  descuento 1: tipo=coupon campaign_id=2251817350908228 meli_campaign=None vendedor=0.0000 plataforma=120.0000 total=120.0000
+pedido 2000019757965264
+  descuento 1: tipo=coupon campaign_id=2251817374146807 meli_campaign=None vendedor=0.0000 plataforma=98.9000 total=98.9000
+pedido 2000019860404524
+  descuento 1: tipo=coupon campaign_id=2251817433686017 meli_campaign=None vendedor=0.0000 plataforma=74.2000 total=74.2000
+pedido 2000019974276054
+  descuento 1: tipo=coupon campaign_id=2251817490024885 meli_campaign=None vendedor=0.0000 plataforma=40.0000 total=40.0000
+
+== BASE FISCAL: PEDIDOS CON DESCUENTO COMPARTIDO (plataforma > 0) ==
+pedido 2000017979964688:
+  descuento: vendedor=0.0000 plataforma=97.9100 total=97.9100
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 17.7276% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.2726% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.2722% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0672 pp)
+pedido 2000017985231296:
+  descuento: vendedor=0.0000 plataforma=118.9000 total=118.9000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 17.7277% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.2727% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.2732% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0682 pp)
+pedido 2000018388755544:
+  descuento: vendedor=0.0000 plataforma=19.5800 total=19.5800
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 19.1180% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.8426% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.4508% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0263 pp)
+pedido 2000018438319836:
+  descuento: vendedor=0.0000 plataforma=160.0000 total=160.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 17.1875% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.0511% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.2039% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0175 pp)
+pedido 2000018491300666:
+  descuento: vendedor=0.0000 plataforma=19.9300 total=19.9300
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 19.1113% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.8398% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.4500% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0215 pp)
+pedido 2000018536328726:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 988.0000 MXN (precio pagado)
+  referral_fee: 192.6600 -> 19.5000% de pagado (bruto) vs 19.2084% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.1400 -> 8.0002% de pagado (neto IVA 16%) vs 7.8806% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.2900 -> 2.4996% de pagado (neto IVA 16%) vs 2.4623% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0006 pp, pagado+plataforma=0.0400 pp)
+pedido 2000018627628696:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 19.2575% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.9003% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.4693% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0271 pp)
+pedido 2000018660458752:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 19.2061% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.8787% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.4621% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0395 pp)
+pedido 2000018713074964:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 18.7041% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.6738% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.3981% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0297 pp)
+pedido 2000018763524932:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 19.3456% de pagado+plataforma (bruto)
+  shipping_fee: 95.0000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.4804% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.9370% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0370 pp)
+pedido 2000018789145900:
+  descuento: vendedor=0.0000 plataforma=67.3700 total=67.3700
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 745.0000 MXN (precio pagado)
+  referral_fee: 145.2800 -> 19.5007% de pagado (bruto) vs 17.8835% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 16.0600 -> 2.5006% de pagado (neto IVA 16%) vs 2.2932% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 51.3800 -> 8.0001% de pagado (neto IVA 16%) vs 7.3367% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0366 pp)
+pedido 2000018876247954:
+  descuento: vendedor=0.0000 plataforma=223.3600 total=223.3600
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1489.0000 MXN (precio pagado)
+  referral_fee: 290.3600 -> 19.5003% de pagado (bruto) vs 16.9567% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 32.0900 -> 2.5000% de pagado (neto IVA 16%) vs 2.1739% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 102.6900 -> 8.0000% de pagado (neto IVA 16%) vs 6.9565% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0004 pp, pagado+plataforma=0.0371 pp)
+pedido 2000018931718342:
+  descuento: vendedor=0.0000 plataforma=50.8800 total=50.8800
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 18.7002% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.3979% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.6717% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0240 pp)
+pedido 2000018977902512:
+  descuento: vendedor=0.0000 plataforma=50.0000 total=50.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 18.5621% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.3792% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.6154% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0483 pp)
+pedido 2000018978813904:
+  descuento: vendedor=0.0000 plataforma=60.0000 total=60.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 889.0000 MXN (precio pagado)
+  referral_fee: 173.3600 -> 19.5006% de pagado (bruto) vs 18.2677% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 17.3200 -> 2.2600% de pagado (neto IVA 16%) vs 2.1171% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 55.4400 -> 7.2340% de pagado (neto IVA 16%) vs 6.7766% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0265 pp, pagado+plataforma=0.0581 pp)
+pedido 2000018984596314:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 19.2061% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.4621% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.8787% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0395 pp)
+pedido 2000019051651754:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1889.0000 MXN (precio pagado)
+  referral_fee: 368.3600 -> 19.5003% de pagado (bruto) vs 19.3466% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 130.2800 -> 8.0003% de pagado (neto IVA 16%) vs 7.9372% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 40.7100 -> 2.4999% de pagado (neto IVA 16%) vs 2.4802% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0006 pp, pagado+plataforma=0.0359 pp)
+pedido 2000019080399858:
+  descuento: vendedor=0.0000 plataforma=127.8100 total=127.8100
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 889.0000 MXN (precio pagado)
+  referral_fee: 173.3600 -> 19.5006% de pagado (bruto) vs 17.0494% de pagado+plataforma (bruto)
+  shipping_fee: 65.5000 (no proporcional al precio)
+  isr_withheld: 19.1600 -> 2.5001% de pagado (neto IVA 16%) vs 2.1858% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 61.3100 -> 8.0000% de pagado (neto IVA 16%) vs 6.9944% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0007 pp, pagado+plataforma=0.0204 pp)
+pedido 2000019208270822:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 19.3456% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.4804% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.9370% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0370 pp)
+pedido 2000019299588014:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 18.7041% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.3981% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.6738% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0297 pp)
+pedido 2000019301750344:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 972.6100 MXN (precio pagado)
+  referral_fee: 189.6600 -> 19.5001% de pagado (bruto) vs 18.0181% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 20.9600 -> 2.4998% de pagado (neto IVA 16%) vs 2.3098% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 67.0800 -> 8.0004% de pagado (neto IVA 16%) vs 7.3924% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0007 pp, pagado+plataforma=0.0355 pp)
+pedido 2000019371562436:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 19.2092% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.4621% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.8808% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0404 pp)
+pedido 2000019404934116:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+  referral_fee: 190.9300 -> 19.5004% de pagado (bruto) vs 18.0274% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> 7.9994% de pagado (neto IVA 16%) vs 7.3952% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.1000 -> 2.4998% de pagado (neto IVA 16%) vs 2.3110% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0011 pp, pagado+plataforma=0.0384 pp)
+pedido 2000019407291754:
+  descuento: vendedor=0.0000 plataforma=120.7700 total=120.7700
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 17.7023% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.2699% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.2623% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0346 pp)
+pedido 2000019459038354:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 19.2575% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.9003% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.4693% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0271 pp)
+pedido 2000019464112242:
+  descuento: vendedor=0.0000 plataforma=94.0000 total=94.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 18.5714% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.6193% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.3811% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0596 pp)
+pedido 2000019478734852:
+  descuento: vendedor=0.0000 plataforma=105.3300 total=105.3300
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 17.6236% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.2589% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.2303% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0521 pp)
+pedido 2000019548090620:
+  descuento: vendedor=0.0000 plataforma=100.0000 total=100.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 17.9876% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.3794% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.3065% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0396 pp)
+pedido 2000019550955614:
+  descuento: vendedor=0.0000 plataforma=132.4900 total=132.4900
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 979.1100 MXN (precio pagado)
+pedido 2000019566834276:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 19.2092% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.4621% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.8808% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0404 pp)
+pedido 2000019572349378:
+  descuento: vendedor=0.0000 plataforma=195.9100 total=195.9100
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 16.7419% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.1468% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 6.8683% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0297 pp)
+pedido 2000019590729904:
+  descuento: vendedor=0.0000 plataforma=160.0000 total=160.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 16.7850% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.1514% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 6.8863% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0301 pp)
+pedido 2000019604895038:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1880.0000 MXN (precio pagado)
+  referral_fee: 366.6000 -> 19.5000% de pagado (bruto) vs 18.7041% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> 2.5002% de pagado (neto IVA 16%) vs 2.3981% de pagado+plataforma (neto IVA 16%)
+  tax_withheld: 129.6600 -> 8.0003% de pagado (neto IVA 16%) vs 7.6738% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0005 pp, pagado+plataforma=0.0297 pp)
+pedido 2000019706293372:
+  descuento: vendedor=0.0000 plataforma=120.0000 total=120.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 17.3904% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.1347% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.2290% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0459 pp)
+pedido 2000019757965264:
+  descuento: vendedor=0.0000 plataforma=98.9000 total=98.9000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 17.7277% de pagado+plataforma (bruto)
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.2731% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.2722% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0676 pp)
+pedido 2000019860404524:
+  descuento: vendedor=0.0000 plataforma=74.2000 total=74.2000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 1189.0000 MXN (precio pagado)
+  referral_fee: 231.8600 -> 19.5004% de pagado (bruto) vs 18.3550% de pagado+plataforma (bruto)
+  shipping_fee: 95.0000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> 8.0000% de pagado (neto IVA 16%) vs 7.5301% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 25.6300 -> 2.5005% de pagado (neto IVA 16%) vs 2.3536% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0009 pp, pagado+plataforma=0.0285 pp)
+pedido 2000019974276054:
+  descuento: vendedor=0.0000 plataforma=40.0000 total=40.0000
+  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.
+  sale: 989.0000 MXN (precio pagado)
+  referral_fee: 192.8600 -> 19.5005% de pagado (bruto) vs 18.7425% de pagado+plataforma (bruto)
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> 8.0004% de pagado (neto IVA 16%) vs 7.6894% de pagado+plataforma (neto IVA 16%)
+  isr_withheld: 21.3100 -> 2.4995% de pagado (neto IVA 16%) vs 2.4023% de pagado+plataforma (neto IVA 16%)
+  lectura: comision/retenciones sobre PRECIO PAGADO (distancia a tasa redonda: pagado=0.0014 pp, pagado+plataforma=0.0205 pp)
+
+== CONCLUSION ==
+(A) CONTRATO SELLADO: hay al menos 1 pedido con descuento compartido (plataforma > 0) con reparto y base fiscal legibles.
+
+== FIN ==
