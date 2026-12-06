@@ -10,7 +10,9 @@
 #   Parte 1 (inmediata, al desplegar): dentro del contenedor `orbit-app-1`,
 #     una vitrina de SOLO LECTURA (`MercadoMeli("meli", lector=...)`, sin
 #     escritor ni fees) llama `estado_vivo` sobre 1 publicacion activa que NO
-#     esta en `v_promo_vigente`. Debe devolver `en_promocion=False` y la
+#     tiene promocion activa/pendiente vigente (`v_promo_vigente.estado IN
+#     ('activa', 'pendiente')`; las invitaciones `candidata` no cuentan). Debe
+#     devolver `en_promocion=False` y la
 #     lectura de promociones (`/seller-promotions/items/<id>`) debe haber
 #     respondido (200 o 404 = sin ofertas), solo con GET.
 #
@@ -161,12 +163,16 @@ try:
             "    ON o.item_id = l.external_id"
             " WHERE l.platform = 'meli' AND o.estado = 'active'"
             "   AND NOT EXISTS (SELECT 1 FROM v_promo_vigente v"
-            "                    WHERE v.platform = 'meli' AND v.externo = l.external_id)"
+            "                    WHERE v.platform = 'meli' AND v.externo = l.external_id"
+            "                      AND v.estado IN ('activa', 'pendiente'))"
             " ORDER BY l.id"
             " LIMIT 5"
         ).fetchall()
         if not candidatos:
-            print("FALLA: no hay ninguna publicacion activa fuera de v_promo_vigente")
+            print(
+                "FALLA: no hay ninguna publicacion activa sin promocion"
+                " activa/pendiente en v_promo_vigente"
+            )
             fallos += 1
         else:
             elegida = None
@@ -317,7 +323,8 @@ SELECT count(*) FROM precio_decision
 SQL
 )
     vigentes=$(q <<'SQL' | tr -d '[:space:]'
-SELECT count(DISTINCT externo) FROM v_promo_vigente WHERE platform = 'meli';
+SELECT count(DISTINCT externo) FROM v_promo_vigente
+ WHERE platform = 'meli' AND estado IN ('activa', 'pendiente');
 SQL
 )
     nota "decisiones en_promocion en la corrida ${run_id}: ${en_prom}"
