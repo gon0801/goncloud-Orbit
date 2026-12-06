@@ -441,9 +441,11 @@ def _procesa(
             clave = "404: " + str(_llaves(respuesta.cuerpo))
             errores_formas[clave] = errores_formas.get(clave, 0) + 1
         elif respuesta.status == 200:
-            tipo_cuerpo = type(respuesta.cuerpo).__name__
-            descuentos, llaves_detalle = _descuentos_de(respuesta.cuerpo)
-            clave = f"{tipo_cuerpo} llaves={llaves_detalle}"
+            cuerpo = respuesta.cuerpo
+            tipo_cuerpo = type(cuerpo).__name__
+            llaves_superiores = _llaves(cuerpo) if isinstance(cuerpo, dict) else []
+            descuentos, llaves_detalle = _descuentos_de(cuerpo)
+            clave = f"{tipo_cuerpo} llaves_superiores={llaves_superiores} detalle={llaves_detalle}"
             formas[clave] = formas.get(clave, 0) + 1
             if not descuentos:
                 sin_200.append(oid)
@@ -536,6 +538,40 @@ def _imprime_base(oid: str, descuentos: list[dict], ledger: list[dict], emit) ->
     return bool(analisis.get("legible"))
 
 
+def _clasifica(con_descuento: dict[str, list[dict]]) -> tuple[dict, list[str]]:
+    compartidos: dict[str, list[dict]] = {}
+    cofundidos: list[str] = []
+    for oid, descuentos in con_descuento.items():
+        vendedor, plataforma, _total = _ordena_reparto(descuentos)
+        if (plataforma or Decimal(0)) > 0:
+            compartidos[oid] = descuentos
+        if (vendedor or Decimal(0)) > 0:
+            cofundidos.append(oid)
+    return compartidos, cofundidos
+
+
+def _imprime_resumen(resultado: dict, compartidos: dict, cofundidos: list[str], emit) -> None:
+    emit("")
+    emit("== RESUMEN ==")
+    emit(f"pedidos_consultados: {resultado['total']}")
+    emit(f"http_200_con_descuento: {len(resultado['con_descuento'])}")
+    emit(f"http_200_sin_descuento: {len(resultado['sin_200'])}")
+    emit(f"http_404_sin_descuento: {len(resultado['sin_404'])}")
+    emit(f"fallidos: {len(resultado['fallidos'])}")
+    emit("401/403: 0 (la sonda no se detuvo por acceso rechazado)")
+    emit(f"pedidos_con_descuento_compartido_plataforma_mayor_0: {len(compartidos)}")
+    emit(f"pedidos_co_fondeados_vendedor_mayor_0: {len(cofundidos)}")
+    emit("forma de la respuesta 200:")
+    for clave, cuenta in sorted(resultado["formas"].items()):
+        emit(f"  {cuenta}x {clave}")
+    if resultado["errores_formas"]:
+        emit("forma de la respuesta 404:")
+        for clave, cuenta in sorted(resultado["errores_formas"].items()):
+            emit(f"  {cuenta}x {clave}")
+    for oid, error in resultado["fallidos"]:
+        emit(f"  fallido {oid}: {error}")
+
+
 def main(
     argv=None,
     *,
@@ -572,24 +608,8 @@ def main(
 
         resultado = _procesa(api, ordenes, emit)
         con_descuento = resultado["con_descuento"]
-
-        emit("")
-        emit("== RESUMEN ==")
-        emit(f"pedidos_consultados: {resultado['total']}")
-        emit(f"http_200_con_descuento: {len(con_descuento)}")
-        emit(f"http_200_sin_descuento: {len(resultado['sin_200'])}")
-        emit(f"http_404_sin_descuento: {len(resultado['sin_404'])}")
-        emit(f"fallidos: {len(resultado['fallidos'])}")
-        emit("401/403: 0 (la sonda no se detuvo por acceso rechazado)")
-        emit("forma de la respuesta 200:")
-        for clave, cuenta in sorted(resultado["formas"].items()):
-            emit(f"  {cuenta}x {clave}")
-        if resultado["errores_formas"]:
-            emit("forma de la respuesta 404:")
-            for clave, cuenta in sorted(resultado["errores_formas"].items()):
-                emit(f"  {cuenta}x {clave}")
-        for oid, error in resultado["fallidos"]:
-            emit(f"  fallido {oid}: {error}")
+        compartidos, cofundidos = _clasifica(con_descuento)
+        _imprime_resumen(resultado, compartidos, cofundidos, emit)
 
         emit("")
         emit("== PEDIDOS CON DESCUENTO (order_id) ==")
@@ -604,11 +624,6 @@ def main(
             for oid, descuentos in con_descuento.items():
                 _imprime_orden(oid, descuentos, emit)
 
-        compartidos = {
-            oid: descuentos
-            for oid, descuentos in con_descuento.items()
-            if (_ordena_reparto(descuentos)[1] or Decimal(0)) > 0
-        }
         legibles = 0
         if compartidos:
             emit("")
@@ -625,6 +640,11 @@ def main(
                 "(A) CONTRATO SELLADO: hay al menos 1 pedido con descuento compartido"
                 " (plataforma > 0) con reparto y base fiscal legibles."
             )
+            if not cofundidos:
+                emit(
+                    "  nota: los pedidos compartidos observados tienen vendedor=0"
+                    " (100 % plataforma); no hubo caso co-fondeado por el vendedor."
+                )
         elif con_descuento:
             emit(
                 "(B) DESCUENTOS SIN COMPARTIDOS: hay descuentos, pero ninguno con"

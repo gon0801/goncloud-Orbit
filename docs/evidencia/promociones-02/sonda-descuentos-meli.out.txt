@@ -22,10 +22,12 @@ http_200_sin_descuento: 0
 http_404_sin_descuento: 219
 fallidos: 0
 401/403: 0 (la sonda no se detuvo por acceso rechazado)
+pedidos_con_descuento_compartido_plataforma_mayor_0: 37
+pedidos_co_fondeados_vendedor_mayor_0: 0
 forma de la respuesta 200:
-  1x dict llaves=['cashback', 'counter_currency', 'coupon', 'items', 'supplier', 'type']
-  12x dict llaves=['cashback', 'counter_currency', 'items', 'supplier', 'type']
-  24x dict llaves=['coupon', 'items', 'supplier', 'type']
+  1x dict llaves_superiores=['details'] detalle=['cashback', 'counter_currency', 'coupon', 'items', 'supplier', 'type']
+  12x dict llaves_superiores=['details'] detalle=['cashback', 'counter_currency', 'items', 'supplier', 'type']
+  24x dict llaves_superiores=['details'] detalle=['coupon', 'items', 'supplier', 'type']
 forma de la respuesta 404:
   219x 404: ['cause', 'error', 'message', 'status']
 
@@ -479,5 +481,6 @@ pedido 2000019974276054:
 
 == CONCLUSION ==
 (A) CONTRATO SELLADO: hay al menos 1 pedido con descuento compartido (plataforma > 0) con reparto y base fiscal legibles.
+  nota: los pedidos compartidos observados tienen vendedor=0 (100 % plataforma); no hubo caso co-fondeado por el vendedor.
 
 == FIN ==
