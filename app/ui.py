@@ -833,6 +833,7 @@ def pagina_promociones(
                 "plataforma": elegida,
                 "endpoint": "/api/promos/simulador",
                 "cargo_permitido": elegida != "meli",
+                "limite": promos_lectura.LIMITE_SIMULADOR,
             },
             "escritura": {
                 "modo": modo_escritura,

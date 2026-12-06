@@ -142,6 +142,8 @@ setImmediate(() => {
   const texto = textoDe(bloque);
   assert.match(texto, /pierdes dinero en cada pieza/, "pierdes_dinero se explica");
   assert.doesNotMatch(texto, /Necesitas vender/, "sin venta extra no se inventa la frase");
+  assert.match(texto, /\$820\.00/, "los montos se pintan con $");
+  assert.doesNotMatch(texto, /\$—/, "un monto nulo no se pinta como $—");
   assert.equal(llamadas.length, 1, "no hay escrituras: solo GET");
 });
 """

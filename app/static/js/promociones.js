@@ -21,6 +21,24 @@
   var salida = document.getElementById("sim-resultado");
   var turno = 0;
 
+  // PROMOCIONES 02 C: el simulador pinta sus montos con el signo `$` y un
+  // formato propio de la pantalla. NO usa `Orbit.dinero` (lo comparten otras
+  // seis pantallas y devuelve «—» en los nulos): aqui un monto nulo se queda en
+  // «—» sin signo, nunca «$—». `Intl` formatea el texto decimal exacto sin
+  // pasar por float; solo se usa en el DOM, jamas en un POST.
+  var FORMATO_DINERO = new Intl.NumberFormat("es-MX", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  var NUMERO = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
+  function dineroSimulador(valor) {
+    if (valor === null || valor === undefined || valor === "") return "—";
+    var texto = String(valor).trim();
+    if (!NUMERO.test(texto)) return "$" + texto;
+    return "$" + FORMATO_DINERO.format(texto);
+  }
+
   function parrafo(clase, texto) {
     return Orbit.el("p", { class: clase }, texto);
   }
@@ -46,7 +64,7 @@
       bloque.appendChild(
         parrafo(
           "promo-datos",
-          "Precio con la promoción: " + Orbit.dinero(evaluacion.precio) +
+          "Precio con la promoción: " + dineroSimulador(evaluacion.precio) +
             (evaluacion.descuento
               ? " (" + Orbit.fraccionPct(evaluacion.descuento) + " menos)"
               : "")
@@ -55,8 +73,8 @@
       bloque.appendChild(
         parrafo(
           "promo-datos",
-          "Ganas hoy " + Orbit.dinero(evaluacion.ganancia_hoy) + " por pieza y con la promoción " +
-            Orbit.dinero(evaluacion.ganancia_promo) + "."
+          "Ganas hoy " + dineroSimulador(evaluacion.ganancia_hoy) + " por pieza y con la promoción " +
+            dineroSimulador(evaluacion.ganancia_promo) + "."
         )
       );
       if (evaluacion.venta_extra !== null && evaluacion.venta_extra !== undefined) {
@@ -72,7 +90,7 @@
       }
       if (evaluacion.cargo !== null && evaluacion.cargo !== undefined) {
         bloque.appendChild(
-          parrafo("leyenda", "Incluye " + Orbit.dinero(evaluacion.cargo) + " de cargo por canje.")
+          parrafo("leyenda", "Incluye " + dineroSimulador(evaluacion.cargo) + " de cargo por canje.")
         );
       }
       if (evaluacion.supuesto_reembolso) {

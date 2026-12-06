@@ -57,13 +57,16 @@ def cuenta(
     canal: str | None = None,
     listing_id: int | None = None,
     sufijo: str = "",
+    moneda: str | None = None,
 ) -> int:
     """Producto + publicacion + escenario con la cuenta; devuelve el listing.
 
     Con `listing_id` se agrega otro escenario a una publicacion existente (otra
     foto de la misma cuenta); `sufijo` separa los `source_event_id` unicos.
+    `moneda` permite sembrar una fila con la moneda equivocada para probar la
+    guarda de la Regla 4 (por defecto, la de la plataforma).
     """
-    moneda = moneda_de(platform)
+    moneda = moneda or moneda_de(platform)
     canal = canal or ("meli" if platform == "meli" else "fba")
     run = corrida(
         conn,

@@ -293,6 +293,9 @@
     {% endif %}
     <button type="submit">Calcular</button>
   </form>
+  {% if datos.productos_total > simulador.limite %}
+  <p class="leyenda" id="promos-lista-limitada">Mostrando {{ datos.productos | length }} de {{ datos.productos_total }} productos con cuenta de hoy.</p>
+  {% endif %}
   <div id="sim-resultado" class="promo-sim-resultado" role="status" aria-live="polite">
     <p class="leyenda" id="sim-inicial">Elige un producto para ver la cuenta.</p>
   </div>
