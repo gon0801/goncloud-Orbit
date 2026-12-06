@@ -1,0 +1,487 @@
+== PROMOCIONES 02 S8: descuentos en pedidos de Mercado Libre (solo lectura) ==
+[base] ledger_event: 256 pedidos de venta MeLi en los ultimos 120 dias
+[api] GET https://api.mercadolibre.com/orders/{oid}/discounts a 1 llamada por segundo
+[progreso] 20/256 consultados (con_descuento=2, sin_200=0, sin_404=18, fallidos=0)
+[progreso] 40/256 consultados (con_descuento=4, sin_200=0, sin_404=36, fallidos=0)
+[progreso] 60/256 consultados (con_descuento=7, sin_200=0, sin_404=53, fallidos=0)
+[progreso] 80/256 consultados (con_descuento=10, sin_200=0, sin_404=70, fallidos=0)
+[progreso] 100/256 consultados (con_descuento=11, sin_200=0, sin_404=89, fallidos=0)
+[progreso] 120/256 consultados (con_descuento=13, sin_200=0, sin_404=107, fallidos=0)
+[progreso] 140/256 consultados (con_descuento=17, sin_200=0, sin_404=123, fallidos=0)
+[progreso] 160/256 consultados (con_descuento=19, sin_200=0, sin_404=141, fallidos=0)
+[progreso] 180/256 consultados (con_descuento=23, sin_200=0, sin_404=157, fallidos=0)
+[progreso] 200/256 consultados (con_descuento=27, sin_200=0, sin_404=173, fallidos=0)
+[progreso] 220/256 consultados (con_descuento=33, sin_200=0, sin_404=187, fallidos=0)
+[progreso] 240/256 consultados (con_descuento=35, sin_200=0, sin_404=205, fallidos=0)
+[progreso] 256/256 consultados (con_descuento=37, sin_200=0, sin_404=219, fallidos=0)
+
+== RESUMEN ==
+pedidos_consultados: 256
+http_200_con_descuento: 37
+http_200_sin_descuento: 0
+http_404_sin_descuento: 219
+fallidos: 0
+401/403: 0 (la sonda no se detuvo por acceso rechazado)
+pedidos_con_descuento_compartido_vendedor_y_plataforma_mayor_0: 0
+pedidos_con_aporte_plataforma_mayor_0: 37
+pedidos_con_aporte_vendedor_mayor_0: 0
+forma de la respuesta 200:
+  1x dict llaves_superiores=['details'] detalle=['cashback', 'counter_currency', 'coupon', 'items', 'supplier', 'type']
+  12x dict llaves_superiores=['details'] detalle=['cashback', 'counter_currency', 'items', 'supplier', 'type']
+  24x dict llaves_superiores=['details'] detalle=['coupon', 'items', 'supplier', 'type']
+forma de la respuesta 404:
+  219x 404: ['cause', 'error', 'message', 'status']
+
+== PEDIDOS CON DESCUENTO (order_id) ==
+2000017979964688
+2000017985231296
+2000018388755544
+2000018438319836
+2000018491300666
+2000018536328726
+2000018627628696
+2000018660458752
+2000018713074964
+2000018763524932
+2000018789145900
+2000018876247954
+2000018931718342
+2000018977902512
+2000018978813904
+2000018984596314
+2000019051651754
+2000019080399858
+2000019208270822
+2000019299588014
+2000019301750344
+2000019371562436
+2000019404934116
+2000019407291754
+2000019459038354
+2000019464112242
+2000019478734852
+2000019548090620
+2000019550955614
+2000019566834276
+2000019572349378
+2000019590729904
+2000019604895038
+2000019706293372
+2000019757965264
+2000019860404524
+2000019974276054
+
+== DETALLE POR PEDIDO CON DESCUENTO ==
+pedido 2000017979964688
+  descuento 1: tipo=coupon campaign_id=2251816333572510 meli_campaign=None vendedor=0.0000 plataforma=97.9100 total=97.9100
+pedido 2000017985231296
+  descuento 1: tipo=coupon campaign_id=2251816335715060 meli_campaign=None vendedor=0.0000 plataforma=118.9000 total=118.9000
+pedido 2000018388755544
+  descuento 1: tipo=cashback campaign_id=2251816551080550 meli_campaign=None vendedor=0.0000 plataforma=19.5800 total=19.5800
+pedido 2000018438319836
+  descuento 1: tipo=coupon campaign_id=2251816584447963 meli_campaign=None vendedor=0.0000 plataforma=160.0000 total=160.0000
+pedido 2000018491300666
+  descuento 1: tipo=cashback campaign_id=2251816616366675 meli_campaign=None vendedor=0.0000 plataforma=19.9300 total=19.9300
+pedido 2000018536328726
+  descuento 1: tipo=cashback campaign_id=2251816648449760 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018627628696
+  descuento 1: tipo=cashback campaign_id=2251816703570044 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018660458752
+  descuento 1: tipo=cashback campaign_id=2251816724166478 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018713074964
+  descuento 1: tipo=coupon campaign_id=2251816748805455 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000018763524932
+  descuento 1: tipo=cashback campaign_id=2251816784281855 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000018789145900
+  descuento 1: tipo=coupon campaign_id=2251816804952788 meli_campaign=None vendedor=0.0000 plataforma=67.3700 total=67.3700
+pedido 2000018876247954
+  descuento 1: tipo=coupon campaign_id=2251816849713073 meli_campaign=None vendedor=0.0000 plataforma=223.3600 total=223.3600
+pedido 2000018931718342
+  descuento 1: tipo=coupon campaign_id=2251816885572367 meli_campaign=None vendedor=0.0000 plataforma=50.8800 total=50.8800
+pedido 2000018977902512
+  descuento 1: tipo=coupon campaign_id=2251816917865422 meli_campaign=None vendedor=0.0000 plataforma=50.0000 total=50.0000
+pedido 2000018978813904
+  descuento 1: tipo=coupon campaign_id=2251816914299565 meli_campaign=None vendedor=0.0000 plataforma=50.8300 total=50.8300
+  descuento 2: tipo=coupon campaign_id=2251816914299567 meli_campaign=None vendedor=0.0000 plataforma=9.1700 total=9.1700
+pedido 2000018984596314
+  descuento 1: tipo=cashback campaign_id=2251816918100311 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019051651754
+  descuento 1: tipo=cashback campaign_id=2251816962113937 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019080399858
+  descuento 1: tipo=coupon campaign_id=2251816979353289 meli_campaign=None vendedor=0.0000 plataforma=127.8100 total=127.8100
+pedido 2000019208270822
+  descuento 1: tipo=cashback campaign_id=2251817061609026 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019299588014
+  descuento 1: tipo=coupon campaign_id=2251817116589426 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019301750344
+  descuento 1: tipo=coupon campaign_id=2251817117839822 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019371562436
+  descuento 1: tipo=cashback campaign_id=2251817155326419 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019404934116
+  descuento 1: tipo=coupon campaign_id=2251817175770171 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019407291754
+  descuento 1: tipo=coupon campaign_id=2251817177032499 meli_campaign=None vendedor=0.0000 plataforma=120.7700 total=120.7700
+pedido 2000019459038354
+  descuento 1: tipo=cashback campaign_id=2251817205920165 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019464112242
+  descuento 1: tipo=coupon campaign_id=2251817212959014 meli_campaign=None vendedor=0.0000 plataforma=94.0000 total=94.0000
+pedido 2000019478734852
+  descuento 1: tipo=coupon campaign_id=2251817221907116 meli_campaign=None vendedor=0.0000 plataforma=105.3300 total=105.3300
+pedido 2000019548090620
+  descuento 1: tipo=coupon campaign_id=2251817263641928 meli_campaign=None vendedor=0.0000 plataforma=100.0000 total=100.0000
+pedido 2000019550955614
+  descuento 1: tipo=coupon campaign_id=2251817265433708 meli_campaign=None vendedor=0.0000 plataforma=117.4900 total=117.4900
+  descuento 2: tipo=cashback campaign_id=2251817265432716 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019566834276
+  descuento 1: tipo=cashback campaign_id=2251817271197893 meli_campaign=None vendedor=0.0000 plataforma=15.0000 total=15.0000
+pedido 2000019572349378
+  descuento 1: tipo=coupon campaign_id=2251817278143728 meli_campaign=None vendedor=0.0000 plataforma=87.6100 total=87.6100
+  descuento 2: tipo=coupon campaign_id=2251817278143722 meli_campaign=None vendedor=0.0000 plataforma=108.3000 total=108.3000
+pedido 2000019590729904
+  descuento 1: tipo=coupon campaign_id=2251817287832310 meli_campaign=None vendedor=0.0000 plataforma=160.0000 total=160.0000
+pedido 2000019604895038
+  descuento 1: tipo=coupon campaign_id=2251817295280038 meli_campaign=None vendedor=0.0000 plataforma=80.0000 total=80.0000
+pedido 2000019706293372
+  descuento 1: tipo=coupon campaign_id=2251817350908228 meli_campaign=None vendedor=0.0000 plataforma=120.0000 total=120.0000
+pedido 2000019757965264
+  descuento 1: tipo=coupon campaign_id=2251817374146807 meli_campaign=None vendedor=0.0000 plataforma=98.9000 total=98.9000
+pedido 2000019860404524
+  descuento 1: tipo=coupon campaign_id=2251817433686017 meli_campaign=None vendedor=0.0000 plataforma=74.2000 total=74.2000
+pedido 2000019974276054
+  descuento 1: tipo=coupon campaign_id=2251817490024885 meli_campaign=None vendedor=0.0000 plataforma=40.0000 total=40.0000
+
+== BASE FISCAL: DESCUENTOS CON APORTE DE PLATAFORMA (informativo) ==
+  Solo un pedido con vendedor>0 y plataforma>0 cuenta como co-fondeado. Los pedidos 100 % plataforma se muestran para medir la forma, no como compartidos.
+pedido 2000017979964688 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=97.9100 total=97.9100
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=21.6670% | sale=19.5004% | sale + plataforma=17.7276%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.1000 -> sale - plataforma=2.7776% | sale=2.4998% | sale + plataforma=2.2726% (neto IVA 16 %)
+  tax_withheld: 67.5200 -> sale - plataforma=8.8882% | sale=7.9994% | sale + plataforma=7.2722% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0512 pp, sale=0.0011 pp, sale + plataforma=0.0672 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000017985231296 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=118.9000 total=118.9000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=21.6671% | sale=19.5004% | sale + plataforma=17.7277%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=8.8889% | sale=8.0000% | sale + plataforma=7.2727% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.7783% | sale=2.5005% | sale + plataforma=2.2732% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0499 pp, sale=0.0009 pp, sale + plataforma=0.0682 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018388755544 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=19.5800 total=19.5800
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=19.8983% | sale=19.5004% | sale + plataforma=19.1180%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> sale - plataforma=8.1627% | sale=7.9994% | sale + plataforma=7.8426% (neto IVA 16 %)
+  isr_withheld: 21.1000 -> sale - plataforma=2.5508% | sale=2.4998% | sale + plataforma=2.4508% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0152 pp, sale=0.0011 pp, sale + plataforma=0.0263 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018438319836 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=160.0000 total=160.0000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=22.5326% | sale=19.5004% | sale + plataforma=17.1875%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=9.2439% | sale=8.0000% | sale + plataforma=7.0511% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.8893% | sale=2.5005% | sale + plataforma=2.2039% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0342 pp, sale=0.0009 pp, sale + plataforma=0.0175 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018491300666 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=19.9300 total=19.9300
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=19.9055% | sale=19.5004% | sale + plataforma=19.1113%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> sale - plataforma=8.1656% | sale=7.9994% | sale + plataforma=7.8398% (neto IVA 16 %)
+  isr_withheld: 21.1000 -> sale - plataforma=2.5518% | sale=2.4998% | sale + plataforma=2.4500% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0229 pp, sale=0.0011 pp, sale + plataforma=0.0215 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018536328726 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 988.0000 MXN
+  referral_fee: 192.6600 -> sale - plataforma=19.8006% | sale=19.5000% | sale + plataforma=19.2084%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.1400 -> sale - plataforma=8.1236% | sale=8.0002% | sale + plataforma=7.8806% (neto IVA 16 %)
+  isr_withheld: 21.2900 -> sale - plataforma=2.5382% | sale=2.4996% | sale + plataforma=2.4623% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0360 pp, sale=0.0006 pp, sale + plataforma=0.0400 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018627628696 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=19.7496% | sale=19.5004% | sale + plataforma=19.2575%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=8.1022% | sale=8.0000% | sale + plataforma=7.9003% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.5324% | sale=2.5005% | sale + plataforma=2.4693% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0202 pp, sale=0.0009 pp, sale + plataforma=0.0271 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018660458752 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=19.8038% | sale=19.5004% | sale + plataforma=19.2061%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> sale - plataforma=8.1239% | sale=7.9994% | sale + plataforma=7.8787% (neto IVA 16 %)
+  isr_withheld: 21.1000 -> sale - plataforma=2.5387% | sale=2.4998% | sale + plataforma=2.4621% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0389 pp, sale=0.0011 pp, sale + plataforma=0.0395 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018713074964 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=20.3667% | sale=19.5000% | sale + plataforma=18.7041%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 129.6600 -> sale - plataforma=8.3559% | sale=8.0003% | sale + plataforma=7.6738% (neto IVA 16 %)
+  isr_withheld: 40.5200 -> sale - plataforma=2.6113% | sale=2.5002% | sale + plataforma=2.3981% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0338 pp, sale=0.0005 pp, sale + plataforma=0.0297 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018763524932 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=19.6568% | sale=19.5000% | sale + plataforma=19.3456%
+  shipping_fee: 95.0000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> sale - plataforma=2.5203% | sale=2.5002% | sale + plataforma=2.4804% (neto IVA 16 %)
+  tax_withheld: 129.6600 -> sale - plataforma=8.0646% | sale=8.0003% | sale + plataforma=7.9370% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0418 pp, sale=0.0005 pp, sale + plataforma=0.0370 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018789145900 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=67.3700 total=67.3700
+  sale (monto del ledger, NO precio pagado): 745.0000 MXN
+  referral_fee: 145.2800 -> sale - plataforma=21.4394% | sale=19.5007% | sale + plataforma=17.8835%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 16.0600 -> sale - plataforma=2.7492% | sale=2.5006% | sale + plataforma=2.2932% (neto IVA 16 %)
+  tax_withheld: 51.3800 -> sale - plataforma=8.7955% | sale=8.0001% | sale + plataforma=7.3367% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0159 pp, sale=0.0014 pp, sale + plataforma=0.0366 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018876247954 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=223.3600 total=223.3600
+  sale (monto del ledger, NO precio pagado): 1489.0000 MXN
+  referral_fee: 290.3600 -> sale - plataforma=22.9418% | sale=19.5003% | sale + plataforma=16.9567%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 32.0900 -> sale - plataforma=2.9412% | sale=2.5000% | sale + plataforma=2.1739% (neto IVA 16 %)
+  tax_withheld: 102.6900 -> sale - plataforma=9.4119% | sale=8.0000% | sale + plataforma=6.9565% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0290 pp, sale=0.0004 pp, sale + plataforma=0.0371 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018931718342 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=50.8800 total=50.8800
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=20.3722% | sale=19.5004% | sale + plataforma=18.7002%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> sale - plataforma=2.6123% | sale=2.5005% | sale + plataforma=2.3979% (neto IVA 16 %)
+  tax_withheld: 82.0000 -> sale - plataforma=8.3576% | sale=8.0000% | sale + plataforma=7.6717% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0421 pp, sale=0.0009 pp, sale + plataforma=0.0240 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018977902512 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=50.0000 total=50.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=20.5389% | sale=19.5005% | sale + plataforma=18.5621%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> sale - plataforma=2.6325% | sale=2.4995% | sale + plataforma=2.3792% (neto IVA 16 %)
+  tax_withheld: 68.2100 -> sale - plataforma=8.4264% | sale=8.0004% | sale + plataforma=7.6154% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0522 pp, sale=0.0014 pp, sale + plataforma=0.0483 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018978813904 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=60.0000 total=60.0000
+  sale (monto del ledger, NO precio pagado): 889.0000 MXN
+  referral_fee: 173.3600 -> sale - plataforma=20.9119% | sale=19.5006% | sale + plataforma=18.2677%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 17.3200 -> sale - plataforma=2.4235% | sale=2.2600% | sale + plataforma=2.1171% (neto IVA 16 %)
+  tax_withheld: 55.4400 -> sale - plataforma=7.7576% | sale=7.2340% | sale + plataforma=6.7766% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0431 pp, sale=0.0265 pp, sale + plataforma=0.0581 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000018984596314 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=19.8038% | sale=19.5004% | sale + plataforma=19.2061%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  isr_withheld: 21.1000 -> sale - plataforma=2.5387% | sale=2.4998% | sale + plataforma=2.4621% (neto IVA 16 %)
+  tax_withheld: 67.5200 -> sale - plataforma=8.1239% | sale=7.9994% | sale + plataforma=7.8787% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0389 pp, sale=0.0011 pp, sale + plataforma=0.0395 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019051651754 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 1889.0000 MXN
+  referral_fee: 368.3600 -> sale - plataforma=19.6564% | sale=19.5003% | sale + plataforma=19.3466%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 130.2800 -> sale - plataforma=8.0643% | sale=8.0003% | sale + plataforma=7.9372% (neto IVA 16 %)
+  isr_withheld: 40.7100 -> sale - plataforma=2.5199% | sale=2.4999% | sale + plataforma=2.4802% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0406 pp, sale=0.0006 pp, sale + plataforma=0.0359 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019080399858 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=127.8100 total=127.8100
+  sale (monto del ledger, NO precio pagado): 889.0000 MXN
+  referral_fee: 173.3600 -> sale - plataforma=22.7749% | sale=19.5006% | sale + plataforma=17.0494%
+  shipping_fee: 65.5000 (no proporcional al precio)
+  isr_withheld: 19.1600 -> sale - plataforma=2.9198% | sale=2.5001% | sale + plataforma=2.1858% (neto IVA 16 %)
+  tax_withheld: 61.3100 -> sale - plataforma=9.3432% | sale=8.0000% | sale + plataforma=6.9944% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0515 pp, sale=0.0007 pp, sale + plataforma=0.0204 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019208270822 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=19.6568% | sale=19.5000% | sale + plataforma=19.3456%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> sale - plataforma=2.5203% | sale=2.5002% | sale + plataforma=2.4804% (neto IVA 16 %)
+  tax_withheld: 129.6600 -> sale - plataforma=8.0646% | sale=8.0003% | sale + plataforma=7.9370% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0418 pp, sale=0.0005 pp, sale + plataforma=0.0370 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019299588014 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=20.3667% | sale=19.5000% | sale + plataforma=18.7041%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> sale - plataforma=2.6113% | sale=2.5002% | sale + plataforma=2.3981% (neto IVA 16 %)
+  tax_withheld: 129.6600 -> sale - plataforma=8.3559% | sale=8.0003% | sale + plataforma=7.6738% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0338 pp, sale=0.0005 pp, sale + plataforma=0.0297 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019301750344 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  sale (monto del ledger, NO precio pagado): 972.6100 MXN
+  referral_fee: 189.6600 -> sale - plataforma=21.2478% | sale=19.5001% | sale + plataforma=18.0181%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 20.9600 -> sale - plataforma=2.7239% | sale=2.4998% | sale + plataforma=2.3098% (neto IVA 16 %)
+  tax_withheld: 67.0800 -> sale - plataforma=8.7174% | sale=8.0004% | sale + plataforma=7.3924% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0435 pp, sale=0.0007 pp, sale + plataforma=0.0355 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019371562436 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=19.8008% | sale=19.5005% | sale + plataforma=19.2092%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> sale - plataforma=2.5379% | sale=2.4995% | sale + plataforma=2.4621% (neto IVA 16 %)
+  tax_withheld: 68.2100 -> sale - plataforma=8.1236% | sale=8.0004% | sale + plataforma=7.8808% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0364 pp, sale=0.0014 pp, sale + plataforma=0.0404 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019404934116 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+  referral_fee: 190.9300 -> sale - plataforma=21.2354% | sale=19.5004% | sale + plataforma=18.0274%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 67.5200 -> sale - plataforma=8.7112% | sale=7.9994% | sale + plataforma=7.3952% (neto IVA 16 %)
+  isr_withheld: 21.1000 -> sale - plataforma=2.7222% | sale=2.4998% | sale + plataforma=2.3110% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0480 pp, sale=0.0011 pp, sale + plataforma=0.0384 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019407291754 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=120.7700 total=120.7700
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=21.7051% | sale=19.5004% | sale + plataforma=17.7023%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> sale - plataforma=2.7832% | sale=2.5005% | sale + plataforma=2.2699% (neto IVA 16 %)
+  tax_withheld: 82.0000 -> sale - plataforma=8.9044% | sale=8.0000% | sale + plataforma=7.2623% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0263 pp, sale=0.0009 pp, sale + plataforma=0.0346 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019459038354 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=19.7496% | sale=19.5004% | sale + plataforma=19.2575%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=8.1022% | sale=8.0000% | sale + plataforma=7.9003% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.5324% | sale=2.5005% | sale + plataforma=2.4693% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0202 pp, sale=0.0009 pp, sale + plataforma=0.0271 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019464112242 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=94.0000 total=94.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=20.5263% | sale=19.5000% | sale + plataforma=18.5714%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 129.6600 -> sale - plataforma=8.4214% | sale=8.0003% | sale + plataforma=7.6193% (neto IVA 16 %)
+  isr_withheld: 40.5200 -> sale - plataforma=2.6318% | sale=2.5002% | sale + plataforma=2.3811% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0633 pp, sale=0.0005 pp, sale + plataforma=0.0596 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019478734852 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=105.3300 total=105.3300
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=21.8249% | sale=19.5005% | sale + plataforma=17.6236%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> sale - plataforma=2.7974% | sale=2.4995% | sale + plataforma=2.2589% (neto IVA 16 %)
+  tax_withheld: 68.2100 -> sale - plataforma=8.9540% | sale=8.0004% | sale + plataforma=7.2303% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0315 pp, sale=0.0014 pp, sale + plataforma=0.0521 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019548090620 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=100.0000 total=100.0000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=21.2911% | sale=19.5004% | sale + plataforma=17.9876%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=8.7346% | sale=8.0000% | sale + plataforma=7.3794% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.7301% | sale=2.5005% | sale + plataforma=2.3065% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0442 pp, sale=0.0009 pp, sale + plataforma=0.0396 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019550955614 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=132.4900 total=132.4900
+  sale (monto del ledger, NO precio pagado): 979.1100 MXN
+pedido 2000019566834276 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=15.0000 total=15.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=19.8008% | sale=19.5005% | sale + plataforma=19.2092%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> sale - plataforma=2.5379% | sale=2.4995% | sale + plataforma=2.4621% (neto IVA 16 %)
+  tax_withheld: 68.2100 -> sale - plataforma=8.1236% | sale=8.0004% | sale + plataforma=7.8808% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0364 pp, sale=0.0014 pp, sale + plataforma=0.0404 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019572349378 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=195.9100 total=195.9100
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=23.3473% | sale=19.5004% | sale + plataforma=16.7419%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 25.6300 -> sale - plataforma=2.9938% | sale=2.5005% | sale + plataforma=2.1468% (neto IVA 16 %)
+  tax_withheld: 82.0000 -> sale - plataforma=9.5782% | sale=8.0000% | sale + plataforma=6.8683% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0307 pp, sale=0.0009 pp, sale + plataforma=0.0297 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019590729904 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=160.0000 total=160.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=23.2642% | sale=19.5005% | sale + plataforma=16.7850%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 21.3100 -> sale - plataforma=2.9819% | sale=2.4995% | sale + plataforma=2.1514% (neto IVA 16 %)
+  tax_withheld: 68.2100 -> sale - plataforma=9.5445% | sale=8.0004% | sale + plataforma=6.8863% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0379 pp, sale=0.0014 pp, sale + plataforma=0.0301 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019604895038 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=80.0000 total=80.0000
+  sale (monto del ledger, NO precio pagado): 1880.0000 MXN
+  referral_fee: 366.6000 -> sale - plataforma=20.3667% | sale=19.5000% | sale + plataforma=18.7041%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  isr_withheld: 40.5200 -> sale - plataforma=2.6113% | sale=2.5002% | sale + plataforma=2.3981% (neto IVA 16 %)
+  tax_withheld: 129.6600 -> sale - plataforma=8.3559% | sale=8.0003% | sale + plataforma=7.6738% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0338 pp, sale=0.0005 pp, sale + plataforma=0.0297 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019706293372 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=120.0000 total=120.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=22.1933% | sale=19.5005% | sale + plataforma=17.3904%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> sale - plataforma=9.1051% | sale=8.0004% | sale + plataforma=7.1347% (neto IVA 16 %)
+  isr_withheld: 21.3100 -> sale - plataforma=2.8446% | sale=2.4995% | sale + plataforma=2.2290% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0172 pp, sale=0.0014 pp, sale + plataforma=0.0459 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019757965264 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=98.9000 total=98.9000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=21.6672% | sale=19.5005% | sale + plataforma=17.7277%
+  shipping_fee: 74.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> sale - plataforma=8.8893% | sale=8.0004% | sale + plataforma=7.2731% (neto IVA 16 %)
+  isr_withheld: 21.3100 -> sale - plataforma=2.7772% | sale=2.4995% | sale + plataforma=2.2722% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0508 pp, sale=0.0014 pp, sale + plataforma=0.0676 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019860404524 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=74.2000 total=74.2000
+  sale (monto del ledger, NO precio pagado): 1189.0000 MXN
+  referral_fee: 231.8600 -> sale - plataforma=20.7983% | sale=19.5004% | sale + plataforma=18.3550%
+  shipping_fee: 95.0000 (no proporcional al precio)
+  tax_withheld: 82.0000 -> sale - plataforma=8.5325% | sale=8.0000% | sale + plataforma=7.5301% (neto IVA 16 %)
+  isr_withheld: 25.6300 -> sale - plataforma=2.6669% | sale=2.5005% | sale + plataforma=2.3536% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0361 pp, sale=0.0009 pp, sale + plataforma=0.0285 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+pedido 2000019974276054 [100 % PLATAFORMA (vendedor=0)]:
+  descuento: vendedor=0.0000 plataforma=40.0000 total=40.0000
+  sale (monto del ledger, NO precio pagado): 989.0000 MXN
+  referral_fee: 192.8600 -> sale - plataforma=20.3224% | sale=19.5005% | sale + plataforma=18.7425%
+  shipping_fee: 84.5000 (no proporcional al precio)
+  tax_withheld: 68.2100 -> sale - plataforma=8.3376% | sale=8.0004% | sale + plataforma=7.6894% (neto IVA 16 %)
+  isr_withheld: 21.3100 -> sale - plataforma=2.6048% | sale=2.4995% | sale + plataforma=2.4023% (neto IVA 16 %)
+  lectura: la tasa redonda cae en sale (distancias: sale - plataforma=0.0397 pp, sale=0.0014 pp, sale + plataforma=0.0205 pp)
+  nota: con vendedor=0 el comprador paga sale - plataforma; la base 'sale' incluye el aporte de la plataforma.
+
+== CONCLUSION ==
+(B) DESCUENTOS SIN COMPARTIDOS: hay descuentos, pero ninguno co-fondeado (vendedor>0 y plataforma>0); la forma de la API queda sellada y el supuesto conservador se queda.
+  nota: los descuentos observados son 100 % plataforma (vendedor=0); cashback/cupon de MeLi no pasan por el vendedor, asi que no miden la base de un reembolso.
+
+== FIN ==
