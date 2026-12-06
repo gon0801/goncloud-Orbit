@@ -22,12 +22,14 @@ Que hace:
    promocion y reparto vendedor/plataforma, SIN codigos de cupon, nombres ni
    emails. Solo imprime los `order_id` de los pedidos con descuento (no son
    datos personales).
-5. Para cada pedido con descuento compartido (plataforma > 0) cruza sus filas
-   `sale`, `fee` y `withholding` de `ledger_event` y calcula si la comision y
-   las retenciones se cobraron sobre el precio pagado o sobre precio +
-   reembolso.
-6. Cierra con una conclusion explicita: (A) CONTRATO SELLADO, (B) DESCUENTOS
-   SIN COMPARTIDOS o (C) SIN PEDIDOS CON DESCUENTO.
+5. Para cada pedido con aporte de plataforma cruza sus filas `sale`, `fee` y
+   `withholding` de `ledger_event` y compara la comision y las retenciones
+   contra TRES bases (`sale - plataforma`, `sale`, `sale + plataforma`), sin
+   asumir que `sale` sea el precio pagado. `sale` es el monto bruto del ledger.
+6. Cierra con una conclusion explicita: (A) CONTRATO SELLADO solo si hay un
+   pedido CO-FONDEADO (`vendedor > 0` y `plataforma > 0`) con reparto y base
+   fiscal legibles; (B) DESCUENTOS SIN COMPARTIDOS si hay descuentos pero
+   ninguno co-fondeado; o (C) SIN PEDIDOS CON DESCUENTO.
 
 Cero escrituras a plataformas: solo GET y SELECT. Toda salida pasa por `scrub`.
 """
@@ -327,23 +329,33 @@ def _distancia_redondo(ratio: Decimal) -> Decimal:
 
 
 def _analiza_base(ledger: list[dict], plataforma: Decimal) -> dict:
-    """Compara comision y retenciones sobre precio pagado vs precio + reembolso."""
+    """Compara comision y retenciones sobre TRES bases, sin asumir que `sale`
+    sea el precio pagado.
+
+    `sale` es el monto bruto del ledger. Con `seller = 0` el comprador paga
+    `sale - plataforma` y la plataforma aporta el resto. La base cuya tasa sale
+    redonda (multiplo de 0.05 %) es la que se uso para cobrar.
+    """
     venta = next((f for f in ledger if f["kind"] == "sale"), None)
     if venta is None:
         return {"legible": False, "motivo": "sin fila sale"}
-    pagado = _decimal(venta["amount"])
-    if pagado is None or pagado <= 0:
+    sale = _decimal(venta["amount"])
+    if sale is None or sale <= 0:
         return {"legible": False, "motivo": "sale sin monto positivo legible"}
     moneda = venta["amount_currency"]
-    con_reembolso = pagado + plataforma
-    if con_reembolso <= 0:
-        return {"legible": False, "motivo": "base con reembolso no positiva"}
 
+    candidatas = [
+        ("sale - plataforma", sale - plataforma),
+        ("sale", sale),
+        ("sale + plataforma", sale + plataforma),
+    ]
+    bases = [(nombre, monto) for nombre, monto in candidatas if monto > 0]
+    if not bases:
+        return {"legible": False, "motivo": "ninguna base positiva"}
+
+    distancias = {nombre: Decimal(0) for nombre, _ in bases}
     filas: list[dict] = []
-    dist_pagado = Decimal(0)
-    dist_reembolso = Decimal(0)
     tiene_comision = False
-    comision_legible = False
     for fila in ledger:
         if fila["kind"] not in ("fee", "withholding"):
             continue
@@ -353,45 +365,32 @@ def _analiza_base(ledger: list[dict], plataforma: Decimal) -> dict:
             continue
         importe = abs(monto)
         es_retencion = fila["kind"] == "withholding"
-        if es_retencion:
-            base_pagado = pagado / IVA
-            base_reembolso = con_reembolso / IVA
-        else:
+        if not es_retencion and fee_type == "shipping_fee":
             # El envio no es proporcional al precio: no sirve para probar la base.
-            if fee_type == "shipping_fee":
-                filas.append(
-                    {
-                        "tipo": fee_type,
-                        "importe": importe,
-                        "retencion": False,
-                        "ratio_pagado": None,
-                        "ratio_reembolso": None,
-                        "dist_pagado": None,
-                        "dist_reembolso": None,
-                    }
-                )
-                continue
-            base_pagado = pagado
-            base_reembolso = con_reembolso
-            if fee_type == "referral_fee":
-                tiene_comision = True
-        ratio_pagado = importe / base_pagado
-        ratio_reembolso = importe / base_reembolso
-        dist_p = _distancia_redondo(ratio_pagado)
-        dist_r = _distancia_redondo(ratio_reembolso)
-        dist_pagado += dist_p
-        dist_reembolso += dist_r
-        if fila["kind"] == "fee":
-            comision_legible = comision_legible or (dist_p <= Decimal("0.01") and dist_p < dist_r)
+            filas.append(
+                {
+                    "tipo": fee_type,
+                    "importe": importe,
+                    "retencion": False,
+                    "ratios": None,
+                }
+            )
+            continue
+        if not es_retencion and fee_type == "referral_fee":
+            tiene_comision = True
+        ratios: dict[str, tuple[Decimal, Decimal]] = {}
+        for nombre, monto_base in bases:
+            divisor = IVA if es_retencion else Decimal(1)
+            ratio = importe / (monto_base / divisor)
+            distancia = _distancia_redondo(ratio)
+            ratios[nombre] = (ratio, distancia)
+            distancias[nombre] += distancia
         filas.append(
             {
                 "tipo": fee_type,
                 "importe": importe,
                 "retencion": es_retencion,
-                "ratio_pagado": ratio_pagado,
-                "ratio_reembolso": ratio_reembolso,
-                "dist_pagado": dist_p,
-                "dist_reembolso": dist_r,
+                "ratios": ratios,
             }
         )
 
@@ -399,25 +398,26 @@ def _analiza_base(ledger: list[dict], plataforma: Decimal) -> dict:
         return {
             "legible": False,
             "motivo": "sin filas fee/withholding para comparar",
-            "pagado": pagado,
+            "sale": sale,
             "moneda": moneda,
-            "con_reembolso": con_reembolso,
             "filas": [],
         }
 
-    base = "precio pagado" if dist_pagado <= dist_reembolso else "precio + reembolso"
-    legible = comision_legible if tiene_comision else dist_pagado <= Decimal("0.01")
+    base = min(distancias, key=lambda nombre: distancias[nombre])
+    if tiene_comision:
+        comision = next(f for f in filas if f["tipo"] == "referral_fee")
+        legible = comision["ratios"][base][1] <= Decimal("0.01")
+    else:
+        legible = distancias[base] <= Decimal("0.01")
     return {
         "legible": legible,
         "motivo": None,
-        "pagado": pagado,
+        "sale": sale,
         "moneda": moneda,
-        "con_reembolso": con_reembolso,
         "filas": filas,
+        "bases": [nombre for nombre, _ in bases],
         "base": base,
-        "dist_pagado": dist_pagado,
-        "dist_reembolso": dist_reembolso,
-        "tiene_comision": tiene_comision,
+        "distancias": distancias,
     }
 
 
@@ -496,61 +496,78 @@ def _imprime_orden(oid: str, descuentos: list[dict], emit) -> None:
         )
 
 
-def _imprime_base(oid: str, descuentos: list[dict], ledger: list[dict], emit) -> bool:
+def _imprime_base(
+    oid: str, descuentos: list[dict], ledger: list[dict], emit, estricto: bool
+) -> bool:
     vendedor, plataforma, total = _ordena_reparto(descuentos)
     if plataforma is None or total is None:
         emit(f"pedido {oid}: reparto ilegible (sin montos en la respuesta)")
         return False
-    emit(f"pedido {oid}:")
+    clase = (
+        "COMPARTIDO (vendedor>0 y plataforma>0)" if estricto else "100 % PLATAFORMA (vendedor=0)"
+    )
+    emit(f"pedido {oid} [{clase}]:")
     emit(
         f"  descuento: vendedor={_monto(vendedor)} plataforma={_monto(plataforma)}"
         f" total={_monto(total)}"
     )
-    if vendedor is not None and vendedor == 0:
-        emit("  nota: el vendedor aporta 0; el 100 % del descuento lo aporta la plataforma.")
 
     analisis = _analiza_base(ledger, plataforma)
-    if not analisis.get("pagado"):
+    if not analisis.get("sale"):
         emit(f"  ledger: {analisis.get('motivo', 'ilegible')}")
         return False
-    pagado = analisis["pagado"]
+    sale = analisis["sale"]
     moneda = analisis["moneda"]
-    emit(f"  sale: {_monto(pagado)} {moneda} (precio pagado)")
+    emit(f"  sale (monto del ledger, NO precio pagado): {_monto(sale)} {moneda}")
     for fila in analisis["filas"]:
-        if fila["ratio_pagado"] is None:
+        if fila["ratios"] is None:
             emit(f"  {fila['tipo']}: {_monto(fila['importe'])} (no proporcional al precio)")
             continue
-        ratio_p = fila["ratio_pagado"] * 100
-        ratio_r = fila["ratio_reembolso"] * 100
-        etiqueta = "neto IVA 16%" if fila["retencion"] else "bruto"
-        emit(
-            f"  {fila['tipo']}: {_monto(fila['importe'])}"
-            f" -> {ratio_p:.4f}% de pagado ({etiqueta})"
-            f" vs {ratio_r:.4f}% de pagado+plataforma ({etiqueta})"
+        etiqueta = " (neto IVA 16 %)" if fila["retencion"] else ""
+        ratios = " | ".join(
+            f"{nombre}={fila['ratios'][nombre][0] * 100:.4f}%" for nombre in analisis["bases"]
         )
+        emit(f"  {fila['tipo']}: {_monto(fila['importe'])} -> {ratios}{etiqueta}")
 
     if analisis.get("base"):
-        emit(
-            f"  lectura: comision/retenciones sobre {analisis['base'].upper()}"
-            f" (distancia a tasa redonda: pagado={analisis['dist_pagado']:.4f} pp,"
-            f" pagado+plataforma={analisis['dist_reembolso']:.4f} pp)"
+        distancias = ", ".join(
+            f"{nombre}={analisis['distancias'][nombre]:.4f} pp" for nombre in analisis["bases"]
         )
+        emit(f"  lectura: la tasa redonda cae en {analisis['base']} (distancias: {distancias})")
+        if vendedor == 0 and plataforma > 0:
+            emit(
+                "  nota: con vendedor=0 el comprador paga sale - plataforma;"
+                " la base 'sale' incluye el aporte de la plataforma."
+            )
     return bool(analisis.get("legible"))
 
 
-def _clasifica(con_descuento: dict[str, list[dict]]) -> tuple[dict, list[str]]:
+def _clasifica(
+    con_descuento: dict[str, list[dict]],
+) -> tuple[dict, dict, list[str]]:
     compartidos: dict[str, list[dict]] = {}
+    con_plataforma: dict[str, list[dict]] = {}
     cofundidos: list[str] = []
     for oid, descuentos in con_descuento.items():
         vendedor, plataforma, _total = _ordena_reparto(descuentos)
-        if (plataforma or Decimal(0)) > 0:
+        v = vendedor or Decimal(0)
+        p = plataforma or Decimal(0)
+        if p > 0:
+            con_plataforma[oid] = descuentos
+        if p > 0 and v > 0:
             compartidos[oid] = descuentos
-        if (vendedor or Decimal(0)) > 0:
+        if v > 0:
             cofundidos.append(oid)
-    return compartidos, cofundidos
+    return compartidos, con_plataforma, cofundidos
 
 
-def _imprime_resumen(resultado: dict, compartidos: dict, cofundidos: list[str], emit) -> None:
+def _imprime_resumen(
+    resultado: dict,
+    compartidos: dict,
+    con_plataforma: dict,
+    cofundidos: list[str],
+    emit,
+) -> None:
     emit("")
     emit("== RESUMEN ==")
     emit(f"pedidos_consultados: {resultado['total']}")
@@ -559,8 +576,9 @@ def _imprime_resumen(resultado: dict, compartidos: dict, cofundidos: list[str], 
     emit(f"http_404_sin_descuento: {len(resultado['sin_404'])}")
     emit(f"fallidos: {len(resultado['fallidos'])}")
     emit("401/403: 0 (la sonda no se detuvo por acceso rechazado)")
-    emit(f"pedidos_con_descuento_compartido_plataforma_mayor_0: {len(compartidos)}")
-    emit(f"pedidos_co_fondeados_vendedor_mayor_0: {len(cofundidos)}")
+    emit(f"pedidos_con_descuento_compartido_vendedor_y_plataforma_mayor_0: {len(compartidos)}")
+    emit(f"pedidos_con_aporte_plataforma_mayor_0: {len(con_plataforma)}")
+    emit(f"pedidos_con_aporte_vendedor_mayor_0: {len(cofundidos)}")
     emit("forma de la respuesta 200:")
     for clave, cuenta in sorted(resultado["formas"].items()):
         emit(f"  {cuenta}x {clave}")
@@ -608,8 +626,8 @@ def main(
 
         resultado = _procesa(api, ordenes, emit)
         con_descuento = resultado["con_descuento"]
-        compartidos, cofundidos = _clasifica(con_descuento)
-        _imprime_resumen(resultado, compartidos, cofundidos, emit)
+        compartidos, con_plataforma, cofundidos = _clasifica(con_descuento)
+        _imprime_resumen(resultado, compartidos, con_plataforma, cofundidos, emit)
 
         emit("")
         emit("== PEDIDOS CON DESCUENTO (order_id) ==")
@@ -625,32 +643,39 @@ def main(
                 _imprime_orden(oid, descuentos, emit)
 
         legibles = 0
-        if compartidos:
+        if con_plataforma:
             emit("")
-            emit("== BASE FISCAL: PEDIDOS CON DESCUENTO COMPARTIDO (plataforma > 0) ==")
-            ledger = _filas_ledger(conn, list(compartidos))
-            for oid, descuentos in compartidos.items():
-                if _imprime_base(oid, descuentos, ledger.get(oid, []), emit):
+            emit("== BASE FISCAL: DESCUENTOS CON APORTE DE PLATAFORMA (informativo) ==")
+            emit(
+                "  Solo un pedido con vendedor>0 y plataforma>0 cuenta como co-fondeado."
+                " Los pedidos 100 % plataforma se muestran para medir la forma, no como"
+                " compartidos."
+            )
+            ledger = _filas_ledger(conn, list(con_plataforma))
+            for oid, descuentos in con_plataforma.items():
+                estricto = oid in compartidos
+                if _imprime_base(oid, descuentos, ledger.get(oid, []), emit, estricto) and estricto:
                     legibles += 1
 
         emit("")
         emit("== CONCLUSION ==")
         if legibles >= 1:
             emit(
-                "(A) CONTRATO SELLADO: hay al menos 1 pedido con descuento compartido"
-                " (plataforma > 0) con reparto y base fiscal legibles."
+                "(A) CONTRATO SELLADO: hay al menos 1 pedido CO-FONDEADO"
+                " (vendedor>0 y plataforma>0) con reparto y base fiscal legibles."
             )
-            if not cofundidos:
-                emit(
-                    "  nota: los pedidos compartidos observados tienen vendedor=0"
-                    " (100 % plataforma); no hubo caso co-fondeado por el vendedor."
-                )
         elif con_descuento:
             emit(
-                "(B) DESCUENTOS SIN COMPARTIDOS: hay descuentos, pero ninguno con"
-                " plataforma > 0 y base fiscal legible; la forma queda sellada y el"
-                " supuesto conservador se queda."
+                "(B) DESCUENTOS SIN COMPARTIDOS: hay descuentos, pero ninguno"
+                " co-fondeado (vendedor>0 y plataforma>0); la forma de la API queda"
+                " sellada y el supuesto conservador se queda."
             )
+            if not compartidos:
+                emit(
+                    "  nota: los descuentos observados son 100 % plataforma (vendedor=0);"
+                    " cashback/cupon de MeLi no pasan por el vendedor, asi que no miden"
+                    " la base de un reembolso."
+                )
         else:
             emit(
                 "(C) SIN PEDIDOS CON DESCUENTO: no hay descuentos en la ventana; la"
