@@ -788,7 +788,15 @@ def _huerfana_negativa(conn, setup, rol: str, term: str) -> tuple[int, int]:
     )
     _libera_fila(conn, qid)
     _claim_fila(conn, qid)
-    _fila_ledger_abierta(conn, dec)
+    _fila_ledger_abierta(
+        conn,
+        dec,
+        identidad={
+            "adGroupId": str(par["ag_ext"]),
+            "keywordText": term,
+            "matchType": "NEGATIVE_EXACT",
+        },
+    )
     return dec, qid
 
 

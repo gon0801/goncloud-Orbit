@@ -524,13 +524,17 @@ def test_dos_barridos_batched_con_filtro_en_cada_pagina():
         setup = _grupo_listo(conn)
         corrido = _corre_harvest_grupo(conn, setup)
         listas = [r for r in corrido["vistos"] if r.url.path == "/sp/negativeKeywords/list"]
-        # Origen (pre-POST sin filtro, contrato historico) + previo + posterior.
-        hermanas_listas = [
-            r for r in listas if "adGroupIdFilter" in (r.content.decode() if r.content else "")
-        ]
-        assert 1 <= len(hermanas_listas) <= 2, [r.url.path for r in listas]
         hermanas = [r for r in ROLES_DISCOVERY if r != setup["origen_rol"]]
         esperados = {setup["roles"][r]["ag_ext"] for r in hermanas}
+        # Origen (pre-POST con el filtro de SU grupo, APPLY.md) + previo + posterior:
+        # el origen se excluye del conteo de barridos de hermanas.
+        hermanas_listas = []
+        for req in listas:
+            cuerpo = _json.loads(req.content)
+            incluye = set(cuerpo.get("adGroupIdFilter", {}).get("include", []))
+            if incluye and incluye <= esperados:
+                hermanas_listas.append(req)
+        assert 1 <= len(hermanas_listas) <= 2, [r.url.path for r in listas]
         for req in hermanas_listas:
             cuerpo = _json.loads(req.content)
             assert set(cuerpo["adGroupIdFilter"]["include"]) <= esperados, cuerpo
