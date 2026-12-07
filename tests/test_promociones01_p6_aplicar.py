@@ -34,7 +34,17 @@ from tests.helpers.promos01 import corrida, promo
 
 pytestmark = pytest.mark.skipif(not pg_disponible(), reason="sin Postgres local")
 
-AHORA = dt.datetime.now(dt.UTC).replace(microsecond=0)
+
+def _ahora(conn) -> dt.datetime:
+    """Reloj de la BD al ejecutar la prueba, nunca el de la importacion.
+
+    pytest importa todos los modulos al recolectar; en una suite larga un
+    `AHORA` congelado a nivel de modulo envejece frente al `now()` que usa el
+    trigger de los 5 minutos y la prueba mide un pendiente viejo como nuevo.
+    """
+    return conn.execute("SELECT now()").fetchone()[0].astimezone(dt.UTC).replace(microsecond=0)
+
+
 PROMO = "P-MLM1"
 TIPO = "DEAL"
 
@@ -54,8 +64,9 @@ def _config(conn, modo: str | None) -> None:
 
 
 def _oferta(conn, externo: str = "MLM1", *, run_id: int | None = None) -> int:
+    ahora = _ahora(conn)
     if run_id is None:
-        run_id = corrida(conn, platform="meli", finished_at=AHORA)
+        run_id = corrida(conn, platform="meli", finished_at=ahora)
     promo(
         conn,
         run_id=run_id,
@@ -65,7 +76,7 @@ def _oferta(conn, externo: str = "MLM1", *, run_id: int | None = None) -> int:
         precio_min="470.84",
         precio_max="1129.54",
         precio_sugerido="1000.00",
-        observed_at=AHORA,
+        observed_at=ahora,
     )
     # Referencia del tope (PROMOCIONES 02 A1): lista 1189, precio pedido 1100.
     conn.execute(
@@ -74,7 +85,7 @@ def _oferta(conn, externo: str = "MLM1", *, run_id: int | None = None) -> int:
         "  precio_original_estado, ingest_run_id)"
         " VALUES (%s, %s, %s, 'active', 1189, 'MXN', 'ninguno', %s)"
         " ON CONFLICT (item_id, observed_at) DO NOTHING",
-        (externo, AHORA.date(), AHORA, run_id),
+        (externo, ahora.date(), ahora, run_id),
     )
     return run_id
 
@@ -364,9 +375,10 @@ def test_salir_inmediato_sobre_aceptada_y_enviada_sin_acuse(base):
 
 def test_huerfana_de_seis_minutos_se_cierra_y_de_uno_espera(base):
     conn, _dsn = base
+    ahora = _ahora(conn)
     _config(conn, "live")
     _oferta(conn)
-    vieja = _pendiente(conn, "MLM1", AHORA - dt.timedelta(minutes=6))
+    vieja = _pendiente(conn, "MLM1", ahora - dt.timedelta(minutes=6))
     salida = acciones.crea_salir(
         conn, actor="prueba", plataforma="meli", promo_ref=PROMO, clave_oferta="", externo="MLM1"
     )
@@ -374,7 +386,7 @@ def test_huerfana_de_seis_minutos_se_cierra_y_de_uno_espera(base):
     assert _estado_fila(conn, salida)["estado"] == "pendiente"
 
     _oferta(conn, externo="MLM2")
-    nueva = _pendiente(conn, "MLM2", AHORA - dt.timedelta(minutes=1))
+    nueva = _pendiente(conn, "MLM2", ahora - dt.timedelta(minutes=1))
     with pytest.raises(acciones.EsperandoConfirmacion):
         acciones.crea_salir(
             conn,
