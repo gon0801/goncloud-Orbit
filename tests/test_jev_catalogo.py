@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
+import subprocess
+import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -1036,39 +1039,139 @@ def test_reversa_0050_vuelve_a_now_y_reaplicar_restituye():
         ).fetchone()[0] > datetime(2026, 10, 3, 12, tzinfo=UTC)
 
 
+def _bindir_postgres(dsn: str) -> Path | None:
+    """Bindir de `initdb`/`pg_ctl` con la version mayor del cluster de pruebas.
+
+    En Ubuntu los binarios viven en `/usr/lib/postgresql/<mayor>/bin`, no en
+    PATH; se prefiere la misma version mayor que el DSN y, si no esta
+    instalada, se cae a `pg_config --bindir` o a lo que haya en PATH.
+    """
+    candidatos: list[Path] = []
+    try:
+        with psycopg.connect(dsn, connect_timeout=2) as conn:
+            mayor = int(conn.execute("SHOW server_version_num").fetchone()[0]) // 10000
+        candidatos.append(Path("/usr/lib/postgresql") / str(mayor) / "bin")
+    except psycopg.Error:
+        pass
+    pg_config = shutil.which("pg_config")
+    if pg_config:
+        salida = subprocess.run(
+            [pg_config, "--bindir"], capture_output=True, text=True, check=False
+        )
+        if salida.returncode == 0 and salida.stdout.strip():
+            candidatos.append(Path(salida.stdout.strip()))
+    initdb = shutil.which("initdb")
+    if initdb:
+        candidatos.append(Path(initdb).parent)
+    candidatos.extend(sorted(Path("/usr/lib/postgresql").glob("*/bin")))
+    for candidato in candidatos:
+        if (candidato / "initdb").is_file() and (candidato / "pg_ctl").is_file():
+            return candidato
+    return None
+
+
+def _puerto_libre() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _corre_pg(cmd: list[str], *, env: dict | None = None, timeout: float = 120) -> None:
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, env=env, timeout=timeout, check=False
+    )
+    if proc.returncode != 0:
+        raise AssertionError(
+            f"fallo {' '.join(cmd[:2])} (rc={proc.returncode}): {proc.stderr[-2000:]}"
+        )
+
+
+@contextmanager
+def _cluster_desechable(dsn_base: str):
+    """Cluster PostgreSQL propio, sin las bases ni los roles del cluster de pruebas.
+
+    La reversa de 0049 hace `DROP ROLE app_jev` y PostgreSQL lo impide si el
+    rol conserva privilegios en CUALQUIER base del cluster. Por eso la reversa
+    corre aqui, donde solo existe su propia base `postgres`; el cluster se
+    detiene y se borra al salir.
+    """
+    bindir = _bindir_postgres(dsn_base)
+    if bindir is None:
+        mensaje = (
+            "sin initdb/pg_ctl: la reversa JEV exige un cluster PostgreSQL aislado"
+            " y ademas lo exige CI"
+        )
+        if "CI" in os.environ:
+            pytest.fail(mensaje)
+        pytest.skip(mensaje)
+    base = Path(tempfile.mkdtemp(prefix="orbit_jev_reversa_"))
+    data, sock = base / "data", base / "sock"
+    sock.mkdir()
+    env = {**os.environ, "LC_ALL": os.environ.get("LC_ALL") or "C.UTF-8"}
+    puerto = _puerto_libre()
+    arrancado = False
+    try:
+        _corre_pg(
+            [str(bindir / "initdb"), "-D", str(data), "-U", "orbit", "--auth=trust", "-E", "UTF8"],
+            env=env,
+        )
+        _corre_pg(
+            [
+                str(bindir / "pg_ctl"),
+                "-D",
+                str(data),
+                "-l",
+                str(base / "pg.log"),
+                "-o",
+                f"-p {puerto} -k {sock} -c listen_addresses=127.0.0.1",
+                "-w",
+                "start",
+            ],
+            env=env,
+        )
+        arrancado = True
+        yield f"postgresql://orbit@127.0.0.1:{puerto}/postgres"
+    finally:
+        if arrancado:
+            subprocess.run(
+                [str(bindir / "pg_ctl"), "-D", str(data), "-m", "immediate", "-w", "stop"],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        shutil.rmtree(base, ignore_errors=True)
+
+
 @_skip_db
 def test_reversa_deja_la_base_como_0001():
-    dsn = _test_dsn()
-    db = _db_jev_nombre() + "_reversa"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
-        conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in (
-            *ORDEN,
-            "0052_reversa_jev_senales.sql",
-            "0050_reversa_jev_revision_created_at.sql",
-            "0049_reversa_jev_ads.sql",
-        ):
-            conn.execute((ROOT / "migrations" / nombre).read_text(encoding="utf-8"))
-        for tabla in TABLAS_JEV:
+    with _cluster_desechable(_test_dsn()) as dsn:
+        conn = psycopg.connect(dsn, autocommit=True)
+        try:
+            conn.execute("SET TIME ZONE 'UTC'")
+            for nombre in (
+                *ORDEN,
+                "0052_reversa_jev_senales.sql",
+                "0050_reversa_jev_revision_created_at.sql",
+                "0049_reversa_jev_ads.sql",
+            ):
+                conn.execute((ROOT / "migrations" / nombre).read_text(encoding="utf-8"))
+            for tabla in TABLAS_JEV:
+                assert (
+                    conn.execute("SELECT to_regclass(%s)", (f"public.{tabla}",)).fetchone()[0]
+                    is None
+                )
             assert (
-                conn.execute("SELECT to_regclass(%s)", (f"public.{tabla}",)).fetchone()[0] is None
+                conn.execute("SELECT to_regclass('public.jev_senal_vigente')").fetchone()[0] is None
             )
-        assert conn.execute("SELECT to_regclass('public.jev_senal_vigente')").fetchone()[0] is None
-        assert (
-            conn.execute("SELECT count(*) FROM pg_roles WHERE rolname = 'app_jev'").fetchone()[0]
-            == 0
-        )
-    finally:
-        if conn is not None:
+            assert (
+                conn.execute("SELECT count(*) FROM pg_roles WHERE rolname = 'app_jev'").fetchone()[
+                    0
+                ]
+                == 0
+            )
+        finally:
             conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 # ---------------------------------------------------------------------------

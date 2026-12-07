@@ -162,7 +162,7 @@ def test_pausador_fabrica_close_cierra_http_y_propia():
             cerrados.append(self.nombre)
 
     with impulso_io.PausadorFabrica(object()) as p:
-        p._armado = (None, None, _Cerrable("http"), {})
+        p._armado = (None, _Cerrable("http"), {})
         p._propia = _Cerrable("propia")
     assert cerrados == ["http", "propia"]
 
@@ -240,7 +240,7 @@ def test_ola_a1_invariantes_en_pg16(monkeypatch):
         )
         conn.commit()
         filas = conn.execute(
-            lecturas_caso._SQL_MANOS_EXTERNAS,
+            lecturas_caso._SQL_MANOS_EXTERNAS.format(tope_x="", tope_r=""),
             ("amazon_mx", date(2026, 11, 1), "amazon_mx", date(2026, 11, 1)),
         ).fetchall()
         assert any(f[0] == kw and f[3] == "reactivacion_manual" for f in filas)
