@@ -109,7 +109,13 @@ def _miembro(conn, lid: int, *, variante: str, sku: str, pid: int | None, activo
 
 
 class _Lector:
-    """GET falso con la forma de M.0: precio raiz + variaciones vivas."""
+    """GET falso con la forma de M.0: precio raiz + variaciones vivas.
+
+    Desde PROMOCIONES 02 B1 `MercadoMeli.estado_vivo` tambien pregunta por las
+    ofertas del item (`get_lista`). El doble responde el contrato real del
+    lector (lista, fecha): sin ofertas vigentes, la publicacion no esta en
+    promocion y la sonda puede escribir.
+    """
 
     def __init__(self, variaciones):
         self.variaciones = variaciones
@@ -120,6 +126,9 @@ class _Lector:
             "currency_id": "MXN",
             "variations": self.variaciones,
         }, AHORA
+
+    def get_lista(self, path, params=None):
+        return [], AHORA
 
 
 class _Creds:

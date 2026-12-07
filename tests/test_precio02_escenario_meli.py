@@ -983,7 +983,11 @@ def test_ingesta_meli_sin_cliente_salta_meli_y_sigue(tmp_path):
             "SELECT ok, rows_skipped, skip_reason FROM ingest_run"
             " WHERE source = 'bridge_estimacion_fees'"
         ).fetchone()
-        assert fila[0] is True
+        # ARREGLOS 03 D-J: sin cliente MeLi la plataforma llega "intentada y no
+        # cotizada" a `plataformas_sin_cotizar`, asi que el run se sella
+        # ok=False a proposito (el cron avisa que MeLi no se evaluo hoy). El
+        # skip sigue visible en rows_skipped/skip_reason: no es exito silencioso.
+        assert fila[0] is False
         assert fila[1] == 1
         assert fila[2] == "1x meli_sin_cliente"
 
