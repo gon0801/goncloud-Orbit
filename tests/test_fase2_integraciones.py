@@ -207,7 +207,11 @@ def test_chrome_y_resumen_precio_no_sella_con_canal_apagado():
     """A12 + C5: /chrome responde liviano y _avisar_resumen_precio no sella apagado."""
     with db_desde_template("orbit_f2_chrome") as (conn, _dsn):
         res = api_dashboard.chrome(conn)
-        assert res["propuestas"] == {"live": 0, "shadow": 0}
+        # Contrato vigente de /chrome (MELI ADS 01 M5): `meli` cuenta las
+        # propuestas abiertas de MeLi y es `None` cuando el bloque no es
+        # visible (off/shadow) o no se pudo leer: ausencia, nunca cero
+        # inventado (regla 3).
+        assert res["propuestas"] == {"live": 0, "shadow": 0, "meli": None}
         assert set(res["plataformas"]) == {"amazon_mx", "amazon_us"}
 
         cfg_id = conn.execute(

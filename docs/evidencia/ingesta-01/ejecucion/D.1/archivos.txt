@@ -126,7 +126,6 @@ app/publicacion_fotos.py
 app/redaction.py
 app/reputacion.py
 app/reputacion_alertas.py
-app/reputacion_clientes.py
 app/reputacion_plan.py
 app/retiro_anuncios.py
 app/spapi/__init__.py
