@@ -16,14 +16,11 @@ from __future__ import annotations
 import datetime as dt
 import gzip
 import json
-import os
-import socket
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from test_ads_descarga import _calendario_falso, _Teatro
-from test_schema import SQL, _postgres_obligatorio_ausente, _test_dsn
+from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app.ads import diario
 from app.ads.descarga import PLAZO_SONDEO_SEGUNDOS
@@ -39,12 +36,6 @@ from app.ads.diario import (
     _texto_salvado,
     main,
 )
-
-_MIG = Path(__file__).resolve().parents[1] / "migrations"
-SQL40 = (_MIG / "0040_ads_report_result.sql").read_text()
-SQL77 = (_MIG / "0077_auto03_evaluacion_producto.sql").read_text()
-SQL20 = (_MIG / "0020_ads_producto_metrica.sql").read_text()
-SQL62 = (_MIG / "0062_bids02_placement.sql").read_text()
 
 HOY = dt.date(2026, 10, 21)
 AYER = HOY - dt.timedelta(days=1)
@@ -284,30 +275,11 @@ _skip_db = pytest.mark.skipif(
 
 @pytest.fixture
 def conn_pg():
-    import psycopg
-    from psycopg import sql as pgsql
+    from tests.helpers.pg import db_desde_template
 
-    dsn = _test_dsn()
-    db = f"orbit_diario_{socket.gethostname().lower()}_{os.getpid()}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
+    with db_desde_template("orbit_diario", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        conn.execute(SQL)
-        conn.execute(SQL40)
-        conn.execute(SQL77)
-        conn.execute(SQL20)
-        conn.execute(SQL62)
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 def _teatro_diario(reloj, fallan_productos: bool = False, filas_mx=None, sin_perfiles=False):
@@ -320,7 +292,11 @@ def _teatro_diario(reloj, fallan_productos: bool = False, filas_mx=None, sin_per
     if fallan_productos:
 
         def fallado(t):
-            return {"status": "FAILED", "failureReason": "INTERNAL_ERROR"}
+            # "Los productos nunca completan": PROCESSING sostenido, que no es
+            # terminal. Asi la corrida agota el PLAZO de sondeo con el reloj
+            # falso (en vez de cortar al gastar los repetidos por un FAILED),
+            # que es lo que mide el tope de pared.
+            return {"status": "PROCESSING"}
 
         for perfil in teatro.perfiles_api or []:
             for sufijo in ("", "-r1", "-r2"):

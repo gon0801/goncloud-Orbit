@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from app import apply, apply_cola, apply_harvest, apply_harvest_reconciliacion
+from app.db import _SQL_CONFIG_VIGENTE
 from app.optimizer import harvest_destino, hygiene, windows
 from tools import reversa_harvest
 
@@ -247,6 +248,11 @@ def test_revalidacion_harvest_respeta_target_del_goal(target_congelado):
     filas = {
         apply_harvest._SQL_DECISION: [(None, None, {"target_acos_pct_usado": target_congelado})],
         apply_harvest._SQL_PADRE: [(100,)],
+        # La revalida consulta Temporada (`cerca_plataforma`); el doble debe
+        # responder la config real: settings vacios = no hay
+        # `ads_temporada_amazon_mx`, asi que la cerca esta ausente y la
+        # revalidacion sigue con el goal congelado (no se inventa `live`).
+        _SQL_CONFIG_VIGENTE: [(1, {})],
         # D.4: la revalida lee el external del origen para el resolutor;
         # "301" != destino "201" (el escenario sigue siendo grupo valido).
         apply_harvest._SQL_EXTERNALES: [("301", "300")],

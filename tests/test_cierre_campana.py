@@ -443,13 +443,14 @@ def test_queries_cierre_parsean_en_postgres():
 
 
 def test_cero_ruta_sp_campaigns_en_camino_de_escritura():
-    """C.5: cero llamadas de mutacion de campana — el cliente de escritura y
-    los aplicadores no nombran el recurso /sp/campaigns (solo keywords,
-    targets, negativos y productAds; la estructura se LEE en structure_api).
-    Dos excepciones selladas (BIDS 02 V.3, guia V.3 cambio 4 + plan V.3 DoD:
-    PUT /sp/campaigns entra al allowlist con la evidencia de V.0): en
-    write.py solo el allowlist y `ajustar_campana` nombran la ruta (nunca
-    `state`), en apply_ajustes.py solo el readback de lectura
+    """C.5: cero llamadas de mutacion de campana fuera de los caminos
+    sellados — el cliente de escritura y los aplicadores no nombran el
+    recurso /sp/campaigns (solo keywords, targets, negativos y productAds;
+    la estructura se LEE en structure_api). Tres caminos sellados:
+    `crear_campana` (POST, sonda 2026-09-09 lote web-923cb2 y probe 2.5),
+    `cambiar_estado_campana` (PUT con `state`, camino vivo de la fabrica) y
+    `ajustar_campana` (PUT sin `state`, BIDS 02 V.0); los tres pares viven
+    en el allowlist. En apply_ajustes.py solo el readback de lectura
     POST /sp/campaigns/list, y cero menciones en apply.py."""
     modulos_apply = sorted(
         {
@@ -473,35 +474,31 @@ def test_cero_ruta_sp_campaigns_en_camino_de_escritura():
     for rel in modulos_apply:
         fuente = (RAIZ / rel).read_text(encoding="utf-8")
         assert "/sp/campaigns" not in fuente, f"{rel} toca el recurso campana"
-    _solo_put_sellado_en_write()
+    _solo_campanas_selladas_en_write()
     _solo_readback_list_en_apply()
 
 
-def _solo_put_sellado_en_write():
-    """write.py nombra /sp/campaigns solo en el allowlist y en
-    `ajustar_campana` (V.3 sellado por V.0). El contenido sellado se
-    fija en el AST: cada self._mutate constante a /sp/campaigns es
-    PUT y vive en ajustar_campana, la entrada del allowlist y el
-    contenedor existen, y no hay `state` fuera del docstring."""
+def _solo_campanas_selladas_en_write():
+    """write.py nombra /sp/campaigns solo en el allowlist y en los tres
+    metodos de campana sellados. El contenido se fija en el AST: cada
+    self._mutate constante a /sp/campaigns es POST dentro de
+    `crear_campana` o PUT dentro de `ajustar_campana`/`cambiar_estado_campana`;
+    ambos pares del allowlist y el contenedor existen; y solo el rango de
+    `ajustar_campana` (sin su docstring) prohibe `state`."""
     rel = "app/ads/write.py"
     fuente = (RAIZ / rel).read_text(encoding="utf-8")
     lineas = fuente.splitlines()
     arbol = ast.parse(fuente)
     allowlist: set[int] = set()
-    metodo: set[int] = set()
-    docstring: set[int] = set()
+    rangos: dict[str, set[int]] = {
+        "crear_campana": set(),
+        "ajustar_campana": set(),
+        "cambiar_estado_campana": set(),
+    }
+    docstrings: dict[str, set[int]] = {nombre: set() for nombre in rangos}
     tipos = None
     contenedores = None
     for nodo in ast.walk(arbol):
-        if isinstance(nodo, ast.FunctionDef) and nodo.name == "ajustar_campana":
-            metodo.update(range(nodo.lineno, (nodo.end_lineno or nodo.lineno) + 1))
-            primero = nodo.body[0] if nodo.body else None
-            if (
-                isinstance(primero, ast.Expr)
-                and isinstance(primero.value, ast.Constant)
-                and isinstance(primero.value.value, str)
-            ):
-                docstring.update(range(primero.lineno, (primero.end_lineno or primero.lineno) + 1))
         if isinstance(nodo, (ast.Assign, ast.AnnAssign)):
             blancos = nodo.targets if isinstance(nodo, ast.Assign) else [nodo.target]
             nombres = {b.id for b in blancos if isinstance(b, ast.Name)}
@@ -511,9 +508,25 @@ def _solo_put_sellado_en_write():
                 tipos = nodo
             if "MUTATION_CONTAINERS" in nombres:
                 contenedores = nodo
-    assert allowlist and metodo, "el allowlist o ajustar_campana desaparecio de write.py"
-    # El verbo sellado se verifica en el AST, no por linea: el verbo y
-    # la ruta de cada self._mutate viven en lineas distintas.
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.FunctionDef) and nodo.name in rangos:
+            rangos[nodo.name].update(range(nodo.lineno, (nodo.end_lineno or nodo.lineno) + 1))
+            primero = nodo.body[0] if nodo.body else None
+            if (
+                isinstance(primero, ast.Expr)
+                and isinstance(primero.value, ast.Constant)
+                and isinstance(primero.value.value, str)
+            ):
+                docstrings[nodo.name].update(
+                    range(primero.lineno, (primero.end_lineno or primero.lineno) + 1)
+                )
+    assert allowlist and all(rangos.values()), (
+        "el allowlist o alguno de los tres metodos de campana desaparecio de write.py"
+    )
+    rango_campanas = set().union(*rangos.values())
+    docstrings_campanas = set().union(*docstrings.values())
+    # El verbo y la ruta sellados se verifican en el AST: cada self._mutate
+    # constante a /sp/campaigns debe caer en el metodo que le corresponde.
     pares_campana = []
     for nodo in ast.walk(arbol):
         if not (
@@ -525,12 +538,24 @@ def _solo_put_sellado_en_write():
             and isinstance(nodo.args[1], ast.Constant)
         ):
             continue
-        if nodo.args[1].value == "/sp/campaigns":
-            assert nodo.args[0].value == "PUT", f"{rel}:{nodo.lineno} muta campana sin PUT sellado"
-            pares_campana.append(nodo.lineno)
-    assert pares_campana, "desaparecio el PUT /sp/campaigns de write.py"
-    for n in pares_campana:
-        assert n in metodo, f"{rel}:{n} muta campana fuera de ajustar_campana"
+        verbo, ruta = nodo.args[0].value, nodo.args[1].value
+        if ruta != "/sp/campaigns":
+            continue
+        if verbo == "POST":
+            assert nodo.lineno in rangos["crear_campana"], (
+                f"{rel}:{nodo.lineno} POST a campana fuera de crear_campana"
+            )
+        elif verbo == "PUT":
+            assert nodo.lineno in (rangos["ajustar_campana"] | rangos["cambiar_estado_campana"]), (
+                f"{rel}:{nodo.lineno} PUT a campana fuera de los metodos sellados"
+            )
+        else:
+            raise AssertionError(f"{rel}:{nodo.lineno} verbo no sellado en campana: {verbo}")
+        pares_campana.append((verbo, nodo.lineno))
+    assert pares_campana, "desaparecio toda mutacion de /sp/campaigns de write.py"
+    assert {verbo for verbo, _ in pares_campana} == {"POST", "PUT"}, (
+        "faltan caminos sellados de campana (POST y PUT)"
+    )
     # La entrada del allowlist y el contenedor existen (nadie los quita
     # en silencio).
     assert tipos is not None and any(
@@ -538,6 +563,11 @@ def _solo_put_sellado_en_write():
         and [c.value for c in e.elts if isinstance(c, ast.Constant)] == ["PUT", "/sp/campaigns"]
         for e in ast.walk(tipos)
     ), "desaparecio (PUT, /sp/campaigns) de MUTATION_REQUEST_TYPES"
+    assert tipos is not None and any(
+        isinstance(e, ast.Tuple)
+        and [c.value for c in e.elts if isinstance(c, ast.Constant)] == ["POST", "/sp/campaigns"]
+        for e in ast.walk(tipos)
+    ), "desaparecio (POST, /sp/campaigns) de MUTATION_REQUEST_TYPES"
     assert contenedores is not None and any(
         isinstance(nodo, ast.Dict)
         and any(
@@ -549,24 +579,27 @@ def _solo_put_sellado_en_write():
         )
         for nodo in ast.walk(contenedores)
     ), "desaparecio /sp/campaigns de MUTATION_CONTAINERS"
-    for n in sorted(metodo - docstring):
-        assert '"state"' not in lineas[n - 1], f"{rel}:{n} mete state al PUT de campana"
+    for n in sorted(rangos["ajustar_campana"] - docstrings["ajustar_campana"]):
+        assert '"state"' not in lineas[n - 1], f"{rel}:{n} mete state al PUT de ajuste"
     for n, linea in enumerate(lineas, 1):
         if "/sp/campaigns" not in linea:
             continue
         if n in allowlist:
-            assert '("PUT", "/sp/campaigns")' in linea or '"/sp/campaigns": "campaigns"' in linea, (
-                f"{rel}:{n} agrega al allowlist otra forma de /sp/campaigns"
-            )
-        elif n in metodo:
             assert (
-                n in docstring
+                '("PUT", "/sp/campaigns")' in linea
+                or '("POST", "/sp/campaigns")' in linea
+                or '"/sp/campaigns": "campaigns"' in linea
+            ), f"{rel}:{n} agrega al allowlist otra forma de /sp/campaigns"
+        elif n in rango_campanas:
+            assert (
+                n in docstrings_campanas
                 or '"/sp/campaigns",' in linea
+                or "POST /sp/campaigns" in linea
                 or "PUT /sp/campaigns" in linea
                 or 'path="/sp/campaigns"' in linea
-            ), f"{rel}:{n} toca el recurso campana fuera del PUT sellado"
+            ), f"{rel}:{n} toca el recurso campana fuera de un metodo sellado"
         else:
-            raise AssertionError(f"{rel}:{n} toca el recurso campana fuera del PUT sellado")
+            raise AssertionError(f"{rel}:{n} toca el recurso campana fuera de un metodo sellado")
 
 
 def _solo_readback_list_en_apply():

@@ -634,6 +634,11 @@ SUPERFICIE_ADS_OPTIMIZER = {
     ("/api/ads-optimizer/goals/{goal_id}", "post"),
     ("/api/ads-optimizer/settings/{platform}", "post"),
     ("/api/ads-optimizer/propuestas-campana/{proposal_id}/descartar", "post"),
+    # MeLi Ads solo como PROPUESTAS: el descarte humano de propuestas de
+    # MeLi (app/api_meli_ads.py) autentica con exige_token y cierra la
+    # propuesta sin tocar Mercado Libre. Cubierto por test_meli_ads_modo.py
+    # (401 sin token, 404/409/200 con doble); no se relaja autenticacion.
+    ("/api/ads-optimizer/meli-ads/propuestas/{propuesta_id}/descartar", "post"),
     ("/api/ads-optimizer/bid/regresar", "post"),
     ("/api/ads-optimizer/bid/regresar-todas", "post"),
     ("/api/ads-optimizer/campana-ajuste/plan", "get"),
