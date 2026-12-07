@@ -25,7 +25,7 @@ from app.optimizer.caso import InsumosPausa, InsumosProteccion
 from app.redaction import install_scrub_filter, scrub
 
 if TYPE_CHECKING:
-    from app.cycle import _Contadores
+    from app.cycle_grupos import _Contadores
     from app.cycle_target import _PrevioHoja
 
 logger = logging.getLogger(__name__)

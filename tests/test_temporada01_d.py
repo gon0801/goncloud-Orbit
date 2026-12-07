@@ -48,7 +48,7 @@ from test_temporada01_b import (
 )
 
 from app import cycle as ciclo
-from app import temporada_io
+from app import cycle_grupos, cycle_target, cycle_temporada, temporada_io
 from app.lecturas_caso import lee_plataforma
 from app.optimizer import cortes, politica, temporada, windows
 from app.optimizer.caso import (
@@ -238,7 +238,7 @@ def test_temporada01_d_salida_antes_de_pausa(db_template):
         (),
         {"pendiente": lambda self, *a, **k: temporada.RestauracionPendiente(Decimal("8.00"), 1)},
     )()
-    ciclo._anota_regreso_retenido(
+    cycle_temporada._anota_regreso_retenido(
         contadores,
         lecturas_stub,
         _caso_salida(presupuesto=topada),
@@ -1229,13 +1229,13 @@ def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
         ),
     )
     fila = (ag, camp, "ENABLED", "ENABLED", "d-ag-neg")
-    familias = ciclo._FamiliasCiclo({}, {}, {}, {}, {}, None, D_E1, None, {})
+    familias = cycle_target._FamiliasCiclo({}, {}, {}, {}, {}, None, D_E1, None, {})
 
     # corrida SHADOW: la cerca no recorta (guarda en_live) -> negative de hoy
     contadores_shadow = ciclo._Contadores()
     contadores_shadow.temporada_plat = plat_shadow
     pendientes_shadow: list = []
-    ciclo._procesa_grupo(
+    cycle_grupos._procesa_grupo(
         conn,
         fila=fila,
         platform="amazon_mx",
@@ -1266,7 +1266,7 @@ def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
     # misma decision, byte a byte.
     contadores_hoy = ciclo._Contadores()
     pendientes_hoy: list = []
-    ciclo._procesa_grupo(
+    cycle_grupos._procesa_grupo(
         conn,
         fila=fila,
         platform="amazon_mx",
@@ -1488,7 +1488,7 @@ def test_temporada01_ola2_modo_decision_y_un_solo_pase(monkeypatch):
         _modo_sombra=None,
     )
     contadores = ciclo._Contadores(temporada_plat=plat_t)
-    pend_t, front_h, en_vuelo = ciclo._frontera_temporada(
+    pend_t, front_h, en_vuelo = cycle_temporada._frontera_temporada(
         lect, contadores, 1001, Decimal("8.00"), floor=PISO_MX, ceiling=TECHO_MX
     )
     assert not en_vuelo and pend_t is not None and front_h is not None

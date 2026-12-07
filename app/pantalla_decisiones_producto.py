@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app import config_write, productos_io
-from app.cycle import lee_goals
+from app.cycle_grupos import lee_goals
 from app.etiqueta_entidad import etiqueta_entidad
 from app.etiquetas import etiqueta, motivo_decision_es
 from app.optimizer import goals as g

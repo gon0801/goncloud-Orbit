@@ -32,7 +32,7 @@ from test_schema import _postgres_obligatorio_ausente
 from app import productos_io
 from app.ads.reports import PRODUCTOS_CFG, escribir_grupo
 from app.ads.structure import PerfilAds
-from app.cycle import lee_goals
+from app.cycle_grupos import lee_goals
 from app.optimizer import productos as p
 
 pytestmark = pytest.mark.skipif(

@@ -2200,7 +2200,7 @@ def test_camino_de_exito_una_sola_entrada_por_decision():
     vistos habria 2) y la evidencia persistida que la memoria no tiene se
     agrega sin el AttributeError del append sobre tupla (la asimetria
     memoria/persistido que R-C3-1 sella)."""
-    from app import cycle
+    from app import cycle_apply
 
     with _db_temporal("orbit_cola_econ_una") as conn:
         ids = _semilla(
@@ -2266,7 +2266,7 @@ def test_camino_de_exito_una_sola_entrada_por_decision():
         # Shape del camino de exito (cycle.py): cuerpo['apply'] trae la TUPLA
         # de ResultadoLiberacion y notes del ciclo ya trae lo persistido.
         cuerpo = {"apply": {"revalidaciones_economicas": resultado.revalidaciones_economicas}}
-        cycle._mezcla_evidencias_persistidas(conn, ids["ciclo_ejec"], cuerpo)
+        cycle_apply._mezcla_evidencias_persistidas(conn, ids["ciclo_ejec"], cuerpo)
 
         entradas = cuerpo["apply"]["revalidaciones_economicas"]
         assert sorted(e["decision_id"] for e in entradas) == sorted([dec, dec_b]), (

@@ -8,7 +8,7 @@ aceptacion). Flujo: claim -> conciliacion previa a TX2 -> snapshot y decision
 -> TX3 con su sello -> apply -> cierre.
 
 Mantiene la superficie publica sellada (`corre_ciclo`, `atender_plataforma`,
-`reproduce`, `job_key_de`, `motivo_de_salto`, `lee_goals`, `CicloOcupado`,
+`reproduce`, `job_key_de`, `motivo_de_salto`, `CicloOcupado`,
 `ApplyAbortado`, `SinPerfilAplicar`, `ResultadoCiclo`, `ResultadoAtencion`,
 `MOTIVO_*`). El recorrido TX2 vive en `app.cycle_recorrido`, la conciliacion
 previa y la fase de apply en `app.cycle_apply`.
@@ -31,29 +31,16 @@ from psycopg.types.json import Json
 
 from app import apply, lock, pantalla_dinero, propuestas_campana, proteccion_venta, temporada_io
 from app.apply import Aplicador, DuenoDelClaimCambio
-from app.cycle_apply import (  # noqa: F401 - re-export estable
-    _SQL_APPLIED_COUNT_CICLO,
-    _SQL_NOTAS_VIGENTES,
-    _SQL_SELLA_APPLY,
+from app.cycle_apply import (  # noqa: F401 - re-export publico
     ApplyAbortado,
     SinPerfilAplicar,
-    _aplicador_real,
     _fase_apply,
     _fase_reconciliacion,
-    _FaseApply,
     _guard_apply,
-    _mezcla_evidencias_persistidas,
-    _Reconciliacion,
-    _sella_apply,
     cierra_aplicador,
     sella_notas_post_apply,
 )
-from app.cycle_grupos import (  # noqa: F401 - re-export estable
-    _MOTIVOS_AVISO_DESTINO,
-    _SQL_GOALS,
-    _SQL_GRUPOS,
-    _SQL_MEMBRESIA_GRUPO,
-    _SQL_SALTOS_PREVIOS,
+from app.cycle_grupos import (  # noqa: F401 - re-export publico
     MOTIVO_BID_EN_VUELO,
     MOTIVO_CAMPANA_NO_ENABLED,
     MOTIVO_COOLDOWN_7D,
@@ -68,70 +55,23 @@ from app.cycle_grupos import (  # noqa: F401 - re-export estable
     MOTIVO_SIN_GOAL,
     MOTIVO_SIN_TARGET,
     MOTIVO_VETO_PENDIENTE,
-    _config_harvest_de,
     _Contadores,
-    _gates_entidad,
     _harvest_destino_notes,
-    _porta_goal_campana,
-    _procesa_grupo,
-    _registra_destino,
-    _saltos_previos,
-    lee_goals,
 )
 from app.cycle_notifica import _fase_notifica
-from app.cycle_recorrido import (  # noqa: F401 - re-export estable
-    _SQL_CAMPANAS,
-    _SQL_DECISORAS,
-    _SQL_GRUPOS_PAUSA_PRODUCTO,
-    _SQL_INERTES,
-    _SQL_TIENE_GRUPOS_FABRICA,
-    _fase_lecturas,
-    _procesa_decisora,
-    _recorre_plataforma,
-)
-from app.cycle_serializacion import (  # noqa: F401 - re-export estable
-    _agregado_json,
-    _corte_json,
-    _dec_str,
-    _fecha_iso,
-    _goal_json,
+from app.cycle_recorrido import _fase_lecturas
+from app.cycle_serializacion import (  # noqa: F401 - re-export publico
     _notas_cuerpo,
     _notas_json,
     _Pendiente,
-    _pendiente_termino,
-    _proteccion_activa,
-    _registra_proteccion,
-    _sello_bitemporal,
-    _ts,
     pendiente_bid,
 )
-from app.cycle_sombra import (  # noqa: F401 - re-export estable
-    _SQL_INSERT_TARGET_CICLO,
+from app.cycle_sombra import (  # noqa: F401 - re-export publico
     MOTIVO_PRODUCTO_SIN_EVIDENCIA,
-    _anota_sombra,
     _descarta_sin_evidencia,
-    _evalua_productos,
     _inserta_targets,
-    _insumos_pausa,
-    _meta_viva,
     _notas_productos,
-    _pendientes_pausa_producto,
-    _ProductosCiclo,
     tx3_ubicaciones,
-)
-from app.cycle_target import (  # noqa: F401 - re-export estable
-    _FamiliasCiclo,
-    _lee_familias_ciclo,
-    _margen_familia_de_hoja,
-    _resuelve_target_ciclo,
-    _TargetCiclo,
-)
-from app.cycle_temporada import (  # noqa: F401 - re-export estable
-    _anota_regreso_retenido,
-    _compara_temporada,
-    _estampa_temporada,
-    _frontera_temporada,
-    _pausa_sombra,
 )
 from app.db import tx_durable
 from app.lock import (

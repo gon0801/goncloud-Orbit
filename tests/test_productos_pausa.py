@@ -33,7 +33,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 from app import apply_cola, productos_io
 from app import cycle as ciclo
 from app.apply_cola import FilaCola
-from app.cycle import lee_goals
+from app.cycle_grupos import lee_goals
 from app.optimizer import productos as p
 from app.optimizer.replay import reproduce
 

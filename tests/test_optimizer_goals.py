@@ -37,7 +37,7 @@ from test_optimizer_caso import economia_mx, fabrica_caso, nivel, tramo
 from test_schema import SQL, SQL2, _postgres_obligatorio_ausente, _test_dsn
 
 from app import campana_ajustes as ca
-from app import cycle
+from app import cycle_sombra
 from app.ads.campana_config import ConfigCampana
 from app.optimizer import goals as g
 from app.optimizer import politica as pol
@@ -1344,7 +1344,7 @@ def test_arreglos01_v_el_ledger_rancio_no_enciende_r3():
         limites_pausa=p.LimitesPausa(100, p.Dinero(Decimal("500"), "MXN")),
     )
     evaluacion = p.resolver_producto(entrada)
-    ciclo = cycle._ProductosCiclo(
+    ciclo = cycle_sombra._ProductosCiclo(
         modo_meta="live",
         modo_economia=p.POLITICA_ECONOMIA,
         por_grupo={6: evaluacion},
@@ -1353,7 +1353,7 @@ def test_arreglos01_v_el_ledger_rancio_no_enciende_r3():
     from app.cycle_sombra import _MetaHoja
     from app.cycle_target import _PrevioHoja
 
-    meta = cycle._meta_viva(
+    meta = cycle_sombra._meta_viva(
         ciclo,
         goal=_goal(platform="amazon_mx", target_acos_pct=None, mode="live"),
         ad_group_id=6,

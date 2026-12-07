@@ -23,7 +23,7 @@ from app.optimizer.caso import POLITICA_BID, InsumosPausa
 from app.optimizer.politica import Mover, Pausar
 
 if TYPE_CHECKING:
-    from app.cycle import _Contadores
+    from app.cycle_grupos import _Contadores
 
 
 @dataclass(frozen=True)

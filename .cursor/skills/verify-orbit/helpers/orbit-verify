@@ -420,7 +420,7 @@ def _sembrar_productos(conn) -> dict:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
     from app import productos_io
-    from app.cycle import lee_goals
+    from app.cycle_grupos import lee_goals
     from app.optimizer import goals as g
     from app.optimizer import productos as p
 
