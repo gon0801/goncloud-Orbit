@@ -141,13 +141,24 @@ class PausadorFabrica:
         self._armado, self._propia = None, None
 
     def close(self) -> None:
-        propia = self._propia
+        armado, propia = self._armado, self._propia
         self._armado, self._propia = None, None
         for ctx in self._ctxs.values():
             escritor = getattr(ctx, "escritor", None)
             if escritor is not None:
                 escritor.close()
         self._ctxs.clear()
+        if armado is not None:
+            # `_armado = (cred, cliente_lectura, perfiles)`: el cliente de
+            # lectura abre su propio httpx y tambien debe cerrarse. AdsClient
+            # no expone `close` en su contrato (AGENTS.md, interfaz exacta),
+            # asi que se cierra su httpx interno cuando no hay `close`.
+            lector = armado[1]
+            cerrar = getattr(lector, "close", None)
+            if cerrar is None:
+                cerrar = getattr(getattr(lector, "_client", None), "close", None)
+            if cerrar is not None:
+                cerrar()
         if propia is not None:
             propia.close()
 
