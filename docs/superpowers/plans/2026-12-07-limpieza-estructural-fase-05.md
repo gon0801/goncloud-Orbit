@@ -381,7 +381,7 @@ Anexar al final de este mismo plan la seccion `## Cierre de ejecucion`, solo des
 - Task 1: candado de reexportaciones en verde; 54 reexportaciones eliminadas y llamadores (incluido `.cursor/skills/verify-orbit/helpers/orbit-verify`) migrados.
 - Task 2: segunda deteccion de cierres de MeLi confirmada load-bearing en el borde `mapa=None` y conservada; `test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong` en verde.
 - Compuertas: `python -m pytest -q`, `ruff check`, `ruff format --check` y `pre-commit run --all-files` en verde, sin skips.
-- Veredicto Fase 5: correcciones verificadas y comportamiento conservado.
+- Veredicto Fase 5: reexportaciones muertas eliminadas en cycle.py; la doble deteccion de cierres MeLi se reviso y se conservo por ser load-bearing en el borde `mapa=None`, con prueba de regresion; comportamiento conservado.
 ```
 
 No inventar un tablero HTML ni tocar archivos fuera de este repo; el cierre queda en este plan y en la descripcion del PR de implementacion.
