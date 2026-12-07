@@ -6,9 +6,9 @@
 
 **Architecture:** `app/cycle.py` conserva su orquestacion y su API publica documentada; los simbolos privados se consumen desde sus modulos duenos. `evaluar_meli_ads` conserva sus dos pasadas de `detectar_cierres`: la primera calcula los cierres de la foto y la segunda, sobre la entrada efectiva con esos cierres del ciclo, los reutiliza para gobernar aperturas, cooldowns y anti-ping-pong. La segunda pasada es load-bearing para el borde de mapa ausente y se conserva.
 
-**Tech Stack:** Python 3.12, AST de la biblioteca estandar, pytest, PostgreSQL 16 desechable para las pruebas que lo exigen, Ruff, pre-commit, JavaScript/HTML del tablero de auditoria.
+**Tech Stack:** Python 3.12, AST de la biblioteca estandar, pytest, PostgreSQL 16 desechable para las pruebas que lo exigen, Ruff y pre-commit.
 
-**Spec:** `AGENTS.md`, `docs/auditoria-orbit.html` (Fase 5, revision 2) y la evidencia medida incluida en este plan.
+**Spec:** `AGENTS.md` y la evidencia medida incluida en este plan. La revision 2 de la auditoria estructural que origino el encargo es un tablero externo no versionado en este repo; este plan no depende de el para ejecutarse.
 
 ## Evidencia de partida
 
@@ -346,17 +346,17 @@ git commit -m "test(meli-ads): blinda la segunda deteccion de cierres"
 
 ---
 
-### Task 3: Verificar el conjunto y cerrar los dos pendientes del tablero
+### Task 3: Verificar el conjunto y registrar el cierre
 
 **Files:**
-- Modify: `docs/auditoria-orbit.html` (`RESULTADO_FASE5`, `RESULTADO_FASE6`)
+- Modify: `docs/superpowers/plans/2026-12-07-limpieza-estructural-fase-05.md` (seccion `## Cierre de ejecucion`)
 - Test: `tests/test_architecture.py`
 - Test: `tests/test_meli_ads_politica.py`
 - Test: `tests/test_meli_ads_campanas.py`
 
 **Interfaces:**
 - Consumes: los commits verdes de Tasks 1 y 2.
-- Produces: Fase 5 revision 3 con 8/8 verificados y Fase 6 revision 3 con el veredicto termo-nuclear actualizado; los hallazgos anteriores permanecen como historial, no como pendientes activos.
+- Produces: la seccion `## Cierre de ejecucion` en este plan con las compuertas reales y el veredicto de Fase 5. No hay tablero HTML versionado en este repo; el cierre vive en el plan y en la descripcion del PR de implementacion.
 
 - [ ] **Step 1: Ejecutar las compuertas completas sobre el resultado final**
 
@@ -369,53 +369,24 @@ ruff format --check app tests tools
 pre-commit run --all-files
 ```
 
-Expected: suite completa PASS con 0 FAILED y 0 SKIPPED; Ruff, formato y pre-commit PASS. Un skip de base de datos impide cerrar este task. Cualquier regresion se corrige antes de actualizar el tablero.
+Expected: suite completa PASS con 0 FAILED y 0 SKIPPED; Ruff, formato y pre-commit PASS. Un skip de base de datos impide cerrar este task. Cualquier regresion se corrige antes de registrar el cierre.
 
-- [ ] **Step 2: Marcar las correcciones solo despues del verde**
+- [ ] **Step 2: Registrar el cierre en el plan con los resultados reales**
 
-En `RESULTADO_FASE5`:
+Anexar al final de este mismo plan la seccion `## Cierre de ejecucion`, solo despues del verde de Step 1, con los resultados medidos. Plantilla:
 
-```javascript
-revision: 3,
-correccion: "Reexportaciones muertas eliminadas en cycle.py. En MeLi se confirmo que la segunda deteccion de cierres NO es redundante para el borde mapa=None: una incluir_publicacion abierta cierra obsoleta por anti_ping_pong cuando el item cierra aplicada_observada en el ciclo. Se conservo con la prueba de regresion test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong y sin cambio de comportamiento; suite completa en verde.",
-hallazgos: {},
+```markdown
+## Cierre de ejecucion
+
+- Task 1: candado de reexportaciones en verde; 54 reexportaciones eliminadas y llamadores (incluido `.cursor/skills/verify-orbit/helpers/orbit-verify`) migrados.
+- Task 2: segunda deteccion de cierres de MeLi confirmada load-bearing en el borde `mapa=None` y conservada; `test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong` en verde.
+- Compuertas: `python -m pytest -q`, `ruff check`, `ruff format --check` y `pre-commit run --all-files` en verde, sin skips.
+- Veredicto Fase 5: correcciones verificadas y comportamiento conservado.
 ```
 
-Actualizar las evidencias de `Buscar duplicación de helpers y fuentes canónicas` y `Revisar orquestación secuencial innecesaria` con los resultados reales de Tasks 1 y 2. En `Revisar orquestación secuencial innecesaria`, dejar escrito que la segunda deteccion de cierres de MeLi se reviso y se conservo por ser load-bearing en el borde `mapa=None` (agregada en `a09beb3a`), con `test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong` como evidencia. En `RESULTADO_FASE6`, usar `revision: 3` y sustituir el veredicto por:
+No inventar un tablero HTML ni tocar archivos fuera de este repo; el cierre queda en este plan y en la descripcion del PR de implementacion.
 
-```text
-Pasa la barra thermo-nuclear para los cinco modulos revisados: los dos P2 estructurales fueron corregidos y verificados. No aparecieron P0/P1; la suite completa, Ruff y pre-commit estan en verde. Se conserva como seguimiento previo que no hay CI para la suite completa y las notas de despliegue fuera de alcance.
-```
-
-La funcion `aplicarResultadoFase5` ya marca verificado cuando no existe un hallazgo activo y conserva el historial en `t.hallazgos`; no cambiar esa logica.
-
-- [ ] **Step 3: Validar el JavaScript y la migracion del tablero**
-
-Run:
-
-```bash
-python3 - <<'PY' | node --check
-from pathlib import Path
-texto = Path("docs/auditoria-orbit.html").read_text()
-print(texto.split("<script>", 1)[1].split("</script>", 1)[0])
-PY
-```
-
-Despues evaluar el script hasta antes de `cargar();` con `document` y `localStorage` simulados, inicializar `estado = estadoInicial()` y ejecutar `aplicarResultadoFase5()` y `aplicarResultadoFase6()`. Comprobar con aserciones JavaScript:
-
-```javascript
-const f5 = estado.fases.find((f) => f.nombre.startsWith("5."));
-if (f5.tareas.some((t) => t.estado !== "verificado")) {
-  throw new Error("Fase 5 no quedo completamente verificada");
-}
-if (estado.revisionFase5 !== 3 || estado.revisionFase6 !== 3) {
-  throw new Error("Revisiones del tablero incorrectas");
-}
-```
-
-Repetir desde un estado con `revisionFase5 = 2`, hallazgos y notas manuales: la actualizacion debe marcar verificado sin borrar el historial ni duplicar evidencia.
-
-- [ ] **Step 4: Revisar el entregable final**
+- [ ] **Step 3: Revisar el entregable final**
 
 Run:
 
@@ -427,11 +398,11 @@ git diff origin/master...HEAD --stat
 
 Expected: solo los archivos declarados en Tasks 1-3; ningun log, worktree, base de prueba, plugin temporal ni artefacto accidental. Un modelo distinto al implementador revisa el diff completo antes de integrar.
 
-- [ ] **Step 5: Commit del cierre**
+- [ ] **Step 4: Commit del cierre**
 
 ```bash
-git add docs/auditoria-orbit.html
-git commit -m "docs(auditoria): verifica limpieza estructural de fase 5"
+git add docs/superpowers/plans/2026-12-07-limpieza-estructural-fase-05.md
+git commit -m "docs(plan): registra el cierre de la limpieza estructural fase 5"
 ```
 
 No desplegar. La integracion sigue el flujo normal de PR a `master`; cualquier P2 nuevo queda anotado y solo un P0/P1 real impide el merge conforme a `AGENTS.md`.
