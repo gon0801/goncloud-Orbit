@@ -15,7 +15,7 @@
 Base exacta: `origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c`.
 
 - `app/cycle.py:34-135` importa 88 simbolos desde `app.cycle_*`; 70 no se usan en el orquestador y solo se reexportan.
-- De esos 70, 53 son privados y 17 publicos. `lee_goals` es el unico de los 70 con llamadores productivos directos: tres. El objetivo medido es eliminar 54 reexportaciones: las 53 privadas y `lee_goals`.
+- De esos 70, 53 son privados y 17 publicos. `lee_goals` es el unico de los 70 con llamadores productivos directos: tres. Ademas, el helper de verificacion `.cursor/skills/verify-orbit/helpers/orbit-verify` lo importa de forma perezosa dentro de `_sembrar_productos` (`cmd_launch` lo invoca siempre); tambien debe migrarse. El objetivo medido es eliminar 54 reexportaciones: las 53 privadas y `lee_goals`.
 - Se conservan las reexportaciones publicas documentadas: `SinPerfilAplicar`, `pendiente_bid`, `MOTIVO_PRODUCTO_SIN_EVIDENCIA` y las constantes `MOTIVO_*`.
 - Once archivos de pruebas consumen los simbolos que se migraran; las referencias privadas que pertenecen realmente a `app/cycle.py`, como `_compromete_tx3`, `_abre_heartbeat` o `_inserta_decisiones`, no cambian.
 - En `app/meli_ads/politica.py:919`, la segunda llamada a `detectar_cierres` se ejecuto 9 veces durante 101 evaluaciones instrumentadas y produjo 0 diferencias. Las dos suites dirigidas dieron `80 passed`.
@@ -55,6 +55,7 @@ Base exacta: `origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c`.
 - Modify: `app/productos_verifica.py:38`
 - Modify: `app/pantalla_decisiones_producto.py:39`
 - Modify: `app/apply_producto.py:86`
+- Modify: `.cursor/skills/verify-orbit/helpers/orbit-verify:423`
 - Test: `tests/test_architecture.py`
 - Test: `tests/test_apply_cola.py`
 - Test: `tests/test_apply_producto.py`
@@ -114,7 +115,7 @@ Expected: FAIL con 54 nombres: 53 privados y `app.cycle_grupos.lee_goals`. No ca
 
 - [ ] **Step 3: Migrar `lee_goals` en produccion y pruebas**
 
-En `app/productos_verifica.py`, `app/pantalla_decisiones_producto.py`, `app/apply_producto.py`, `tests/test_apply_producto.py`, `tests/test_productos_io.py` y `tests/test_productos_pausa.py`, reemplazar:
+En `app/productos_verifica.py`, `app/pantalla_decisiones_producto.py`, `app/apply_producto.py`, `.cursor/skills/verify-orbit/helpers/orbit-verify` (`_sembrar_productos`, import perezoso que `cmd_launch` invoca siempre), `tests/test_apply_producto.py`, `tests/test_productos_io.py` y `tests/test_productos_pausa.py`, reemplazar:
 
 ```python
 from app.cycle import lee_goals
@@ -173,6 +174,14 @@ uv run --frozen --python 3.12 python -c \
 
 Expected: proceso termina con codigo 0 y sin `ImportError`.
 
+Comprobar que no queda ningun llamador de `lee_goals` por `app.cycle` (el helper `orbit-verify` importa el simbolo de forma perezosa y las pruebas no lo ejercitan, por lo que ninguna otra compuerta lo detecta):
+
+```bash
+git grep -n 'from app.cycle import lee_goals' -- . ':!docs'
+```
+
+Expected: sin coincidencias (git grep devuelve codigo 1). Si aparece alguna ruta, migrarla a `from app.cycle_grupos import lee_goals`; no restaurar la reexportacion.
+
 Run:
 
 ```bash
@@ -204,6 +213,7 @@ Expected: sin errores de whitespace. Excluir del commit los artefactos de `graph
 ```bash
 git add app/cycle.py app/cycle_serializacion.py app/cycle_sombra.py \
   app/productos_verifica.py app/pantalla_decisiones_producto.py app/apply_producto.py \
+  .cursor/skills/verify-orbit/helpers/orbit-verify \
   tests/test_architecture.py tests/test_apply_cola.py tests/test_apply_producto.py \
   tests/test_cycle.py tests/test_cycle_apply.py tests/test_cycle_pause_cooldown.py \
   tests/test_cycle_target_ciclo.py tests/test_optimizer_goals.py \
