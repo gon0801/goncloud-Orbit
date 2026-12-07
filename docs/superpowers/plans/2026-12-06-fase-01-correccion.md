@@ -17,7 +17,7 @@ Base exacta: `aed44bdce1dac362c6987a7c9677aa58b0763cce` (`origin/master`).
 - Ruff: PASS.
 - `ruff format --check app tests tools`: 654 archivos, PASS.
 - `pre-commit run --all-files`: secretos y conflictos, PASS.
-- 109 migraciones canonicas: PASS; 111 tablas base.
+- 109 migraciones canonicas: PASS; 111 tablas base (109 antes de una eventual `0112_*` de Task 7).
 - `verify-orbit launch` y `doctor`: `ok: true`.
 - Suite: **7,596 passed, 85 failed, 0 skipped** en 993.64 segundos.
 - El commit solo tiene `ai-review-publish`; no existe una compuerta CI que ejecute esta suite.
@@ -155,6 +155,8 @@ git commit -m "fix(despliegue): restaura esquema legal y completo tras rollback"
 
 **Files:**
 - Modify: `tests/test_fabrica_f2.py:47-116`
+- Test: `tests/test_fabrica_f2.py`
+- Test: `tests/test_fabrica_f2_visibilidad.py`
 - Test: `tests/test_fabrica_f2_hermanas.py` (30 fallos)
 - Test: `tests/test_fabrica_f2_biblioteca.py` (10 fallos)
 - Test: `tests/test_harvest_destino.py` (3 fallos)
@@ -170,11 +172,12 @@ Run:
 ```bash
 CI=1 ORBIT_TEST_DSN=postgresql://orbit:orbit@127.0.0.1:5433/postgres \
   uv run --frozen --python 3.12 python -m pytest -q \
+  tests/test_fabrica_f2.py tests/test_fabrica_f2_visibilidad.py \
   tests/test_fabrica_f2_hermanas.py tests/test_fabrica_f2_biblioteca.py \
   tests/test_harvest_destino.py --tb=short
 ```
 
-Expected: 43 FAILED; la causa comun visible es `psycopg.errors.UndefinedTable: relation "temporada_efecto" does not exist`.
+Expected: los 43 FAILED medidos, mas los que agreguen `test_fabrica_f2.py` y `test_fabrica_f2_visibilidad.py` al compartir `db_f2` (registrar el conteo exacto de la corrida); la causa comun visible es `psycopg.errors.UndefinedTable: relation "temporada_efecto" does not exist`. El criterio de cierre es 0 FAILED en los cinco archivos.
 
 - [ ] **Step 2: Reemplazar `ORDEN_F2` por el template canonico**
 
@@ -186,12 +189,13 @@ from tests.helpers.pg import db_desde_template
 @contextmanager
 def db_f2(prefijo: str):
     with db_desde_template(prefijo, autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
         yield conn
 ```
 
-No anadir `0093_temporada01_episodio.sql` como parche aislado: volveria a dejar una lista parcial lista para romperse con la siguiente dependencia.
+Conservar `SET TIME ZONE 'UTC'`: los 43 fallos y las invariantes de tiempo dependen de que la sesion del fixture siga en UTC, igual que hoy. No anadir `0093_temporada01_episodio.sql` como parche aislado: volveria a dejar una lista parcial lista para romperse con la siguiente dependencia.
 
-- [ ] **Step 3: Ejecutar los tres archivos**
+- [ ] **Step 3: Ejecutar los cinco archivos**
 
 Run: el comando de Step 1.
 
@@ -200,8 +204,9 @@ Expected: 0 FAILED. Las entradas reales `app.apply_cola.libera_vencidos` y `app.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add tests/test_fabrica_f2.py tests/test_fabrica_f2_hermanas.py \
-  tests/test_fabrica_f2_biblioteca.py tests/test_harvest_destino.py
+git add tests/test_fabrica_f2.py tests/test_fabrica_f2_visibilidad.py \
+  tests/test_fabrica_f2_hermanas.py tests/test_fabrica_f2_biblioteca.py \
+  tests/test_harvest_destino.py
 git commit -m "test(harvest): usa esquema canonico completo en fixtures F2"
 ```
 
@@ -211,13 +216,13 @@ git commit -m "test(harvest): usa esquema canonico completo en fixtures F2"
 
 **Files:**
 - Modify: `tests/test_api.py:625-665`
-- Modify: `tests/test_cierre_campana.py:476-529`
+- Modify: `tests/test_cierre_campana.py:476-575`
 - Modify: `tests/test_compose_deploy.py:289-308`
 - Test: `tests/test_meli_ads_modo.py`
 
 **Interfaces:**
-- Consumes: OpenAPI de `app.main:app`, `AdsWriteClient.crear_campana`, `AdsWriteClient.ajustar_campana`, `Dockerfile`.
-- Produces: contratos que distinguen creacion POST de ajuste PUT y registran todas las CLI presentes en la imagen.
+- Consumes: OpenAPI de `app.main:app`, `AdsWriteClient.crear_campana`, `AdsWriteClient.ajustar_campana`, `AdsWriteClient.cambiar_estado_campana`, `MUTATION_REQUEST_TYPES`, `Dockerfile`.
+- Produces: un contrato que sella los tres caminos a `/sp/campaigns` (POST solo creacion, PUT solo ajuste o cambio de estado, `state` solo en el cambio de estado) y registra todas las CLI de la imagen.
 
 - [ ] **Step 1: Ejecutar los tres rojos por separado**
 
@@ -230,7 +235,7 @@ uv run --frozen --python 3.12 python -m pytest -q \
   tests/test_compose_deploy.py::test_dockerfile_copia_las_cli_que_corren_dentro_del_contenedor
 ```
 
-Expected: 3 FAILED por la ruta MeLi ausente en la expectativa, `POST` frente a `PUT`, y `tools/auto04_verifica.py` adicional.
+Expected: 3 FAILED por la ruta MeLi ausente en la expectativa, el contrato de `/sp/campaigns` que no conoce los tres metodos, y `tools/auto04_verifica.py` adicional.
 
 - [ ] **Step 2: Registrar la ruta MeLi intencional**
 
@@ -242,20 +247,50 @@ Agregar a `SUPERFICIE_ADS_OPTIMIZER`:
 
 La ruta ya tiene 401 sin token y 404/409/200 cubiertos en `tests/test_meli_ads_modo.py`; no se relaja autenticacion.
 
-- [ ] **Step 3: Distinguir creacion y ajuste en el contrato AST**
+- [ ] **Step 3: Sellar los tres caminos a `/sp/campaigns` con su evidencia**
 
-En `_solo_put_sellado_en_write`, registrar los rangos de `crear_campana` y `ajustar_campana`. Para cada `_mutate` a `/sp/campaigns`, exigir:
+`app/ads/write.py` ya escribe campana por tres metodos. El contrato debe nombrarlos a los tres, no solo a `ajustar_campana`:
+
+| Metodo | Verbo y ruta | Evidencia en el repo |
+|---|---|---|
+| `crear_campana` | `POST /sp/campaigns` | Sonda del 2026-09-09 (lote web-923cb2) y probe 2.5 del 2026-08-26, citados en `app/ads/write.py:130-138`; `docs/evidencia/arreglos-05/D/caminos.md` |
+| `ajustar_campana` | `PUT /sp/campaigns` sin `state` | BIDS 02 V.0 (2026-10-10), `app/ads/write.py:674-691` y `LLAVES_CUERPO_PUT`; el docstring de C.5 prohibe `state` en este PUT |
+| `cambiar_estado_campana` | `PUT /sp/campaigns` con `state` | Camino vivo de la fabrica: `docs/evidencia/arreglos-05/D/caminos.md:54` y camino 2, `app/fabrica_motor.py:693`, `tests/test_arreglos05_d_write.py:245-259` |
+
+Si al reproducir falta evidencia de intencion para el PUT con `state`, corregir el producto (quitar `state` de ese camino y usar el metodo sellado), nunca ampliar el test.
+
+En `_solo_put_sellado_en_write`, renombrado a `_solo_campanas_selladas_en_write`, registrar los rangos de los tres metodos:
 
 ```python
-if nodo.args[0].value == "POST":
-    assert nodo.lineno in rango_crear_campana
-elif nodo.args[0].value == "PUT":
-    assert nodo.lineno in rango_ajustar_campana
-else:
-    raise AssertionError(f"verbo no autorizado: {nodo.args[0].value}")
+rangos = {"crear_campana": set(), "ajustar_campana": set(), "cambiar_estado_campana": set()}
+for nodo in ast.walk(arbol):
+    if isinstance(nodo, ast.FunctionDef) and nodo.name in rangos:
+        rangos[nodo.name].update(range(nodo.lineno, (nodo.end_lineno or nodo.lineno) + 1))
 ```
 
-Renombrar el helper a `_solo_creacion_y_ajuste_sellados_en_write` y su llamada. No permitir `POST` para escrituras distintas de `crear_campana`.
+Para cada `_mutate` constante a `/sp/campaigns` (`verbo, ruta = nodo.args[0].value, nodo.args[1].value`):
+
+```python
+if verbo == "POST":
+    assert nodo.lineno in rangos["crear_campana"], (
+        f"{rel}:{nodo.lineno} POST a campana fuera de crear_campana"
+    )
+elif verbo == "PUT":
+    assert nodo.lineno in (
+        rangos["ajustar_campana"] | rangos["cambiar_estado_campana"]
+    ), f"{rel}:{nodo.lineno} PUT a campana fuera de los metodos sellados"
+else:
+    raise AssertionError(f"{rel}:{nodo.lineno} verbo no sellado en campana: {verbo}")
+```
+
+Conservar la prohibicion de `state` solo para el rango de `ajustar_campana` menos su docstring:
+
+```python
+for n in sorted(rangos["ajustar_campana"] - docstring_ajustar_campana):
+    assert '"state"' not in lineas[n - 1], f"{rel}:{n} mete state al PUT de ajuste"
+```
+
+Alinear el chequeo por linea (hoy `tests/test_cierre_campana.py:557-569`) para que el allowlist admita exactamente dos formas de campana, `("POST", "/sp/campaigns")` y `("PUT", "/sp/campaigns")`, mas el contenedor `"/sp/campaigns": "campaigns"`; y para que las lineas dentro de los tres rangos o sus docstrings sean las unicas que nombran `/sp/campaigns`. Cualquier otra linea sigue en `AssertionError`. No permitir `POST` fuera de `crear_campana` ni un tercer verbo.
 
 - [ ] **Step 4: Registrar la CLI AUTO-04 ya copiada**
 
@@ -270,7 +305,7 @@ Expected: todos PASS.
 ```bash
 git add tests/test_api.py tests/test_cierre_campana.py tests/test_compose_deploy.py \
   tests/test_meli_ads_modo.py
-git commit -m "test(contratos): registra creacion campana, descarte MeLi y CLI AUTO-04"
+git commit -m "test(contratos): registra creacion, ajuste y estado de campana, descarte MeLi y CLI AUTO-04"
 ```
 
 ---
@@ -436,7 +471,9 @@ git commit -m "fix(precios): alinea dobles MeLi y conserva skip, cobertura y avi
 - Modify: `tests/test_promociones01_p6_aplicar.py`
 - Modify: `tests/test_promociones01_p6_esquema.py`
 - Modify: `tests/test_promociones01_p7_cierre.py`
-- Modify si el diseno vigente lo exige: `app/promos/acciones.py`, `app/promos/meli.py`, `migrations/0110_promociones01_acciones.sql`, `migrations/0111_promociones02_actor.sql`
+- Modify si el diseno vigente lo exige y no alcanza la regla Python: `app/promos/acciones.py`, `app/promos/meli.py`
+- Nuevo solo si el SQL debe cambiar: `migrations/0112_*.sql` con cabecera `-- sonda-aplicada:` y `migrations/0112_reversa_*.sql`
+- No modificar: `migrations/0110_promociones01_acciones.sql`, `migrations/0111_promociones02_actor.sql` ni sus reversas (ya aplicadas en produccion)
 
 **Interfaces:**
 - Consumes: `acciones.crea_salir`, `acciones.aplicar_accion`, `ingesta_promos`, trigger `promo_accion_sella_transicion`.
@@ -460,9 +497,11 @@ Expected: 5 FAILED: una huerfana nueva no espera, el trigger no rechaza el cierr
 
 Leer `docs/superpowers/plans/2026-12-05-promociones-02.md` y las funciones reales. Mantener estas reglas: una accion de un minuto no se cierra ni permite otra salida; una de seis minutos puede cerrarse; una ventana observada termina `observada_activa`; una salida sin descuento termina `observada_no_activa`; el commit es visible desde otra conexion.
 
-- [ ] **Step 3: Corregir la raiz minima**
+- [ ] **Step 3: Descartar fixture y regla Python antes de tocar SQL**
 
-Si el trigger perdio la guarda de cinco minutos, restaurarla en la migracion y su reversa. Si la regla Python cambio, corregir `crea_salir` y el cierre en `ingesta_promos`; si solo los fixtures usan timestamps incompatibles, corregir los timestamps sin tocar la regla. No crear otra maquina de estados ni actualizar `aceptada`/`observada_*` por conveniencia.
+La guarda de cinco minutos sigue presente en `0110:191` y `0111:90`. Primero reproducir con timestamps coherentes: si solo los fixtures usan instantes incompatibles, corregir los fixtures sin tocar la regla; si la regla Python (`crea_salir` y el cierre en `ingesta_promos`) cambio, corregirla ahi.
+
+Solo si el trigger realmente perdio la guarda, el cambio de SQL va en una migracion NUEVA `0112_*.sql` con su cabecera `-- sonda-aplicada:` y su `0112_reversa_*.sql` (`tools/despliegue/comun.sh:205-208` exige ambas). `0110` y `0111` ya estan aplicadas en produccion (`docs/evidencia/promociones-01/despliegue/ola4-s5-p6.md:117`; `docs/evidencia/promociones-02/despliegue/ola2-c-s8.md:62`): el motor decide por la sonda de cabecera, asi que editarlas en sitio dejaria produccion con la funcion vieja y, si la sonda da `f`, desplegar intentaria reaplicar migraciones no re-ejecutables. No crear otra maquina de estados ni actualizar `aceptada`/`observada_*` por conveniencia.
 
 - [ ] **Step 4: Repetir y commit**
 
@@ -473,7 +512,9 @@ Expected: todos PASS; ninguna accion nueva queda atorada y ninguna huerfana temp
 ```bash
 git add tests/test_promociones01_p6_aplicar.py tests/test_promociones01_p6_esquema.py \
   tests/test_promociones01_p7_cierre.py tests/test_promociones01_p6_cierre.py \
-  app/promos migrations
+  app/promos/acciones.py app/promos/meli.py
+# solo si Step 3 creo la migracion nueva:
+# git add migrations/0112_*.sql migrations/0112_reversa_*.sql
 git commit -m "fix(promociones): restaura espera y cierre durable de acciones"
 ```
 
@@ -532,27 +573,29 @@ git commit -m "fix(notificaciones): alinea modelos, fase y agrupacion sin target
 **Files:**
 - Modify: `tests/test_jev_catalogo.py:1039-1071`
 - Modify: `tests/test_ola_a1_invariantes.py`
-- Test: `tests/helpers/pg.py`
+- Modify solo si la prueba JEV comparte el arranque del cluster: `tests/helpers/pg.py`
 
 **Interfaces:**
-- Consumes: `tests.helpers.pg.limpiar_templates`, reversas 0052/0050/0049 y las invariantes `test_ola_a1_invariantes_en_pg16` y `test_pausador_fabrica_close_cierra_http_y_propia`.
-- Produces: reversa de roles sin dependencias de templates vivos y cierre de recursos verificable.
+- Consumes: receta de cluster desechable de `verify/Launch.md:11-18` (`initdb`/`pg_ctl`), reversas 0052/0050/0049 y las invariantes `test_ola_a1_invariantes_en_pg16` y `test_pausador_fabrica_close_cierra_http_y_propia`.
+- Produces: reversa de roles en un cluster donde solo existe la base de la prueba, sin depender de privilegios de `app_jev` en otras bases.
 
-- [ ] **Step 1: Reproducir por separado y en presencia de template**
+- [ ] **Step 1: Reproducir con la base `postgres` migrada**
 
-Run primero JEV solo: Expected PASS.
+`verify/Launch.md:30-33` migra las canonicas sobre la base `postgres` del cluster; ahi `0049` crea `app_jev` y sus GRANT (`0049_jev_ads.sql:426-428`) y `0052` suma los suyos (`0052:237-238`). PostgreSQL no permite `DROP ROLE` mientras el rol tenga privilegios en cualquier base del cluster.
 
-Despues crear un template canonico con `db_desde_template` y ejecutar JEV nuevamente: Expected `DependentObjectsStillExist` al eliminar `app_jev`.
+1. Cluster nuevo con las canonicas aplicadas sobre `postgres` segun `verify/Launch.md`.
+2. JEV solo: Expected FAIL con `DependentObjectsStillExist` al eliminar `app_jev`, aunque no exista ningun template; con la base migrada tampoco se cumple el `PASS` que suponia la version anterior de este paso.
+3. Crear despues un template canonico con `db_desde_template` y repetir: el mismo FAIL.
 
-Ejecutar `tests/test_ola_a1_invariantes.py`: Expected 2 FAILED, uno por invariante de esquema/recursos y otro por cierre de `PausadorFabrica`.
+`tests/test_ola_a1_invariantes.py`: Expected 2 FAILED, uno por invariante de esquema/recursos y otro por cierre de `PausadorFabrica`.
 
-- [ ] **Step 2: Cerrar templates antes de eliminar el rol**
+- [ ] **Step 2: Correr la reversa en su propio cluster desechable**
 
-Importar y llamar `limpiar_templates()` antes de aplicar `0049_reversa_jev_ads.sql`. La prueba debe conservar su propia DB y comprobar que las tablas JEV desaparecen y `app_jev` queda ausente. No borrar bases ajenas ni usar un glob de nombres.
+`limpiar_templates()` solo borra las DB template creadas por este proceso (`tests/helpers/pg.py:115-125`); no quita los GRANT que `0049` dejo en `postgres`. Arrancar un cluster desechable propio con la receta de `verify/Launch.md:11-18`, resolviendo el bindir con `pg_config --bindir` (en Ubuntu `initdb`/`pg_ctl` viven ahi, no en PATH) y la misma version mayor que el cluster de pruebas: `initdb` sobre un `mktemp -d`, puerto libre y `listen_addresses=127.0.0.1`. Aplicar ahi `ORDEN` y las reversas 0052/0050/0049, y detenerlo y borrarlo al final del caso. La prueba conserva su propia DB y comprueba que las tablas JEV desaparecen y `app_jev` queda ausente. No revocar, borrar ni tocar roles o bases de `postgres` ni de otros clusters, y no usar un glob de nombres. Si falta `initdb` en el bindir, fallar visible con `CI` definida y omitir solo fuera de CI, declarandolo en el informe de Task 10.
 
 - [ ] **Step 3: Repetir JEV y resolver Ola A1 en su entrada real**
 
-Ejecutar JEV con template previo: Expected PASS.
+Ejecutar JEV en su cluster propio: Expected PASS, con o sin template previo en el cluster compartido.
 
 Para Ola A1, mantener la comprobacion PostgreSQL real de lock bidireccional y `close()` de HTTP/conexion propia. Alinear el fixture con el esquema canonico si falta una relacion; corregir el cierre en `PausadorFabrica` solo si los recursos siguen abiertos despues de invocar el context manager real.
 
@@ -584,7 +627,7 @@ git commit -m "test(integracion): aísla reversa JEV y cierre de recursos"
 
 - [ ] **Step 1: Ejecutar toda la suite en PostgreSQL desechable**
 
-Aplicar `verify/Launch.md` con un cluster nuevo, las migraciones canonicas y `CI=1`. Exigir 111 tablas base.
+Aplicar `verify/Launch.md` con un cluster nuevo, las migraciones canonicas y `CI=1`. Exigir 111 tablas base. Si Task 7 creo `0112_*`, las canonicas pasan de 109 a 110 y su `0112_reversa_*` debe existir (`tools/despliegue/comun.sh:205-208`); el conteo de tablas BASE sigue en 111 salvo que 0112 cree tablas, y el despliegue la aplica por el mismo umbral `>= 0076`. La prueba JEV corre en su propio cluster desechable (Task 9): este entorno con `postgres` migrado ya no la bloquea.
 
 Run:
 
