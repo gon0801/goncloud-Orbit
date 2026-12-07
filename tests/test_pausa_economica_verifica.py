@@ -65,3 +65,47 @@ def test_todas_recorre_todas_las_filas_y_marca_el_limit_como_parcial(db_template
     filas, parcial = mod._todas(conn, mod._SQL_EVALUACIONES, "amazon_us", 3)
     assert len(filas) == 3
     assert parcial is False
+
+
+def test_main_usa_conexion_canonica_con_override_de_host(monkeypatch):
+    """Dentro del compose, el DSN loopback debe terminar en el servicio db."""
+    mod = _tool()
+    monkeypatch.setenv("ORBIT_DSN_READ", "postgresql://orbit:orbit@127.0.0.1:5432/orbit")
+    monkeypatch.setenv("ORBIT_PG_HOST", "db")
+    llamadas = []
+
+    class Conn:
+        def execute(self, _sql, _params):
+            class Resultado:
+                def fetchall(self):
+                    return []
+
+            return Resultado()
+
+        def close(self):
+            pass
+
+    def conecta(dsn, **_kwargs):
+        llamadas.append(dsn)
+        return Conn()
+
+    monkeypatch.setattr(mod.psycopg, "connect", conecta)
+
+    assert mod.main(["--platform", "amazon_mx"]) == 0
+    assert llamadas == ["postgresql://orbit:orbit@db:5432/orbit"]
+
+
+def test_main_conserva_error_de_base_limpio(monkeypatch, capsys):
+    """Un fallo de conexion sigue devolviendo 1 y un mensaje redactado, sin traceback."""
+    from app.db import OrbitDbError
+
+    mod = _tool()
+    monkeypatch.setenv("ORBIT_DSN_READ", "postgresql://orbit:secreto@127.0.0.1:5432/orbit")
+
+    def falla(*_args, **_kwargs):
+        raise OrbitDbError("sin conexion")
+
+    monkeypatch.setattr(mod.psycopg, "connect", falla)
+
+    assert mod.main(["--platform", "amazon_mx"]) == 1
+    assert "error de base:" in capsys.readouterr().err

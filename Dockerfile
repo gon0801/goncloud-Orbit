@@ -30,6 +30,8 @@ COPY tools/precio_cobertura.py ./tools/precio_cobertura.py
 COPY tools/auto03_verifica.py ./tools/auto03_verifica.py
 # AUTO-04: replay de ubicaciones para la compuerta a live (spec seccion 9).
 COPY tools/auto04_verifica.py ./tools/auto04_verifica.py
+# P03: replay y madurez de la pausa economica v2 para la compuerta a live.
+COPY tools/pausa_economica_verifica.py ./tools/pausa_economica_verifica.py
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
