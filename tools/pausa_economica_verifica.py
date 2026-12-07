@@ -34,6 +34,7 @@ from decimal import Decimal
 
 import psycopg
 
+from app.db import connect
 from app.optimizer import pausa_economica as regla
 from app.optimizer.windows import DIAS_MADUREZ_CORTES
 from app.redaction import scrub
@@ -198,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     hoy = dt.datetime.now(dt.UTC).date()
     try:
-        conn = psycopg.connect(_dsn(), connect_timeout=10)
+        conn = connect(_dsn(), connect_timeout=10)
         try:
             malas, parcial = _replay(conn, args.platform, args.limit)
             if args.madurez:
