@@ -305,4 +305,5 @@ def test_dockerfile_copia_las_cli_que_corren_dentro_del_contenedor():
         "tools/precio_sonda.py",
         "tools/precio_cobertura.py",
         "tools/auto03_verifica.py",
+        "tools/auto04_verifica.py",
     }
