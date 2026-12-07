@@ -93,3 +93,19 @@ def test_main_usa_conexion_canonica_con_override_de_host(monkeypatch):
 
     assert mod.main(["--platform", "amazon_mx"]) == 0
     assert llamadas == ["postgresql://orbit:orbit@db:5432/orbit"]
+
+
+def test_main_conserva_error_de_base_limpio(monkeypatch, capsys):
+    """Un fallo de conexion sigue devolviendo 1 y un mensaje redactado, sin traceback."""
+    from app.db import OrbitDbError
+
+    mod = _tool()
+    monkeypatch.setenv("ORBIT_DSN_READ", "postgresql://orbit:secreto@127.0.0.1:5432/orbit")
+
+    def falla(*_args, **_kwargs):
+        raise OrbitDbError("sin conexion")
+
+    monkeypatch.setattr(mod.psycopg, "connect", falla)
+
+    assert mod.main(["--platform", "amazon_mx"]) == 1
+    assert "error de base:" in capsys.readouterr().err

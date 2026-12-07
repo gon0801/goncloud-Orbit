@@ -34,7 +34,7 @@ from decimal import Decimal
 
 import psycopg
 
-from app.db import connect
+from app.db import OrbitDbError, connect
 from app.optimizer import pausa_economica as regla
 from app.optimizer.windows import DIAS_MADUREZ_CORTES
 from app.redaction import scrub
@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
                 _madurez(conn, args.platform, args.limit, hoy=hoy)
         finally:
             conn.close()
-    except psycopg.Error as exc:
+    except (psycopg.Error, OrbitDbError) as exc:
         print(f"error de base: {package(exc)}", file=sys.stderr)
         return 1
     if malas:
