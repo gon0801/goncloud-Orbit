@@ -1271,7 +1271,7 @@ def test_tarjeta_varios_targets_no_inventa_uno_y_none_no_suma_parcial():
     assert mx.acos_tono == "neutro"
     assert us.cost == "—"
     assert us.clicks == "—"
-    assert [grupo.clave for grupo in pres.grupos] == ["sobre", "en"]
+    assert [grupo.clave for grupo in pres.grupos] == ["sobre", "sint", "en"]
     assert pres.total == 4
 
 

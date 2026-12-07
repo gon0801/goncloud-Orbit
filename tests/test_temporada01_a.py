@@ -373,7 +373,8 @@ def test_temporada01_a_estado_de_baja_con_mantener_pausada(tmp_path, monkeypatch
 
     hoy = dt.datetime.now(dt.UTC)
     ack = Json({"request_id": "t"})
-    meses_baja_hoy = ["normal"] * 10 + ["baja", "normal"]  # noviembre en baja
+    meses_baja_hoy = ["normal"] * 12
+    meses_baja_hoy[hoy.month - 1] = "baja"  # el mes en curso, en baja
     blob = temporada.como_guardada(temporada.valida(_crudo(meses=meses_baja_hoy)))
 
     with _db_con_rol_admin("orbit_t01a_estado") as (conn, dsn_admin, dsn_lectura):

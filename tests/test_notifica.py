@@ -1799,44 +1799,46 @@ class _Conn9:
         self.rollbacks += 1
 
 
-def _conn_campanas(
-    *,
-    ubicaciones=(),
-    settings=(),
-    campanas=(),
-    gasto_diario=(),
-    configs_hist=(),
-    regresables=(),
-    ultimo_precio=(),
-):
-    # TEMPORADA 01 A: la secuencia real por plataforma es
-    # ubicaciones, umbral(settings), campanas, topada(settings), gasto,
-    # fuera, configs, regresables, ultimo precio y, al armar los avisos,
-    # umbral(settings) + topada(settings).
-    return _Conn9(
-        [
-            list(ubicaciones),
-            list(settings),
-            list(campanas),
-            list(settings),
-            list(gasto_diario),
-            [],
-            list(configs_hist),
-            list(regresables),
-            list(ultimo_precio),
-            list(settings),
-            list(settings),
-        ]
+def _fuera_de_amazon(*, gasta_sin_vender: bool = True):
+    from app.pantalla_dinero import FilaUbicacion
+
+    return FilaUbicacion(
+        ubicacion="fuera_de_amazon",
+        gasto=Decimal("1735"),
+        clics=1127,
+        pedidos=0,
+        venta=Decimal("0"),
+        cpc=None,
+        conversion_pct=None,
+        acos_pct=None,
+        parte_del_gasto_pct=None,
+        gasta_sin_vender=gasta_sin_vender,
     )
 
 
-def test_avisar_campanas_envia_una_clase_y_devuelve_salio(canal_ok):
+def _campana_al_tope():
+    from app.pantalla_dinero import FilaCampana
+
+    return FilaCampana(
+        campana_id=7,
+        nombre="Tope",
+        presupuesto_diario=Decimal("100"),
+        gasto_medio_diario=Decimal("90"),
+        uso_presupuesto_pct=Decimal("90"),
+        estrategia="fija",
+        ajustes_ubicacion=(),
+        gasto_fuera_de_amazon=None,
+        dias_al_tope_7d=5,
+    )
+
+
+def test_avisar_campanas_envia_una_clase_y_devuelve_salio(monkeypatch, canal_ok):
+    import app.pantalla_dinero as pd
     from app import notifica_campanas
 
-    conn = _conn_campanas(
-        ubicaciones=[("fuera_de_amazon", Decimal("1735"), 1127, 0, Decimal("0"))],
-        settings=[({},)],
-    )
+    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: (_fuera_de_amazon(),))
+    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
+    conn = _Conn9([[(1, {})], [(1, {})]])
     salieron = notifica_campanas.avisar_campanas(
         conn, dt.date(2026, 10, 10), solo={("amazon_mx", "ubicacion_gasta_sin_vender")}
     )
@@ -1847,16 +1849,13 @@ def test_avisar_campanas_envia_una_clase_y_devuelve_salio(canal_ok):
 
 
 def test_avisar_campanas_fallo_sigue_con_otras_clases(monkeypatch):
+    import app.pantalla_dinero as pd
     from app import notifica_campanas
 
+    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: (_fuera_de_amazon(),))
+    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: (_campana_al_tope(),))
+    conn = _Conn9([[(1, {})], [(1, {})]])
     hoy = dt.date(2026, 10, 10)
-    conn = _conn_campanas(
-        ubicaciones=[("fuera_de_amazon", Decimal("1735"), 1127, 0, Decimal("0"))],
-        settings=[({},)],
-        campanas=[(7, "Tope", 99, Decimal("100"), "MANUAL", None, None, None)],
-        gasto_diario=[(7, hoy - dt.timedelta(days=i), Decimal("90")) for i in range(1, 6)],
-        configs_hist=[(7, hoy - dt.timedelta(days=10), Decimal("100"))],
-    )
     llamadas = []
     resultados = iter([False, True])
 
@@ -1883,20 +1882,8 @@ def test_avisar_campanas_fallo_sigue_con_otras_clases(monkeypatch):
 def test_avisar_campanas_lectura_us_fallida_no_tumba_mx(monkeypatch, canal_ok, caplog):
     import app.pantalla_dinero as pd
     from app import notifica_campanas
-    from app.pantalla_dinero import FilaUbicacion
 
-    mx = FilaUbicacion(
-        ubicacion="fuera_de_amazon",
-        gasto=Decimal("1735"),
-        clics=1127,
-        pedidos=0,
-        venta=Decimal("0"),
-        cpc=None,
-        conversion_pct=None,
-        acos_pct=None,
-        parte_del_gasto_pct=None,
-        gasta_sin_vender=True,
-    )
+    mx = _fuera_de_amazon()
 
     def _ubi(conn, *, plataforma, desde, hasta):
         if plataforma == "amazon_us":
@@ -1905,7 +1892,7 @@ def test_avisar_campanas_lectura_us_fallida_no_tumba_mx(monkeypatch, canal_ok, c
 
     monkeypatch.setattr(pd, "lee_ubicaciones", _ubi)
     monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
-    conn = _Conn9([[({},)], [({})], [({})]])
+    conn = _Conn9([[(1, {})], [(1, {})]])
     with caplog.at_level(logging.WARNING):
         salieron = notifica_campanas.avisar_campanas(
             conn,
@@ -1924,10 +1911,12 @@ def test_avisar_campanas_lectura_us_fallida_no_tumba_mx(monkeypatch, canal_ok, c
 
 
 def test_avisar_campanas_sin_casos_no_envia(monkeypatch):
+    import app.pantalla_dinero as pd
     from app import notifica_campanas
 
-    uno = _conn_campanas(settings=[({},)])._respuestas
-    conn = _Conn9(uno + [list(r) for r in uno])
+    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: ())
+    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
+    conn = _Conn9([[(1, {})], [(1, {})], [(1, {})], [(1, {})]])
     llamadas = []
     monkeypatch.setattr(notifica, "_envia_texto", lambda texto: llamadas.append(texto))
     assert notifica_campanas.avisar_campanas(conn, dt.date(2026, 10, 10)) == {}
