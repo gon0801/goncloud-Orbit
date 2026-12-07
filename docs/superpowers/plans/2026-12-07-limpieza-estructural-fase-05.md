@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Eliminar las reexportaciones muertas de `app/cycle.py` y la segunda deteccion redundante de cierres de MeLi sin cambiar decisiones, persistencia, API ni efectos externos.
+**Goal:** Eliminar las reexportaciones muertas de `app/cycle.py` sin cambiar decisiones, persistencia, API ni efectos externos. En MeLi se confirmo que la segunda deteccion de cierres NO es redundante para el borde `mapa=None` (una `incluir_publicacion` abierta del mismo item pasa a `obsoleta` por anti-ping-pong cuando el item cierra `aplicada_observada` en el ciclo); se conserva y se blinda con una prueba de regresion en lugar de eliminarla.
 
-**Architecture:** `app/cycle.py` conserva su orquestacion y su API publica documentada; los simbolos privados se consumen desde sus modulos duenos. `evaluar_meli_ads` calcula los cierres una vez y reutiliza ese resultado, mientras la entrada efectiva con cierres del ciclo sigue gobernando las aperturas y cooldowns.
+**Architecture:** `app/cycle.py` conserva su orquestacion y su API publica documentada; los simbolos privados se consumen desde sus modulos duenos. `evaluar_meli_ads` conserva sus dos pasadas de `detectar_cierres`: la primera calcula los cierres de la foto y la segunda, sobre la entrada efectiva con esos cierres del ciclo, los reutiliza para gobernar aperturas, cooldowns y anti-ping-pong. La segunda pasada es load-bearing para el borde de mapa ausente y se conserva.
 
 **Tech Stack:** Python 3.12, AST de la biblioteca estandar, pytest, PostgreSQL 16 desechable para las pruebas que lo exigen, Ruff, pre-commit, JavaScript/HTML del tablero de auditoria.
 
@@ -18,7 +18,7 @@ Base exacta: `origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c`.
 - De esos 70, 53 son privados y 17 publicos. `lee_goals` es el unico de los 70 con llamadores productivos directos: tres. Ademas, el helper de verificacion `.cursor/skills/verify-orbit/helpers/orbit-verify` lo importa de forma perezosa dentro de `_sembrar_productos` (`cmd_launch` lo invoca siempre); tambien debe migrarse. El objetivo medido es eliminar 54 reexportaciones: las 53 privadas y `lee_goals`.
 - Se conservan las reexportaciones publicas documentadas: `SinPerfilAplicar`, `pendiente_bid`, `MOTIVO_PRODUCTO_SIN_EVIDENCIA` y las constantes `MOTIVO_*`.
 - Once archivos de pruebas consumen los simbolos que se migraran; las referencias privadas que pertenecen realmente a `app/cycle.py`, como `_compromete_tx3`, `_abre_heartbeat` o `_inserta_decisiones`, no cambian.
-- En `app/meli_ads/politica.py:919`, la segunda llamada a `detectar_cierres` se ejecuto 9 veces durante 101 evaluaciones instrumentadas y produjo 0 diferencias. Las dos suites dirigidas dieron `80 passed`.
+- En `app/meli_ads/politica.py:919`, la segunda llamada a `detectar_cierres` se ejecuto 9 veces durante 101 evaluaciones instrumentadas y produjo 0 diferencias; esa medicion no cubrio el borde `mapa=None`. Medido contra la base: con propuestas abiertas id 21 (`pausar_fuga_30d`, cierra `aplicada_observada` por anuncio `idle`) e id 22 (`incluir_publicacion`) sobre `MLM1`, la primera pasada solo cierra la 21; la segunda pasada, con los cierres del ciclo, cierra la 22 como `obsoleta` (`condicion_ya_no_se_cumple`, via `anti_ping_pong`). La segunda deteccion NO es redundante en ese borde. Las dos suites dirigidas dieron `80 passed`.
 
 ## Global Constraints
 
@@ -29,7 +29,7 @@ Base exacta: `origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c`.
 - No anadir dependencias ni nuevos modulos, wrappers, dispatchers o contextos para desplazar la complejidad.
 - No subir techos ni cambiar `ALLOWLIST_TAMANO` o `ALLOWLIST_TAMANO_TECHO`; este refactor adelgaza archivos y no altera su presupuesto.
 - Python 3.12, Ruff `line-length=100`, espanol sin acentos en codigo y comentarios. No borrar pruebas ni relajar expectativas para obtener verde.
-- Cada prueba nueva debe fallar primero contra el codigo anterior por la razon prevista y pasar despues del cambio.
+- Cada prueba nueva debe fallar primero contra el codigo anterior por la razon prevista y pasar despues del cambio. Excepcion Task 2: es un candado de comportamiento que pasa en la base y cuyo rojo se demuestra contra el cambio propuesto (quitar la segunda deteccion), que queda descartado.
 - Despues de modificar codigo, ejecutar `graphify update .`; revisar los artefactos generados y no commitear ruido.
 - Cada task termina con sus comprobaciones en verde y un commit propio. La revision de codigo la realiza un modelo distinto al implementador.
 - La reversa es `git revert` de los commits del PR; no hay estado durable que migrar ni efectos externos que deshacer.
@@ -40,7 +40,7 @@ Base exacta: `origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c`.
 |---|---|---|---|---|---|
 | Imports productivos | Por archivo y simbolo | `ImportError` o coleccion roja: detener; no restaurar la fachada como parche | Un llamador omitido se considera fallo de migracion, no compatibilidad opcional | No cambia modos ni reinicios | Importacion y pruebas de `productos_verifica`, `pantalla_decisiones_producto`, `apply_producto` |
 | Imports y monkeypatches de pruebas | Por atributo y archivo de test | Un doble que ya no intercepta produce fallo visible: migrar el objetivo al modulo dueno | No sustituir dobles por respuestas vacias ni borrar escenarios | Las pruebas de muerte/reinicio conservan sus entradas | Los 11 archivos de tests listados en Task 1 |
-| Evaluacion pura MeLi | Por `Entrada` y `Evaluacion` completa | Si la salida cambia o una dependencia oculta exige la segunda llamada, detener y conservar el codigo anterior | Datos ausentes siguen `None`; no se inventan cierres | La entrada efectiva conserva cooldown y anti-ping-pong del mismo ciclo | `evaluar_meli_ads(entrada)` con una fuga que cierra y una posible inclusion |
+| Evaluacion pura MeLi | Por `Entrada` y `Evaluacion` completa | Si la salida cambia o una dependencia oculta exige la segunda llamada, detener y conservar el codigo anterior | Datos ausentes siguen `None`; no se inventan cierres | La entrada efectiva conserva cooldown y anti-ping-pong del mismo ciclo | `evaluar_meli_ads(entrada)` con fuga id 21 que cierra y `incluir_publicacion` id 22 abierta sobre el mismo item; la 22 debe cerrar `obsoleta` |
 | Grafo y artefactos | Por worktree | Un fallo de `graphify update .` se investiga; no se marca verificado sin resolverlo | Archivos preexistentes no se mezclan con el cambio | Repetir la generacion debe dejar solo artefactos intencionales | `git status --short` y diff final |
 | Cierre completo | Por commit y suite entera | Cualquier fallo detiene el cierre; no se baja el alcance ni se marcan tareas verificadas | PostgreSQL ausente produce skips visibles y no permite cerrar | La reversa es revertir el PR, sin pasos operativos | `python -m pytest -q`, Ruff y pre-commit |
 
@@ -224,26 +224,32 @@ git commit -m "refactor(cycle): consume helpers desde sus modulos duenos"
 
 ---
 
-### Task 2: Detectar los cierres de MeLi una sola vez
+### Task 2: Confirmar y blindar la segunda deteccion de cierres de MeLi
 
 **Files:**
-- Modify: `app/meli_ads/politica.py:900-925`
 - Test: `tests/test_meli_ads_politica.py`
-- Test: `tests/test_meli_ads_campanas.py`
 
 **Interfaces:**
 - Consumes: `detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]` y `evaluar_meli_ads(entrada: Entrada) -> Evaluacion`.
-- Produces: una sola llamada a `detectar_cierres` por `evaluar_meli_ads`; `Evaluacion` conserva exactamente `propuestas`, `cierres`, `bloqueos`, `motivos`, `fecha_corte`, `modo` y `politica`.
+- Produces: `evaluar_meli_ads` sin cambios; una prueba de regresion que fija que la segunda pasada cierra la `incluir_publicacion` del mismo item como `obsoleta` cuando un cierre del ciclo la vuelve `anti_ping_pong`.
 
-- [ ] **Step 1: Agregar la prueba de una sola deteccion y salida identica**
+- [ ] **Step 1: Agregar la prueba de regresion con cierres concretos**
 
-Agregar `from app.meli_ads import politica` a `tests/test_meli_ads_politica.py` y esta prueba, reutilizando los helpers existentes:
+Agregar `from app.meli_ads import politica` a `tests/test_meli_ads_politica.py` y esta prueba, reutilizando los helpers existentes. Fija los cierres que da hoy la base en lugar de compararlos contra otra corrida del mismo codigo:
 
 ```python
-def test_evaluacion_detecta_cierres_una_vez_y_conserva_resultado(monkeypatch):
-    abierta = PropuestaAbierta(
+def test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong(monkeypatch):
+    fuga = PropuestaAbierta(
         id=21,
         tipo="pausar_fuga_30d",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    )
+    inclusion = PropuestaAbierta(
+        id=22,
+        tipo="incluir_publicacion",
         nivel="item",
         entidad_id="MLM1",
         modo="shadow",
@@ -261,9 +267,8 @@ def test_evaluacion_detecta_cierres_una_vez_y_conserva_resultado(monkeypatch):
         anuncios=(anuncio,),
         margenes={"MLM1": Decimal("30")},
         ordenes_90d={"MLM1": 3},
-        abiertas=(abierta,),
+        abiertas=(fuga, inclusion),
     )
-    esperada = evaluar_meli_ads(entrada)
     original = politica.detectar_cierres
     llamadas = 0
 
@@ -273,39 +278,41 @@ def test_evaluacion_detecta_cierres_una_vez_y_conserva_resultado(monkeypatch):
         return original(valor)
 
     monkeypatch.setattr(politica, "detectar_cierres", cuenta)
-    actual = politica.evaluar_meli_ads(entrada)
-    assert actual == esperada
-    assert llamadas == 1
+    evaluacion = politica.evaluar_meli_ads(entrada)
+    cierres = {(c.propuesta_id, c.estado, c.cierre_motivo) for c in evaluacion.cierres}
+    assert cierres == {
+        (21, "aplicada_observada", "anuncio_retirado"),
+        (22, "obsoleta", "condicion_ya_no_se_cumple"),
+    }
+    assert llamadas == 2
 ```
 
-El escenario ejercita una fuga `aplicada_observada` y el bloqueo anti-ping-pong de una posible inclusion en el mismo ciclo.
+El escenario ejercita una fuga `aplicada_observada` (id 21; `idle` es estado retirado) y una `incluir_publicacion` abierta del mismo item (id 22). En la primera pasada la 22 sigue abierta; en la segunda, con el cierre del ciclo de la 21, `_vencida` devuelve `anti_ping_pong` y la 22 cierra como `obsoleta`. Los valores esperados son literales medidos contra la base `origin/master`, no se calculan con el codigo bajo prueba.
 
-- [ ] **Step 2: Ejecutar la prueba contra el codigo anterior**
+- [ ] **Step 2: Ejecutar la prueba contra la base y contra el cambio propuesto**
 
-Run:
+Run contra la base (debe pasar: es un candado de comportamiento):
 
 ```bash
 uv run --frozen --python 3.12 python -m pytest -q \
-  tests/test_meli_ads_politica.py::test_evaluacion_detecta_cierres_una_vez_y_conserva_resultado
+  tests/test_meli_ads_politica.py::test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong
 ```
 
-Expected: `actual == esperada` pasa y `llamadas == 1` falla con `assert 2 == 1`. Esto demuestra que el rojo mide la duplicacion, no un cambio de negocio.
+Expected: PASS, `llamadas == 2` y la 22 `obsoleta`.
 
-- [ ] **Step 3: Reutilizar los cierres ya calculados**
+Para demostrar que la prueba mide la dependencia, aplicar temporalmente la edicion del Step 3 (`cierres = cierres_previos`) y volver a correrla:
 
-En `app/meli_ads/politica.py`, reemplazar:
+Expected: FAIL; `llamadas` queda en 1 y el conjunto de cierres pierde `(22, "obsoleta", ...)`, con la 22 abierta. Revertir esa edicion. Esto demuestra que eliminar la segunda llamada cambia el comportamiento y la regla de la matriz manda conservarla.
+
+- [ ] **Step 3: Conservar la segunda deteccion (no eliminar la llamada)**
+
+No modificar `app/meli_ads/politica.py`. Se conserva:
 
 ```python
 cierres = detectar_cierres(efectiva) if cierres_del_ciclo else cierres_previos
 ```
 
-por:
-
-```python
-cierres = cierres_previos
-```
-
-Mantener intacta `efectiva`: las aperturas siguen usando los cierres del ciclo para cooldown y anti-ping-pong. No extraer otro helper ni crear un dispatcher.
+La segunda pasada es load-bearing para el borde `mapa=None` con una `incluir_publicacion` abierta del mismo item que cierra `aplicada_observada` en el ciclo: la cierra como `obsoleta` (`anti_ping_pong`), tal como agrego `a09beb3a` a proposito. Con `cierres = cierres_previos` esa inclusion quedaria abierta y se rompe el anti-ping-pong del mismo ciclo. No extraer helpers ni dispatchers.
 
 - [ ] **Step 4: Ejecutar la nueva prueba y las dos suites MeLi**
 
@@ -328,13 +335,13 @@ git status --short
 git diff --check
 ```
 
-Expected: el cambio productivo es de una linea; la prueba conserva salida identica y exige una llamada. No commitear artefactos generados accidentalmente.
+Expected: el unico cambio de codigo de este task es la prueba; `app/meli_ads/politica.py` no se toca. No commitear artefactos generados accidentalmente.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/meli_ads/politica.py tests/test_meli_ads_politica.py
-git commit -m "refactor(meli-ads): detecta cierres una vez por evaluacion"
+git add tests/test_meli_ads_politica.py
+git commit -m "test(meli-ads): blinda la segunda deteccion de cierres"
 ```
 
 ---
@@ -370,11 +377,11 @@ En `RESULTADO_FASE5`:
 
 ```javascript
 revision: 3,
-correccion: "Reexportaciones muertas eliminadas en cycle.py y deteccion de cierres MeLi reducida a una llamada por evaluacion; comportamiento conservado y suite completa en verde.",
+correccion: "Reexportaciones muertas eliminadas en cycle.py. En MeLi se confirmo que la segunda deteccion de cierres NO es redundante para el borde mapa=None: una incluir_publicacion abierta cierra obsoleta por anti_ping_pong cuando el item cierra aplicada_observada en el ciclo. Se conservo con la prueba de regresion test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong y sin cambio de comportamiento; suite completa en verde.",
 hallazgos: {},
 ```
 
-Actualizar las evidencias de `Buscar duplicación de helpers y fuentes canónicas` y `Revisar orquestación secuencial innecesaria` con los resultados reales de Tasks 1 y 2. En `RESULTADO_FASE6`, usar `revision: 3` y sustituir el veredicto por:
+Actualizar las evidencias de `Buscar duplicación de helpers y fuentes canónicas` y `Revisar orquestación secuencial innecesaria` con los resultados reales de Tasks 1 y 2. En `Revisar orquestación secuencial innecesaria`, dejar escrito que la segunda deteccion de cierres de MeLi se reviso y se conservo por ser load-bearing en el borde `mapa=None` (agregada en `a09beb3a`), con `test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong` como evidencia. En `RESULTADO_FASE6`, usar `revision: 3` y sustituir el veredicto por:
 
 ```text
 Pasa la barra thermo-nuclear para los cinco modulos revisados: los dos P2 estructurales fueron corregidos y verificados. No aparecieron P0/P1; la suite completa, Ruff y pre-commit estan en verde. Se conserva como seguimiento previo que no hay CI para la suite completa y las notas de despliegue fuera de alcance.
