@@ -1313,7 +1313,7 @@ def test_r1_a1_no_confirmado_avisa_en_corrida_real(tmp_path, monkeypatch):
     """A1: `enviado` de ayer + observacion de hoy distinta -> un aviso
     `no_confirmado` de ese SKU; un `no_confirmado` viejo (goal anterior)
     no calla el nuevo. ERROR_BODY real en `ack`, ausente del texto."""
-    from test_precio_corrida import _cadena, _corre, _price_obs, _RedFalsa
+    from test_precio_corrida import _cadena, _corre, _listing_obs, _price_obs, _RedFalsa
     from test_precio_corrida import _goal as _goal_corrida
 
     from app.precio.cambios import cerrar_por_observacion
@@ -1327,6 +1327,10 @@ def test_r1_a1_no_confirmado_avisa_en_corrida_real(tmp_path, monkeypatch):
         hace31 = _dias_atras(conn, 31)
         hace30 = _dias_atras(conn, 30)
         hace60 = _dias_atras(conn, 60)
+        # PROMOCIONES 01 P2: `no_confirmado` exige una lectura de Listings en la
+        # ventana del cambio; sin ella el envio queda intacto (diseno 11.1).
+        # `our_price` nulo: el precio de lista cae al observado de Pricing.
+        _listing_obs(conn, sku=datos["sku"], dia=hoy)
         # Goal anterior (cerrado) + `no_confirmado` viejo del mismo listing
         # (se cierra en la semilla: un solo cambio abierto por listing).
         _goal_corrida(conn, lid, platform="amazon_mx", mode="live", desde=hace60, hasta=hace31)

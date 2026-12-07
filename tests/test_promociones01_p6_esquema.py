@@ -28,7 +28,15 @@ REVERSA = RAIZ / "migrations" / "0110_reversa_promociones01_acciones.sql"
 
 pytestmark = pytest.mark.skipif(not pg_disponible(), reason="sin Postgres local")
 
-AHORA = dt.datetime.now(dt.UTC).replace(microsecond=0)
+
+def _ahora(conn) -> dt.datetime:
+    """Reloj de la BD al ejecutar la prueba, nunca el de la importacion.
+
+    La importacion de modulos ocurre al recolectar; en una suite larga un
+    `AHORA` congelado envejece frente al `now()` del trigger de los 5 minutos
+    y el pendiente que la prueba cree de 1 minuto ya es viejo.
+    """
+    return conn.execute("SELECT now()").fetchone()[0].astimezone(dt.UTC).replace(microsecond=0)
 
 
 @pytest.fixture
@@ -62,7 +70,7 @@ def _insertar(conn, **cambios) -> int:
         "ventana_fin": None,
         "acuse": None,
         "motivo": None,
-        "creada_en": AHORA,
+        "creada_en": _ahora(conn),
         "sellada_en": None,
     }
     if cambios.get("accion") == "salir" and "precio_pedido" not in cambios:
@@ -190,24 +198,24 @@ def test_moneda_de_la_plataforma(base):
         platform="amazon_us",
         externo="SKU-1",
         precio_pedido_currency="USD",
-        ventana_inicio=AHORA + dt.timedelta(days=1),
-        ventana_fin=AHORA + dt.timedelta(days=2),
+        ventana_inicio=_ahora(base) + dt.timedelta(days=1),
+        ventana_fin=_ahora(base) + dt.timedelta(days=2),
     )
 
 
 def test_ventana_de_p7_ambas_o_ninguna_y_en_orden(base):
     with pytest.raises(psycopg.errors.CheckViolation, match="ventana_pareja"):
-        _insertar(base, ventana_inicio=AHORA)
+        _insertar(base, ventana_inicio=_ahora(base))
     with pytest.raises(psycopg.errors.CheckViolation, match="ventana_orden"):
         _insertar(
             base,
-            ventana_inicio=AHORA + dt.timedelta(days=2),
-            ventana_fin=AHORA + dt.timedelta(days=1),
+            ventana_inicio=_ahora(base) + dt.timedelta(days=2),
+            ventana_fin=_ahora(base) + dt.timedelta(days=1),
         )
     _insertar(
         base,
-        ventana_inicio=AHORA + dt.timedelta(days=1),
-        ventana_fin=AHORA + dt.timedelta(days=2),
+        ventana_inicio=_ahora(base) + dt.timedelta(days=1),
+        ventana_fin=_ahora(base) + dt.timedelta(days=2),
     )
 
 
@@ -216,7 +224,7 @@ def test_progresion_de_estados_y_roles(base):
     base.execute(
         "UPDATE promo_accion SET estado = 'aceptada', acuse = '{\"ok\": true}'::jsonb,"
         " sellada_en = %s WHERE id = %s",
-        (AHORA, pid),
+        (_ahora(base), pid),
     )
     assert base.execute("SELECT estado FROM promo_accion WHERE id = %s", (pid,)).fetchone()[0] == (
         "aceptada"
@@ -224,7 +232,7 @@ def test_progresion_de_estados_y_roles(base):
     # Lectura por observacion: app_ingest (aqui superusuario) cierra.
     base.execute(
         "UPDATE promo_accion SET estado = 'observada_activa', sellada_en = %s WHERE id = %s",
-        (AHORA, pid),
+        (_ahora(base), pid),
     )
     # Terminal: no se toca ni con un UPDATE que solo cambie el motivo.
     with pytest.raises(psycopg.errors.RestrictViolation, match="terminal"):
@@ -242,7 +250,7 @@ def test_superada_solo_desde_efectiva(base):
     base.execute(
         "UPDATE promo_accion SET estado = 'aceptada', acuse = '{\"ok\": true}'::jsonb,"
         " sellada_en = %s WHERE id = %s",
-        (AHORA, pid),
+        (_ahora(base), pid),
     )
     base.execute("UPDATE promo_accion SET estado = 'superada' WHERE id = %s", (pid,))
     assert (
@@ -260,8 +268,9 @@ def test_identidad_y_precio_inmutables(base):
 
 
 def test_huerfana_solo_despues_de_cinco_minutos(base):
-    nueva = _insertar(base, externo="MLM-NUEVA", creada_en=AHORA - dt.timedelta(minutes=1))
-    vieja = _insertar(base, externo="MLM-VIEJA", creada_en=AHORA - dt.timedelta(minutes=6))
+    ahora = _ahora(base)
+    nueva = _insertar(base, externo="MLM-NUEVA", creada_en=ahora - dt.timedelta(minutes=1))
+    vieja = _insertar(base, externo="MLM-VIEJA", creada_en=ahora - dt.timedelta(minutes=6))
     with pytest.raises(psycopg.errors.CheckViolation, match="< 5 minutos"):
         base.execute(
             "UPDATE promo_accion SET estado = 'terminada_sin_observar' WHERE id = %s", (nueva,)
@@ -279,7 +288,7 @@ def test_dos_indices_unicos(base):
     base.execute(
         "UPDATE promo_accion SET estado = 'aceptada', acuse = '{}'::jsonb, sellada_en = %s"
         " WHERE externo = 'MLM-B'",
-        (AHORA,),
+        (_ahora(base),),
     )
     with pytest.raises(psycopg.errors.UniqueViolation):
         _insertar(base, externo="MLM-B")  # indice 2: doble Aplicar
@@ -300,7 +309,7 @@ def test_app_ingest_no_sella_el_acuse_pero_si_cierra(base):
     base.execute(
         "UPDATE promo_accion SET estado = 'aceptada', acuse = '{}'::jsonb, sellada_en = %s"
         " WHERE id = %s",
-        (AHORA, pid),
+        (_ahora(base), pid),
     )
     base.execute("SET ROLE app_ingest")
     try:
