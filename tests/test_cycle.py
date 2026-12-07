@@ -52,6 +52,7 @@ from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
+from app import cycle_recorrido, cycle_serializacion, cycle_target
 from app.optimizer import bid as bid_mod
 from app.optimizer import cortes
 from app.optimizer import windows as w
@@ -1512,12 +1513,21 @@ def test_sql_del_modulo_parsea_como_postgres():
         cycle_apply,
         cycle_grupos,
         cycle_recorrido,
+        cycle_sombra,
         cycle_target,
         cycle_temporada,
     )
 
     encontrados: dict[str, str] = {}
-    for mod in (ciclo, cycle_target, cycle_recorrido, cycle_grupos, cycle_apply, cycle_temporada):
+    for mod in (
+        ciclo,
+        cycle_target,
+        cycle_recorrido,
+        cycle_grupos,
+        cycle_apply,
+        cycle_sombra,
+        cycle_temporada,
+    ):
         for n, v in vars(mod).items():
             if n.startswith("_SQL_"):
                 encontrados[n] = v
@@ -1539,7 +1549,7 @@ def test_mezcla_evidencias_persistidas_acepta_destino_tupla_sin_base():
     tiene append), sin depender de ningun assert isinstance."""
     import contextlib
 
-    from app import cycle
+    from app import cycle_apply
 
     class _ConnFalso:
         """Lo minimo que lee _mezcla_evidencias_persistidas: una TX nula y el
@@ -1567,7 +1577,7 @@ def test_mezcla_evidencias_persistidas_acepta_destino_tupla_sin_base():
     cuerpo = {
         "apply": {"revalidaciones_economicas": ({"decision_id": 7, "resultado": "califica"},)}
     }
-    cycle._mezcla_evidencias_persistidas(_ConnFalso(), 1, cuerpo)
+    cycle_apply._mezcla_evidencias_persistidas(_ConnFalso(), 1, cuerpo)
 
     entradas = cuerpo["apply"]["revalidaciones_economicas"]
     assert [e["decision_id"] for e in entradas] == [7, 8]
@@ -1638,7 +1648,7 @@ def test_goal_json_congela_floor_ceiling_efectivos():
         enabled=True,
         mode="shadow",
     )
-    congelado = ciclo._goal_json(goal, "USD")
+    congelado = cycle_serializacion._goal_json(goal, "USD")
     assert congelado["bid_floor"] == "0.10"
     assert congelado["bid_ceiling"] == "2.50"
 
@@ -1665,7 +1675,7 @@ def test_goal_json_congela_defaults_mxn_1_y_45():
         enabled=True,
         mode="shadow",
     )
-    congelado = ciclo._goal_json(goal, "MXN")
+    congelado = cycle_serializacion._goal_json(goal, "MXN")
     assert congelado["bid_floor"] == "1.00"
     assert congelado["bid_ceiling"] == "45.00"
 
@@ -3172,7 +3182,7 @@ def _corre_decisora_niveles(monkeypatch, caso: CasoHoja, tick=lambda: None):
     )
     contadores = ciclo._Contadores()
     pendientes: list = []
-    ciclo._procesa_decisora(
+    cycle_recorrido._procesa_decisora(
         object(),
         fila=(4925, 3927, 3926, caso.bid.valor, "USD", "ENABLED", None, "ENABLED", "ENABLED"),
         platform="amazon_us",
@@ -3189,7 +3199,9 @@ def _corre_decisora_niveles(monkeypatch, caso: CasoHoja, tick=lambda: None):
         inertes=set(),
         margen_plataforma=None,
         snapshot_margen={},
-        familias_ciclo=ciclo._FamiliasCiclo({}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}),
+        familias_ciclo=cycle_target._FamiliasCiclo(
+            {}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}
+        ),
         modo_economica="off",
         politica_economica=None,
         economia_live=False,

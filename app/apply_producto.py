@@ -83,7 +83,7 @@ def _termina(conn: psycopg.Connection, queue_id: int, estado: str) -> None:
 def _goals(conn: psycopg.Connection, platform: str):
     """Goals frescos con el mismo lector que el ciclo (import local: el ciclo
     importa apply_cola, que importa este modulo)."""
-    from app.cycle import lee_goals
+    from app.cycle_grupos import lee_goals
 
     campanas = [f[0] for f in conn.execute(_SQL_CAMPANAS, (platform,)).fetchall()]
     return lee_goals(conn, platform, campanas)

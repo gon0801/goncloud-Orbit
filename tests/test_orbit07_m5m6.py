@@ -33,6 +33,7 @@ from test_cycle import (
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
+from app import cycle_recorrido, cycle_target
 from app.lecturas_caso import lee_plataforma
 from app.optimizer.caso import (
     VERSION_ECONOMIA_CAMBIO,
@@ -303,7 +304,7 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
     )
     contadores = ciclo._Contadores()
     pendientes: list = []
-    ciclo._procesa_decisora(
+    cycle_recorrido._procesa_decisora(
         object(),
         fila=(4925, 3927, 3926, caso.bid.valor, "USD", "ENABLED", None, "ENABLED", "ENABLED"),
         platform="amazon_us",
@@ -320,7 +321,9 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
         inertes=set(),
         margen_plataforma=None,
         snapshot_margen={},
-        familias_ciclo=ciclo._FamiliasCiclo({}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}),
+        familias_ciclo=cycle_target._FamiliasCiclo(
+            {}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}
+        ),
         modo_economica="off",
         politica_economica=None,
         economia_live=False,

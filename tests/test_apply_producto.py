@@ -47,6 +47,7 @@ from app import (
     apply_producto,
     cli_productos,
     config_write,
+    cycle_sombra,
     productos_io,
     productos_modo,
 )
@@ -55,7 +56,7 @@ from app import cycle as ciclo
 from app import retiro_anuncios as ra
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
-from app.cycle import lee_goals
+from app.cycle_grupos import lee_goals
 from app.main import app
 from app.optimizer import productos as p
 from app.optimizer.politica import Mover
@@ -269,8 +270,8 @@ def _decision(conn) -> int:
         conn, PLAT, decidido_el=ahora, settings=settings, goals=_goals(conn)
     )
     evaluaciones = tuple(p.resolver_producto(e) for e in entradas)
-    (pendiente,) = ciclo._pendientes_pausa_producto(
-        ciclo._ProductosCiclo(modo_meta="off", modo_pausa="live", evaluaciones=evaluaciones),
+    (pendiente,) = cycle_sombra._pendientes_pausa_producto(
+        cycle_sombra._ProductosCiclo(modo_meta="off", modo_pausa="live", evaluaciones=evaluaciones),
         decided_at=ahora,
     )
     return conn.execute(

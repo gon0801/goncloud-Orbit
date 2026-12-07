@@ -35,7 +35,7 @@ from app.ads.client import AdsApiError, AdsClient, AdsClientError
 from app.ads.config import AdsCredentials
 from app.ads.structure_api import AdsStructureError, perfiles_aceptados
 from app.config_write import SettingsInvalido
-from app.cycle import lee_goals
+from app.cycle_grupos import lee_goals
 from app.db import connect
 from app.optimizer import productos as p
 from app.optimizer.replay import reproduce

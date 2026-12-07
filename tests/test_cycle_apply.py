@@ -85,6 +85,7 @@ from test_cycle import (
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
+from app import cycle_apply
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 
@@ -419,7 +420,7 @@ def _fabrica_real_mock(handler):
 
     def fabrica(conn, **kwargs):
         kwargs["transport"] = httpx.MockTransport(handler)
-        return ciclo._aplicador_real(conn, **kwargs)
+        return cycle_apply._aplicador_real(conn, **kwargs)
 
     return fabrica
 

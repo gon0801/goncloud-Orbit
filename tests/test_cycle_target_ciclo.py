@@ -967,7 +967,7 @@ def test_ancla_grupo_elige_maximo_ciclo_hoja_familiar():
     """A7 B2: el colapso del ancla solo mira previos margen_familia y gana
     el maximo (cycle_id, hoja_id): ciclo nuevo gana a viejo, y el desempate
     por hoja_id es declarado arbitrario (gana la mayor)."""
-    from app import cycle as ciclo
+    from app import cycle_target
 
     hoy = dt.date(2026, 8, 22)
     with _db_temporal("orbit_c5_anclac") as (conn, _c):
@@ -1018,7 +1018,7 @@ def test_ancla_grupo_elige_maximo_ciclo_hoja_familiar():
                 Decimal("25.0"),
             ),
         )
-        familias = ciclo._lee_familias_ciclo(
+        familias = cycle_target._lee_familias_ciclo(
             conn, platform="amazon_us", cycle_id=c3, hoy=hoy, fraccion=None, destino=None
         )
         # DISTINCT ON toma la ultima por hoja: kw1 trae (25.0, plataforma)
@@ -1030,7 +1030,7 @@ def test_ancla_grupo_elige_maximo_ciclo_hoja_familiar():
             " WHERE cycle_id = %s AND ad_entity_id = %s",
             (Decimal("28.0"), c2, kw1),
         )
-        familias = ciclo._lee_familias_ciclo(
+        familias = cycle_target._lee_familias_ciclo(
             conn, platform="amazon_us", cycle_id=c3, hoy=hoy, fraccion=None, destino=None
         )
         assert familias.anclas_grupo == {ag: Decimal("29.0")}

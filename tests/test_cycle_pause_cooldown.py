@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import cycle
+from app import cycle, cycle_recorrido, cycle_target
 from app.optimizer import bid, goals, windows
 from app.optimizer.caso import (
     BidVigente,
@@ -150,7 +150,7 @@ def _corre_hoja(
     )
     contadores = cycle._Contadores()
     pendientes = []
-    cycle._procesa_decisora(
+    cycle_recorrido._procesa_decisora(
         object(),
         fila=(4925, 3927, 3926, Decimal("1"), "USD", estado, None, "ENABLED", "ENABLED"),
         platform="amazon_us",
@@ -167,7 +167,9 @@ def _corre_hoja(
         inertes={4925} if inerte else set(),
         margen_plataforma=None,
         snapshot_margen={},
-        familias_ciclo=cycle._FamiliasCiclo({}, {}, {}, {}, {}, None, AHORA.date(), None, {}),
+        familias_ciclo=cycle_target._FamiliasCiclo(
+            {}, {}, {}, {}, {}, None, AHORA.date(), None, {}
+        ),
         modo_economica="live" if econ else "off",
         politica_economica=bid.POLITICA_PAUSE_ECONOMICA_V2 if econ else None,
         economia_live=False,

@@ -2491,6 +2491,28 @@ def test_ciclo_no_importa_eras():
         assert _importa_eras(APP / nombre) == [], nombre
 
 
+def test_cycle_no_reexporta_simbolos_fuera_de_su_api_publica():
+    ruta = APP / "cycle.py"
+    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+    usados = {nodo.id for nodo in ast.walk(arbol) if isinstance(nodo, ast.Name)}
+    publicos = {"SinPerfilAplicar", "pendiente_bid", "MOTIVO_PRODUCTO_SIN_EVIDENCIA"}
+    sobrantes: list[str] = []
+    for nodo in arbol.body:
+        if not isinstance(nodo, ast.ImportFrom):
+            continue
+        if not nodo.module or not nodo.module.startswith("app.cycle_"):
+            continue
+        for alias in nodo.names:
+            nombre = alias.asname or alias.name
+            es_publico = nombre.startswith("MOTIVO_") or nombre in publicos
+            if nombre not in usados and not es_publico:
+                sobrantes.append(f"{nodo.module}.{nombre}")
+    assert not sobrantes, (
+        "cycle.py debe importar privados solo cuando los usa; los demas se "
+        f"consumen desde su modulo dueno: {sorted(sobrantes)}"
+    )
+
+
 def test_candado_eras_caza_import_sembrado(tmp_path):
     """M.3: el detector muerde: un import de eras en cycle sale listado."""
     sembrado = tmp_path / "cycle.py"
