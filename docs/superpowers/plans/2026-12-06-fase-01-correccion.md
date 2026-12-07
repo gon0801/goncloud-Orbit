@@ -55,13 +55,13 @@ Los conteos por bloque suman exactamente los 85 fallos: 11 + 43 + 3 + 2 + 9 + 4 
 ### Task 1: Restaurar un punto legal de esquema para los 11 fallos de rollback
 
 **Files:**
-- Modify: `tests/test_despliegue_motor.py:351-399` (fixture `banco`)
-- Modify solo si el punto legal sigue fallando: `tools/despliegue/rollback.sh`, `tools/despliegue/desplegar.sh`
+- Modify: `tests/test_despliegue_motor.py:1-17` (docstring), `tests/test_despliegue_motor.py:278-297` (receta Fm en `_crea_repo`), `tests/test_despliegue_motor.py:351-399` (fixture `banco`)
+- Modify solo si la receta ya esta en `ok` y un objeto real no revierte: `tools/despliegue/rollback.sh`
 - Test: `tests/test_despliegue_motor.py`
 
 **Interfaces:**
-- Consumes: `Servidor`, `_inicial(s)`, `Servidor.huella_esquema()`, `tools/despliegue/{desplegar,rollback}.sh`.
-- Produces: una base inicial legal de la receta y la propiedad `_inicial(s) == inicial` despues de cada rollback.
+- Consumes: `Servidor`, `_inicial(s)`, `Servidor.huella_esquema()`, `tools/despliegue/{desplegar,rollback}.sh`, `tests.helpers.pg.migraciones_canonicas`.
+- Produces: un punto legal con base 0001..0075 y receta Fm con todas las canonicas >= 0076, y la propiedad `_inicial(s) == inicial` despues de cada rollback.
 
 **Diagnostico medido:** la foto inicial tiene 4,107 filas de esquema y la final 4,105. La reversa elimina `v_cambio_bid.episodio_id`, `v_cambio_bid.motivo_temporada` y los motivos posteriores del CHECK; el fixture excluye `_temporada01_` pero incluye migraciones posteriores que dependen de ellas.
 
@@ -96,31 +96,56 @@ assert ("v_cambio_bid.episodio_id" in columnas) == (
 
 Run nuevamente el archivo. Expected: el fixture actual falla la precondicion porque contiene las columnas sin la tabla de la migracion 0093.
 
-- [ ] **Step 3: Sustituir el filtro parcial por un prefijo legal**
+- [ ] **Step 3: Fijar un punto legal con el mismo umbral numerico que `migraciones_de`**
 
-Aplicar en `banco` solo el prefijo canonico hasta 0075, como declara el docstring del propio test. No mezclar migraciones posteriores con familias eliminadas:
+`migraciones_de` (`tools/despliegue/comun.sh:194-209`) aplica por umbral numerico todas las migraciones `>= 0076` que trae el SHA. Si la base se corta en 0075 y Fm solo trae `_auto03_`, `_orbit07_`, `_claridad01_` y `_temporada01_`, la receta aplica 0076-0082 y salta a `0092_temporada01_margen_vigente.sql`, que lee `v_ledger_cargo` creada en `0086_arreglos02_cargos.sql:29`; nada trae 0083-0091 y `psql -1` de desplegar revienta. El prefijo 0001..0075 solo es legal si TODO lo posterior viaja en la receta.
+
+Definir `_numero` una sola vez a nivel de modulo y usar el mismo umbral en los dos lados. En `banco`, base cortada por numero:
 
 ```python
 from tests.helpers.pg import migraciones_canonicas
 
+def _numero(ruta: Path) -> int:
+    return int(ruta.name[:4])
+
 for ruta in migraciones_canonicas():
-    if ruta.name > "0075_meli_sku_alias.sql":
+    if _numero(ruta) >= 76:
         break
     conn.execute(ruta.read_text(encoding="utf-8"))
 ```
 
-Eliminar el filtro por nombres `_auto03_`, `_orbit07_`, `_claridad01_` y `_temporada01_`. La receta Fm debe aplicar sus migraciones sobre ese prefijo y la reversa debe devolver exactamente ese estado. No cambiar las expectativas de las 11 pruebas.
+En `_crea_repo`, Fm con el mismo umbral, sin filtrar por familia:
 
-- [ ] **Step 4: Repetir el archivo y comparar la foto completa**
+```python
+reales = {
+    f"migrations/{p.name}": p.read_text(encoding="utf-8")
+    for p in migraciones_canonicas()
+    if _numero(p) >= 76
+}
+```
+
+Eliminar los globs `*_auto03_*`, `*_orbit07_*`, `*_claridad01_*`, `*_temporada01_*` y el filtro por esos nombres en `banco`; asi el umbral de la base y el de la receta coinciden con `migraciones_de` y ninguna migracion se aplica dos veces ni se salta. Antes del cambio, comprobar que cada canonica `>= 0076` trae su `_reversa_` y no trae `BEGIN`/`COMMIT` propio (37 migraciones al medir sobre `aed44bdc`); `migraciones_de` aborta si falta cualquiera de las dos. Actualizar el docstring del archivo: base 0001..0075 y Fm con todas las canonicas `>= 0076`, no las cuatro familias. La reversa debe devolver exactamente ese estado y no se cambian las expectativas de las 11 pruebas.
+
+- [ ] **Step 4: Exigir la receta en `ok` antes de comparar la foto completa**
 
 Run: el comando de Step 1.
 
-Expected: todos los escenarios PASS; cada `_inicial(s) == inicial`, incluidos columnas, constraints, triggers y ACL. Si queda una diferencia, imprimir solo `Counter(inicial) - Counter(despues)` y `Counter(despues) - Counter(inicial)`, corregir el objeto exacto en `rollback.sh` y repetir. No ampliar la receta a produccion ni borrar objetos para forzar igualdad.
+Expected: los 11 escenarios con `motor('Fm') == 'ok'` y despues PASS con `_inicial(s) == inicial`, incluidos columnas, constraints, triggers y ACL.
+
+Orden obligatorio:
+
+1. Si `motor('Fm') != 'ok'`: imprimir `MIGS` y el error de `psql`, corregir el fixture (base o receta) y repetir. Una diferencia causada por el fixture no se corrige en `rollback.sh` ni en `desplegar.sh`.
+2. Solo con la receta en `ok`, si queda una diferencia: imprimir unicamente `Counter(inicial) - Counter(despues)` y `Counter(despues) - Counter(inicial)`, corregir el objeto exacto en `rollback.sh` y repetir.
+3. No ampliar la receta a produccion ni borrar objetos para forzar igualdad.
 
 - [ ] **Step 5: Commit**
 
+Commit del fixture limpio. Agregar `rollback.sh` solo si el Step 4 demostro, con la receta en `ok`, que el defecto real esta en la reversa:
+
 ```bash
-git add tests/test_despliegue_motor.py tools/despliegue/rollback.sh tools/despliegue/desplegar.sh
+git add tests/test_despliegue_motor.py
+# solo si Step 4 demostro un defecto real de la reversa:
+# git add tools/despliegue/rollback.sh
 git commit -m "fix(despliegue): restaura esquema legal y completo tras rollback"
 ```
 
