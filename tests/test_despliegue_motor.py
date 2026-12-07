@@ -1,18 +1,17 @@
 """B.5 de AUTO-03: instalar y deshacer en maquinas desechables con los scripts reales.
 
 Corre `tools/despliegue/{desplegar,checklist,rollback}.sh` y `tools/auto03/sonda.sh` con
-ORBIT_SIMULACION=1 contra una base desechable con la cadena 0001..0075 (sin la 0011 ni las
+ORBIT_SIMULACION=1 contra una base desechable con el prefijo 0001..0075 (sin la 0011 ni las
 reversas, como tests/test_schema_docs.py) y un servidor que es un directorio temporal. `ssh`
 falso corre el comando remoto en local; `docker` falso registra sus argumentos y emula el CLI
 `productos-modo` escribiendo `config_version`; `curl` falso contesta /health. Los cortes son
 `kill -9` de la corrida en el paso nombrado por ORBIT_SIM_CORTE, despues de cambiar estado.
 
 Los escenarios (a)-(n) son los de docs/evidencia/auto-03/plan/modelo-despliegue/modelo.py con
-el mismo repo E -> Gm -> Fm -> F2 (Fm enciende la meta y trae las migraciones de la receta
-(*_auto03_* de AUTO-03, *_orbit07_* de ORBIT 07, *_claridad01_* de CLARIDAD 01 y
-*_temporada01_* de TEMPORADA 01): la de
-prueba y las reales del repo, asi cada bloque nuevo queda cubierto). (o)-(v) son de esta
-prueba.
+el mismo repo E -> Gm -> Fm -> F2 (Fm enciende la meta y trae la receta 0076..0093 con sus
+reversas, mas la de prueba: el delta que la base deja pendiente, con 0083-0090 porque 0092 lee
+v_ledger_cargo y sin la 0091 porque solo toca config, asi cada bloque nuevo queda cubierto).
+(o)-(v) son de esta prueba.
 """
 
 from __future__ import annotations
@@ -35,8 +34,15 @@ from psycopg import sql as pgsql
 from psycopg.conninfo import make_conninfo
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
+from tests.helpers.pg import migraciones_canonicas
+
 ROOT = Path(__file__).resolve().parents[1]
 HERRAMIENTAS = ("bash", "git", "psql", "pg_dump", "flock", "md5sum", "tar")
+
+
+def _numero(ruta: Path) -> int:
+    """Numero de la migracion, el umbral con el que se corta la base y la receta."""
+    return int(ruta.name[:4])
 
 
 def _falta_herramienta() -> str | None:
@@ -53,6 +59,15 @@ pytestmark = pytest.mark.skipif(
 
 LIVE = {"ads_producto_meta_amazon_mx": "live", "ads_producto_meta_amazon_us": "live"}
 SHADOW = {"ads_producto_meta_amazon_mx": "shadow", "ads_producto_meta_amazon_us": "shadow"}
+# La base es el prefijo 0001..0075. Fm trae la receta 0076..0093 con sus reversas,
+# el delta que la base deja pendiente: incluye 0083-0090 porque 0092 lee
+# v_ledger_cargo (0086). La 0091 se omite a proposito: solo toca config y su reversa
+# reintroduce precio_cap_*, un estado que no existe en 0075 y romperia la igualdad
+# tras el rollback. La 0094 en adelante no entra en el delta: la base no la aplica
+# (prefijo legal) y su cadena expone defectos de sonda fuera de este bloque.
+PRIMERA_RECETA = 76
+ULTIMA_RECETA = 93
+OMITIDAS_RECETA = frozenset({91})
 CORTADO = -9
 
 MIGRACION_PRUEBA = """-- sonda-aplicada: SELECT to_regclass('public.auto03_prueba') IS NOT NULL
@@ -277,13 +292,8 @@ def _crea_repo(repo: Path) -> None:
     _commit(repo, "Gm", {})
     reales = {
         f"migrations/{p.name}": p.read_text(encoding="utf-8")
-        for patron in (
-            "*_auto03_*.sql",
-            "*_orbit07_*.sql",
-            "*_claridad01_*.sql",
-            "*_temporada01_*.sql",
-        )
-        for p in (ROOT / "migrations").glob(patron)
+        for p in sorted((ROOT / "migrations").glob("*.sql"))
+        if PRIMERA_RECETA <= _numero(p) <= ULTIMA_RECETA and _numero(p) not in OMITIDAS_RECETA
     }
     _commit(
         repo,
@@ -365,20 +375,22 @@ def banco():
         admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(plantilla)))
         with psycopg.connect(dsn, dbname=plantilla, autocommit=True) as conn:
             conn.execute("SET TIME ZONE 'UTC'")
-            for ruta in sorted((ROOT / "migrations").glob("*.sql")):
-                if any(
-                    x in ruta.name
-                    for x in (
-                        "0011_",
-                        "_reversa_",
-                        "_auto03_",
-                        "_orbit07_",
-                        "_claridad01_",
-                        "_temporada01_",
-                    )
-                ):
-                    continue
+            for ruta in migraciones_canonicas():
+                if _numero(ruta) >= PRIMERA_RECETA:
+                    break
                 conn.execute(ruta.read_text(encoding="utf-8"))
+            columnas = {
+                fila[0]
+                for fila in conn.execute(
+                    "SELECT table_name || '.' || column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = 'v_cambio_bid'"
+                )
+            }
+            assert ("v_cambio_bid.episodio_id" in columnas) == (
+                conn.execute(
+                    "SELECT to_regclass('public.temporada_episodio') IS NOT NULL"
+                ).fetchone()[0]
+            )
             conn.execute(
                 "INSERT INTO config_version (label, settings) VALUES ('b5', %s)",
                 (json.dumps(SHADOW),),

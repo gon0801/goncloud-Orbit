@@ -513,12 +513,19 @@ def _job_en(conn, decision: int, entidad: int, fase: str, *, external_ids=None) 
     return jid
 
 
-def _fila_ledger_abierta(conn, decision: int) -> None:
+def _fila_ledger_abierta(conn, decision: int, identidad: dict | None = None) -> None:
     """Ledger sin sello: la fila de cola applying huerfana del negative.
 
     ARREGLOS 05 B: desde 0095 todo intento de negative nace con la evidencia
     de que su identidad no estaba viva antes del POST (`ausencia_previa`). Sin
-    ella la conciliacion no lo confirma como efecto de Orbit: queda pendiente."""
+    ella la conciliacion no lo confirma como efecto de Orbit: queda pendiente.
+    `identidad` permite sembrar la evidencia de la identidad real de la prueba;
+    por defecto usa la del harness."""
+    evidencia = identidad or {
+        "adGroupId": ORIGEN_GRUPO,
+        "keywordText": TERMINO,
+        "matchType": "NEGATIVE_EXACT",
+    }
     conn.execute(
         "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload, quota_cobrada,"
         " ausencia_previa) VALUES (%s, 1, 'normal', '{}'::jsonb, true, %s)",
@@ -528,11 +535,7 @@ def _fila_ledger_abierta(conn, decision: int) -> None:
                 {
                     "lectura": "/sp/negativeKeywords/list",
                     "plataforma": "amazon_us",
-                    "identidad": {
-                        "adGroupId": ORIGEN_GRUPO,
-                        "keywordText": TERMINO,
-                        "matchType": "NEGATIVE_EXACT",
-                    },
+                    "identidad": evidencia,
                 }
             ),
         ),

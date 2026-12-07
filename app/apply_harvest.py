@@ -430,7 +430,9 @@ def _paso_negative(
     vive uno con esa identidad es adoptado (nunca propio); si hay varios, o el
     unico no se puede atribuir, el job queda pendiente sin escribir."""
     cliente = aplicador._cliente()
-    items = _lista_completa(cliente, _LISTA_NEG)
+    # APPLY.md: el paso `pending` lee el negativeKeywords list del ad group ORIGEN.
+    # Una ambiguedad en otro grupo no puede bloquear esta identidad.
+    items = _lista_completa(cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),))
     evento = evento_de_identidad(
         items,
         id_propio=None,
@@ -537,7 +539,8 @@ def _paso_keyword(
     verifique. Una keyword preexistente unica se adopta (nunca propia)."""
     cliente = aplicador._cliente()
     if not job.external_ids.get("negative_id"):
-        items = _lista_completa(cliente, _LISTA_NEG)
+        # APPLY.md: la fase `negative_created` relee el LIST del ad group ORIGEN.
+        items = _lista_completa(cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),))
         propio = _identidad(items, ctx.grupo_ext, job.search_term)
         if propio is not None:
             procedencia = (

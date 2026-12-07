@@ -21,9 +21,6 @@ from test_apply_harvest import _handler_harvest
 from test_cycle import (
     DECIDED_AT,
     OWNER,
-    SQL86,
-    SQL92,
-    SQL94,
     _config_version,
     _estado,
     _metrica,
@@ -56,15 +53,14 @@ PLATFORM = "amazon_us"
 
 @contextmanager
 def db_f2_0092(prefijo: str):
-    """db_f2 + 0086 + 0092, EN ORDEN como en produccion: el ciclo lee los
-    cargos de v_ledger_cargo (ARREGLOS 02 D) y el margen vigente
-    `margen_vigente_pct` (TEMPORADA 01 I) en TX2 — sin estas migraciones TODO
-    ciclo revienta con UndefinedColumn cogs_vigente. El fixture base vive en
-    test_fabrica_f2 (fuera de este cambio); aqui se completa su cadena."""
+    """db_f2 sobre la cadena canonica completa.
+
+    El template de `tests.helpers.pg` ya trae v_ledger_cargo (0086), el margen
+    vigente (0092) y el sello de TX3 (0094); aplicar esas migraciones otra vez
+    sobre la base canonica revienta con DuplicateTable. Se conserva el nombre
+    porque test_fabrica_f2_visibilidad lo consume.
+    """
     with db_f2(prefijo) as conn:
-        conn.execute(SQL86)
-        conn.execute(SQL92)
-        conn.execute(SQL94)  # 0094 (ARREGLOS 05 A): sello de TX3 y origen del ejecutor
         yield conn
 
 

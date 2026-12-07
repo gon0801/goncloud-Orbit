@@ -1,7 +1,8 @@
 """Banco de pruebas de FABRICA 02 (F2, A.0): fixture unificado + humo.
 
-`ORDEN_F2` = 0001, 0002, 0003, 0004, 0013-0019 + 0038 (A.2: trigger bid-solo
-del goal, sin el cual `harvest_limpia_destino` no persistiría). Reutiliza
+`db_f2` usa la base canonica completa de `tests.helpers.pg` (todas las
+migraciones, sin la 0011 ni las reversas), en vez de una lista de migraciones
+mantenida a mano que omitia dependencias como `temporada_efecto`. Reutiliza
 los helpers de harvest de `tests/test_apply_harvest.py` (`_semilla`,
 `_handler_harvest`, `_aplicador`, `_encola_fila`): NO los duplica. Aporta
 `_semilla_grupo`, un LIST que honra `adGroupIdFilter`/`nextToken` y fallo
@@ -15,14 +16,10 @@ fixture levanta y siembra; un test humo por helper;
 from __future__ import annotations
 
 import json
-import os
-import socket
 from contextlib import contextmanager
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
-import psycopg
 import pytest
 from psycopg.types.json import Json
 from test_apply_harvest import (
@@ -32,7 +29,9 @@ from test_apply_harvest import (
     _handler_harvest,
     _semilla,
 )
-from test_schema import _postgres_obligatorio_ausente, _test_dsn
+from test_schema import _postgres_obligatorio_ausente
+
+from tests.helpers.pg import db_desde_template
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -44,76 +43,20 @@ _skip_db = pytest.mark.skipif(
 # Fixture unificado de F2 (A.0)
 # ---------------------------------------------------------------------------
 
-ORDEN_F2 = (
-    "0001_initial.sql",
-    "0002_apply.sql",
-    "0003_goal_bounds_explicit.sql",
-    "0004_ad_entity_kind_product_ad.sql",
-    "0013_entidad_inerte.sql",
-    "0014_keyword_archivo_manual.sql",
-    "0015_target_margen_plataforma.sql",
-    "0016_target_margen_correcciones.sql",
-    "0017_first_seen_at.sql",
-    "0018_fabrica_campanas.sql",
-    "0019_fabrica_grupo_publicacion_v2.sql",
-    "0038_fabrica_hermanas_biblioteca.sql",
-    # ARREGLOS 01 J: la guarda de estructura lee el acta de listado (0051).
-    "0051_ads_acta_listado.sql",
-    # AUTO-03 F.2: corre_ciclo escribe decision.evaluacion_producto_id (0077,
-    # que tambien amplia ads_report_result de la 0040).
-    "0040_ads_report_result.sql",
-    "0077_auto03_evaluacion_producto.sql",
-    "0042_ads_campaign_proposal.sql",
-    # C.2a: corre_ciclo escribe el freeze del target en TX3 (aunque estos
-    # ciclos de F2 no procesen hojas, la cadena ES la del ciclo en produccion).
-    "0046_target_acos_ciclo.sql",
-    # A7: la mapa A5 cruza familia en TX2.
-    "0047_familias.sql",
-    # A5: el peldano familiar lee v_margen_familia en TX2.
-    "0048_margen_familia.sql",
-    # I.1: _roster_hermanas lee campana_grupo.tipo (regla 9: sin tolerar
-    # columna ausente, el fixture la necesita).
-    "0064_bids02_grupo_tipo.sql",
-    # ORBIT 07 M1: corre_ciclo lee la proteccion de venta reciente en TX2 y la
-    # escribe en TX3. 0081 amplia el CHECK de decision_sin_aplicar, que nace en
-    # 0044/0045.
-    "0044_decision_sin_aplicar.sql",
-    "0045_sin_aplicar_choque_clave.sql",
-    "0081_orbit07_proteccion_venta.sql",
-    # ARREGLOS 05 B: el ledger conserva la evidencia previa al envio y los
-    # caminos de cosecha la escriben (ausencia_previa).
-    "0095_arreglos05_evidencia_previa.sql",
-    # Nada de F2 depende de migraciones 0005-0012 ni 0020-0037 (verificado
-    # por grep en A.2: no mencionan harvest_job/apply_attempt/goals/grupos).
-)
-
 
 @contextmanager
 def db_f2(prefijo: str):
-    """DB temporal con ORDEN_F2; yields conn autocommit (misma maquinaria que
-    `db_fabrica` de test_fabrica_migracion y `_db_temporal` de
-    test_apply_harvest)."""
-    from psycopg import sql as pgsql
+    """DB temporal con el esquema canonico completo; yields conn autocommit.
 
-    dsn = _test_dsn()
-    db = f"{prefijo}_{socket.gethostname().lower()}_{os.getpid()}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
+    Usa el template unico de `tests.helpers.pg` (misma maquinaria que
+    `db_fabrica` y `_db_temporal`), en vez de una lista de migraciones mantenida a
+    mano: los 43 fallos de A.2 salian de un esquema parcial que no traia
+    `temporada_efecto` ni sus dependencias.
+    """
+    with db_desde_template(prefijo, autocommit=True) as (conn, _dsn):
+        # Las invariantes de tiempo del esquema dependen de que la sesion siga en UTC.
         conn.execute("SET TIME ZONE 'UTC'")
-        root = Path(__file__).resolve().parents[1] / "migrations"
-        for nombre in ORDEN_F2:
-            conn.execute((root / nombre).read_text(encoding="utf-8"))
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 ROLES_F2 = (
@@ -223,9 +166,10 @@ def _request_post(path: str, objeto: dict) -> httpx.Request:
 
 @_skip_db
 def test_f2_fixture_levanta_con_maquinaria_de_harvest_y_grupos():
-    """El fixture aplica ORDEN_F2: harvest_job (0001/0002), goals con terna
-    (0003), product_ad (0004), inerte/archivo (0013/0014) y grupo,
-    biblioteca y excepcion (0018) con publicaciones v2 (0019)."""
+    """El fixture usa el esquema canonico completo: harvest_job (0001/0002),
+    goals con terna (0003), product_ad (0004), inerte/archivo (0013/0014) y
+    grupo, biblioteca y excepcion (0018) con publicaciones v2 (0019), ademas
+    de las dependencias que el fixture parcial omitia (0093 temporada_efecto)."""
     with db_f2("orbit_f2_orden") as conn:
         tablas = conn.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_name IN"
@@ -240,7 +184,10 @@ def test_f2_fixture_levanta_con_maquinaria_de_harvest_y_grupos():
             "negative_biblioteca",
             "harvest_excepcion",
         }
-        assert "0019_fabrica_grupo_publicacion_v2.sql" in ORDEN_F2
+        assert (
+            conn.execute("SELECT to_regclass('public.temporada_efecto') IS NOT NULL").fetchone()[0]
+            is True
+        )
 
 
 @_skip_db
