@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.meli_ads import politica
 from app.meli_ads.politica import (
     Anuncio,
     Campana,
@@ -1036,3 +1037,60 @@ def test_stock_ausente_no_caduca_la_inclusion_abierta():
         abiertas=(abierta,),
     )
     assert [c.estado for c in detectar_cierres(con_stock_bajo)] == ["obsoleta"]
+
+
+def test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong(monkeypatch):
+    """La segunda pasada de `detectar_cierres` es load-bearing en el borde `mapa=None`.
+
+    Una fuga (id 21) cierra `aplicada_observada` por anuncio retirado (`idle`) y,
+    con ese cierre del ciclo, la `incluir_publicacion` abierta del mismo item
+    (id 22) cae en `anti_ping_pong` y cierra `obsoleta`.
+    """
+    fuga = PropuestaAbierta(
+        id=21,
+        tipo="pausar_fuga_30d",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    )
+    inclusion = PropuestaAbierta(
+        id=22,
+        tipo="incluir_publicacion",
+        nivel="item",
+        entidad_id="MLM1",
+        modo="shadow",
+        abierta_el=dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    )
+    anuncio = _anuncio(
+        "MLM1",
+        ad_status="idle",
+        catalogo_estado="active",
+        stock=20,
+        dias=_dias(cost="0", ventas="0"),
+    )
+    entrada = _entrada(
+        campanas=(_campana(),),
+        anuncios=(anuncio,),
+        margenes={"MLM1": Decimal("30")},
+        ordenes_90d={"MLM1": 3},
+        abiertas=(fuga, inclusion),
+        mapa=None,
+        mapa_disponible=True,
+    )
+    original = politica.detectar_cierres
+    llamadas = 0
+
+    def cuenta(valor):
+        nonlocal llamadas
+        llamadas += 1
+        return original(valor)
+
+    monkeypatch.setattr(politica, "detectar_cierres", cuenta)
+    evaluacion = politica.evaluar_meli_ads(entrada)
+    cierres = {(c.propuesta_id, c.estado, c.cierre_motivo) for c in evaluacion.cierres}
+    assert cierres == {
+        (21, "aplicada_observada", "anuncio_retirado"),
+        (22, "obsoleta", "condicion_ya_no_se_cumple"),
+    }
+    assert llamadas == 2
