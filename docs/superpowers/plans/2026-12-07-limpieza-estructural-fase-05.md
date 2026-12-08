@@ -406,3 +406,12 @@ git commit -m "docs(plan): registra el cierre de la limpieza estructural fase 5"
 ```
 
 No desplegar. La integracion sigue el flujo normal de PR a `master`; cualquier P2 nuevo queda anotado y solo un P0/P1 real impide el merge conforme a `AGENTS.md`.
+
+## Cierre de ejecucion
+
+- Task 1: candado de reexportaciones en verde; 54 reexportaciones eliminadas (53 privadas y `lee_goals`) y llamadores migrados, incluido `.cursor/skills/verify-orbit/helpers/orbit-verify`. Con `app/cycle.py` de la base el candado falla con esos 54 nombres; en el HEAD `17f7bf77` pasa con 0 sobrantes y `git grep 'from app.cycle import lee_goals'` queda vacio.
+- Task 2: segunda deteccion de cierres de MeLi confirmada load-bearing en el borde `mapa=None` y conservada; `test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong` en verde (falla con `cierres = cierres_previos` y vuelve a pasar al revertir). Suites MeLi: 81 passed.
+- Compuertas sobre `17f7bf77`: `python -m pytest -q -rs` -> `7685 passed, 1 warning in 1243.91s (0:20:43)`, 0 FAILED y 0 SKIPPED con PostgreSQL 16 desechable (109 migraciones canonicas, 111 tablas base); `ruff check` y `ruff format --check` en verde; `pre-commit run --all-files` (gitleaks y conflictos) en verde.
+- Veredicto Fase 5: reexportaciones muertas eliminadas en `app/cycle.py`; la doble deteccion de cierres MeLi se reviso y se conservo por ser load-bearing en el borde `mapa=None`, con prueba de regresion; comportamiento conservado.
+- Evidencia detallada medida: [`docs/evidencia/limpieza-estructural-fase-05/cierre.md`](../../evidencia/limpieza-estructural-fase-05/cierre.md).
+- Alcance: cero despliegue, cero escrituras externas y cero cambios a `ALLOWLIST_TAMANO` / `ALLOWLIST_TAMANO_TECHO`. `docs/auditoria-orbit.html` es externo al repo y no existe en la maquina de verificacion; no se creo ni modifico.
