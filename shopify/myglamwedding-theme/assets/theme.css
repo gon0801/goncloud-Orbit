@@ -1344,7 +1344,7 @@ img { max-width: 100%; height: auto; display: block; }
 .cart-qty button { width: 44px; height: 44px; background: transparent; border: 0; font-size: 20px; color: var(--black); }
 .cart-qty button:hover { background: var(--ivory); }
 .cd-foot { align-items: center; gap: 12px; }
-.cd-rm { text-decoration: underline; text-underline-offset: 3px; justify-content: center; min-width: 44px; }
+.cd-rm { color: #6f675d; text-decoration: underline; text-underline-offset: 3px; justify-content: center; min-width: 44px; }
 .cart-summary { margin-top: 32px; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .cart-totals { margin: 0; min-width: min(100%, 340px); }
 .cart-totals__row { display: flex; justify-content: space-between; gap: 32px; padding: 6px 0; font-size: 16px; }

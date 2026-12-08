@@ -27,6 +27,10 @@
             <div class="cd-name">{{ item.product.title }}</div>
             <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div>
           </div>
+          {%- capture line_orphan -%}{% render 'cart-orphan', only_key: item.key %}{%- endcapture -%}
+          {%- if line_orphan != blank -%}
+            <button class="cd-rm" type="button" data-cart-remove="{{ item.key }}" aria-label="Quitar {{ item.product.title }}">quitar</button>
+          {%- endif -%}
         </div>
         {%- else -%}
         <div class="cd-line" data-line-key="{{ item.key }}" data-placa-main="{{ item.properties['_placa'] }}">

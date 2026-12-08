@@ -39,3 +39,12 @@ Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un c
 8. Filtros: panel lateral en escritorio (envía al cambiar) y panel modal en móvil con «Aplicar filtros». Chips conservan `sort_by`; los enlaces de orden conservan los filtros.
 9. Se unificó la promesa de envío en `snippets/shipping-promise.liquid`; se retiraron el «todo México» de la ficha, la fila de entrega por defecto y la celda «Envío» de la franja de confianza, que repetían un texto distinto.
 10. LCP/FCP de laboratorio no se reportan: este navegador sin pantalla no entrega pintura fiable. CLS = 0 en base y preview; sin 404 ni recursos duplicados nuevos.
+
+## Correcciones de la revisión (placa, carrito, WhatsApp)
+
+- La personalización de placa genera un código nuevo después de cada agregado correcto (antes, dos estuches seguidos compartían código y solo se cobraba una placa). El carrito bloquea el pago si, por cada código, los cargos de placa no igualan a los estuches. Probado con fixtures: dos estuches con placa (pasa), quitar uno (pasa), mismo código con un solo cargo (bloquea).
+- La placa huérfana ahora tiene «quitar» en la página y en el cajón. El quitar de la página usa `CSS.escape` y avisa si falla la llamada.
+- Texto de WhatsApp unificado a «Atención por WhatsApp, lun–sáb 9:00–19:00 (CDMX)»; `grep` de «24/7» y «asistente» en todo el tema: 0 resultados.
+- **Seguimiento (función de Shopify):** el bloqueo de placa huérfana es solo de pantalla; entrar directo a `/checkout` con una placa huérfana no se bloquea sin una función de Shopify (validación de carrito).
+- **Seguimiento:** el recuento de `/collections/all` con filtros activos puede quedar +1 si la placa entra en el conjunto (P2).
+- axe en 360/390/1440 con fixtures de página y cajón: 0 violaciones.

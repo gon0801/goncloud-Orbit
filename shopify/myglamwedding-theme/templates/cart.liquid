@@ -15,7 +15,10 @@
           <div></div>
           <div class="cd-meta"><div class="cd-name">{{ item.product.title }}</div>
             <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div></div>
-          <span></span>
+          {%- capture line_orphan -%}{% render 'cart-orphan', only_key: item.key %}{%- endcapture -%}
+          {%- if line_orphan != blank -%}
+            <a class="cd-rm" href="{{ item.url_to_remove }}" aria-label="Quitar {{ item.product.title }}">quitar</a>
+          {%- else -%}<span></span>{%- endif -%}
         </div>
         {%- else -%}
         <div class="cd-line cart-line" data-placa-main="{{ item.properties['_placa'] }}">
@@ -52,6 +55,7 @@
         {%- if orphan_addon != blank -%}
           <p class="cart-orphan" role="alert">La placa necesita un estuche compatible. Quita la placa o vuelve a elegir el estuche.</p>
         {%- endif -%}
+        <p class="cart-orphan" role="alert" data-cart-rm-error hidden>No se pudo quitar la pieza. Inténtalo de nuevo.</p>
         <div class="cart-actions">
           <button type="submit" name="checkout" class="cta cta-primary cta-inline cart-checkout"{% if orphan_addon != blank %} disabled{% endif %}>Ir a pagar</button>
           <button type="submit" name="update" class="cta cta-ghost cta-inline">Actualizar</button>
@@ -66,7 +70,7 @@
           f.querySelectorAll('[data-placa-main]').forEach(function (m) {
             var ref = m.getAttribute('data-placa-main'); if (!ref) return;
             var q = m.querySelector('input[type=number]');
-            var a = f.querySelector('[data-placa-addon="' + ref + '"]');
+            var a = f.querySelector('[data-placa-addon="' + CSS.escape(ref) + '"]');
             if (!q || !a) return;
             var key = a.getAttribute('data-key');
             var h = document.createElement('input'); h.type = 'hidden'; h.name = 'updates[' + key + ']'; h.value = q.value; f.appendChild(h);
@@ -78,8 +82,9 @@
             e.preventDefault();
             var key = new URL(a.href, location.href).searchParams.get('id');
             var u = {}; u[key] = 0;
-            var ad = f.querySelector('[data-placa-addon="' + ref + '"]'); if (ad) u[ad.getAttribute('data-key')] = 0;
-            fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates: u }) }).then(function () { location.reload(); });
+            var ad = f.querySelector('[data-placa-addon="' + CSS.escape(ref) + '"]'); if (ad) u[ad.getAttribute('data-key')] = 0;
+            fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates: u }) }).then(function (r) { if (!r.ok) throw new Error('update ' + r.status); location.reload(); })
+              .catch(function () { var er = f.querySelector('[data-cart-rm-error]'); if (er) er.hidden = false; });
           });
         });
       })();
