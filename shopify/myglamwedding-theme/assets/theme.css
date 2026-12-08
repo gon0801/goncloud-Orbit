@@ -14,7 +14,7 @@
   --sage-deep: #527773;  /* antes #5F8A85: 3.8:1 -> 4.5:1+ sobre blanco y marfil */
   --sage-btn:  #537E79;  /* fondo de botón con texto blanco (antes --sage #7BA5A0: 2.7:1 -> 4.5:1) */
   --sage-btn-hover: #46706B;
-  --gray:      #6B6B6B;
+  --gray:      #626262;  /* 4.74:1 sobre lino, 5.56:1 sobre marfil (antes #6B6B6B: 4.14:1 sobre lino) */
   --muted:     #776F63;  /* texto atenuado (migas, etiquetas): antes #B8B2AA 1.9:1 -> 4.5:1+ */
   --disabled:  #B8B2AA;  /* fondo de botones deshabilitados (el gris claro de siempre) */
   --separator: #F0EDE8;
@@ -29,8 +29,8 @@ body {
   background: var(--white);
   color: var(--black);
   font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; text-decoration: none; }
@@ -1154,4 +1154,76 @@ img { max-width: 100%; height: auto; display: block; }
   position: static; width: auto; height: auto; margin: 12px 0 0; padding: 10px 14px; overflow: visible; clip: auto;
   background: var(--black); color: var(--white);
   font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 500;
+}
+
+
+/* ============================================================
+   Premium 2026-12 · Tarea 1 — escala, foco y controles
+   Sin versalitas ni tracking en texto de interfaz; botones 13–14 px;
+   controles de 44 px y 48 px solo en .cta-buy.
+   ============================================================ */
+:root { --error: #A43B35; }
+:focus-visible { outline: 2px solid var(--sage-deep); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.skip-to-content, .toast, .cart-btn, .cd-rm, .cd-sub span, .cl-clear, .cl-count, .cl-sort-btn,
+.cl-pagination, .mnav-title, .cl-apply:focus, .hm-news-form button, .drow dt, .ft-bot,
+.hm-strip-inner, .hm-cat-count, .hm-hero-meta, .cl-fg-h, .cl-tag, .gallery .shot figcaption,
+.hm-look-cell figcaption, .placa-sub, .placa-field label {
+  text-transform: none; letter-spacing: normal; font-variant: normal;
+}
+.tag, .about-tag, .cat, .vlabel, .nav a, .ft-h, .crumb, .trust-k { text-transform: none; letter-spacing: normal; font-size: 13px; }
+.crumb { font-size: 13px; }
+.nav a, .cart-btn, .cd-rm, .cl-clear, .cl-sort-btn, .cl-pagination a, .cl-pagination span, .mnav-title, .drow dt,
+.hm-strip-inner, .hm-cat-count, .hm-hero-meta, .cl-fg-h, .cl-count, .ft-bot, .cd-sub span, .toast, .hm-news-form button,
+.placa-sub, .placa-field label { font-size: 13px; }
+.cl-tag, .gallery .shot figcaption, .hm-look-cell figcaption, .stickyM-prices em, .price-usd, .cl-card-prices .price-usd, .rel-price { font-size: 12px; }
+
+.nav a, .cart-btn, .cd-rm, .cl-clear, .cl-sort-btn { display: inline-flex; align-items: center; min-height: 44px; }
+.hd-burger, .mnav-close { width: 44px; height: 44px; }
+.cd-x { width: 44px; height: 44px; font-size: 26px; }
+.qty button { width: 44px; height: 44px; }
+.qty input { width: 48px; height: 44px; font-size: 16px; }
+.vchip { min-height: 44px; font-size: 15px; }
+.cl-pagination a, .cl-pagination span { min-height: 44px; display: inline-flex; align-items: center; }
+.ft-cols a { font-size: 14px; padding: 10px 0; }
+.ft-bot { font-size: 13px; }
+.logo { font-size: 28px; }
+
+.cta, .cl-apply:focus {
+  min-height: 44px; font-size: 14px; letter-spacing: normal; text-transform: none; font-weight: 600; line-height: 1.2;
+  display: flex; align-items: center; justify-content: center;
+}
+.cta-inline { display: inline-flex; padding: 12px 24px; }
+.cta-buy { min-height: 48px; }
+.stickyM .cta { padding: 12px 24px; }
+
+.hm-hero-title { font-size: clamp(44px, 6vw, 84px); }
+.cl-h1 { font-size: clamp(40px, 11vw, 48px); }
+@media (min-width: 990px) { .cl-h1 { font-size: clamp(48px, 5vw, 64px); } }
+.pname { font-size: 32px; }
+@media (min-width: 881px) { .pname { font-size: 40px; } }
+.hm-h2, .rel-title { font-size: clamp(30px, 4vw, 36px); }
+.pname, .hm-feat-title, .hm-dual-h, .cl-guide-h { text-wrap: balance; }
+.price-mxn, .price-usd, .cl-card-prices, .rel-price, .stickyM-prices, .cd-sub strong, .cd-foot strong { font-variant-numeric: tabular-nums; }
+.mini-trust, .trust-v, .cd-vars, .cd-ship, .cd-foot { font-size: 14px; }
+.vlabel span { font-size: 15px; }
+.about-body { font-size: 18px; }
+.drow dd { font-size: 15px; }
+.ship-promise { margin-top: 18px; font-size: 14px; color: var(--gray); line-height: 1.6; }
+.ship-promise p { margin: 0 0 6px; }
+.ship-promise a { color: var(--sage-deep); text-decoration: underline; text-underline-offset: 3px; }
+.stickyM { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.stickyM[hidden] { display: none; }
+@media (max-width: 880px) {
+  .crumb { font-size: 13px; padding-top: 14px; flex-wrap: wrap; }
+  .hm-strip-inner { font-size: 13px; }
+  .pname { font-size: 32px; }
 }

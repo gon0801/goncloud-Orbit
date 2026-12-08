@@ -1,0 +1,16 @@
+{%- comment -%} Única salida de preparación, transporte y devoluciones. El importe va literal en MXN (nunca con money). {%- endcomment -%}
+{%- assign shipping_mx = settings.shipping_mx_amount | plus: 0 -%}
+<div class="ship-promise">
+  {%- if shipping_mx > 0 -%}
+    <p>{{ settings.shipping_preparation }}. Envío Express: 1–3 días hábiles · ${{ shipping_mx }} MXN en México.</p>
+  {%- else -%}
+    <p>{{ settings.shipping_preparation }}. El costo de envío se confirma antes de pagar.</p>
+  {%- endif -%}
+  {%- assign refund_url = shop.refund_policy.url -%}
+  {%- if refund_url == blank -%}{%- assign refund_url = pages['politica-de-devoluciones'].url -%}{%- endif -%}
+  {%- if refund_url != blank -%}
+    <p><a href="{{ refund_url }}">{{ settings.returns_summary }}</a></p>
+  {%- else -%}
+    <p>{{ settings.returns_summary }}</p>
+  {%- endif -%}
+</div>

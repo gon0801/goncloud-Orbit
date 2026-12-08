@@ -1,5 +1,5 @@
 {% paginate collection.products by 24 %}
-{% render 'breadcrumb', collection: collection %}
+{% render 'breadcrumbs', current_title: collection.title %}
 
 <section class="cl-hero">
   {%- if section.settings.eyebrow != blank or collection.products_count > 0 -%}

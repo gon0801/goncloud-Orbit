@@ -3,7 +3,7 @@
 {%- assign gallery_layout = section.settings.gallery_layout | default: 'vertical' -%}
 {%- assign fallback_visual = product.metafields.display.visual | default: 'hero' -%}
 
-{% render 'breadcrumb', product: product %}
+{%- if product.tags contains 'addon-placa' -%}{% render 'breadcrumbs', current_title: product.title %}{%- else -%}{% render 'breadcrumbs', current_title: product.title, current_collection: collection %}{%- endif -%}
 
 {%- assign selected_group = variant.featured_media.id -%}
 
