@@ -34,7 +34,7 @@ Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un c
 3. La colección Arras tiene 58 productos (el plan suponía 31): se mantiene paginación de 24 y la placa se omite en el bucle. `/collections/all` tiene 59 (con la placa): el recuento descuenta 1 sin filtros activos. Con filtros activos puede quedar +1 si la placa entra en el conjunto (P2).
 4. La placa ya se vincula con la propiedad `_placa` en ambas líneas (`placa.js`); se usa como vínculo y no se añade `_placa_pair_id`.
 5. No hay botón de pago acelerado ni `.shopify-payment-button` en el tema; el bloqueo cubre «Ir a pagar» (página y cajón).
-6. Aclaración «con asistente virtual» no existía en el tema; se añadió junto a WhatsApp (footer, tira, ficha).
+6. WhatsApp unificado como «Atención por WhatsApp, lun–sáb 9:00–19:00 (CDMX)»; se retiraron «24/7» y «asistente virtual».
 7. H1 de ficha de producto: 32 px móvil / 40 px escritorio (títulos largos); el resto de plantillas 40–48 / 48–64.
 8. Filtros: panel lateral en escritorio (envía al cambiar) y panel modal en móvil con «Aplicar filtros». Chips conservan `sort_by`; los enlaces de orden conservan los filtros.
 9. Se unificó la promesa de envío en `snippets/shipping-promise.liquid`; se retiraron el «todo México» de la ficha, la fila de entrega por defecto y la celda «Envío» de la franja de confianza, que repetían un texto distinto.
@@ -48,3 +48,17 @@ Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un c
 - **Seguimiento (función de Shopify):** el bloqueo de placa huérfana es solo de pantalla; entrar directo a `/checkout` con una placa huérfana no se bloquea sin una función de Shopify (validación de carrito).
 - **Seguimiento:** el recuento de `/collections/all` con filtros activos puede quedar +1 si la placa entra en el conjunto (P2).
 - axe en 360/390/1440 con fixtures de página y cajón: 0 violaciones.
+
+## Correcciones posteriores a la revisión de Kimi
+
+- Filtro de precio: la entrada se muestra en MXN y se convierte a centavos al enviar. Fixture de navegador: `1000` terminó como `100000` en `filter.v.price.gte`.
+- Galería: `group` y `group_title` se reinician por imagen; las fotos generales vuelven a quedar con grupo vacío.
+- Variantes con centavos: el formateo conserva dos decimales cuando hacen falta. Fixture de navegador: `$1,488.54` no se redondea a `$1,489`.
+- Drawer: se conserva el foco por `data-line-key` o ID al repintar, sin abrir el panel antes de restaurarlo.
+- «Comprar ahora»: agrega y navega a `/checkout`; los dos botones se bloquean durante el envío para evitar dobles altas.
+- Recuento de `/collections/all`: descuenta la placa cuando entra en los resultados filtrados.
+- Plan y evidencia usan el mismo horario de WhatsApp: `lun–sáb 9:00–19:00 (CDMX)`.
+
+Comprobaciones locales: `node --check` para `theme.js` y `placa.js`, `git diff --check`, JSON válido y `pre-commit` (secretos y conflictos) en los archivos modificados.
+
+**Pendiente de esta pasada:** repetir filtro, galería (52 imágenes visibles de 64), foco y «Comprar ahora» en el preview real. Esta sesión no tiene token ni OAuth de Shopify y el CLI no permite completar login en modo no interactivo. La validación real de placa huérfana en `/checkout` sigue requiriendo una Shopify Function o validación equivalente en servidor; el bloqueo visual del tema no la sustituye.

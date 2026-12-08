@@ -37,11 +37,12 @@
     const currency = shopCurrency();
     const locale = currency === 'USD' ? 'en-US' : 'es-MX';
     const value = (cents || 0) / 100;
+    const hasDecimals = (cents || 0) % 100 !== 0;
     return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: hasDecimals ? 2 : 0,
     }).format(value);
   }
 
@@ -217,7 +218,8 @@
       const current = selectedVariant();
       if (!current || !current.available) { renderButtons(current); return; }
       const fd = new FormData(form);
-      submitBtn && (submitBtn.disabled = true);
+      if (submitBtn) submitBtn.disabled = true;
+      if (buyNowBtn) buyNowBtn.disabled = true;
 
       addToCart(form, fd)
         .then(r => r.json())
@@ -239,13 +241,16 @@
         const current = selectedVariant();
         if (!current || !current.available) { renderButtons(current); return; }
         const fd = new FormData(form);
+        if (submitBtn) submitBtn.disabled = true;
+        if (buyNowBtn) buyNowBtn.disabled = true;
         addToCart(form, fd)
           .then(r => r.json())
           .then(data => {
             if (data.status) { showToast(data.description || 'No se pudo agregar'); return; }
-            refreshCart({ open: true }).catch(() => {});
+            window.location.assign('/checkout');
           })
-          .catch(() => showToast('Error de conexión'));
+          .catch(() => showToast('Error de conexión'))
+          .finally(() => renderButtons(selectedVariant()));
       });
     }
   }
@@ -338,7 +343,7 @@
     const scrim = $('[data-cart-scrim]');
     let lastTrigger = null;
 
-    function open(trigger) {
+    function open(trigger, moveFocus = true) {
       const drawer = getDrawer();
       if (!drawer) return;
       if (trigger !== false) lastTrigger = trigger || document.activeElement;
@@ -346,8 +351,10 @@
       setPanelOpen(drawer, true);
       if (scrim) scrim.classList.add('cd-scrim-on');
       document.documentElement.style.overflow = 'hidden';
-      const first = $('.cd-x', drawer) || $(FOCUSABLE, drawer);
-      if (first) first.focus();
+      if (moveFocus) {
+        const first = $('.cd-x', drawer) || $(FOCUSABLE, drawer);
+        if (first) first.focus();
+      }
     }
     function close(returnFocus) {
       const drawer = getDrawer();
@@ -461,6 +468,10 @@
     return fetch('/?section_id=cart-drawer', { headers: { 'X-Requested-With': 'XMLHttpRequest' }})
       .then(r => { if (!r.ok) throw new Error('section ' + r.status); return r.text(); })
       .then(html => {
+        const active = document.activeElement;
+        const focusKey = active && active.dataset ? active.dataset.lineKey : null;
+        const focusId = active && active.id ? active.id : '';
+        const selectionStart = active && typeof active.selectionStart === 'number' ? active.selectionStart : null;
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
         const next = tmp.querySelector('[data-cart-drawer]');
@@ -468,10 +479,19 @@
         if (!next || !current) throw new Error('section vacía');
         const wasOpen = !!(window.__velaCart && window.__velaCart.isOpen());
         current.replaceWith(next);
+        let restored = null;
+        if (focusKey) restored = next.querySelector(`[data-line-key="${CSS.escape(focusKey)}"]`);
+        if (!restored && focusId) restored = next.querySelector(`#${CSS.escape(focusId)}`);
         updateCartCount();
         if (window.__velaCart) {
           if (open) window.__velaCart.open();
-          else if (wasOpen) window.__velaCart.open(false);
+          else if (wasOpen) window.__velaCart.open(false, !restored);
+        }
+        if (restored) {
+          restored.focus({ preventScroll: true });
+          if (selectionStart !== null && restored.setSelectionRange) {
+            restored.setSelectionRange(selectionStart, selectionStart);
+          }
         }
       })
       .catch(err => {
@@ -625,12 +645,37 @@
     const onMq = () => { if (!mq.matches && panel.classList.contains('is-open')) closePanel(false); };
     if (mq.addEventListener) mq.addEventListener('change', onMq);
 
+    function normalizePriceInputs() {
+      let valid = true;
+      $$('.cl-price-input', form).forEach(input => {
+        const raw = input.value.trim();
+        if (!raw) return;
+        const amount = Number(raw);
+        if (!Number.isFinite(amount) || amount < 0) {
+          input.setCustomValidity('Escribe un precio válido en MXN');
+          valid = false;
+          return;
+        }
+        input.setCustomValidity('');
+        input.value = String(Math.round(amount * 100));
+      });
+      return valid;
+    }
+
     form.addEventListener('change', () => {
       if (mq.matches) return; // en móvil se aplica con el botón
+      if (!normalizePriceInputs()) { form.reportValidity(); return; }
       setBusy();
       form.submit();
     });
-    form.addEventListener('submit', setBusy);
+    form.addEventListener('submit', (event) => {
+      if (!normalizePriceInputs()) {
+        event.preventDefault();
+        form.reportValidity();
+        return;
+      }
+      setBusy();
+    });
     $$('[data-filter-link]').forEach(a => a.addEventListener('click', setBusy));
     window.addEventListener('pageshow', clearBusy); // volver atrás no debe dejar el panel bloqueado
   }

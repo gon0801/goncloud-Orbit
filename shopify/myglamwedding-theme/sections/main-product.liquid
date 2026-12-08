@@ -23,9 +23,9 @@
   {%- if gallery_layout == 'grid' -%}
     <div class="gallery gallery-grid">
       {%- if product.media.size > 0 -%}
-        {%- assign group = '' -%}
-        {%- assign group_title = '' -%}
         {%- for media in product.media -%}
+          {%- assign group = '' -%}
+          {%- assign group_title = '' -%}
           {%- for v in product.variants -%}
             {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
           {%- endfor -%}
@@ -77,9 +77,9 @@
   {%- else -%}
     <div class="gallery gallery-vertical" data-gallery-scroll>
       {%- if product.media.size > 0 -%}
-        {%- assign group = '' -%}
-        {%- assign group_title = '' -%}
         {%- for media in product.media -%}
+          {%- assign group = '' -%}
+          {%- assign group_title = '' -%}
           {%- for v in product.variants -%}
             {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
           {%- endfor -%}

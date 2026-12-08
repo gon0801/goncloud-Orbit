@@ -20,7 +20,13 @@
 {%- endfor -%}
 
 {%- assign total_models = collection.products_count -%}
-{%- if collection.handle == 'all' and active_count == 0 and all_products['personalizacion-placa'].tags contains 'addon-placa' -%}
+{%- assign addon_in_results = false -%}
+{%- for product in collection.products -%}
+  {%- if product.tags contains 'addon-placa' -%}{%- assign addon_in_results = true -%}{%- endif -%}
+{%- endfor -%}
+{%- if collection.handle == 'all' and addon_in_results -%}
+  {%- assign total_models = total_models | minus: 1 -%}
+{%- elsif collection.handle == 'all' and active_count == 0 and all_products['personalizacion-placa'].tags contains 'addon-placa' -%}
   {%- assign total_models = total_models | minus: 1 -%}
 {%- endif -%}
 
@@ -77,10 +83,14 @@
                   </label>
                 {%- endfor -%}
               {%- when 'price_range' -%}
+                {%- assign min_price_display = filter.min_value.value -%}
+                {%- assign max_price_display = filter.max_value.value -%}
+                {%- if min_price_display != blank -%}{%- assign min_price_display = min_price_display | divided_by: 100 -%}{%- endif -%}
+                {%- if max_price_display != blank -%}{%- assign max_price_display = max_price_display | divided_by: 100 -%}{%- endif -%}
                 <div class="cl-price">
-                  <input class="cl-price-input" type="number" aria-label="Precio mínimo" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value }}" placeholder="{{ filter.range_min | money_without_currency }}">
+                  <input class="cl-price-input" type="number" step="0.01" min="0" aria-label="Precio mínimo" name="{{ filter.min_value.param_name }}" value="{{ min_price_display }}" placeholder="{{ filter.range_min | money_without_currency }}">
                   <span aria-hidden="true">—</span>
-                  <input class="cl-price-input" type="number" aria-label="Precio máximo" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value }}" placeholder="{{ filter.range_max | money_without_currency }}">
+                  <input class="cl-price-input" type="number" step="0.01" min="0" aria-label="Precio máximo" name="{{ filter.max_value.param_name }}" value="{{ max_price_display }}" placeholder="{{ filter.range_max | money_without_currency }}">
                 </div>
             {%- endcase -%}
           </div>

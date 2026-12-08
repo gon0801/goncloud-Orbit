@@ -341,7 +341,7 @@ Expected: titular de portada 44 px a 390 px; H1 de plantilla 40–48 px móvil y
 
 - [ ] **Step 4: Corregir footer, metadata y migas de pan**
 
-Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Conservar junto a WhatsApp la aclaración `con asistente virtual`. Añadir en `layout/theme.liquid` (el envío a México y Estados Unidos está confirmado por David el 2026-12-08), solo para la portada y si no existe ya una descripción:
+Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Unificar WhatsApp como `Atención por WhatsApp, lun–sáb 9:00–19:00 (CDMX)`; no añadir `24/7` ni `asistente virtual`. Añadir en `layout/theme.liquid` (el envío a México y Estados Unidos está confirmado por David el 2026-12-08), solo para la portada y si no existe ya una descripción:
 
 ```liquid
 {% if request.page_type == 'index' and page_description == blank %}
