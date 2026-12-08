@@ -1227,3 +1227,30 @@ img { max-width: 100%; height: auto; display: block; }
   .hm-strip-inner { font-size: 13px; }
   .pname { font-size: 32px; }
 }
+
+/* ── Premium 2026-12 · Tarea 2 — portada y colecciones ── */
+.hm-cats-grid--1 { grid-template-columns: minmax(0, 440px); justify-content: center; }
+.hm-cats-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hm-cats-grid--0 { display: none; }
+.hm-strip-inner .hm-strip-ship p { display: inline; margin: 0; }
+.hm-dual-steps { margin: 0 0 22px; padding-left: 1.2em; font-family: var(--serif); font-size: 17px; line-height: 1.6; color: #3C3C3C; max-width: 44ch; }
+.hm-dual-steps li { margin: 0 0 8px; }
+.hm-dual-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.hm-dual-links .about-link { display: inline-flex; align-items: center; min-height: 44px; }
+.lc-wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 36px 100px; }
+.lc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 24px; }
+.lc-card { display: block; }
+.lc-img { background: var(--ivory); aspect-ratio: 4 / 5; margin-bottom: 16px; overflow: hidden; }
+.lc-img img, .lc-img svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lc-name { font-family: var(--serif); font-weight: 400; font-size: 26px; margin: 0 0 6px; }
+.lc-desc { font-family: var(--serif); font-size: 17px; line-height: 1.6; color: #3C3C3C; margin: 0 0 8px; }
+.lc-count { font-size: 14px; color: var(--sage-deep); font-variant-numeric: tabular-nums; }
+.lc-card--soon .lc-img { opacity: .55; }
+.lc-card--soon .lc-count { color: var(--gray); }
+@media (max-width: 880px) {
+  .lc-wrap { padding: 0 18px 60px; }
+  .lc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .hm-cats-grid--2 { grid-template-columns: 1fr; }
+  .hm-cats-grid--1 { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) { .lc-grid { grid-template-columns: 1fr; } }

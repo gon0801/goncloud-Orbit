@@ -1,5 +1,8 @@
-{%- comment -%} Única salida de preparación, transporte y devoluciones. El importe va literal en MXN (nunca con money). {%- endcomment -%}
+{%- comment -%} Params: compact (bool) omite devoluciones. Única salida de preparación, transporte y devoluciones. El importe va literal en MXN (nunca con money). {%- endcomment -%}
 {%- assign shipping_mx = settings.shipping_mx_amount | plus: 0 -%}
+{%- if compact -%}
+  {%- if shipping_mx > 0 -%}{{ settings.shipping_preparation }}. Envío Express: 1–3 días hábiles · ${{ shipping_mx }} MXN en México.{%- else -%}{{ settings.shipping_preparation }}. El costo de envío se confirma antes de pagar.{%- endif -%}
+{%- else -%}
 <div class="ship-promise">
   {%- if shipping_mx > 0 -%}
     <p>{{ settings.shipping_preparation }}. Envío Express: 1–3 días hábiles · ${{ shipping_mx }} MXN en México.</p>
@@ -14,3 +17,4 @@
     <p>{{ settings.returns_summary }}</p>
   {%- endif -%}
 </div>
+{%- endif -%}

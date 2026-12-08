@@ -5,6 +5,7 @@
         <span {{ block.shopify_attributes }}>— {{ block.settings.text }}</span>
       {%- endif -%}
     {%- endfor -%}
+    <span class="hm-strip-ship">— {% render 'shipping-promise', compact: true %}</span>
   </div>
 </div>
 

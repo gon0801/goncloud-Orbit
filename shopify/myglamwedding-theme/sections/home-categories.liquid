@@ -4,13 +4,16 @@
     {%- if section.settings.heading != blank -%}<h2 class="hm-h2">{{ section.settings.heading }}</h2>{%- endif -%}
   </div>
 
-  <div class="hm-cats-grid">
+  {%- comment -%} Una tarjeta solo existe si su colección está asignada y tiene productos: sin hueco ni enlace roto. {%- endcomment -%}
+  {%- assign visible_cards = 0 -%}
+  {%- for block in section.blocks -%}
+    {%- if block.type == 'category' and block.settings.collection != blank and block.settings.collection.products_count > 0 -%}{%- assign visible_cards = visible_cards | plus: 1 -%}{%- endif -%}
+  {%- endfor -%}
+  <div class="hm-cats-grid hm-cats-grid--{{ visible_cards }}">
     {%- for block in section.blocks -%}
-      {%- if block.type == 'category' -%}
-        {%- assign coll = collections[block.settings.collection] -%}
-        {%- assign link = block.settings.link -%}
-        {%- if link == blank and coll != blank -%}{%- assign link = coll.url -%}{%- endif -%}
-        {%- if link == blank -%}{%- assign link = routes.collections_url -%}{%- endif -%}
+      {%- assign coll = block.settings.collection -%}
+      {%- if block.type == 'category' and coll != blank and coll.products_count > 0 -%}
+        {%- assign link = block.settings.link | default: coll.url -%}
         <a class="hm-cat" href="{{ link }}" {{ block.shopify_attributes }}>
           <div class="hm-cat-img">
             {%- if block.settings.image != blank -%}

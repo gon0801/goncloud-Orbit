@@ -33,7 +33,8 @@
           "type": "item",
           "settings": {
             "text": "Envío Express a todo México · 1 a 3 días hábiles"
-          }
+          },
+          "disabled": true
         },
         "b3": {
           "type": "item",
@@ -45,7 +46,7 @@
         "b4": {
           "type": "item",
           "settings": {
-            "text": "Atención 24/7 por WhatsApp · ES & EN"
+            "text": "Atención 24/7 por WhatsApp con asistente virtual · ES & EN"
           }
         }
       },
@@ -66,7 +67,8 @@
             "name": "Arras",
             "count": "",
             "fallback": "hero",
-            "image": "shopify://shop_images/cat-arras.jpg"
+            "image": "shopify://shop_images/cat-arras.jpg",
+            "collection": "arras"
           }
         },
         "c2": {
@@ -93,7 +95,9 @@
         "c2",
         "c3"
       ],
-      "settings": {}
+      "settings": {
+        "heading": "Arras matrimoniales."
+      }
     },
     "featured": {
       "type": "home-featured",
@@ -170,7 +174,11 @@
             "eyebrow": "Para padrinos",
             "heading": "¿Es la primera vez que regalas arras?",
             "body": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos, y la opción de preguntar por WhatsApp si necesitas confirmar algo antes de comprar.",
-            "cta_label": ""
+            "cta_label": "Ver arras ›",
+            "steps": "Acabado: dorado o plateado.\nEstuche: elige el diseño que combine con tu ceremonia.\nFecha de ceremonia: cuenta la preparación y el envío antes de pedir.",
+            "cta_link": "shopify://collections/arras",
+            "cta2_label": "Preguntar por WhatsApp ›",
+            "cta2_link": "https://wa.me/525540841007"
           }
         },
         "d2": {

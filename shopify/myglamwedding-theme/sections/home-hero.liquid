@@ -10,7 +10,7 @@
       {%- endif -%}
       <div class="hm-hero-ctas">
         {%- if section.settings.cta_label != blank -%}
-          <a class="cta cta-primary cta-inline cta-buy" href="{{ section.settings.cta_link | default: routes.collections_url }}">{{ section.settings.cta_label }}</a>
+          <a class="cta cta-primary cta-inline cta-buy" href="{{ section.settings.cta_link | default: routes.all_products_collection_url }}">{{ section.settings.cta_label }}</a>
         {%- endif -%}
         {%- if section.settings.cta_secondary_label != blank -%}
           <a class="about-link" href="{{ section.settings.cta_secondary_link | default: '#significado' }}">{{ section.settings.cta_secondary_label }}</a>

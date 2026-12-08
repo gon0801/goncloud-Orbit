@@ -9,9 +9,20 @@
       {%- if block.settings.body != blank -%}
         <p>{{ block.settings.body }}</p>
       {%- endif -%}
-      {%- if block.settings.cta_label != blank -%}
-        <a class="about-link" href="{{ block.settings.cta_link | default: '#' }}">{{ block.settings.cta_label }}</a>
+      {%- if block.settings.steps != blank -%}
+        <ol class="hm-dual-steps">
+          {%- assign steps = block.settings.steps | newline_to_br | split: '<br />' -%}
+          {%- for step in steps -%}{%- assign step_text = step | strip -%}{%- if step_text != blank -%}<li>{{ step_text }}</li>{%- endif -%}{%- endfor -%}
+        </ol>
       {%- endif -%}
+      <div class="hm-dual-links">
+        {%- if block.settings.cta_label != blank -%}
+          <a class="about-link" href="{{ block.settings.cta_link | default: routes.all_products_collection_url }}">{{ block.settings.cta_label }}</a>
+        {%- endif -%}
+        {%- if block.settings.cta2_label != blank and block.settings.cta2_link != blank -%}
+          <a class="about-link" href="{{ block.settings.cta2_link }}">{{ block.settings.cta2_label }}</a>
+        {%- endif -%}
+      </div>
     </div>
     {%- unless forloop.last -%}
       <div class="hm-dual-divide" aria-hidden="true"></div>
@@ -32,7 +43,10 @@
         { "type": "text",     "id": "heading",  "label": "Heading",  "default": "¿Es la primera vez que regalas arras?" },
         { "type": "textarea", "id": "body",     "label": "Cuerpo",   "default": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos." },
         { "type": "text",     "id": "cta_label","label": "CTA",      "default": "Guía rápida para padrinos ›" },
-        { "type": "url",      "id": "cta_link", "label": "Link CTA" }
+        { "type": "url",      "id": "cta_link", "label": "Link CTA" },
+        { "type": "textarea", "id": "steps",     "label": "Decisiones (una por línea)" },
+        { "type": "text",     "id": "cta2_label","label": "Segundo enlace" },
+        { "type": "url",      "id": "cta2_link", "label": "Link del segundo enlace" }
       ]
     }
   ],
