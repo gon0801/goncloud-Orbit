@@ -137,7 +137,7 @@ Confirmar y registrar en el mapa:
 - Plantillas y secciones reales de portada, `strip`, `dual`, colecciones, búsqueda, búsqueda predictiva, producto, carrito y drawer; no cambiar extensiones `.liquid`/`.json`.
 - Cómo opera `placa.js`: propiedades en el mismo line item o segundo item `addon-placa`, vínculo con el estuche, selectores DOM, cambio de variantes y punto real de alta.
 - Si hay segundo item, generar `_placa_pair_id` antes del alta y guardar el mismo valor oculto en estuche y placa; `item.key` no existe todavía al agregar ambos. Si el alta es secuencial y ya existe un vínculo equivalente, conservarlo sin duplicarlo.
-- Colecciones reales: listar las colecciones de Arras, Lazos y Cojines con su handle y recuento (`/collections.json` o el admin del tema) y confirmar que existen. Si alguna no existe, detener y preguntar a David; no se inventa un handle.
+- Colección real de Arras: listar su handle y recuento (`/collections.json` o el admin del tema) y confirmar que existe. Lazos y Cojines son colecciones futuras (confirmado por David el 2026-12-08): no se buscan ni se bloquea nada por ellas.
 - Nombres reales de las variables CSS de salvia, gris y error, y qué hex usa cada botón y enlace (`#527773` frente a `#537E79`).
 - URL real de devoluciones (`shop.refund_policy.url` y `pages['politica-de-devoluciones'].url`), los 31+ títulos, colecciones donde aparece `addon-placa` y el total actual de productos por colección.
 - Mercados/monedas activos y el mecanismo nativo de país/localización disponible en preview para probar MX y no-MX.
@@ -412,7 +412,7 @@ En la copia sin cambios, el check de la Tarea 0 debe seguir mostrando `/collecti
 
 - [ ] **Step 2: Corregir destinos y estados vacíos**
 
-En `hero.liquid`, usar `routes.all_products_collection_url` para el CTA. En `templates/index.json`, asignar a cada tarjeta (Arras, Lazos, Cojines) el handle de su colección real por nombre, tal como lo confirmó la Tarea 0; Shopify guarda handles, no IDs numéricos, en settings de tipo `collection`. Si alguna de esas colecciones no existe, detener y preguntar a David; no inventar un handle. No usar `"default"` en settings de tipo `collection`, que Shopify no admite. Los handles verificados en la Tarea 0 sirven solo como fallback Liquid si el bloque queda vacío.
+En `hero.liquid`, usar `routes.all_products_collection_url` para el CTA. Las tarjetas de portada son bloques, cada uno con una colección elegible desde el editor del tema (setting de tipo `collection`; Shopify guarda handles, no IDs numéricos; no usar `"default"`, que no se admite). En `templates/index.json` solo se asigna Arras, con el handle confirmado en la Tarea 0. Una tarjeta sin colección asignada o con colección vacía no se renderiza: ni hueco ni enlace roto; la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve la tarjeta de Arras; Lazos y Cojines quedan preparadas y se activan cuando David cree esas colecciones, asignándolas en el editor, sin tocar código.
 
 Patrón Liquid para cada tarjeta:
 
@@ -458,7 +458,7 @@ agent-browser --session tgw-work a11y --json
 
 Comprobar además que la imagen del hero lleva `fetchpriority="high"` y que ninguna otra imagen de portada lo lleva.
 
-Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; Lazos/Cojines muestran `Próximamente`; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. `/collections` no lista «Página de inicio» si está vacía. Cada cantidad de errores axe a 360, 390 y 1440 px es igual o menor que la línea base de la Tarea 0. Mismo orden de comprobación a 1440 px.
+Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; con solo Arras asignada se ve una tarjeta bien acomodada a 360, 390 y 1440 px y ningún enlace a colección inexistente (0 respuestas 404); Lazos/Cojines no aparecen; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. `/collections` no lista «Página de inicio» si está vacía. Cada cantidad de errores axe a 360, 390 y 1440 px es igual o menor que la línea base de la Tarea 0. Mismo orden de comprobación a 1440 px.
 
 - [ ] **Step 6: Commit**
 

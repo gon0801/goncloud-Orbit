@@ -11,7 +11,7 @@ Este documento cubre diseño y comportamiento. La ejecución se divide en correc
 La portada ya tiene una base visual cuidada: fotografía propia, serif editorial, paleta sobria y una composición asimétrica reconocible. No se considera todavía una experiencia premium completa porque:
 
 - La página intermedia `/collections` conserva una salida genérica en inglés y sin el sistema visual del resto.
-- La portada dirige Arras, Lazos y Cojines a esa página intermedia; Accesorios de Boda tiene 0 productos.
+- La portada dirige Arras (y, cuando existan, Lazos y Cojines) a esa página intermedia; Accesorios de Boda tiene 0 productos.
 - El catálogo móvil presenta demasiada interfaz antes del primer producto y títulos largos que compiten con las fotografías.
 - En producto, todas las opciones se renderizan como botones habilitados aunque algunas variantes estén agotadas. En la ficha Caoba revisada, Shopify reporta 2 opciones disponibles de 8.
 - La barra fija móvil de compra es intencional y útil; no es un botón roto duplicado. Debe dejar de competir con el CTA principal cuando este ya está visible.
@@ -100,7 +100,7 @@ No se sustituyen las familias tipográficas ni la paleta actual.
 Cambios limitados; no se rediseña el hero.
 
 1. `Ver catálogo` usa la ruta real de todos los productos.
-2. Cada tarjeta (Arras, Lazos, Cojines) se asigna por nombre a su colección real, confirmada en la Tarea 0. Arras usa Arras Matrimoniales. Si alguna de esas colecciones no existe, se detiene y se pregunta a David; no se inventa.
+2. Las tarjetas son bloques con colección elegible desde el editor. Arras usa Arras Matrimoniales, confirmada en la Tarea 0. Lazos y Cojines son colecciones futuras, confirmado por David el 2026-12-08: una tarjeta sin colección o con colección vacía no se muestra y la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve Arras; las otras se activan al crear sus colecciones, sin tocar código.
 3. Una tarjeta cuya colección esté vacía deja de funcionar como enlace y muestra `Próximamente` sin simular que existe catálogo.
 4. Se conserva el encuadre asimétrico y el mensaje principal.
 5. La franja de envío distingue preparación y transporte con el mismo texto fuente usado en producto y carrito.
