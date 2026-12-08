@@ -1,0 +1,75 @@
+<aside class="cd" data-cart-drawer aria-hidden="true" inert aria-label="Tu carrito">
+  <div class="cd-hd">
+    <span class="about-tag">Tu carrito{% if cart.item_count > 0 %} · {{ cart.item_count }}{% endif %}</span>
+    <button class="cd-x" data-cart-close type="button" aria-label="Cerrar">×</button>
+  </div>
+
+  <div class="cd-body">
+    {%- if cart.item_count == 0 -%}
+      <div class="cd-empty">
+        <p>— Tu carrito está vacío.</p>
+        <p class="cd-note">
+          Cuando agregues una pieza, la verás aquí con su acabado y el estuche elegido.
+        </p>
+      </div>
+    {%- else -%}
+      {%- for item in cart.items -%}
+        {%- if item.product.handle == 'personalizacion-placa' -%}
+        <div class="cd-line cd-addon">
+          <div class="cd-thumb" aria-hidden="true"></div>
+          <div class="cd-meta">
+            <div class="cd-name">{{ item.product.title }}</div>
+            <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div>
+          </div>
+        </div>
+        {%- else -%}
+        <div class="cd-line">
+          <div class="cd-thumb">
+            {%- if item.image -%}
+              {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', alt: item.product.title | escape }}
+            {%- else -%}
+              {%- assign tn = item.variant.metafields.display.tone | default: 'silver' -%}
+              {% render 'svg-hero', tone: tn %}
+            {%- endif -%}
+          </div>
+          <div class="cd-meta">
+            <div class="cd-name">{{ item.product.title }}</div>
+            {%- if item.options_with_values.size > 0 -%}
+              <div class="cd-vars">—
+                {%- for opt in item.options_with_values -%}
+                  {{ opt.value }}{% unless forloop.last %} · {% endunless %}
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+            {% render 'cart-props', item: item %}
+            <div class="cd-foot">
+              <span>× {{ item.quantity }}</span>
+              <strong>{{ item.final_line_price | money }}</strong>
+            </div>
+          </div>
+          <button class="cd-rm" type="button" data-cart-remove="{{ item.key }}" aria-label="Quitar {{ item.product.title }}">quitar</button>
+        </div>
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+  </div>
+
+  {%- if cart.item_count > 0 -%}
+    <div class="cd-foot-bar">
+      <div class="cd-sub">
+        <span>Subtotal</span>
+        <strong>{{ cart.total_price | money }}</strong>
+      </div>
+      <p class="cd-ship">— Envío y empaque se calculan al finalizar.</p>
+      <a class="cta cta-sage cta-block" href="{{ routes.cart_url }}/checkout">Ir a pagar</a>
+      <button type="button" class="cta cta-ghost cta-block" data-cart-close>Seguir comprando</button>
+    </div>
+  {%- endif -%}
+</aside>
+
+{% schema %}
+{
+  "name": "Cart drawer",
+  "settings": []
+}
+{% endschema %}

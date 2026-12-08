@@ -1,0 +1,473 @@
+/* ============================================================
+   Velá — Theme JS
+   Vanilla, sin framework. Implementa:
+   - Variant picker (chips)
+   - Quantity buttons
+   - Accordion (significado)
+   - Cart drawer (open/close, fetch cart, render, remove line)
+   - Sticky mobile (CSS-only; aquí solo cableamos el botón add)
+   - Toast
+   - Sort menu (collection)
+   ============================================================ */
+
+(function () {
+  'use strict';
+
+  const $  = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  function init() {
+    $$('[data-product-form]').forEach(initProductForm);
+    initAccordion();
+    initCartDrawer();
+    initMobileMenu();
+    initSortMenu();
+    initCollectionFilters();
+    initGalleryScroll();
+  }
+
+  // ── Currency formatting ────────────────────────────────────
+  function shopCurrency() {
+    return (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'MXN';
+  }
+
+  function formatMoneyCents(cents) {
+    const currency = shopCurrency();
+    const locale = currency === 'USD' ? 'en-US' : 'es-MX';
+    const value = (cents || 0) / 100;
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(value);
+  }
+
+  function formatMoneyWithCurrency(cents) {
+    const amount = ((cents || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '$' + amount + ' ' + shopCurrency();
+  }
+
+  // ── Variant picker ─────────────────────────────────────────
+  function initProductForm(form) {
+    const variantsScript = $('[data-product-variants]', form);
+    if (!variantsScript) return;
+
+    let variants;
+    try { variants = JSON.parse(variantsScript.textContent); } catch (e) { return; }
+
+    const variantIdInput = $('[data-variant-id]', form);
+    const submitBtn      = $('[data-submit-btn]', form);
+    const buyNowBtn      = $('[data-buy-now]', form);
+    const priceTarget    = $('[data-price-mxn]', form.parentElement) || $('[data-price-mxn]');
+
+    const section   = form.closest('.product') || document;
+    const priceUsd  = $('.price-usd', section);
+    const sticky    = $('[data-sticky-mobile]');
+    const stickyBtn = sticky && $('[data-sticky-add]', sticky);
+    const stickyMxn = sticky && $('.stickyM-prices strong', sticky);
+    const stickyUsd = sticky && $('.stickyM-prices em', sticky);
+
+    function selectedVariant() {
+      const chips = $$('.vchip-on', form);
+      if (!chips.length) return variants.find(v => String(v.id) === variantIdInput.value);
+      const selected = chips.map(c => c.dataset.value);
+      return variants.find(v =>
+        v.options.length === selected.length &&
+        v.options.every((opt, i) => opt === selected[i])
+      );
+    }
+
+    // Botones: disponible / Agotado / No disponible (la combinación no existe)
+    function renderButtons(match) {
+      const ok = !!(match && match.available);
+      [submitBtn, buyNowBtn, stickyBtn].forEach(btn => {
+        if (!btn) return;
+        btn.disabled = !ok;
+        btn.textContent = ok ? btn.dataset.labelAdd
+          : (submitBtn.dataset[match ? 'labelSold' : 'labelNone']);
+      });
+    }
+
+    function showPhotos(mediaId) {
+      const shots = $$('[data-media-group]', section);
+      if (!mediaId || !shots.some(el => el.dataset.mediaGroup === String(mediaId))) return;
+      shots.forEach(el => {
+        const group = el.dataset.mediaGroup;
+        el.hidden = group !== '' && group !== String(mediaId);
+      });
+      const gallery = shots[0].parentElement;
+      gallery.scrollLeft = 0;
+    }
+
+    $$('.vchip', form).forEach(chip => {
+      chip.addEventListener('click', () => {
+        const group = chip.closest('.vgroup');
+        $$('.vchip', group).forEach(c => {
+          c.classList.remove('vchip-on');
+          c.setAttribute('aria-pressed', 'false');
+        });
+        chip.classList.add('vchip-on');
+        chip.setAttribute('aria-pressed', 'true');
+
+        const labelValue = $('[data-vlabel-value]', group);
+        if (labelValue) labelValue.textContent = '— ' + chip.dataset.label;
+
+        // Select matching variant by all option values currently chosen
+        const match = selectedVariant();
+        const priceText = match ? formatMoneyCents(match.price) : submitBtn.dataset.labelNone;
+
+        variantIdInput.value = match ? match.id : '';
+        if (priceTarget) priceTarget.textContent = priceText;
+        if (stickyMxn) stickyMxn.textContent = priceText;
+        [priceUsd, stickyUsd].forEach(el => {
+          if (!el) return;
+          el.hidden = !match;
+          if (match) el.textContent = '≈ ' + formatMoneyWithCurrency(match.price);
+        });
+        renderButtons(match);
+        if (match) showPhotos(match.media);
+      });
+    });
+
+    // Quantity buttons
+    const qtyInput = $('[data-qty-input]', form);
+    if (qtyInput) {
+      const minus = $('[data-qty-minus]', form);
+      const plus  = $('[data-qty-plus]', form);
+      if (minus) minus.addEventListener('click', () => {
+        qtyInput.value = Math.max(1, parseInt(qtyInput.value, 10) - 1);
+      });
+      if (plus) plus.addEventListener('click', () => {
+        qtyInput.value = parseInt(qtyInput.value, 10) + 1;
+      });
+    }
+
+    // Add to cart (fetch, no redirect)
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const current = selectedVariant();
+      if (!current || !current.available) { renderButtons(current); return; }
+      const fd = new FormData(form);
+      submitBtn && (submitBtn.disabled = true);
+
+      addToCart(form, fd)
+        .then(r => r.json())
+        .then(data => {
+          if (data.status) {
+            showToast(data.description || 'No se pudo agregar');
+            return;
+          }
+          showToast('Añadido al carrito');
+          refreshCart({ open: false });
+        })
+        .catch(() => showToast('Error de conexión'))
+        .finally(() => renderButtons(selectedVariant()));
+    });
+
+    if (buyNowBtn) {
+      buyNowBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const current = selectedVariant();
+        if (!current || !current.available) { renderButtons(current); return; }
+        const fd = new FormData(form);
+        addToCart(form, fd)
+          .then(r => r.json())
+          .then(data => {
+            if (data.status) { showToast(data.description || 'No se pudo agregar'); return; }
+            refreshCart({ open: true });
+          })
+          .catch(() => showToast('Error de conexión'));
+      });
+    }
+  }
+
+  // ── Accordion (significado) ────────────────────────────────
+  function initAccordion() {
+    $$('[data-accordion-toggle]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.accordionToggle);
+        if (!target) return;
+        const open = target.classList.toggle('acc-open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const caret = $('[data-acc-caret]', btn);
+        if (caret) caret.textContent = open ? '↑' : '›';
+      });
+    });
+  }
+
+  // ── Paneles que se abren y cierran (menú móvil y carrito) ─────
+  // Cerrados: `inert` + aria-hidden (sin foco ni lector de pantalla; el CSS también los pone en visibility:hidden).
+  // Abiertos: el foco entra al panel, Tab no se sale de él y Escape lo cierra; al cerrar, el foco vuelve al botón que lo abrió.
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function setPanelOpen(panel, open) {
+    panel.toggleAttribute('inert', !open);
+    panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+
+  function trapTab(panel, e) {
+    if (e.key !== 'Tab') return;
+    const items = $$(FOCUSABLE, panel).filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+
+  // ── Menú móvil ───────────────────────────────────────────
+  function initMobileMenu() {
+    const getDrawer = () => $('[data-menu-drawer]');
+    if (!getDrawer()) return;
+    const scrim  = $('[data-menu-scrim]');
+    const burger = $('[data-menu-open]');
+    let lastTrigger = null;
+
+    function open(trigger) {
+      const drawer = getDrawer();
+      lastTrigger = trigger || document.activeElement;
+      drawer.classList.add('mnav-open');
+      setPanelOpen(drawer, true);
+      if (scrim) scrim.classList.add('mnav-scrim-on');
+      if (burger) burger.setAttribute('aria-expanded', 'true');
+      document.documentElement.style.overflow = 'hidden';
+      const first = $('[data-menu-close]', drawer);
+      if (first) first.focus();
+    }
+    function close(returnFocus) {
+      const drawer = getDrawer();
+      drawer.classList.remove('mnav-open');
+      setPanelOpen(drawer, false);
+      if (scrim) scrim.classList.remove('mnav-scrim-on');
+      if (burger) burger.setAttribute('aria-expanded', 'false');
+      document.documentElement.style.overflow = '';
+      if (returnFocus !== false) {
+        const back = (lastTrigger && document.contains(lastTrigger)) ? lastTrigger : burger;
+        if (back) back.focus();
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const opener = e.target.closest('[data-menu-open]');
+      if (opener) { e.preventDefault(); open(opener); return; }
+      if (e.target.closest('[data-menu-close]')) { e.preventDefault(); close(); return; }
+      if (e.target.closest('.mnav-link')) close(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const drawer = getDrawer();
+      if (!drawer.classList.contains('mnav-open')) return;
+      if (e.key === 'Escape') { close(); return; }
+      trapTab(drawer, e);
+    });
+  }
+
+  // ── Carrito lateral ──────────────────────────────────────
+  function initCartDrawer() {
+    // El panel se vuelve a pintar desde el servidor (refreshCart), así que se busca cada vez.
+    const getDrawer = () => $('[data-cart-drawer]');
+    if (!getDrawer()) return;
+    const scrim = $('[data-cart-scrim]');
+    let lastTrigger = null;
+
+    function open(trigger) {
+      const drawer = getDrawer();
+      if (!drawer) return;
+      if (trigger !== false) lastTrigger = trigger || document.activeElement;
+      drawer.classList.add('cd-open');
+      setPanelOpen(drawer, true);
+      if (scrim) scrim.classList.add('cd-scrim-on');
+      document.documentElement.style.overflow = 'hidden';
+      const first = $('.cd-x', drawer) || $(FOCUSABLE, drawer);
+      if (first) first.focus();
+    }
+    function close(returnFocus) {
+      const drawer = getDrawer();
+      if (drawer) { drawer.classList.remove('cd-open'); setPanelOpen(drawer, false); }
+      if (scrim) scrim.classList.remove('cd-scrim-on');
+      document.documentElement.style.overflow = '';
+      if (returnFocus !== false) {
+        const back = (lastTrigger && document.contains(lastTrigger)) ? lastTrigger : $('[data-cart-open]');
+        if (back) back.focus();
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const opener = e.target.closest('[data-cart-open]');
+      if (opener) { e.preventDefault(); open(opener); return; }
+      const closer = e.target.closest('[data-cart-close]');
+      if (closer) { e.preventDefault(); close(); return; }
+      const remove = e.target.closest('[data-cart-remove]');
+      if (remove) {
+        e.preventDefault();
+        const key = remove.dataset.cartRemove;
+        changeLine(key, 0);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const drawer = getDrawer();
+      if (!drawer || !drawer.classList.contains('cd-open')) return;
+      if (e.key === 'Escape') { close(); return; }
+      trapTab(drawer, e);
+    });
+
+    window.__velaCart = { open, close, isOpen: () => { const d = getDrawer(); return !!(d && d.classList.contains('cd-open')); } };
+  }
+
+  function addToCart(form, fd) {
+    if (window.__placa && window.__placa.active(form)) return window.__placa.add(form, fd);
+    return fetch(form.action, {
+      method: 'POST',
+      body: fd,
+      headers: { 'Accept': 'application/javascript', 'X-Requested-With': 'XMLHttpRequest' },
+    });
+  }
+
+  // Quitar una línea con placa también quita su cargo (misma propiedad _placa).
+  function changeLine(key, quantity) {
+    if (quantity === 0) {
+      fetch('/cart.js').then(r => r.json()).then(cart => {
+        const line = cart.items.find(i => i.key === key);
+        const ref = line && line.properties && line.properties._placa;
+        const updates = {};
+        updates[key] = 0;
+        if (ref) cart.items.forEach(i => { if (i.properties && i.properties._placa === ref) updates[i.key] = 0; });
+        return fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates }) });
+      }).then(r => r.json()).then(() => refreshCart({ open: false })).catch(() => showToast('No se pudo actualizar'));
+      return;
+    }
+    changeLineRaw(key, quantity);
+  }
+
+  function changeLineRaw(key, quantity) {
+    fetch('/cart/change.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: key, quantity }),
+    })
+      .then(r => r.json())
+      .then(() => refreshCart({ open: false }))
+      .catch(() => showToast('No se pudo actualizar'));
+  }
+
+  function refreshCart(opts) {
+    const open = opts && opts.open;
+    fetch('/?section_id=cart-drawer', { headers: { 'X-Requested-With': 'XMLHttpRequest' }})
+      .then(r => r.text())
+      .then(html => {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        const next = tmp.querySelector('[data-cart-drawer]');
+        const current = $('[data-cart-drawer]');
+        const wasOpen = !!(window.__velaCart && window.__velaCart.isOpen());
+        if (next && current) current.replaceWith(next);
+        updateCartCount();
+        if (window.__velaCart) {
+          if (open) window.__velaCart.open();
+          else if (wasOpen) window.__velaCart.open(false);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function updateCartCount() {
+    fetch('/cart.js', { headers: { 'X-Requested-With': 'XMLHttpRequest' }})
+      .then(r => r.json())
+      .then(cart => {
+        const count = cart.item_count || 0;
+        $$('[data-cart-count]').forEach(el => {
+          const prev = parseInt((el.textContent || '').replace(/[^\d]/g, ''), 10) || 0;
+          if (count > 0) {
+            el.textContent = ' · ' + count;
+            el.style.display = '';
+            if (count !== prev) {
+              el.classList.remove('cart-count-bump');
+              void el.offsetWidth; // restart animation
+              el.classList.add('cart-count-bump');
+              setTimeout(() => el.classList.remove('cart-count-bump'), 420);
+            }
+          } else {
+            el.textContent = '';
+            el.style.display = 'none';
+          }
+        });
+      })
+      .catch(() => {});
+  }
+
+  // ── Toast ──────────────────────────────────────────────────
+  let toastTimer = null;
+  function showToast(message) {
+    let toast = $('[data-toast]');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.setAttribute('data-toast', '');
+      toast.setAttribute('role', 'status');
+      document.body.appendChild(toast);
+    }
+    toast.textContent = '— ' + message;
+    toast.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 1800);
+  }
+  window.__velaToast = showToast;
+
+  // ── Sort disclosure (collection) ────────────────────────────
+  function initSortMenu() {
+    const btn = $('[data-sort-toggle]');
+    const menu = $('[data-sort-menu]');
+    const caret = btn ? $('.caret', btn) : null;
+    if (!btn || !menu) return;
+
+    function setOpen(open) {
+      menu.classList.toggle('cl-sort-menu-open', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (caret) caret.classList.toggle('caret-up', open);
+    }
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(btn.getAttribute('aria-expanded') !== 'true');
+    });
+    document.addEventListener('click', (e) => {
+      if (!menu.contains(e.target) && !btn.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || btn.getAttribute('aria-expanded') !== 'true') return;
+      e.preventDefault();
+      setOpen(false);
+      btn.focus();
+    });
+  }
+
+  // ── Galería con scroll: foco de teclado solo si desborda ───
+  function initGalleryScroll() {
+    $$('[data-gallery-scroll]').forEach(g => {
+      function update() {
+        const scrolls = g.scrollWidth > g.clientWidth + 1;
+        if (scrolls) {
+          g.setAttribute('tabindex', '0');
+          g.setAttribute('role', 'region');
+          g.setAttribute('aria-label', 'Fotos del producto');
+        } else {
+          g.removeAttribute('tabindex');
+          g.removeAttribute('role');
+          g.removeAttribute('aria-label');
+        }
+      }
+      update();
+      window.addEventListener('resize', update);
+    });
+  }
+
+  // ── Collection filters: auto-submit on toggle ──────────────
+  function initCollectionFilters() {
+    $$('[data-filter-form]').forEach(form => {
+      form.addEventListener('change', () => form.submit());
+    });
+  }
+})();

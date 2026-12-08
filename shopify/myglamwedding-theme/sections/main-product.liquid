@@ -1,0 +1,316 @@
+{%- assign variant = product.selected_or_first_available_variant -%}
+{%- assign first_tone = variant.metafields.display.tone | default: product.metafields.display.tone | default: 'silver' -%}
+{%- assign gallery_layout = section.settings.gallery_layout | default: 'vertical' -%}
+{%- assign fallback_visual = product.metafields.display.visual | default: 'hero' -%}
+
+{% render 'breadcrumb', product: product %}
+
+{%- assign selected_group = variant.featured_media.id -%}
+
+<section class="product" data-product-id="{{ product.id }}">
+  {%- if gallery_layout == 'grid' -%}
+    <div class="gallery gallery-grid">
+      {%- if product.media.size > 0 -%}
+        {%- assign group = '' -%}
+        {%- assign group_title = '' -%}
+        {%- for media in product.media -%}
+          {%- for v in product.variants -%}
+            {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
+          {%- endfor -%}
+          {%- assign is_hidden = false -%}
+          {%- if selected_group != blank and group != '' and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
+          {%- assign fb_alt = product.title -%}
+          {%- if group_title != blank and group_title != 'Default Title' -%}{%- assign fb_alt = product.title | append: ' – ' | append: group_title -%}{%- endif -%}
+          {%- assign is_main = false -%}
+          {%- if media.id == selected_group or selected_group == blank and forloop.first -%}{%- assign is_main = true -%}{%- endif -%}
+          <figure class="shot" data-media-group="{{ group }}"{% if is_hidden %} hidden{% endif %}>
+            {% render 'product-image', image: media, product: product, width: 1600, widths: '540, 720, 1000, 1360, 1600', sizes: '(min-width: 1280px) 680px, (min-width: 881px) calc(58vw - 78px), 88vw', fallback_alt: fb_alt, fallback: fallback_visual, tone: first_tone, eager: is_main %}
+          </figure>
+        {%- endfor -%}
+      {%- else -%}
+        {%- assign fallbacks = 'hero,stack,case,detail' | split: ',' -%}
+        {%- for f in fallbacks -%}
+          <figure class="shot">
+            {% render 'product-image', fallback: f, tone: first_tone, eager: forloop.first %}
+          </figure>
+        {%- endfor -%}
+      {%- endif -%}
+    </div>
+  {%- elsif gallery_layout == 'thumbs' -%}
+    <div class="gallery gallery-thumbs">
+      <div class="thumbs-col">
+        {%- if product.media.size > 0 -%}
+          {%- for media in product.media -%}
+            <button type="button" class="thumb {% if forloop.first %}thumb-on{% endif %}" data-gallery-thumb="{{ forloop.index0 }}">
+              {{ media | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}
+            </button>
+          {%- endfor -%}
+        {%- else -%}
+          {%- assign thumb_fallbacks = 'hero,stack,case,detail' | split: ',' -%}
+          {%- for f in thumb_fallbacks -%}
+            <button type="button" class="thumb {% if forloop.first %}thumb-on{% endif %}" data-gallery-thumb="{{ forloop.index0 }}">
+              {% render 'product-image', fallback: f, tone: first_tone %}
+            </button>
+          {%- endfor -%}
+        {%- endif -%}
+      </div>
+      <figure class="shot shot-big">
+        {%- if product.featured_image -%}
+          {% render 'product-image', product: product, width: 1200, sizes: '60vw', eager: true %}
+        {%- else -%}
+          {% render 'product-image', fallback: fallback_visual, tone: first_tone, eager: true %}
+        {%- endif -%}
+      </figure>
+    </div>
+  {%- else -%}
+    <div class="gallery gallery-vertical" data-gallery-scroll>
+      {%- if product.media.size > 0 -%}
+        {%- assign group = '' -%}
+        {%- assign group_title = '' -%}
+        {%- for media in product.media -%}
+          {%- for v in product.variants -%}
+            {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
+          {%- endfor -%}
+          {%- assign is_hidden = false -%}
+          {%- if selected_group != blank and group != '' and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
+          {%- assign fb_alt = product.title -%}
+          {%- if group_title != blank and group_title != 'Default Title' -%}{%- assign fb_alt = product.title | append: ' – ' | append: group_title -%}{%- endif -%}
+          {%- assign is_main = false -%}
+          {%- if media.id == selected_group or selected_group == blank and forloop.first -%}{%- assign is_main = true -%}{%- endif -%}
+          <figure class="shot {% if media.id == group or forloop.first %}shot-big{% endif %}" data-media-group="{{ group }}"{% if is_hidden %} hidden{% endif %}>
+            {%- assign big_sizes = '(min-width: 1280px) 680px, (min-width: 881px) calc(58vw - 78px), 88vw' -%}{%- if media.id == group or forloop.first -%}{%- assign big_sizes = '(min-width: 1280px) 850px, (min-width: 881px) calc((58vw - 78px) * 1.25), 110vw' -%}{%- endif -%}
+            {% render 'product-image', image: media, product: product, width: 1600, widths: '540, 720, 1000, 1360, 1600', sizes: big_sizes, fallback_alt: fb_alt, fallback: fallback_visual, tone: first_tone, eager: is_main %}
+          </figure>
+        {%- endfor -%}
+      {%- else -%}
+        <figure class="shot shot-big">
+          {% render 'product-image', fallback: 'hero', tone: first_tone, eager: true %}
+        </figure>
+        <figure class="shot">{% render 'product-image', fallback: 'stack', tone: first_tone %}</figure>
+        <figure class="shot">{% render 'product-image', fallback: 'case', tone: first_tone %}</figure>
+        <figure class="shot">{% render 'product-image', fallback: 'detail', tone: first_tone %}</figure>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+
+  <aside class="buy">
+    <div class="buy-inner">
+      {%- if product.type != blank -%}
+        <div class="cat">{{ product.type }}</div>
+      {%- endif -%}
+
+      <h1 class="pname">{{ product.title }}</h1>
+
+      {% render 'price', amount: variant.price %}
+
+      <form action="{{ routes.cart_add_url }}" method="post" enctype="multipart/form-data" class="product-form" data-product-form>
+        <input type="hidden" name="form_type" value="product">
+        <input type="hidden" name="utf8" value="✓">
+        <input type="hidden" name="id" value="{{ variant.id }}" data-variant-id>
+
+        {%- if product.has_only_default_variant == false -%}
+          {%- for option in product.options_with_values -%}
+            <div class="vgroup" data-option-position="{{ option.position }}">
+              <div class="vlabel">
+                {{ option.name }}
+                <span data-vlabel-value>— {{ option.selected_value }}</span>
+              </div>
+              <div class="vrow">
+                {%- for value in option.values -%}
+                  {%- assign value_tone = '' -%}
+                  {%- if option.name == 'Acabado' -%}
+                    {%- assign v_down = value | downcase -%}
+                    {%- if v_down contains 'champagne' or v_down contains 'dorado' -%}{%- assign value_tone = 'champagne' -%}
+                    {%- elsif v_down contains 'pulida' or v_down contains 'polished' -%}{%- assign value_tone = 'polished' -%}
+                    {%- else -%}{%- assign value_tone = 'silver' -%}
+                    {%- endif -%}
+                  {%- endif -%}
+                  <button type="button" class="vchip {% if value == option.selected_value %}vchip-on{% endif %}" data-value="{{ value | escape }}" data-label="{{ value | escape }}" aria-pressed="{% if value == option.selected_value %}true{% else %}false{% endif %}">
+                    {%- if value_tone != '' -%}{% render 'tone-dot', tone: value_tone %}{%- endif -%}
+                    <span>{{ value }}</span>
+                  </button>
+                {%- endfor -%}
+              </div>
+            </div>
+          {%- endfor -%}
+        {%- endif -%}
+
+        {% render 'placa-module', product: product %}
+
+        <div class="qty-row">
+          <div class="vlabel">Cantidad</div>
+          <div class="qty">
+            <button type="button" data-qty-minus aria-label="Quitar">−</button>
+            <input type="number" name="quantity" value="1" min="1" data-qty-input aria-label="Cantidad">
+            <button type="button" data-qty-plus aria-label="Añadir">+</button>
+          </div>
+        </div>
+
+        <button type="submit" name="add" class="cta cta-primary cta-buy" data-submit-btn data-label-add="Agregar al carrito" data-label-sold="Agotado" data-label-none="No disponible" {% unless variant.available %}disabled{% endunless %}>
+          {%- if variant.available -%}Agregar al carrito{%- else -%}Agotado{%- endif -%}
+        </button>
+
+        <button type="button" class="cta cta-sage" data-buy-now data-label-add="Comprar ahora" {% unless variant.available %}disabled{% endunless %}>
+          {%- if variant.available -%}Comprar ahora{%- else -%}Agotado{%- endif -%}
+        </button>
+
+        <ul class="mini-trust">
+          {%- if section.settings.mini_trust_1 != blank -%}<li>— {{ section.settings.mini_trust_1 }}</li>{%- endif -%}
+          {%- if section.settings.mini_trust_2 != blank -%}<li>— {{ section.settings.mini_trust_2 }}</li>{%- endif -%}
+          {%- if section.settings.mini_trust_3 != blank -%}<li>— {{ section.settings.mini_trust_3 }}</li>{%- endif -%}
+        </ul>
+
+        <script type="application/json" data-product-variants>[{%- for v in product.variants -%}{"id":{{ v.id }},"options":{{ v.options | json }},"price":{{ v.price }},"available":{{ v.available }},"media":{{ v.featured_media.id | default: 'null' }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}]</script>
+      </form>
+    </div>
+  </aside>
+</section>
+
+{%- if section.settings.show_trust -%}
+  <section class="trust">
+    <div class="trust-inner">
+      {%- assign trust_keys   = section.settings.trust_keys   | split: '|' -%}
+      {%- assign trust_values = section.settings.trust_values | split: '|' -%}
+      {%- for k in trust_keys -%}
+        <div class="trust-cell">
+          <div class="trust-k">— {{ k | strip }}</div>
+          {%- assign tv = trust_values[forloop.index0] | strip -%}
+          <div class="trust-v">{%- if k contains 'Contacto' -%}<a href="https://wa.me/525540841007" target="_blank" rel="noopener">{{ tv }}</a>{%- else -%}{{ tv }}{%- endif -%}</div>
+        </div>
+      {%- endfor -%}
+    </div>
+  </section>
+{%- endif -%}
+
+<section class="lower">
+  <div class="about">
+    <div class="about-tag">Sobre esta pieza</div>
+    <div class="about-body">{{ product.description | replace: '<h3', '<h3 aria-level="2"' | default: 'Pieza neutra y atemporal, pensada para que combine con cualquier paleta de boda — sin opacar el momento.' }}</div>
+    {%- if section.settings.show_significado -%}
+      <button class="about-link" type="button" data-accordion-toggle="significado-{{ section.id }}" aria-expanded="false" aria-controls="significado-{{ section.id }}">
+        El significado de las arras <span data-acc-caret>›</span>
+      </button>
+      <div id="significado-{{ section.id }}" class="acc-body">{{ section.settings.significado_text }}</div>
+    {%- endif -%}
+  </div>
+
+  <div class="details">
+    <div class="about-tag">Detalles</div>
+    <dl class="dlist">
+      {%- if product.metafields.specs.material != blank -%}<div class="drow"><dt>Material</dt><dd>{{ product.metafields.specs.material }}</dd></div>{%- endif -%}
+      {%- if product.metafields.specs.piezas != blank -%}<div class="drow"><dt>Piezas</dt><dd>{{ product.metafields.specs.piezas }}</dd></div>{%- endif -%}
+      {%- if product.metafields.specs.incluye != blank -%}<div class="drow"><dt>Incluye</dt><dd>{{ product.metafields.specs.incluye }}</dd></div>{%- endif -%}
+      {%- if product.metafields.specs.empaque_corto != blank -%}<div class="drow"><dt>Empaque</dt><dd>{{ product.metafields.specs.empaque_corto }}</dd></div>{%- endif -%}
+      {%- if product.metafields.specs.entrega != blank -%}<div class="drow"><dt>Tiempo de entrega</dt><dd class="dd-sage">{{ product.metafields.specs.entrega }}</dd></div>
+      {%- elsif section.settings.entrega_default != blank -%}<div class="drow"><dt>Tiempo de entrega</dt><dd class="dd-sage">{{ section.settings.entrega_default }}</dd></div>{%- endif -%}
+      {%- if product.metafields.specs.origen != blank -%}<div class="drow"><dt>Origen</dt><dd>{{ product.metafields.specs.origen }}</dd></div>
+      {%- elsif section.settings.origen_default != blank -%}<div class="drow"><dt>Origen</dt><dd>{{ section.settings.origen_default }}</dd></div>{%- endif -%}
+    </dl>
+  </div>
+
+  {%- if product.metafields.detail.empaque != blank or section.settings.empaque_default != blank -%}
+    <div class="empaque">
+      <div class="about-tag">Empaque &amp; presentación</div>
+      <div class="about-body">
+        {%- if product.metafields.detail.empaque != blank -%}{{ product.metafields.detail.empaque }}{%- else -%}{{ section.settings.empaque_default }}{%- endif -%}
+      </div>
+    </div>
+  {%- endif -%}
+</section>
+
+{%- if section.settings.show_related -%}
+  {%- assign rel_collection = collections[section.settings.related_collection] -%}
+  {%- assign rel_products = recommendations.products | default: rel_collection.products -%}
+  <div data-related-root data-url="{{ routes.product_recommendations_url }}?section_id=main-product&amp;product_id={{ product.id }}&amp;limit=3&amp;intent=related">
+  {%- if rel_products.size > 0 -%}
+    <section class="related">
+      <div class="rel-hd">
+        <div class="about-tag">{{ section.settings.related_eyebrow | default: 'Completa tu ceremonia' }}</div>
+        <h2 class="rel-title">{{ section.settings.related_heading | default: 'Las piezas que acompañan a las arras' }}</h2>
+      </div>
+      <div class="rel-grid">
+        {%- for p in rel_products limit: 3 -%}
+          {%- assign p_tone = p.metafields.display.tone | default: 'silver' -%}
+          {%- assign p_fallback = p.metafields.display.visual | default: 'set' -%}
+          <a class="rel-card" href="{{ p.url }}">
+            <div class="rel-img">{% render 'product-image', product: p, fallback: p_fallback, tone: p_tone, width: 1000, widths: '240, 360, 480, 600, 800, 1000', sizes: '(min-width: 1280px) 380px, (min-width: 881px) 28vw, 92vw' %}</div>
+            <div class="rel-name">{{ p.title }}</div>
+            <div class="rel-price">{{ p.price | money }}</div>
+          </a>
+        {%- endfor -%}
+      </div>
+    </section>
+  {%- endif -%}
+  </div>
+  {%- unless recommendations.performed -%}
+    <script>
+      (function () {
+        var root = document.querySelector('[data-related-root]');
+        if (!root || root.querySelector('.related')) return;
+        fetch(root.getAttribute('data-url'))
+          .then(function (r) { return r.ok ? r.text() : ''; })
+          .then(function (t) {
+            if (!t) return;
+            var n = new DOMParser().parseFromString(t, 'text/html').querySelector('[data-related-root] .related');
+            if (n) root.innerHTML = n.outerHTML;
+          })
+          .catch(function () {});
+      })();
+    </script>
+  {%- endunless -%}
+{%- endif -%}
+
+{%- if settings.sticky_mobile -%}
+  <div class="stickyM" data-sticky-mobile>
+    <div class="stickyM-prices">
+      <strong>{{ variant.price | money }}</strong>
+      {%- if localization.country.iso_code != 'US' -%}<em>≈ {{ variant.price | money_with_currency }}</em>{%- endif -%}
+    </div>
+    <button type="button" class="cta cta-primary" data-sticky-add data-label-add="Agregar" onclick="document.querySelector('[data-product-form] [data-submit-btn]').click()" {% unless variant.available %}disabled{% endunless %}>
+      {%- if variant.available -%}Agregar{%- else -%}Agotado{%- endif -%}
+    </button>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Product page",
+  "settings": [
+    { "type": "header", "content": "Galería" },
+    {
+      "type": "select",
+      "id": "gallery_layout",
+      "label": "Layout por defecto",
+      "options": [
+        { "value": "vertical", "label": "Scroll vertical (recomendado)" },
+        { "value": "thumbs",   "label": "Thumbnails laterales" },
+        { "value": "grid",     "label": "Grid 2×2" }
+      ],
+      "default": "vertical"
+    },
+    { "type": "header", "content": "Mini-trust list" },
+    { "type": "text", "id": "mini_trust_1", "label": "Línea 1", "default": "Envío Express a todo México: $199 MXN" },
+    { "type": "text", "id": "mini_trust_2", "label": "Línea 2", "default": "Empaque de regalo incluido, sin costo" },
+    { "type": "text", "id": "mini_trust_3", "label": "Línea 3", "default": "Atención por WhatsApp, lun–sáb" },
+    { "type": "header", "content": "Trust strip" },
+    { "type": "checkbox", "id": "show_trust", "label": "Mostrar trust strip", "default": true },
+    { "type": "text", "id": "trust_keys",   "label": "Etiquetas (separadas por |)", "default": "Envío|Empaque|Contacto" },
+    { "type": "text", "id": "trust_values", "label": "Textos (separados por |)", "default": "Express $199 MXN — entrega en México en 1 a 3 días hábiles|Cada pieza llega lista para regalo — sin costo extra|WhatsApp lun–sáb, 9:00–19:00 CDMX" },
+    { "type": "header", "content": "Significado" },
+    { "type": "checkbox", "id": "show_significado", "label": "Mostrar accordion", "default": true },
+    { "type": "richtext", "id": "significado_text", "label": "Texto", "default": "<p>En la tradición católica, las arras son trece monedas que el novio entrega a la novia durante la ceremonia. Representan el compromiso de proveer y administrar juntos — no la fortuna que se tiene, sino la disposición a compartir todo lo que vendrá.</p><p>El número trece tiene dos lecturas: doce monedas por los meses del año y una más por la confianza en lo imprevisto.</p><p>— Elige las que estén a la altura del voto.</p>" },
+    { "type": "header", "content": "Detalles" },
+    { "type": "text", "id": "entrega_default", "label": "Tiempo de entrega", "default": "3–5 días hábiles en CDMX · 5–8 nacional" },
+    { "type": "text", "id": "origen_default",  "label": "Origen", "default": "Hecho en México" },
+    { "type": "header", "content": "Empaque" },
+    { "type": "richtext", "id": "empaque_default", "label": "Texto", "default": "<p>El estuche llega envuelto en lino natural, con un sello de cera color salvia y una tarjeta cosida a mano. No necesitas envolverlo: ya es regalo.</p>" },
+    { "type": "header", "content": "Productos relacionados" },
+    { "type": "checkbox", "id": "show_related", "label": "Mostrar relacionados", "default": true },
+    { "type": "text", "id": "related_eyebrow", "label": "Eyebrow", "default": "Completa tu ceremonia" },
+    { "type": "text", "id": "related_heading", "label": "Heading", "default": "Las piezas que acompañan a las arras" },
+    { "type": "collection", "id": "related_collection", "label": "Colección respaldo" }
+  ],
+  "presets": [{ "name": "Product page" }]
+}
+{% endschema %}
+

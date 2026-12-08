@@ -1,0 +1,101 @@
+<section class="hm-cats">
+  <div class="hm-section-hd">
+    {%- if section.settings.eyebrow != blank -%}<div class="cat">{{ section.settings.eyebrow }}</div>{%- endif -%}
+    {%- if section.settings.heading != blank -%}<h2 class="hm-h2">{{ section.settings.heading }}</h2>{%- endif -%}
+  </div>
+
+  <div class="hm-cats-grid">
+    {%- for block in section.blocks -%}
+      {%- if block.type == 'category' -%}
+        {%- assign coll = collections[block.settings.collection] -%}
+        {%- assign link = block.settings.link -%}
+        {%- if link == blank and coll != blank -%}{%- assign link = coll.url -%}{%- endif -%}
+        {%- if link == blank -%}{%- assign link = routes.collections_url -%}{%- endif -%}
+        <a class="hm-cat" href="{{ link }}" {{ block.shopify_attributes }}>
+          <div class="hm-cat-img">
+            {%- if block.settings.image != blank -%}
+              {%- comment -%}alt vacío: el nombre de la categoría ya está en el texto del enlace{%- endcomment -%}
+              {{ block.settings.image | image_url: width: 800 | image_tag: loading: 'lazy', sizes: '(min-width: 1280px) 387px, (min-width: 881px) calc((100vw - 120px) / 3), 91vw', widths: '320, 480, 640, 800', alt: '' }}
+            {%- else -%}
+              {%- case block.settings.fallback -%}
+                {%- when 'lazo'  -%}{% render 'svg-lazo' %}
+                {%- when 'cojin' -%}{% render 'svg-cojin' %}
+                {%- when 'set'   -%}{% render 'svg-set', tone: block.settings.tone %}
+                {%- when 'stack' -%}{% render 'svg-stack', tone: block.settings.tone %}
+                {%- when 'detail'-%}{% render 'svg-detail', tone: block.settings.tone %}
+                {%- when 'case'  -%}{% render 'svg-case' %}
+                {%- else         -%}{% render 'svg-hero', tone: block.settings.tone %}
+              {%- endcase -%}
+            {%- endif -%}
+          </div>
+          <div class="hm-cat-meta">
+            <h3 class="hm-cat-name">{{ block.settings.name }}</h3>
+            {%- if block.settings.count != blank -%}
+              <span class="hm-cat-count">— {{ block.settings.count }}</span>
+            {%- endif -%}
+          </div>
+        </a>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Home · Categorías",
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Catálogo" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Tres piezas, una sola ceremonia." }
+  ],
+  "blocks": [
+    {
+      "type": "category",
+      "name": "Categoría",
+      "settings": [
+        { "type": "text",       "id": "name",       "label": "Nombre",       "default": "Arras" },
+        { "type": "text",       "id": "count",      "label": "Conteo",       "default": "14 modelos" },
+        { "type": "collection", "id": "collection", "label": "Colección" },
+        { "type": "url",        "id": "link",       "label": "Link (override)" },
+        { "type": "image_picker", "id": "image",    "label": "Imagen" },
+        {
+          "type": "select",
+          "id": "fallback",
+          "label": "Fallback SVG",
+          "options": [
+            { "value": "hero",   "label": "Arras (hero)" },
+            { "value": "stack",  "label": "Stack" },
+            { "value": "case",   "label": "Estuche" },
+            { "value": "detail", "label": "Detalle" },
+            { "value": "lazo",   "label": "Lazo" },
+            { "value": "cojin",  "label": "Cojín" },
+            { "value": "set",    "label": "Set" }
+          ],
+          "default": "hero"
+        },
+        {
+          "type": "select",
+          "id": "tone",
+          "label": "Tono SVG",
+          "options": [
+            { "value": "silver",    "label": "Plata mate" },
+            { "value": "polished",  "label": "Plata pulida" },
+            { "value": "champagne", "label": "Dorado champagne" }
+          ],
+          "default": "silver"
+        }
+      ]
+    }
+  ],
+  "max_blocks": 6,
+  "presets": [
+    {
+      "name": "Home · Categorías",
+      "blocks": [
+        { "type": "category", "settings": { "name": "Arras",   "count": "14 modelos", "fallback": "hero" } },
+        { "type": "category", "settings": { "name": "Lazos",   "count": "8 modelos",  "fallback": "lazo" } },
+        { "type": "category", "settings": { "name": "Cojines", "count": "6 modelos",  "fallback": "cojin" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,31 @@
+{%- comment -%}
+  Tarjeta de producto para grid de colección (.cl-card).
+  Params: product, tag (opcional override), fallback_visual (opcional), heading_tag (opcional, default h3)
+{%- endcomment -%}
+{%- assign tone = product.metafields.display.tone | default: 'silver' -%}
+{%- assign fallback = fallback_visual | default: product.metafields.display.visual | default: 'hero' -%}
+<a class="cl-card" href="{{ product.url }}">
+  <div class="cl-card-img">
+    {% render 'product-image', product: product, fallback: fallback, tone: tone, width: 800, widths: '240, 360, 480, 600, 800', sizes: '(min-width: 1280px) 295px, (min-width: 881px) 27vw, 44vw' %}
+    {%- assign card_tag = tag -%}
+    {%- if card_tag == blank -%}
+      {%- if product.tags contains 'mas-vendido' -%}{%- assign card_tag = 'Más vendido' -%}
+      {%- elsif product.tags contains 'nuevo' -%}{%- assign card_tag = 'Nuevo' -%}
+      {%- elsif product.tags contains 'edicion-ltd' -%}{%- assign card_tag = 'Edición ltd.' -%}
+      {%- endif -%}
+    {%- endif -%}
+    {%- if card_tag != blank -%}
+      <span class="cl-tag">— {{ card_tag }}</span>
+    {%- endif -%}
+  </div>
+  <div class="cl-card-meta">
+    {%- assign heading_tag = heading_tag | default: 'h3' -%}
+    <{{ heading_tag }} class="cl-card-name">{{ product.title }}</{{ heading_tag }}>
+    <div class="cl-card-prices">
+      <span class="price-mxn">{{ product.price | money }}</span>
+      {%- if localization.country.iso_code != 'US' -%}
+        <span class="price-usd">≈ {{ product.price | money_with_currency }}</span>
+      {%- endif -%}
+    </div>
+  </div>
+</a>

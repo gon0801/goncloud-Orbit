@@ -1,0 +1,30 @@
+<section class="cl-hero">
+  <div class="cat">Búsqueda</div>
+  <h1 class="cl-h1">{% if search.performed %}{{ search.results_count }} resultado{% if search.results_count != 1 %}s{% endif %} para "{{ search.terms }}"{% else %}¿Qué buscas?{% endif %}</h1>
+</section>
+
+<section style="max-width: var(--maxw); margin: 0 auto; padding: 0 36px 100px;">
+  <form action="{{ routes.search_url }}" method="get" role="search" style="margin-bottom: 48px;">
+    <input type="search" name="q" value="{{ search.terms | escape }}"
+           placeholder="Set Aurora, lazo, cojín…"
+           style="width:100%;max-width:560px;padding:14px 0;background:transparent;border:0;border-bottom:1px solid var(--linen);font-family:var(--serif);font-size:18px;outline:none;">
+  </form>
+
+  {%- if search.performed and search.results.size > 0 -%}
+    <div class="cl-grid">
+      {%- for item in search.results -%}
+        {%- if item.object_type == 'product' -%}
+          {% render 'product-card', product: item %}
+        {%- else -%}
+          <a href="{{ item.url }}" class="cl-card">
+            <div class="cl-card-meta">
+              <h3 class="cl-card-name">{{ item.title }}</h3>
+            </div>
+          </a>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  {%- elsif search.performed -%}
+    <p style="font-family:var(--serif);font-size:17px;color:var(--gray);">— No encontramos resultados. Probá con otra palabra.</p>
+  {%- endif -%}
+</section>

@@ -1,0 +1,83 @@
+<section class="hm-hero">
+  <div class="hm-hero-grid">
+    <div class="hm-hero-copy">
+      {%- if section.settings.eyebrow != blank -%}
+        <div class="cat">{{ section.settings.eyebrow }}</div>
+      {%- endif -%}
+      <h1 class="hm-hero-title">{{ section.settings.title }}</h1>
+      {%- if section.settings.body != blank -%}
+        <p class="hm-hero-body">{{ section.settings.body }}</p>
+      {%- endif -%}
+      <div class="hm-hero-ctas">
+        {%- if section.settings.cta_label != blank -%}
+          <a class="cta cta-primary cta-inline cta-buy" href="{{ section.settings.cta_link | default: routes.collections_url }}">{{ section.settings.cta_label }}</a>
+        {%- endif -%}
+        {%- if section.settings.cta_secondary_label != blank -%}
+          <a class="about-link" href="{{ section.settings.cta_secondary_link | default: '#significado' }}">{{ section.settings.cta_secondary_label }}</a>
+        {%- endif -%}
+      </div>
+    </div>
+
+    <div class="hm-hero-art">
+      <div class="hm-hero-img">
+        {%- if section.settings.image_main != blank -%}
+          {{ section.settings.image_main | image_url: width: 1200 | image_tag: loading: 'eager', fetchpriority: 'high', sizes: '(min-width: 881px) 400px, 66vw', widths: '400, 600, 800, 1000, 1200', alt: section.settings.image_main_alt | escape }}
+        {%- else -%}
+          {% render 'svg-hero', tone: section.settings.tone %}
+        {%- endif -%}
+      </div>
+      <div class="hm-hero-img2">
+        {%- if section.settings.image_overlay != blank -%}
+          {{ section.settings.image_overlay | image_url: width: 600 | image_tag: loading: 'lazy', alt: section.settings.image_overlay_alt | escape }}
+        {%- else -%}
+          {% render 'svg-case' %}
+        {%- endif -%}
+      </div>
+      {%- if section.settings.meta_text != blank -%}
+        <span class="hm-hero-meta">{{ section.settings.meta_text }}</span>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Home · Hero",
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "The Glam Wedding — Arras & ceremonia" },
+    {
+      "type": "richtext",
+      "id": "title",
+      "label": "Título",
+      "default": "<p>El detalle <em>que hace sagrado</em><br/>el momento.</p>"
+    },
+    {
+      "type": "textarea",
+      "id": "body",
+      "label": "Texto",
+      "default": "Arras matrimoniales y accesorios para la ceremonia católica. Pensadas para que cada padrino regale algo que se quede para siempre."
+    },
+    { "type": "text", "id": "cta_label", "label": "CTA primario", "default": "Ver catálogo" },
+    { "type": "url",  "id": "cta_link",  "label": "Link CTA primario" },
+    { "type": "text", "id": "cta_secondary_label", "label": "CTA secundario", "default": "El significado de las arras ›" },
+    { "type": "url",  "id": "cta_secondary_link",  "label": "Link CTA secundario" },
+    { "type": "image_picker", "id": "image_main",    "label": "Imagen principal" },
+    { "type": "text", "id": "image_main_alt", "label": "Texto alternativo de imagen principal" },
+    { "type": "image_picker", "id": "image_overlay", "label": "Imagen superpuesta" },
+    { "type": "text", "id": "image_overlay_alt", "label": "Texto alternativo de imagen superpuesta" },
+    {
+      "type": "select",
+      "id": "tone",
+      "label": "Tono SVG fallback",
+      "options": [
+        { "value": "silver",    "label": "Plata mate" },
+        { "value": "polished",  "label": "Plata pulida" },
+        { "value": "champagne", "label": "Dorado champagne" }
+      ],
+      "default": "silver"
+    },
+    { "type": "text", "id": "meta_text", "label": "Texto meta", "default": "— Set Aurora · plata mate" }
+  ],
+  "presets": [{ "name": "Home · Hero" }]
+}
+{% endschema %}

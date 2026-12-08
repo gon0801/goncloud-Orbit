@@ -1,0 +1,28 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "main": {
+      "type": "main-product",
+      "settings": {
+        "mini_trust_2": "",
+        "mini_trust_3": "Atención 24/7 por WhatsApp",
+        "trust_keys": "Envío|Contacto",
+        "trust_values": "Express $199 MXN — entrega en México en 1 a 3 días hábiles|Atención 24/7 por WhatsApp: +52 55 4084 1007",
+        "empaque_default": "",
+        "entrega_default": "1 a 3 días hábiles en México",
+        "mini_trust_1": "Envío Express a todo México: $199 MXN"
+      }
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

@@ -1,0 +1,84 @@
+<section class="cl-hero">
+  <div class="cat">Tu carrito</div>
+  <h1 class="cl-h1">{% if cart.item_count == 0 %}Tu carrito está vacío.{% else %}Resumen de tu pedido.{% endif %}</h1>
+</section>
+
+<section style="max-width: var(--maxw); margin: 0 auto; padding: 0 36px 100px;">
+  {%- if cart.item_count == 0 -%}
+    <p style="font-family:var(--serif);font-size:17px;color:var(--gray);max-width:50ch;">
+      — Cuando agregues una pieza, la verás aquí con su acabado y el estuche elegido.
+    </p>
+    <a class="cta cta-primary cta-inline" href="{{ routes.collections_url }}" style="margin-top:32px">Ver catálogo</a>
+  {%- else -%}
+    <form action="{{ routes.cart_url }}" method="post" id="cart">
+      {%- for item in cart.items -%}
+        {%- if item.product.handle == 'personalizacion-placa' -%}
+        <div class="cd-line cd-addon" style="grid-template-columns: 100px 1fr auto; gap: 28px; padding: 0 0 24px;" data-placa-addon="{{ item.properties._placa }}" data-key="{{ item.key }}">
+          <div></div>
+          <div class="cd-meta"><div class="cd-name">{{ item.product.title }}</div>
+            <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div></div>
+          <span></span>
+        </div>
+        {%- else -%}
+        <div class="cd-line" data-placa-main="{{ item.properties._placa }}" style="grid-template-columns: 100px 1fr auto; gap: 28px; padding: 24px 0;">
+          <div class="cd-thumb" style="aspect-ratio:1/1;">
+            {%- if item.image -%}
+              {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', alt: item.product.title | escape }}
+            {%- else -%}
+              {% render 'svg-hero', tone: item.variant.metafields.display.tone %}
+            {%- endif -%}
+          </div>
+          <div class="cd-meta">
+            <a class="cd-name" href="{{ item.product.url }}" style="display:block;text-decoration:none;">{{ item.product.title }}</a>
+            {%- if item.options_with_values.size > 0 -%}
+              <div class="cd-vars">—
+                {%- for opt in item.options_with_values -%}{{ opt.value }}{% unless forloop.last %} · {% endunless %}{%- endfor -%}
+              </div>
+            {%- endif -%}
+            {% render 'cart-props', item: item %}
+            <div class="cd-foot">
+              <input type="number" name="updates[{{ item.key }}]" value="{{ item.quantity }}" min="0" style="width:60px;padding:6px 10px;border:1px solid var(--linen);font-family:var(--serif);text-align:center;">
+              <strong>{{ item.final_line_price | money }}</strong>
+            </div>
+          </div>
+          <a class="cd-rm" href="{{ item.url_to_remove }}">quitar</a>
+        </div>
+        {%- endif -%}
+      {%- endfor -%}
+      <div style="margin-top:32px;display:flex;justify-content:flex-end;gap:32px;align-items:baseline;">
+        <span style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--gray);">Subtotal</span>
+        <strong style="font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;">{{ cart.total_price | money }}</strong>
+      </div>
+      <p style="text-align:right;font-size:11px;color:var(--muted);margin:8px 0 24px;">— Envío y empaque se calculan al finalizar.</p>
+      <div style="display:flex;gap:14px;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="submit" name="update" class="cta cta-ghost cta-inline">Actualizar</button>
+        <button type="submit" name="checkout" class="cta cta-sage cta-inline">Ir a pagar</button>
+      </div>
+    </form>
+    <script>
+      (function () {
+        var f = document.getElementById('cart');
+        f.addEventListener('submit', function () {
+          f.querySelectorAll('[data-placa-main]').forEach(function (m) {
+            var ref = m.getAttribute('data-placa-main'); if (!ref) return;
+            var q = m.querySelector('input[type=number]');
+            var a = f.querySelector('[data-placa-addon="' + ref + '"]');
+            if (!q || !a) return;
+            var key = a.getAttribute('data-key');
+            var h = document.createElement('input'); h.type = 'hidden'; h.name = 'updates[' + key + ']'; h.value = q.value; f.appendChild(h);
+          });
+        });
+        f.querySelectorAll('a.cd-rm').forEach(function (a) {
+          a.addEventListener('click', function (e) {
+            var m = a.closest('[data-placa-main]'); var ref = m && m.getAttribute('data-placa-main'); if (!ref) return;
+            e.preventDefault();
+            var key = new URL(a.href, location.href).searchParams.get('id');
+            var u = {}; u[key] = 0;
+            var ad = f.querySelector('[data-placa-addon="' + ref + '"]'); if (ad) u[ad.getAttribute('data-key')] = 0;
+            fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates: u }) }).then(function () { location.reload(); });
+          });
+        });
+      })();
+    </script>
+  {%- endif -%}
+</section>

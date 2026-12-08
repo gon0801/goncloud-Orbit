@@ -1,0 +1,192 @@
+{% paginate collection.products by 24 %}
+{% render 'breadcrumb', collection: collection %}
+
+<section class="cl-hero">
+  {%- if section.settings.eyebrow != blank or collection.products_count > 0 -%}
+    <div class="cat">
+      {%- if section.settings.eyebrow != blank -%}{{ section.settings.eyebrow }}
+      {%- else -%}Catálogo · {{ collection.products_count }} modelo{% if collection.products_count != 1 %}s{% endif %}
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+  <h1 class="cl-h1">{{ collection.title }}{% unless collection.title contains '.' or collection.title contains '?' or collection.title contains '!' %}.{% endunless %}</h1>
+  {%- if collection.description != blank -%}
+    <div class="cl-sub">{{ collection.description }}</div>
+  {%- elsif section.settings.sub != blank -%}
+    <p class="cl-sub">{{ section.settings.sub }}</p>
+  {%- endif -%}
+</section>
+
+<section class="cl-main">
+  <aside class="cl-filters">
+    <form data-filter-form>
+      <div class="cl-filters-hd">
+        <div class="cat">Filtros</div>
+        {%- assign active_count = 0 -%}
+        {%- for f in collection.filters -%}{%- assign active_count = active_count | plus: f.active_values.size -%}{%- endfor -%}
+        {%- if active_count > 0 -%}
+          <a class="cl-clear" href="{{ collection.url }}">Limpiar ({{ active_count }})</a>
+        {%- endif -%}
+      </div>
+
+      {%- if collection.filters.size > 0 -%}
+        {%- for filter in collection.filters -%}
+          <div class="cl-fg">
+            <div class="cl-fg-h">{{ filter.label }}</div>
+            <div class="cl-fg-list">
+              {%- case filter.type -%}
+                {%- when 'list', 'boolean' -%}
+                  {%- for value in filter.values -%}
+                    <label class="cl-check {% if value.active %}cl-check-on{% endif %}">
+                      <input type="checkbox"
+                             name="{{ value.param_name }}"
+                             value="{{ value.value }}"
+                             {% if value.active %}checked{% endif %}
+                             style="position:absolute;opacity:0;pointer-events:none">
+                      <span class="cl-box">{% if value.active %}<span class="cl-tick">✓</span>{% endif %}</span>
+                      <span>{{ value.label }}</span>
+                    </label>
+                  {%- endfor -%}
+                {%- when 'price_range' -%}
+                  <div style="display:flex;gap:8px;align-items:center;font-family:var(--serif);font-size:13px;">
+                    <input type="number" aria-label="Precio mínimo" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value }}" placeholder="{{ filter.range_min | money_without_currency }}" style="width:80px;padding:6px 8px;border:1px solid var(--linen);font-family:var(--serif);">
+                    —
+                    <input type="number" aria-label="Precio máximo" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value }}" placeholder="{{ filter.range_max | money_without_currency }}" style="width:80px;padding:6px 8px;border:1px solid var(--linen);font-family:var(--serif);">
+                  </div>
+              {%- endcase -%}
+            </div>
+          </div>
+        {%- endfor -%}
+      {%- else -%}
+        <p style="font-family:var(--serif);font-size:13px;color:var(--gray);padding:12px 0;">
+          — No hay filtros configurados. Actívalos en <strong>Admin → Online Store → Navigation → Search &amp; discovery</strong>.
+        </p>
+      {%- endif -%}
+      <button type="submit" class="cl-apply">Aplicar filtros</button>
+    </form>
+
+    {%- if section.settings.aside_note_heading != blank -%}
+      <div class="cl-aside-note">
+        <div class="cat">{{ section.settings.aside_note_heading }}</div>
+        {%- if section.settings.aside_note_body != blank -%}
+          <p>{{ section.settings.aside_note_body }}</p>
+        {%- endif -%}
+        {%- if section.settings.aside_note_cta != blank -%}
+          <a class="about-link" href="{{ section.settings.aside_note_link | default: '#' }}">{{ section.settings.aside_note_cta }}</a>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  </aside>
+
+  <div class="cl-grid-wrap">
+    <div class="cl-toolbar">
+      <span class="cl-count">{{ collection.products_count }} {% if collection.products_count == 1 %}pieza{% else %}piezas{% endif %}</span>
+      <div class="cl-sort">
+        {%- assign sort_options = collection.sort_options -%}
+        {%- assign current_sort = collection.sort_by | default: collection.default_sort_by -%}
+        {%- assign current_label = 'Recomendado' -%}
+        {%- for opt in sort_options -%}
+          {%- if opt.value == current_sort -%}{%- assign current_label = opt.name -%}{%- endif -%}
+        {%- endfor -%}
+        <button type="button" class="cl-sort-btn" data-sort-toggle aria-controls="collection-sort-menu" aria-expanded="false">
+          Ordenar — <em>{{ current_label }}</em>
+          <span class="caret">▾</span>
+        </button>
+        <div class="cl-sort-menu" id="collection-sort-menu" data-sort-menu>
+          {%- for opt in sort_options -%}
+            <a href="{{ collection.url }}?sort_by={{ opt.value }}" class="{% if opt.value == current_sort %}on{% endif %}">{{ opt.name }}</a>
+          {%- endfor -%}
+        </div>
+      </div>
+    </div>
+
+    {%- if collection.products.size == 0 -%}
+      <div class="cl-empty">
+        <p>— Ninguna pieza coincide con esos filtros.</p>
+        <a class="about-link" href="{{ collection.url }}">Limpiar filtros ›</a>
+      </div>
+    {%- else -%}
+      <div class="cl-grid">
+        {%- for product in collection.products -%}
+          {% render 'product-card', product: product, heading_tag: 'h2' %}
+        {%- endfor -%}
+      </div>
+
+      {%- if paginate.pages > 1 -%}
+        <div class="cl-pagination">
+          {%- if paginate.previous -%}
+            <a href="{{ paginate.previous.url }}">‹ Anterior</a>
+          {%- endif -%}
+          {%- for part in paginate.parts -%}
+            {%- if part.is_link -%}
+              <a href="{{ part.url }}">{{ part.title }}</a>
+            {%- elsif part.title == paginate.current_page -%}
+              <span class="current">{{ part.title }}</span>
+            {%- else -%}
+              <span>{{ part.title }}</span>
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if paginate.next -%}
+            <a href="{{ paginate.next.url }}">Siguiente ›</a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    {%- endif -%}
+
+    {%- if section.settings.show_guide -%}
+      <section class="cl-guide">
+        <div class="cl-guide-art">
+          {%- if section.settings.guide_image != blank -%}
+            {{ section.settings.guide_image | image_url: width: 800 | image_tag: loading: 'lazy', sizes: '40vw', alt: section.settings.guide_heading | escape }}
+          {%- else -%}
+            {% render 'svg-detail', tone: 'silver' %}
+          {%- endif -%}
+        </div>
+        <div class="cl-guide-copy">
+          {%- if section.settings.guide_eyebrow != blank -%}
+            <div class="cat">{{ section.settings.guide_eyebrow }}</div>
+          {%- endif -%}
+          {%- if section.settings.guide_heading != blank -%}
+            <h3 class="cl-guide-h">{{ section.settings.guide_heading }}</h3>
+          {%- endif -%}
+          {%- if section.settings.guide_body != blank -%}
+            <p>{{ section.settings.guide_body }}</p>
+          {%- endif -%}
+          {%- if section.settings.guide_cta != blank -%}
+            <a class="about-link" href="{{ section.settings.guide_link | default: '#' }}">{{ section.settings.guide_cta }}</a>
+          {%- endif -%}
+        </div>
+      </section>
+    {%- endif -%}
+  </div>
+</section>
+{% endpaginate %}
+
+{% schema %}
+{
+  "name": "Collection",
+  "settings": [
+    { "type": "header", "content": "Hero" },
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow (override)" },
+    { "type": "textarea", "id": "sub",     "label": "Subtítulo (override de descripción)",
+      "default": "Cada set incluye 13 monedas, estuche y tarjeta de origen. Filtra por acabado, estilo y rango de precio para encontrar la pieza que combina con la paleta de tu ceremonia." },
+
+    { "type": "header", "content": "Sidebar — nota" },
+    { "type": "text",     "id": "aside_note_heading", "label": "Heading", "default": "¿No encuentras la tuya?" },
+    { "type": "textarea", "id": "aside_note_body",    "label": "Body",    "default": "Hacemos sets a medida sobre paletas específicas. Escríbenos por WhatsApp." },
+    { "type": "text",     "id": "aside_note_cta",     "label": "CTA",     "default": "Pedir set a medida ›" },
+    { "type": "url",      "id": "aside_note_link",    "label": "Link CTA" },
+
+    { "type": "header", "content": "Bloque guía editorial (al final del grid)" },
+    { "type": "checkbox", "id": "show_guide",     "label": "Mostrar guía", "default": true },
+    { "type": "text",     "id": "guide_eyebrow", "label": "Eyebrow", "default": "Guía rápida" },
+    { "type": "text",     "id": "guide_heading", "label": "Heading", "default": "¿Cuáles son las correctas?" },
+    { "type": "textarea", "id": "guide_body",    "label": "Body",
+      "default": "Las arras tradicionales son trece monedas — doce por los meses del año y una por la confianza en lo imprevisto. El acabado (mate, pulido, champagne) se elige según la paleta de la boda; el estuche debe combinar con el cojín y el lazo del rosario." },
+    { "type": "text",     "id": "guide_cta",     "label": "CTA",     "default": "Leer la guía completa ›" },
+    { "type": "url",      "id": "guide_link",    "label": "Link CTA" },
+    { "type": "image_picker", "id": "guide_image", "label": "Imagen guía" }
+  ],
+  "presets": [{ "name": "Collection" }]
+}
+{% endschema %}

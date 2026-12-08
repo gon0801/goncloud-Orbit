@@ -1,0 +1,66 @@
+<section class="hm-dual">
+  {%- assign cells = section.blocks | where: 'type', 'cell' -%}
+  {%- for block in cells -%}
+    <div class="hm-dual-cell" {{ block.shopify_attributes }}>
+      {%- if block.settings.eyebrow != blank -%}
+        <div class="cat">{{ block.settings.eyebrow }}</div>
+      {%- endif -%}
+      <h3 class="hm-dual-h">{{ block.settings.heading }}</h3>
+      {%- if block.settings.body != blank -%}
+        <p>{{ block.settings.body }}</p>
+      {%- endif -%}
+      {%- if block.settings.cta_label != blank -%}
+        <a class="about-link" href="{{ block.settings.cta_link | default: '#' }}">{{ block.settings.cta_label }}</a>
+      {%- endif -%}
+    </div>
+    {%- unless forloop.last -%}
+      <div class="hm-dual-divide" aria-hidden="true"></div>
+    {%- endunless -%}
+  {%- endfor -%}
+</section>
+
+{% schema %}
+{
+  "name": "Home · Dual",
+  "settings": [],
+  "blocks": [
+    {
+      "type": "cell",
+      "name": "Celda",
+      "settings": [
+        { "type": "text",     "id": "eyebrow",  "label": "Eyebrow",  "default": "Para padrinos" },
+        { "type": "text",     "id": "heading",  "label": "Heading",  "default": "¿Es la primera vez que regalas arras?" },
+        { "type": "textarea", "id": "body",     "label": "Cuerpo",   "default": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos." },
+        { "type": "text",     "id": "cta_label","label": "CTA",      "default": "Guía rápida para padrinos ›" },
+        { "type": "url",      "id": "cta_link", "label": "Link CTA" }
+      ]
+    }
+  ],
+  "max_blocks": 2,
+  "presets": [
+    {
+      "name": "Home · Dual",
+      "blocks": [
+        {
+          "type": "cell",
+          "settings": {
+            "eyebrow": "Para padrinos",
+            "heading": "¿Es la primera vez que regalas arras?",
+            "body": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos, y la opción de preguntar por WhatsApp si necesitas confirmar algo antes de comprar.",
+            "cta_label": "Guía rápida para padrinos ›"
+          }
+        },
+        {
+          "type": "cell",
+          "settings": {
+            "eyebrow": "Para novias",
+            "heading": "Coordina la estética de tu ceremonia.",
+            "body": "Sets completos con arras, lazo y cojín en la misma paleta. Pensados para que combinen con tu vestido, las flores y la fotografía — sin que ninguna pieza compita con otra.",
+            "cta_label": "Ver sets ceremonia ›"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
