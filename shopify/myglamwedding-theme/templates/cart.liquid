@@ -1,27 +1,25 @@
+{%- capture orphan_addon -%}{% render 'cart-orphan' %}{%- endcapture -%}
 <section class="cl-hero">
-  <div class="cat">Tu carrito</div>
   <h1 class="cl-h1">{% if cart.item_count == 0 %}Tu carrito está vacío.{% else %}Resumen de tu pedido.{% endif %}</h1>
 </section>
 
-<section style="max-width: var(--maxw); margin: 0 auto; padding: 0 36px 100px;">
+<section class="cart-page">
   {%- if cart.item_count == 0 -%}
-    <p style="font-family:var(--serif);font-size:17px;color:var(--gray);max-width:50ch;">
-      — Cuando agregues una pieza, la verás aquí con su acabado y el estuche elegido.
-    </p>
-    <a class="cta cta-primary cta-inline" href="{{ routes.collections_url }}" style="margin-top:32px">Ver catálogo</a>
+    <p class="cart-empty">Cuando agregues una pieza, la verás aquí con su acabado y el estuche elegido.</p>
+    <a class="cta cta-primary cta-inline" href="{{ routes.all_products_collection_url }}">Ver catálogo</a>
   {%- else -%}
     <form action="{{ routes.cart_url }}" method="post" id="cart">
       {%- for item in cart.items -%}
-        {%- if item.product.handle == 'personalizacion-placa' -%}
-        <div class="cd-line cd-addon" style="grid-template-columns: 100px 1fr auto; gap: 28px; padding: 0 0 24px;" data-placa-addon="{{ item.properties._placa }}" data-key="{{ item.key }}">
+        {%- if item.product.tags contains 'addon-placa' -%}
+        <div class="cd-line cd-addon cart-line" data-placa-addon="{{ item.properties['_placa'] }}" data-key="{{ item.key }}">
           <div></div>
           <div class="cd-meta"><div class="cd-name">{{ item.product.title }}</div>
             <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div></div>
           <span></span>
         </div>
         {%- else -%}
-        <div class="cd-line" data-placa-main="{{ item.properties._placa }}" style="grid-template-columns: 100px 1fr auto; gap: 28px; padding: 24px 0;">
-          <div class="cd-thumb" style="aspect-ratio:1/1;">
+        <div class="cd-line cart-line" data-placa-main="{{ item.properties['_placa'] }}">
+          <div class="cd-thumb">
             {%- if item.image -%}
               {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', alt: item.product.title | escape }}
             {%- else -%}
@@ -29,7 +27,7 @@
             {%- endif -%}
           </div>
           <div class="cd-meta">
-            <a class="cd-name" href="{{ item.product.url }}" style="display:block;text-decoration:none;">{{ item.product.title }}</a>
+            <a class="cd-name" href="{{ item.product.url }}">{{ item.product.title }}</a>
             {%- if item.options_with_values.size > 0 -%}
               <div class="cd-vars">—
                 {%- for opt in item.options_with_values -%}{{ opt.value }}{% unless forloop.last %} · {% endunless %}{%- endfor -%}
@@ -37,22 +35,28 @@
             {%- endif -%}
             {% render 'cart-props', item: item %}
             <div class="cd-foot">
-              <input type="number" name="updates[{{ item.key }}]" value="{{ item.quantity }}" min="0" style="width:60px;padding:6px 10px;border:1px solid var(--linen);font-family:var(--serif);text-align:center;">
+              <div class="cart-qty">
+                <label class="visually-hidden" for="cart-quantity-{{ item.key }}">Cantidad para {{ item.product.title }}{% if item.variant.title != 'Default Title' %}, {{ item.variant.title }}{% endif %}</label>
+                <input id="cart-quantity-{{ item.key }}" type="number" name="updates[{{ item.key }}]" value="{{ item.quantity }}" min="0" inputmode="numeric">
+              </div>
               <strong>{{ item.final_line_price | money }}</strong>
             </div>
           </div>
-          <a class="cd-rm" href="{{ item.url_to_remove }}">quitar</a>
+          <a class="cd-rm" href="{{ item.url_to_remove }}" aria-label="Quitar {{ item.product.title }}">quitar</a>
         </div>
         {%- endif -%}
       {%- endfor -%}
-      <div style="margin-top:32px;display:flex;justify-content:flex-end;gap:32px;align-items:baseline;">
-        <span style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--gray);">Subtotal</span>
-        <strong style="font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;">{{ cart.total_price | money }}</strong>
-      </div>
-      <p style="text-align:right;font-size:11px;color:var(--muted);margin:8px 0 24px;">— Envío y empaque se calculan al finalizar.</p>
-      <div style="display:flex;gap:14px;justify-content:flex-end;flex-wrap:wrap;">
-        <button type="submit" name="update" class="cta cta-ghost cta-inline">Actualizar</button>
-        <button type="submit" name="checkout" class="cta cta-sage cta-inline">Ir a pagar</button>
+
+      <div class="cart-summary">
+        {% render 'cart-totals' %}
+        {%- if orphan_addon != blank -%}
+          <p class="cart-orphan" role="alert">La placa necesita un estuche compatible. Quita la placa o vuelve a elegir el estuche.</p>
+        {%- endif -%}
+        <div class="cart-actions">
+          <button type="submit" name="checkout" class="cta cta-primary cta-inline cart-checkout"{% if orphan_addon != blank %} disabled{% endif %}>Ir a pagar</button>
+          <button type="submit" name="update" class="cta cta-ghost cta-inline">Actualizar</button>
+        </div>
+        <a class="cart-continue" href="{{ collections['arras'].url | default: routes.all_products_collection_url }}">Seguir viendo arras</a>
       </div>
     </form>
     <script>

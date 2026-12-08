@@ -1,7 +1,13 @@
+{%- capture orphan_addon -%}{% render 'cart-orphan' %}{%- endcapture -%}
 <aside class="cd" data-cart-drawer aria-hidden="true" inert aria-label="Tu carrito">
   <div class="cd-hd">
     <span class="about-tag">Tu carrito{% if cart.item_count > 0 %} · {{ cart.item_count }}{% endif %}</span>
     <button class="cd-x" data-cart-close type="button" aria-label="Cerrar">×</button>
+  </div>
+
+  <div class="cd-error" role="alert" data-cart-error hidden>
+    <p>No pudimos actualizar tu carrito. Intenta de nuevo.</p>
+    <button type="button" class="cta cta-ghost cta-inline" data-cart-retry>Reintentar</button>
   </div>
 
   <div class="cd-body">
@@ -14,8 +20,8 @@
       </div>
     {%- else -%}
       {%- for item in cart.items -%}
-        {%- if item.product.handle == 'personalizacion-placa' -%}
-        <div class="cd-line cd-addon">
+        {%- if item.product.tags contains 'addon-placa' -%}
+        <div class="cd-line cd-addon" data-placa-addon="{{ item.properties['_placa'] }}" data-key="{{ item.key }}">
           <div class="cd-thumb" aria-hidden="true"></div>
           <div class="cd-meta">
             <div class="cd-name">{{ item.product.title }}</div>
@@ -23,7 +29,7 @@
           </div>
         </div>
         {%- else -%}
-        <div class="cd-line">
+        <div class="cd-line" data-line-key="{{ item.key }}" data-placa-main="{{ item.properties['_placa'] }}">
           <div class="cd-thumb">
             {%- if item.image -%}
               {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', alt: item.product.title | escape }}
@@ -43,7 +49,12 @@
             {%- endif -%}
             {% render 'cart-props', item: item %}
             <div class="cd-foot">
-              <span>× {{ item.quantity }}</span>
+              <div class="cart-qty">
+                <button type="button" data-cart-qty-step="-1" aria-label="Quitar una unidad de {{ item.product.title }}">−</button>
+                <label class="visually-hidden" for="drawer-quantity-{{ item.key }}">Cantidad para {{ item.product.title }}{% if item.variant.title != 'Default Title' %}, {{ item.variant.title }}{% endif %}</label>
+                <input id="drawer-quantity-{{ item.key }}" type="number" min="0" value="{{ item.quantity }}" inputmode="numeric" data-cart-qty data-line-key="{{ item.key }}">
+                <button type="button" data-cart-qty-step="1" aria-label="Añadir una unidad de {{ item.product.title }}">+</button>
+              </div>
               <strong>{{ item.final_line_price | money }}</strong>
             </div>
           </div>
@@ -56,13 +67,15 @@
 
   {%- if cart.item_count > 0 -%}
     <div class="cd-foot-bar">
-      <div class="cd-sub">
-        <span>Subtotal</span>
-        <strong>{{ cart.total_price | money }}</strong>
-      </div>
-      <p class="cd-ship">— Envío y empaque se calculan al finalizar.</p>
-      <a class="cta cta-sage cta-block" href="{{ routes.cart_url }}/checkout">Ir a pagar</a>
-      <button type="button" class="cta cta-ghost cta-block" data-cart-close>Seguir comprando</button>
+      {% render 'cart-totals' %}
+      {%- if orphan_addon != blank -%}
+        <p class="cart-orphan" role="alert">La placa necesita un estuche compatible.</p>
+        <button type="button" class="cta cta-primary cta-block" disabled>Ir a pagar</button>
+      {%- else -%}
+        <a class="cta cta-primary cta-block" href="{{ routes.cart_url }}/checkout" data-cart-checkout>Ir a pagar</a>
+      {%- endif -%}
+      <a class="cta cta-ghost cta-block" href="{{ routes.cart_url }}">Ver carrito</a>
+      <a class="cart-continue" href="{{ collections['arras'].url | default: routes.all_products_collection_url }}">Seguir viendo arras</a>
     </div>
   {%- endif -%}
 </aside>

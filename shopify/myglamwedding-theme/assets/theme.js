@@ -227,7 +227,7 @@
             return;
           }
           showToast('Añadido al carrito');
-          refreshCart({ open: false });
+          refreshCart({ open: false }).catch(() => {});
         })
         .catch(() => showToast('Error de conexión'))
         .finally(() => renderButtons(selectedVariant()));
@@ -243,7 +243,7 @@
           .then(r => r.json())
           .then(data => {
             if (data.status) { showToast(data.description || 'No se pudo agregar'); return; }
-            refreshCart({ open: true });
+            refreshCart({ open: true }).catch(() => {});
           })
           .catch(() => showToast('Error de conexión'));
       });
@@ -368,9 +368,31 @@
       const remove = e.target.closest('[data-cart-remove]');
       if (remove) {
         e.preventDefault();
-        const key = remove.dataset.cartRemove;
-        changeLine(key, 0);
+        setLineQuantity(remove.dataset.cartRemove, 0);
+        return;
       }
+      const step = e.target.closest('[data-cart-qty-step]');
+      if (step) {
+        e.preventDefault();
+        const input = $('[data-cart-qty]', step.parentElement);
+        if (input) {
+          input.value = Math.max(0, (parseInt(input.value, 10) || 0) + Number(step.dataset.cartQtyStep));
+          setLineQuantity(input.dataset.lineKey, Number(input.value), input);
+        }
+        return;
+      }
+      if (e.target.closest('[data-cart-retry]')) {
+        e.preventDefault();
+        Promise.resolve(lastCartAction ? lastCartAction() : refreshCart({ open: false })).catch(() => {});
+        return;
+      }
+      const checkout = e.target.closest('[data-cart-checkout]');
+      if (checkout && checkout.getAttribute('aria-disabled') === 'true') e.preventDefault();
+    });
+
+    document.addEventListener('change', (e) => {
+      const input = e.target.closest('[data-cart-qty]');
+      if (input) setLineQuantity(input.dataset.lineKey, Math.max(0, parseInt(input.value, 10) || 0), input);
     });
 
     document.addEventListener('keydown', (e) => {
@@ -392,51 +414,72 @@
     });
   }
 
-  // Quitar una línea con placa también quita su cargo (misma propiedad _placa).
-  function changeLine(key, quantity) {
-    if (quantity === 0) {
-      fetch('/cart.js').then(r => r.json()).then(cart => {
-        const line = cart.items.find(i => i.key === key);
-        const ref = line && line.properties && line.properties._placa;
-        const updates = {};
-        updates[key] = 0;
-        if (ref) cart.items.forEach(i => { if (i.properties && i.properties._placa === ref) updates[i.key] = 0; });
-        return fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates }) });
-      }).then(r => r.json()).then(() => refreshCart({ open: false })).catch(() => showToast('No se pudo actualizar'));
-      return;
+  // ── Actualizaciones del carrito lateral ──────────────────────
+  // El DOM actual no se toca hasta que el servidor confirma: si algo falla, se muestra el error,
+  // se restauran las cantidades y el pago queda bloqueado hasta un repintado correcto.
+  let lastCartAction = null;
+
+  function setCartError(on) {
+    const drawer = $('[data-cart-drawer]');
+    if (!drawer) return;
+    const err = $('[data-cart-error]', drawer);
+    if (err) err.hidden = !on;
+    $$('[data-cart-checkout]', drawer).forEach(c => c.setAttribute('aria-disabled', on ? 'true' : 'false'));
+  }
+
+  // Una línea con placa arrastra su cargo (misma propiedad _placa).
+  function setLineQuantity(key, quantity, input) {
+    const drawer = $('[data-cart-drawer]');
+    const updates = {};
+    updates[key] = quantity;
+    const main = drawer && $$('[data-line-key]', drawer).find(el => el.dataset.lineKey === key);
+    const row = main && main.closest('[data-placa-main]');
+    const ref = row && row.getAttribute('data-placa-main');
+    if (ref) {
+      const addon = $$('[data-placa-addon]', drawer).find(el => el.getAttribute('data-placa-addon') === ref);
+      if (addon) updates[addon.getAttribute('data-key')] = quantity;
     }
-    changeLineRaw(key, quantity);
-  }
-
-  function changeLineRaw(key, quantity) {
-    fetch('/cart/change.js', {
+    const run = () => fetch('/cart/update.js', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: key, quantity }),
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ updates }),
     })
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error('update ' + r.status); return r.json(); })
       .then(() => refreshCart({ open: false }))
-      .catch(() => showToast('No se pudo actualizar'));
+      .then(() => { lastCartAction = null; })
+      .catch(() => {
+        if (input) input.value = input.defaultValue;
+        lastCartAction = run;
+        setCartError(true);
+      });
+    run();
   }
 
+  // Devuelve una promesa que falla si el servidor no devuelve un carrito pintable.
   function refreshCart(opts) {
     const open = opts && opts.open;
-    fetch('/?section_id=cart-drawer', { headers: { 'X-Requested-With': 'XMLHttpRequest' }})
-      .then(r => r.text())
+    return fetch('/?section_id=cart-drawer', { headers: { 'X-Requested-With': 'XMLHttpRequest' }})
+      .then(r => { if (!r.ok) throw new Error('section ' + r.status); return r.text(); })
       .then(html => {
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
         const next = tmp.querySelector('[data-cart-drawer]');
         const current = $('[data-cart-drawer]');
+        if (!next || !current) throw new Error('section vacía');
         const wasOpen = !!(window.__velaCart && window.__velaCart.isOpen());
-        if (next && current) current.replaceWith(next);
+        current.replaceWith(next);
         updateCartCount();
         if (window.__velaCart) {
           if (open) window.__velaCart.open();
           else if (wasOpen) window.__velaCart.open(false);
         }
       })
-      .catch(() => {});
+      .catch(err => {
+        if (open) window.__velaCart && window.__velaCart.open();
+        lastCartAction = () => refreshCart({ open });
+        setCartError(true);
+        throw err;
+      });
   }
 
   function updateCartCount() {
