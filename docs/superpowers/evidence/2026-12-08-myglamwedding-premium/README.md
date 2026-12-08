@@ -1,0 +1,41 @@
+# Evidencia: The Glam Wedding premium (preview, sin publicar)
+
+Tema de trabajo NO publicado: `TGW Premium 2026-12` (id 194219147562). Tema vivo intacto: 194147516714.
+Vista previa: https://myglamwedding.com/?preview_theme_id=194219147562
+Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un commit base y un commit por tarea).
+
+## Resultados medidos (preview, 360 / 390 / 1440 px)
+
+| Comprobación | Base (tema vivo) | Preview |
+|---|---|---|
+| axe, 7 páginas × 3 anchos | 1 violación (`/collections` sin H1) × 3 anchos | 0 en los 21 casos (`axe-final.json`) |
+| Primer producto de `/collections/arras` a 390 px | 1203 px (bajo la primera pantalla) | 517 px |
+| `/collections` | H1 ausente, «Product Collections» | H1 «Colecciones», Arras con recuento, Accesorios «Próximamente» |
+| Enlaces de portada | los 4 iban a `/collections` | «Ver catálogo» → `/collections/all`, Arras → `/collections/arras`; sin tarjetas Lazos/Cojines |
+| Caoba, Centenario | botón habilitado | deshabilitado y «Agotado»; `?variant=<agotada>` explica en el HTML del servidor y bloquea CTA/«Comprar ahora»/barra |
+| Barra fija móvil | visible siempre | oculta; aparece al pasar el CTA, se oculta en el pie, al volver arriba o con variante agotada |
+| `personalizacion-placa` | formulario de compra | instrucción + «Elegir un estuche»; sin formulario, barra, relacionados ni resultados de búsqueda/catálogo |
+| Tamaños (390 px) | menú 10 px, cuerpo 13 px | H1 portada 44, H2 30, cuerpo 16/1.6, menú 13 px sin mayúsculas ni tracking |
+| Overflow horizontal | – | ninguno a 360/390/1280/1440 |
+| Errores de consola, 404 en recursos | – | 0 / 0; Theme Check: 12 avisos igual que la base, 0 errores |
+
+## Cómo se verificó lo que no se pudo con carrito real
+
+`WebMCP` no existe en este navegador (`navigator.modelContext === undefined`) y el plan prohíbe `/cart.js` y controles de página para crear carritos. No se creó ningún carrito ni pedido. En su lugar:
+- Las plantillas de carrito y de cajón se renderizaron fuera de línea con `liquidjs` y datos simulados (`scripts/cart-test.mjs`): MX/MXN con estuche + placa vinculada (1,989 + 199 = 2,188), placa huérfana (sin estuche y con vínculo distinto), EE. UU./USD, envío sin configurar (sin «$0») y carrito vacío.
+- Ese HTML se inyectó en la página real del preview y se pasó axe a 360/390/1440: 0 violaciones, 0 IDs duplicados, campo de cantidad de 44 px con etiqueta.
+- El cajón con errores se probó con la red cortada: aparece «No pudimos actualizar tu carrito», se restauran cantidades y el pago queda bloqueado.
+- **Pendiente para David antes de publicar:** una compra real con estuche + placa y el desglose en un carrito vivo.
+
+## Desvíos del plan y decisiones (resueltas con el criterio de la spec)
+
+1. `theme dev` (127.0.0.1:9292) devuelve 401 con el token de la app existente. La prueba va por `?preview_theme_id=` en una sesión propia, validando `Shopify.theme.id` en cada página (todas `true`). Se quita la barra de Shopify antes de axe.
+2. El tema real es propio y más pequeño que el supuesto del plan: secciones `home-*`, sin plantilla ni sección de lista de colecciones y sin `main-cart`; se creó `main-list-collections` y `list-collections.json`, y se editaron `templates/cart.liquid` y `search.liquid`.
+3. La colección Arras tiene 58 productos (el plan suponía 31): se mantiene paginación de 24 y la placa se omite en el bucle. `/collections/all` tiene 59 (con la placa): el recuento descuenta 1 sin filtros activos. Con filtros activos puede quedar +1 si la placa entra en el conjunto (P2).
+4. La placa ya se vincula con la propiedad `_placa` en ambas líneas (`placa.js`); se usa como vínculo y no se añade `_placa_pair_id`.
+5. No hay botón de pago acelerado ni `.shopify-payment-button` en el tema; el bloqueo cubre «Ir a pagar» (página y cajón).
+6. Aclaración «con asistente virtual» no existía en el tema; se añadió junto a WhatsApp (footer, tira, ficha).
+7. H1 de ficha de producto: 32 px móvil / 40 px escritorio (títulos largos); el resto de plantillas 40–48 / 48–64.
+8. Filtros: panel lateral en escritorio (envía al cambiar) y panel modal en móvil con «Aplicar filtros». Chips conservan `sort_by`; los enlaces de orden conservan los filtros.
+9. Se unificó la promesa de envío en `snippets/shipping-promise.liquid`; se retiraron el «todo México» de la ficha, la fila de entrega por defecto y la celda «Envío» de la franja de confianza, que repetían un texto distinto.
+10. LCP/FCP de laboratorio no se reportan: este navegador sin pantalla no entrega pintura fiable. CLS = 0 en base y preview; sin 404 ni recursos duplicados nuevos.
