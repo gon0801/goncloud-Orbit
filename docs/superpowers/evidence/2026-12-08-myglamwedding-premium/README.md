@@ -62,3 +62,11 @@ Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un c
 Comprobaciones locales: `node --check` para `theme.js` y `placa.js`, `git diff --check`, JSON válido y `pre-commit` (secretos y conflictos) en los archivos modificados.
 
 **Pendiente de esta pasada:** repetir filtro, galería (52 imágenes visibles de 64), foco y «Comprar ahora» en el preview real. Esta sesión no tiene token ni OAuth de Shopify y el CLI no permite completar login en modo no interactivo. La validación real de placa huérfana en `/checkout` sigue requiriendo una Shopify Function o validación equivalente en servidor; el bloqueo visual del tema no la sustituye.
+
+## Validación de placa en servidor añadida
+
+El módulo `shopify/myglamwedding-validation/` implementa `cart.validations.generate.run` con la misma relación `_placa` del tema. Rechaza placa sin código, placa sin estuche, estuche sin cargo y cantidades distintas por par. No está desplegado ni activo.
+
+Prueba real ejecutada en esta sesión: `npm test` en `shopify/myglamwedding-validation/extensions/placa-validation` terminó con **12/12 pruebas pasando** (8 unitarias + 4 de integración con el runner oficial de Shopify). La configuración de app usada para compilar la integración es temporal y se elimina al finalizar; no hay credenciales en el PR.
+
+Antes de publicar siguen pendientes: app real y elegibilidad de tienda para Functions, activación con `blockOnFailure: true`, y prueba real de placa en `/checkout`. El preview del tema no pudo actualizarse en esta sesión por falta de OAuth.
