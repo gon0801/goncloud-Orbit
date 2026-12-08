@@ -14,7 +14,5 @@ theme = next((t for t in themes if int(t["id"]) == theme_id), None)
 if theme is None or theme.get("role") != "unpublished":
     raise SystemExit("Destino ausente o no unpublished; push abortado")
 PY
-if [[ "${1:-}" == "--dev" ]]; then
-  exec shopify theme dev --store="$STORE" --password="$SHOPIFY_CLI_THEME_TOKEN" --theme "$WORK_THEME_ID" --path . --nodelete --live-reload hot-reload --port 9292
-fi
+# theme dev no sirve con el token de la app (401): la prueba va por ?preview_theme_id en una sesion propia
 shopify theme push --store="$STORE" --password="$SHOPIFY_CLI_THEME_TOKEN" --theme "$WORK_THEME_ID" --path . --nodelete --json
