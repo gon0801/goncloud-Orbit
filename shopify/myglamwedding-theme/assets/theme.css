@@ -1254,3 +1254,79 @@ img { max-width: 100%; height: auto; display: block; }
   .hm-cats-grid--1 { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) { .lc-grid { grid-template-columns: 1fr; } }
+
+/* ── Premium 2026-12 · Tarea 3 — catálogo ── */
+.cl-hero { padding-bottom: 28px; }
+.cl-meta-count { margin: 0 0 14px; font-size: 15px; color: var(--sage-deep); font-variant-numeric: tabular-nums; }
+.cl-sub--clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 881px) { .cl-sub--clamp { -webkit-line-clamp: 4; } }
+.cl-main--nofilters { grid-template-columns: 1fr; }
+.cl-check-input { position: absolute; opacity: 0; pointer-events: none; }
+.cl-check { min-height: 44px; font-size: 16px; }
+.cl-check:has(.cl-check-input:focus-visible) .cl-box { outline: 2px solid var(--sage-deep); outline-offset: 3px; }
+.cl-check:has(.cl-check-input:disabled) { opacity: .5; cursor: not-allowed; }
+.cl-box { width: 18px; height: 18px; }
+.cl-tick { font-size: 12px; }
+.cl-price { display: flex; gap: 8px; align-items: center; font-family: var(--serif); }
+.cl-price-input { width: 96px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--linen); font: 16px var(--serif); }
+.cl-filter-btn, .cl-filters-close { display: none; }
+.cl-toolbar { gap: 12px; flex-wrap: wrap; }
+.cl-status { margin: 0; font-size: 14px; color: var(--gray); flex: 1; }
+.cl-sort-btn { font-size: 14px; color: var(--gray); }
+.cl-sort-btn em { font-size: 16px; }
+.cl-sort-menu a { min-height: 44px; display: flex; align-items: center; font-size: 16px; }
+.cl-chips { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.cl-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--linen); font-size: 14px; background: var(--ivory); }
+.cl-chip:hover { border-color: var(--gray); }
+.cl-card-name { font-size: 20px; line-height: 1.2; }
+.product-card__meta { margin: 0 0 8px; font-size: 14px; color: var(--gray); }
+.product-card__set { display: none; margin: 6px 0 0; font-size: 15px; color: var(--gray); }
+.product-card__stock { margin: 6px 0 0; font-size: 13px; color: var(--sage-deep); }
+.product-card__stock.is-out { color: var(--gray); }
+@media (min-width: 881px) { .product-card__set { display: block; } .cl-card-name { font-size: 22px; } }
+.cl-empty .cta { margin: 18px auto 0; }
+.cl-apply:focus-visible { outline: 2px solid var(--sage-deep); outline-offset: 3px; }
+@media (max-width: 880px) {
+  .cl-filter-btn {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px;
+    background: var(--white); border: 1px solid var(--black); color: var(--black);
+    font: 600 14px var(--sans);
+  }
+  .cl-sort { margin-left: auto; }
+  .cl-status { order: 3; flex-basis: 100%; }
+  .cl-filters {
+    display: none; position: fixed; inset: 0; z-index: 90; overflow-y: auto;
+    background: var(--white); padding: 0 18px calc(24px + env(safe-area-inset-bottom));
+  }
+  .cl-filters.is-open { display: block; }
+  .cl-filters-hd { position: sticky; top: 0; background: var(--white); padding-top: 18px; gap: 12px; align-items: center; }
+  .cl-filters-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; font-size: 28px; line-height: 1; background: none; border: 0; color: var(--black); }
+  .cl-apply, .cl-apply:focus {
+    position: static; width: 100%; height: auto; margin: 24px 0 0; padding: 12px 22px; overflow: visible; clip: auto;
+    min-height: 48px; background: var(--black); color: var(--white); border: 0;
+    font: 600 14px var(--sans); letter-spacing: normal; text-transform: none; display: block;
+  }
+  .cl-apply:disabled { background: var(--disabled); }
+  .cl-card-name { font-size: 17px; }
+}
+
+/* ── Premium 2026-12 · Tarea 4 — ficha de producto ── */
+.vrow { gap: 10px; }
+.vchip { gap: 10px; text-align: left; }
+.vchip-img { flex: none; width: 48px; height: 48px; background: var(--ivory); overflow: hidden; display: block; }
+.vchip-img img { width: 100%; height: 100%; object-fit: cover; }
+.vchip-text { display: flex; flex-direction: column; line-height: 1.25; }
+.vchip-text small { font-family: var(--sans); font-size: 12px; color: var(--gray); }
+.vchip-on { border-color: var(--sage-deep); box-shadow: inset 0 0 0 1px var(--sage-deep); }
+.vchip--sold-out, .vchip:disabled { border-style: dashed; color: var(--gray); cursor: not-allowed; }
+.vchip--sold-out .vchip-img { opacity: .5; }
+.vchip--sold-out:hover { border-color: var(--linen); }
+.vstatus { margin: 6px 0 0; min-height: 0; font-size: 15px; color: var(--error); }
+.vstatus:empty { display: none; }
+.addon-note { padding: 20px; background: var(--ivory); font-size: 16px; }
+.addon-note p { margin: 0 0 14px; font-family: var(--serif); font-size: 18px; }
+.cta-ghost { margin-top: 10px; border-color: var(--gray); }
+.rel-stock, .rel-set { font-size: 14px; color: var(--gray); margin-top: 4px; }
+.rel-stock { color: var(--sage-deep); }
+.rel-stock.is-out { color: var(--gray); }
+@media (max-width: 880px) { body.template-product { padding-bottom: calc(76px + env(safe-area-inset-bottom)); } }

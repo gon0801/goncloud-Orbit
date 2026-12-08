@@ -51,6 +51,12 @@
   }
 
   // ── Variant picker ─────────────────────────────────────────
+  // Un valor solo se deshabilita si está agotado en TODAS sus combinaciones; elegir dos valores que no forman
+  // una variante disponible lo explica y bloquea la compra, sin cambiar en silencio a otra variante.
+  function optionValueAvailable(variants, optionIndex, value) {
+    return variants.some(variant => variant.available && variant.options[optionIndex] === value);
+  }
+
   function initProductForm(form) {
     const variantsScript = $('[data-product-variants]', form);
     if (!variantsScript) return;
@@ -61,6 +67,7 @@
     const variantIdInput = $('[data-variant-id]', form);
     const submitBtn      = $('[data-submit-btn]', form);
     const buyNowBtn      = $('[data-buy-now]', form);
+    const statusEl       = $('[data-variant-status]', form);
     const priceTarget    = $('[data-price-mxn]', form.parentElement) || $('[data-price-mxn]');
 
     const section   = form.closest('.product') || document;
@@ -69,6 +76,33 @@
     const stickyBtn = sticky && $('[data-sticky-add]', sticky);
     const stickyMxn = sticky && $('.stickyM-prices strong', sticky);
     const stickyUsd = sticky && $('.stickyM-prices em', sticky);
+
+    // Tres estados independientes; la barra fija solo se ve si el CTA ya salió por arriba,
+    // el pie no está a la vista y la variante está disponible.
+    const initial = variants.find(v => String(v.id) === variantIdInput.value);
+    let ctaPassed = false;
+    let footerVisible = false;
+    let variantAvailable = !!(initial && initial.available);
+
+    function syncStickyBuyVisibility() {
+      if (!sticky) return;
+      sticky.hidden = !ctaPassed || footerVisible || !variantAvailable;
+    }
+
+    // Se mide la posición real en cada scroll: un IntersectionObserver no avisa cuando el CTA
+    // pasa de «arriba, fuera de pantalla» a «abajo, fuera de pantalla» (al volver al inicio).
+    if (sticky) {
+      const footer = $('footer');
+      const measure = () => {
+        ctaPassed = !!submitBtn && submitBtn.getBoundingClientRect().bottom < 0;
+        footerVisible = !!footer && footer.getBoundingClientRect().top < window.innerHeight;
+        syncStickyBuyVisibility();
+      };
+      window.addEventListener('scroll', measure, { passive: true });
+      window.addEventListener('resize', measure);
+      measure();
+    }
+    if (stickyBtn) stickyBtn.addEventListener('click', () => form.requestSubmit());
 
     function selectedVariant() {
       const chips = $$('.vchip-on', form);
@@ -83,12 +117,40 @@
     // Botones: disponible / Agotado / No disponible (la combinación no existe)
     function renderButtons(match) {
       const ok = !!(match && match.available);
+      variantAvailable = ok;
       [submitBtn, buyNowBtn, stickyBtn].forEach(btn => {
         if (!btn) return;
         btn.disabled = !ok;
         btn.textContent = ok ? btn.dataset.labelAdd
           : (submitBtn.dataset[match ? 'labelSold' : 'labelNone']);
       });
+      if (statusEl) {
+        statusEl.textContent = ok ? ''
+          : match ? 'Esta opción está agotada. Elige otro diseño.'
+          : 'Esta combinación no está disponible.';
+      }
+      syncStickyBuyVisibility();
+    }
+
+    // Estado de cada valor: deshabilitado solo si ninguna variante disponible lo contiene.
+    function syncOptionStates() {
+      $$('.vgroup', form).forEach((group, optionIndex) => {
+        $$('.vchip', group).forEach(chip => {
+          const value = chip.dataset.value;
+          const available = optionValueAvailable(variants, optionIndex, value);
+          chip.disabled = !available;
+          chip.classList.toggle('vchip--sold-out', !available);
+          if (available) chip.removeAttribute('aria-label');
+          else chip.setAttribute('aria-label', value + ' — agotado');
+        });
+      });
+    }
+
+    function syncUrl(match) {
+      const url = new URL(location.href);
+      if (match) url.searchParams.set('variant', match.id);
+      else url.searchParams.delete('variant');
+      history.replaceState(null, '', url);
     }
 
     function showPhotos(mediaId) {
@@ -104,6 +166,7 @@
 
     $$('.vchip', form).forEach(chip => {
       chip.addEventListener('click', () => {
+        if (chip.disabled) return;
         const group = chip.closest('.vgroup');
         $$('.vchip', group).forEach(c => {
           c.classList.remove('vchip-on');
@@ -115,7 +178,6 @@
         const labelValue = $('[data-vlabel-value]', group);
         if (labelValue) labelValue.textContent = '— ' + chip.dataset.label;
 
-        // Select matching variant by all option values currently chosen
         const match = selectedVariant();
         const priceText = match ? formatMoneyCents(match.price) : submitBtn.dataset.labelNone;
 
@@ -127,10 +189,14 @@
           el.hidden = !match;
           if (match) el.textContent = '≈ ' + formatMoneyWithCurrency(match.price);
         });
+        syncUrl(match);
         renderButtons(match);
         if (match) showPhotos(match.media);
       });
     });
+
+    syncOptionStates();
+    syncStickyBuyVisibility();
 
     // Quantity buttons
     const qtyInput = $('[data-qty-input]', form);
@@ -464,10 +530,65 @@
     });
   }
 
-  // ── Collection filters: auto-submit on toggle ──────────────
+  // ── Filtros de colección ───────────────────────────────────
+  // Escritorio: barra lateral que envía al cambiar. Móvil: panel modal con «Aplicar filtros».
+  // Los chips, «Limpiar» y los enlaces de orden son enlaces normales (la URL conserva todo).
   function initCollectionFilters() {
-    $$('[data-filter-form]').forEach(form => {
-      form.addEventListener('change', () => form.submit());
+    const form = $('[data-filter-form]');
+    if (!form) return;
+    const panel = $('[data-filter-panel]');
+    const openBtn = $('[data-filter-open]');
+    const closeBtn = $('[data-filter-close]', panel);
+    const status = $('[data-filter-status]');
+    const results = $('[data-filter-results]');
+    const mq = window.matchMedia('(max-width: 880px)');
+
+    function setBusy() {
+      panel.setAttribute('aria-busy', 'true');
+      if (results) results.setAttribute('aria-busy', 'true');
+      if (status) status.textContent = 'Aplicando filtros…';
+      $$('button', form).forEach(b => { b.disabled = true; });
+    }
+    function clearBusy() {
+      panel.removeAttribute('aria-busy');
+      if (results) results.removeAttribute('aria-busy');
+      if (status) status.textContent = '';
+      $$('button', form).forEach(b => { b.disabled = false; });
+    }
+    function openPanel() {
+      panel.classList.add('is-open');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+      if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
+      document.documentElement.style.overflow = 'hidden';
+      (closeBtn || $(FOCUSABLE, panel)).focus();
+    }
+    function closePanel(returnFocus) {
+      panel.classList.remove('is-open');
+      panel.removeAttribute('role');
+      panel.removeAttribute('aria-modal');
+      if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
+      document.documentElement.style.overflow = '';
+      if (returnFocus !== false && openBtn) openBtn.focus();
+    }
+
+    if (openBtn) openBtn.addEventListener('click', openPanel);
+    if (closeBtn) closeBtn.addEventListener('click', () => closePanel());
+    document.addEventListener('keydown', (e) => {
+      if (!panel.classList.contains('is-open')) return;
+      if (e.key === 'Escape') { e.preventDefault(); closePanel(); return; }
+      trapTab(panel, e);
     });
+    const onMq = () => { if (!mq.matches && panel.classList.contains('is-open')) closePanel(false); };
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+
+    form.addEventListener('change', () => {
+      if (mq.matches) return; // en móvil se aplica con el botón
+      setBusy();
+      form.submit();
+    });
+    form.addEventListener('submit', setBusy);
+    $$('[data-filter-link]').forEach(a => a.addEventListener('click', setBusy));
+    window.addEventListener('pageshow', clearBusy); // volver atrás no debe dejar el panel bloqueado
   }
 })();

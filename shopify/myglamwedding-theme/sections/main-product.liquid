@@ -2,6 +2,18 @@
 {%- assign first_tone = variant.metafields.display.tone | default: product.metafields.display.tone | default: 'silver' -%}
 {%- assign gallery_layout = section.settings.gallery_layout | default: 'vertical' -%}
 {%- assign fallback_visual = product.metafields.display.visual | default: 'hero' -%}
+{%- assign is_addon = false -%}
+{%- if product.tags contains 'addon-placa' -%}{%- assign is_addon = true -%}{%- endif -%}
+{%- comment -%}
+  Estado inicial de compra calculado en el servidor (sin esperar JavaScript):
+  la variante elegida por URL agotada no se sustituye en silencio; se explica y se bloquea la compra.
+{%- endcomment -%}
+{%- assign variant_ok = variant.available -%}
+{%- assign status_msg = '' -%}
+{%- unless variant.available -%}
+  {%- if product.available -%}{%- assign status_msg = 'Esta opción está agotada. Elige otro diseño.' -%}
+  {%- else -%}{%- assign status_msg = 'Este producto está agotado por ahora.' -%}{%- endif -%}
+{%- endunless -%}
 
 {%- if product.tags contains 'addon-placa' -%}{% render 'breadcrumbs', current_title: product.title %}{%- else -%}{% render 'breadcrumbs', current_title: product.title, current_collection: collection %}{%- endif -%}
 
@@ -103,6 +115,12 @@
 
       {% render 'price', amount: variant.price %}
 
+      {%- if is_addon -%}
+        <div class="addon-note">
+          <p>La placa se personaliza desde la ficha de un estuche compatible.</p>
+          <a class="cta cta-primary cta-inline" href="{{ routes.all_products_collection_url }}">Elegir un estuche</a>
+        </div>
+      {%- else -%}
       <form action="{{ routes.cart_add_url }}" method="post" enctype="multipart/form-data" class="product-form" data-product-form>
         <input type="hidden" name="form_type" value="product">
         <input type="hidden" name="utf8" value="✓">
@@ -117,6 +135,19 @@
               </div>
               <div class="vrow">
                 {%- for value in option.values -%}
+                  {%- assign value_available = false -%}
+                  {%- assign value_image = blank -%}
+                  {%- for pv in product.variants -%}
+                    {%- case option.position -%}
+                      {%- when 1 -%}{%- assign pv_value = pv.option1 -%}
+                      {%- when 2 -%}{%- assign pv_value = pv.option2 -%}
+                      {%- else -%}{%- assign pv_value = pv.option3 -%}
+                    {%- endcase -%}
+                    {%- if pv_value == value -%}
+                      {%- if pv.available -%}{%- assign value_available = true -%}{%- endif -%}
+                      {%- if value_image == blank and pv.featured_image != blank -%}{%- assign value_image = pv.featured_image -%}{%- endif -%}
+                    {%- endif -%}
+                  {%- endfor -%}
                   {%- assign value_tone = '' -%}
                   {%- if option.name == 'Acabado' -%}
                     {%- assign v_down = value | downcase -%}
@@ -125,15 +156,19 @@
                     {%- else -%}{%- assign value_tone = 'silver' -%}
                     {%- endif -%}
                   {%- endif -%}
-                  <button type="button" class="vchip {% if value == option.selected_value %}vchip-on{% endif %}" data-value="{{ value | escape }}" data-label="{{ value | escape }}" aria-pressed="{% if value == option.selected_value %}true{% else %}false{% endif %}">
-                    {%- if value_tone != '' -%}{% render 'tone-dot', tone: value_tone %}{%- endif -%}
-                    <span>{{ value }}</span>
+                  <button type="button" class="vchip {% if value == option.selected_value %}vchip-on{% endif %}{% unless value_available %} vchip--sold-out{% endunless %}" data-value="{{ value | escape }}" data-label="{{ value | escape }}" aria-pressed="{% if value == option.selected_value %}true{% else %}false{% endif %}"{% unless value_available %} disabled aria-label="{{ value | escape }} — agotado"{% endunless %}>
+                    {%- if value_image != blank -%}
+                      <span class="vchip-img" aria-hidden="true">{{ value_image | image_url: width: 96 | image_tag: loading: 'lazy', width: 48, height: 48, alt: '' }}</span>
+                    {%- elsif value_tone != '' -%}{% render 'tone-dot', tone: value_tone %}{%- endif -%}
+                    <span class="vchip-text"><span>{{ value }}</span>{% unless value_available %}<small>Agotado</small>{% endunless %}</span>
                   </button>
                 {%- endfor -%}
               </div>
             </div>
           {%- endfor -%}
         {%- endif -%}
+
+        <p class="vstatus" role="status" data-variant-status>{{ status_msg }}</p>
 
         {% render 'placa-module', product: product %}
 
@@ -146,22 +181,22 @@
           </div>
         </div>
 
-        <button type="submit" name="add" class="cta cta-primary cta-buy" data-submit-btn data-label-add="Agregar al carrito" data-label-sold="Agotado" data-label-none="No disponible" {% unless variant.available %}disabled{% endunless %}>
-          {%- if variant.available -%}Agregar al carrito{%- else -%}Agotado{%- endif -%}
+        <button type="submit" name="add" class="cta cta-primary cta-buy" data-submit-btn data-label-add="Agregar al carrito" data-label-sold="Agotado" data-label-none="No disponible" {% unless variant_ok %}disabled{% endunless %}>
+          {%- if variant_ok -%}Agregar al carrito{%- else -%}Agotado{%- endif -%}
         </button>
 
-        <button type="button" class="cta cta-sage" data-buy-now data-label-add="Comprar ahora" {% unless variant.available %}disabled{% endunless %}>
-          {%- if variant.available -%}Comprar ahora{%- else -%}Agotado{%- endif -%}
+        <button type="button" class="cta cta-ghost" data-buy-now data-label-add="Comprar ahora" {% unless variant_ok %}disabled{% endunless %}>
+          {%- if variant_ok -%}Comprar ahora{%- else -%}Agotado{%- endif -%}
         </button>
 
-        <ul class="mini-trust">
-          {%- if section.settings.mini_trust_1 != blank -%}<li>— {{ section.settings.mini_trust_1 }}</li>{%- endif -%}
-          {%- if section.settings.mini_trust_2 != blank -%}<li>— {{ section.settings.mini_trust_2 }}</li>{%- endif -%}
-          {%- if section.settings.mini_trust_3 != blank -%}<li>— {{ section.settings.mini_trust_3 }}</li>{%- endif -%}
-        </ul>
+        {% render 'shipping-promise' %}
+        {%- if section.settings.mini_trust_3 != blank -%}
+          <ul class="mini-trust"><li>{{ section.settings.mini_trust_3 }}</li></ul>
+        {%- endif -%}
 
         <script type="application/json" data-product-variants>[{%- for v in product.variants -%}{"id":{{ v.id }},"options":{{ v.options | json }},"price":{{ v.price }},"available":{{ v.available }},"media":{{ v.featured_media.id | default: 'null' }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}]</script>
       </form>
+      {%- endif -%}
     </div>
   </aside>
 </section>
@@ -218,10 +253,10 @@
   {%- endif -%}
 </section>
 
-{%- if section.settings.show_related -%}
+{%- if section.settings.show_related and is_addon == false -%}
   {%- assign rel_collection = collections[section.settings.related_collection] -%}
   {%- assign rel_products = recommendations.products | default: rel_collection.products -%}
-  <div data-related-root data-url="{{ routes.product_recommendations_url }}?section_id=main-product&amp;product_id={{ product.id }}&amp;limit=3&amp;intent=related">
+  <div data-related-root data-url="{{ routes.product_recommendations_url }}?section_id=main-product&amp;product_id={{ product.id }}&amp;limit=4&amp;intent=related">
   {%- if rel_products.size > 0 -%}
     <section class="related">
       <div class="rel-hd">
@@ -229,13 +264,18 @@
         <h2 class="rel-title">{{ section.settings.related_heading | default: 'Las piezas que acompañan a las arras' }}</h2>
       </div>
       <div class="rel-grid">
-        {%- for p in rel_products limit: 3 -%}
+        {%- assign rel_shown = 0 -%}
+        {%- for p in rel_products -%}
+          {%- if rel_shown >= 3 or p.tags contains 'addon-placa' -%}{%- continue -%}{%- endif -%}
+          {%- assign rel_shown = rel_shown | plus: 1 -%}
           {%- assign p_tone = p.metafields.display.tone | default: 'silver' -%}
           {%- assign p_fallback = p.metafields.display.visual | default: 'set' -%}
           <a class="rel-card" href="{{ p.url }}">
             <div class="rel-img">{% render 'product-image', product: p, fallback: p_fallback, tone: p_tone, width: 1000, widths: '240, 360, 480, 600, 800, 1000', sizes: '(min-width: 1280px) 380px, (min-width: 881px) 28vw, 92vw' %}</div>
             <div class="rel-name">{{ p.title }}</div>
             <div class="rel-price">{{ p.price | money }}</div>
+            {%- if p.metafields.specs.piezas != blank -%}<div class="rel-set">{{ p.metafields.specs.piezas }}</div>{%- endif -%}
+            <div class="rel-stock{% unless p.available %} is-out{% endunless %}">{% if p.available %}Disponible{% else %}Agotado{% endif %}</div>
           </a>
         {%- endfor -%}
       </div>
@@ -260,14 +300,14 @@
   {%- endunless -%}
 {%- endif -%}
 
-{%- if settings.sticky_mobile -%}
-  <div class="stickyM" data-sticky-mobile>
+{%- if settings.sticky_mobile and is_addon == false -%}
+  <div class="stickyM" data-sticky-mobile hidden>
     <div class="stickyM-prices">
       <strong>{{ variant.price | money }}</strong>
       {%- if localization.country.iso_code != 'US' -%}<em>≈ {{ variant.price | money_with_currency }}</em>{%- endif -%}
     </div>
-    <button type="button" class="cta cta-primary" data-sticky-add data-label-add="Agregar" onclick="document.querySelector('[data-product-form] [data-submit-btn]').click()" {% unless variant.available %}disabled{% endunless %}>
-      {%- if variant.available -%}Agregar{%- else -%}Agotado{%- endif -%}
+    <button type="button" class="cta cta-primary" data-sticky-add data-label-add="Agregar" {% unless variant_ok %}disabled{% endunless %}>
+      {%- if variant_ok -%}Agregar{%- else -%}Agotado{%- endif -%}
     </button>
   </div>
 {%- endif -%}

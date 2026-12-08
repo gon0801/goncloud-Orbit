@@ -1,68 +1,92 @@
 {% paginate collection.products by 24 %}
 {% render 'breadcrumbs', current_title: collection.title %}
 
-<section class="cl-hero">
-  {%- if section.settings.eyebrow != blank or collection.products_count > 0 -%}
-    <div class="cat">
-      {%- if section.settings.eyebrow != blank -%}{{ section.settings.eyebrow }}
-      {%- else -%}Catálogo · {{ collection.products_count }} modelo{% if collection.products_count != 1 %}s{% endif %}
-      {%- endif -%}
-    </div>
+{%- comment -%}
+  visible_count: tarjetas que de verdad se renderizan en esta página (addon-placa nunca es tarjeta de catálogo).
+  El recuento total de la colección descuenta la placa solo en «todos los productos», donde sí está publicada.
+{%- endcomment -%}
+{%- assign visible_count = 0 -%}
+{%- for product in collection.products -%}
+  {%- unless product.tags contains 'addon-placa' -%}{%- assign visible_count = visible_count | plus: 1 -%}{%- endunless -%}
+{%- endfor -%}
+
+{%- assign active_count = 0 -%}
+{%- for f in collection.filters -%}
+  {%- if f.type == 'price_range' -%}
+    {%- if f.min_value.value != blank or f.max_value.value != blank -%}{%- assign active_count = active_count | plus: 1 -%}{%- endif -%}
+  {%- else -%}
+    {%- assign active_count = active_count | plus: f.active_values.size -%}
   {%- endif -%}
-  <h1 class="cl-h1">{{ collection.title }}{% unless collection.title contains '.' or collection.title contains '?' or collection.title contains '!' %}.{% endunless %}</h1>
+{%- endfor -%}
+
+{%- assign total_models = collection.products_count -%}
+{%- if collection.handle == 'all' and active_count == 0 and all_products['personalizacion-placa'].tags contains 'addon-placa' -%}
+  {%- assign total_models = total_models | minus: 1 -%}
+{%- endif -%}
+
+{%- capture filter_qs -%}
+  {%- for f in collection.filters -%}
+    {%- if f.type == 'price_range' -%}
+      {%- if f.min_value.value != blank -%}&{{ f.min_value.param_name }}={{ f.min_value.value }}{%- endif -%}
+      {%- if f.max_value.value != blank -%}&{{ f.max_value.param_name }}={{ f.max_value.value }}{%- endif -%}
+    {%- else -%}
+      {%- for v in f.active_values -%}&{{ v.param_name }}={{ v.value | url_encode }}{%- endfor -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+<section class="cl-hero">
+  <h1 class="cl-h1">{{ collection.title }}</h1>
+  <p class="cl-meta-count">{{ total_models }} {% if total_models == 1 %}modelo{% else %}modelos{% endif %}</p>
   {%- if collection.description != blank -%}
-    <div class="cl-sub">{{ collection.description }}</div>
+    <div class="cl-sub cl-sub--clamp">{{ collection.description }}</div>
   {%- elsif section.settings.sub != blank -%}
-    <p class="cl-sub">{{ section.settings.sub }}</p>
+    <p class="cl-sub cl-sub--clamp">{{ section.settings.sub }}</p>
   {%- endif -%}
 </section>
 
-<section class="cl-main">
-  <aside class="cl-filters">
+<section class="cl-main{% if collection.filters.size == 0 %} cl-main--nofilters{% endif %}">
+  {%- if collection.filters.size > 0 -%}
+  <aside class="cl-filters" id="filter-panel" data-filter-panel aria-label="Filtros">
     <form data-filter-form>
       <div class="cl-filters-hd">
         <div class="cat">Filtros</div>
-        {%- assign active_count = 0 -%}
-        {%- for f in collection.filters -%}{%- assign active_count = active_count | plus: f.active_values.size -%}{%- endfor -%}
         {%- if active_count > 0 -%}
-          <a class="cl-clear" href="{{ collection.url }}">Limpiar ({{ active_count }})</a>
+          <a class="cl-clear" href="{{ collection.url }}{% if collection.sort_by != blank %}?sort_by={{ collection.sort_by }}{% endif %}" data-filter-link>Limpiar ({{ active_count }})</a>
         {%- endif -%}
+        <button type="button" class="cl-filters-close" data-filter-close aria-label="Cerrar filtros">×</button>
       </div>
 
-      {%- if collection.filters.size > 0 -%}
-        {%- for filter in collection.filters -%}
-          <div class="cl-fg">
-            <div class="cl-fg-h">{{ filter.label }}</div>
-            <div class="cl-fg-list">
-              {%- case filter.type -%}
-                {%- when 'list', 'boolean' -%}
-                  {%- for value in filter.values -%}
-                    <label class="cl-check {% if value.active %}cl-check-on{% endif %}">
-                      <input type="checkbox"
-                             name="{{ value.param_name }}"
-                             value="{{ value.value }}"
-                             {% if value.active %}checked{% endif %}
-                             style="position:absolute;opacity:0;pointer-events:none">
-                      <span class="cl-box">{% if value.active %}<span class="cl-tick">✓</span>{% endif %}</span>
-                      <span>{{ value.label }}</span>
-                    </label>
-                  {%- endfor -%}
-                {%- when 'price_range' -%}
-                  <div style="display:flex;gap:8px;align-items:center;font-family:var(--serif);font-size:13px;">
-                    <input type="number" aria-label="Precio mínimo" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value }}" placeholder="{{ filter.range_min | money_without_currency }}" style="width:80px;padding:6px 8px;border:1px solid var(--linen);font-family:var(--serif);">
-                    —
-                    <input type="number" aria-label="Precio máximo" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value }}" placeholder="{{ filter.range_max | money_without_currency }}" style="width:80px;padding:6px 8px;border:1px solid var(--linen);font-family:var(--serif);">
-                  </div>
-              {%- endcase -%}
-            </div>
+      {%- if collection.sort_by != blank -%}<input type="hidden" name="sort_by" value="{{ collection.sort_by }}">{%- endif -%}
+      {%- for filter in collection.filters -%}
+        <div class="cl-fg">
+          <div class="cl-fg-h">{{ filter.label }}</div>
+          <div class="cl-fg-list">
+            {%- case filter.type -%}
+              {%- when 'list', 'boolean' -%}
+                {%- for value in filter.values -%}
+                  <label class="cl-check {% if value.active %}cl-check-on{% endif %}">
+                    <input type="checkbox"
+                           name="{{ value.param_name }}"
+                           value="{{ value.value }}"
+                           {% if value.active %}checked{% endif %}
+                           {% if value.count == 0 and value.active == false %}disabled{% endif %}
+                           class="cl-check-input">
+                    <span class="cl-box">{% if value.active %}<span class="cl-tick">✓</span>{% endif %}</span>
+                    <span>{{ value.label }}</span>
+                  </label>
+                {%- endfor -%}
+              {%- when 'price_range' -%}
+                <div class="cl-price">
+                  <input class="cl-price-input" type="number" aria-label="Precio mínimo" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value }}" placeholder="{{ filter.range_min | money_without_currency }}">
+                  <span aria-hidden="true">—</span>
+                  <input class="cl-price-input" type="number" aria-label="Precio máximo" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value }}" placeholder="{{ filter.range_max | money_without_currency }}">
+                </div>
+            {%- endcase -%}
           </div>
-        {%- endfor -%}
-      {%- else -%}
-        <p style="font-family:var(--serif);font-size:13px;color:var(--gray);padding:12px 0;">
-          — No hay filtros configurados. Actívalos en <strong>Admin → Online Store → Navigation → Search &amp; discovery</strong>.
-        </p>
-      {%- endif -%}
-      <button type="submit" class="cl-apply">Aplicar filtros</button>
+        </div>
+      {%- endfor -%}
+      <button type="submit" class="cl-apply" data-filter-apply>Aplicar filtros</button>
     </form>
 
     {%- if section.settings.aside_note_heading != blank -%}
@@ -77,10 +101,14 @@
       </div>
     {%- endif -%}
   </aside>
+  {%- endif -%}
 
-  <div class="cl-grid-wrap">
+  <div class="cl-grid-wrap" data-filter-results>
     <div class="cl-toolbar">
-      <span class="cl-count">{{ collection.products_count }} {% if collection.products_count == 1 %}pieza{% else %}piezas{% endif %}</span>
+      {%- if collection.filters.size > 0 -%}
+        <button type="button" class="cl-filter-btn" data-filter-open aria-controls="filter-panel" aria-expanded="false">Filtrar{% if active_count > 0 %} ({{ active_count }}){% endif %}</button>
+      {%- endif -%}
+      <p class="cl-status" role="status" data-filter-status></p>
       <div class="cl-sort">
         {%- assign sort_options = collection.sort_options -%}
         {%- assign current_sort = collection.sort_by | default: collection.default_sort_by -%}
@@ -89,31 +117,49 @@
           {%- if opt.value == current_sort -%}{%- assign current_label = opt.name -%}{%- endif -%}
         {%- endfor -%}
         <button type="button" class="cl-sort-btn" data-sort-toggle aria-controls="collection-sort-menu" aria-expanded="false">
-          Ordenar — <em>{{ current_label }}</em>
-          <span class="caret">▾</span>
+          Ordenar: <em>{{ current_label }}</em>
+          <span class="caret" aria-hidden="true">▾</span>
         </button>
         <div class="cl-sort-menu" id="collection-sort-menu" data-sort-menu>
           {%- for opt in sort_options -%}
-            <a href="{{ collection.url }}?sort_by={{ opt.value }}" class="{% if opt.value == current_sort %}on{% endif %}">{{ opt.name }}</a>
+            <a href="{{ collection.url }}?sort_by={{ opt.value }}{{ filter_qs }}" class="{% if opt.value == current_sort %}on{% endif %}"{% if opt.value == current_sort %} aria-current="true"{% endif %}>{{ opt.name }}</a>
           {%- endfor -%}
         </div>
       </div>
     </div>
 
-    {%- if collection.products.size == 0 -%}
+    {%- if active_count > 0 -%}
+      <ul class="cl-chips" aria-label="Filtros activos">
+        {%- for f in collection.filters -%}
+          {%- if f.type == 'price_range' -%}
+            {%- if f.min_value.value != blank or f.max_value.value != blank -%}
+              <li><a class="cl-chip" href="{{ f.url_to_remove }}" data-filter-link aria-label="Quitar filtro: {{ f.label }}">{{ f.label }}: {{ f.min_value.value | default: '0' }}–{{ f.max_value.value | default: '∞' }} <span aria-hidden="true">×</span></a></li>
+            {%- endif -%}
+          {%- else -%}
+            {%- for v in f.active_values -%}
+              <li><a class="cl-chip" href="{{ v.url_to_remove }}" data-filter-link aria-label="Quitar filtro: {{ v.label }}">{{ v.label }} <span aria-hidden="true">×</span></a></li>
+            {%- endfor -%}
+          {%- endif -%}
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+
+    {%- if visible_count == 0 -%}
       <div class="cl-empty">
-        <p>— Ninguna pieza coincide con esos filtros.</p>
-        <a class="about-link" href="{{ collection.url }}">Limpiar filtros ›</a>
+        <p>Ninguna pieza coincide con esos filtros.</p>
+        <a class="cta cta-ghost cta-inline" href="{{ collection.url }}" data-filter-link>Limpiar filtros</a>
       </div>
     {%- else -%}
       <div class="cl-grid">
         {%- for product in collection.products -%}
-          {% render 'product-card', product: product, heading_tag: 'h2' %}
+          {%- unless product.tags contains 'addon-placa' -%}
+            {% render 'product-card', product: product, heading_tag: 'h2' %}
+          {%- endunless -%}
         {%- endfor -%}
       </div>
 
       {%- if paginate.pages > 1 -%}
-        <div class="cl-pagination">
+        <nav class="cl-pagination" aria-label="Páginas del catálogo">
           {%- if paginate.previous -%}
             <a href="{{ paginate.previous.url }}">‹ Anterior</a>
           {%- endif -%}
@@ -121,7 +167,7 @@
             {%- if part.is_link -%}
               <a href="{{ part.url }}">{{ part.title }}</a>
             {%- elsif part.title == paginate.current_page -%}
-              <span class="current">{{ part.title }}</span>
+              <span class="current" aria-current="page">{{ part.title }}</span>
             {%- else -%}
               <span>{{ part.title }}</span>
             {%- endif -%}
@@ -129,7 +175,7 @@
           {%- if paginate.next -%}
             <a href="{{ paginate.next.url }}">Siguiente ›</a>
           {%- endif -%}
-        </div>
+        </nav>
       {%- endif -%}
     {%- endif -%}
 

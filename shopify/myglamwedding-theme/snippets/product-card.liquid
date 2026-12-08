@@ -4,7 +4,21 @@
 {%- endcomment -%}
 {%- assign tone = product.metafields.display.tone | default: 'silver' -%}
 {%- assign fallback = fallback_visual | default: product.metafields.display.visual | default: 'hero' -%}
-<a class="cl-card" href="{{ product.url }}">
+{%- comment -%} Nombre corto = estuche; acabado y baño van como meta. El título completo queda en el nombre accesible. {%- endcomment -%}
+{%- assign title_parts = product.title | split: ' · ' -%}
+{%- assign head = title_parts[0] | remove: 'Arras Matrimoniales ' -%}
+{%- assign is_solo = false -%}
+{%- if head contains 'Solo Arras ' -%}{%- assign is_solo = true -%}{%- assign head = head | remove: 'Solo Arras ' -%}{%- endif -%}
+{%- assign head_parts = head | split: ' Estuche ' -%}
+{%- if head_parts.size == 2 and title_parts.size == 2 -%}
+  {%- assign card_title = 'Estuche ' | append: head_parts[1] -%}
+  {%- assign card_meta = head_parts[0] | append: ' · ' | append: title_parts[1] -%}
+  {%- if is_solo -%}{%- assign card_meta = 'Solo arras · ' | append: card_meta -%}{%- endif -%}
+{%- else -%}
+  {%- assign card_title = product.title -%}
+  {%- assign card_meta = '' -%}
+{%- endif -%}
+<a class="cl-card" href="{{ product.url }}" aria-label="{{ product.title | escape }}">
   <div class="cl-card-img">
     {% render 'product-image', product: product, fallback: fallback, tone: tone, width: 800, widths: '240, 360, 480, 600, 800', sizes: '(min-width: 1280px) 295px, (min-width: 881px) 27vw, 44vw' %}
     {%- assign card_tag = tag -%}
@@ -20,12 +34,15 @@
   </div>
   <div class="cl-card-meta">
     {%- assign heading_tag = heading_tag | default: 'h3' -%}
-    <{{ heading_tag }} class="cl-card-name">{{ product.title }}</{{ heading_tag }}>
+    <{{ heading_tag }} class="cl-card-name product-card__title">{{ card_title }}</{{ heading_tag }}>
+    {%- if card_meta != blank -%}<p class="product-card__meta">{{ card_meta }}</p>{%- endif -%}
     <div class="cl-card-prices">
       <span class="price-mxn">{{ product.price | money }}</span>
       {%- if localization.country.iso_code != 'US' -%}
         <span class="price-usd">≈ {{ product.price | money_with_currency }}</span>
       {%- endif -%}
     </div>
+    {%- if product.metafields.specs.piezas != blank -%}<p class="product-card__set">{{ product.metafields.specs.piezas }}</p>{%- endif -%}
+    <p class="product-card__stock{% unless product.available %} is-out{% endunless %}">{% if product.available %}Disponible{% else %}Agotado{% endif %}</p>
   </div>
 </a>
