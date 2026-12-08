@@ -20,7 +20,8 @@
 - Las pruebas automatizadas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` mientras `tools/push-preview.sh --dev` está corriendo con `--nodelete`, y comprueban `window.Shopify?.theme?.id === Number(WORK_THEME_ID)` en cada página. `WORK_SHARE_URL` se reserva para la revisión de David; nunca se mezclan orígenes ni se navega al dominio vivo antes de publicación.
 - La publicación y la reversa son acciones separadas, aprobadas por David y ejecutadas por el coordinador.
 - Mantener Cormorant Garamond, DM Sans y la paleta verificada en la especificación.
-- Controles principales de al menos 44 × 44 px; CTA de compra de 48 px; cuerpo de 16 px; botones de 13–14 px.
+- Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 16 px; botones de 13–14 px.
+- Gris de texto secundario y estados inactivos: `#626262` (4.74:1 sobre Lino). No usar `#6B6B6B`.
 - No añadir dependencias de JavaScript, frameworks, iconos, reseñas, urgencia o testimonios.
 - Conservar el flujo de personalización `placa.js`; no sustituirlo ni rodear las herramientas WebMCP de Shopify.
 - Las acciones de carrito de las pruebas se hacen con WebMCP en la misma sesión de navegador y se vacían al terminar. No se inicia checkout ni se crean pedidos. No usar `/cart.js`: las instrucciones públicas de la tienda exigen UCP/WebMCP para esas operaciones.
@@ -136,6 +137,8 @@ Confirmar y registrar en el mapa:
 - Plantillas y secciones reales de portada, `strip`, `dual`, colecciones, búsqueda, búsqueda predictiva, producto, carrito y drawer; no cambiar extensiones `.liquid`/`.json`.
 - Cómo opera `placa.js`: propiedades en el mismo line item o segundo item `addon-placa`, vínculo con el estuche, selectores DOM, cambio de variantes y punto real de alta.
 - Si hay segundo item, generar `_placa_pair_id` antes del alta y guardar el mismo valor oculto en estuche y placa; `item.key` no existe todavía al agregar ambos. Si el alta es secuencial y ya existe un vínculo equivalente, conservarlo sin duplicarlo.
+- Colección real de Arras: listar su handle y recuento (`/collections.json` o el admin del tema) y confirmar que existe. Lazos y Cojines son colecciones futuras (confirmado por David el 2026-12-08): no se buscan ni se bloquea nada por ellas.
+- Nombres reales de las variables CSS de salvia, gris y error, y qué hex usa cada botón y enlace (`#527773` frente a `#537E79`).
 - URL real de devoluciones (`shop.refund_policy.url` y `pages['politica-de-devoluciones'].url`), los 31+ títulos, colecciones donde aparece `addon-placa` y el total actual de productos por colección.
 - Mercados/monedas activos y el mecanismo nativo de país/localización disponible en preview para probar MX y no-MX.
 
@@ -152,6 +155,8 @@ agent-browser --session tgw-base a11y --json
 agent-browser --session tgw-base open https://myglamwedding.com/
 agent-browser --session tgw-base eval 'JSON.stringify([...document.querySelectorAll("a")].filter(a=>["VER CATÁLOGO","Arras","Lazos","Cojines"].includes(a.innerText.trim())).map(a=>({text:a.innerText.trim(),href:a.getAttribute("href")})))'
 ```
+
+Guardar el número de violaciones axe de la línea base por viewport en `artifacts/baseline/axe-360.txt`, `axe-390.txt` y `axe-1440.txt` (`agent-browser set viewport 360 800`, `390 844`, `1440 1000`, luego `a11y --json` y contar violaciones); las tareas 2 a 6 comparan contra esos números.
 
 Expected antes: `Product Collections`, falta de H1 y los cuatro enlaces en `/collections`. En Caoba, Centenario tiene `disabled=false`; la placa directa tiene `/cart/add`; el carrito tiene cantidad sin label. Guardar capturas de portada, catálogo, producto y carrito a 390 y 1440 px.
 
@@ -283,9 +288,13 @@ En `assets/theme.css`, reutilizar las variables existentes y corregir las reglas
 ```css
 .button,
 .cta {
-  min-height: 48px;
+  min-height: 44px;
   font-size: 14px;
   line-height: 1.2;
+}
+
+.cta-buy {
+  min-height: 48px;
 }
 
 :focus-visible {
@@ -303,11 +312,36 @@ En `assets/theme.css`, reutilizar las variables existentes y corregir las reglas
 }
 ```
 
+Reemplazar cualquier uso de `#6B6B6B` por el gris `#626262` (usar la variable existente del tema si la hay; la Tarea 0 confirma su nombre real y el de la variable de salvia, y cuál de `#527773`/`#537E79` usa cada botón y enlace; si no hay razón para dos valores, unificar en `#527773`).
+
 Definir `--error: #A43B35` solo si el tema no tiene un token de error existente. Eliminar `transition: all` solo en los componentes tocados y enumerar `color`, `background-color`, `border-color`, `opacity` o `transform` según corresponda.
 
-- [ ] **Step 3: Corregir footer y metadata**
+- [ ] **Step 3: Aplicar la escala tipográfica de la especificación**
 
-Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Conservar junto a WhatsApp la aclaración `con asistente virtual`. Añadir en `layout/theme.liquid`, solo para la portada y si no existe ya una descripción:
+En `assets/theme.css`, sin cambiar familias:
+
+```css
+.hero h1 { font-size: 44px; }              /* móvil; escritorio conserva su escala actual */
+.template-title { font-size: clamp(40px, 11vw, 48px); }
+@media (min-width: 990px) { .template-title { font-size: clamp(48px, 5vw, 64px); } }
+h2, .section-heading { font-size: clamp(30px, 4vw, 36px); }
+body { font-size: 16px; line-height: 1.6; }
+.price, .product-card__price, .cart-summary { font-variant-numeric: tabular-nums; }
+```
+
+(Los selectores `.hero h1` y `.template-title` son los equivalentes ya existentes que confirmó la Tarea 0; no crear convenciones paralelas.) Quitar `text-transform: uppercase`, `font-variant: small-caps` y `letter-spacing` de las etiquetas auxiliares, botones y menú. En `sections/header.liquid` (y su CSS) subir los enlaces del menú y el CTA del header de 9–10 px a 13–14 px, con altura táctil de 44 px.
+
+Verificar en el preview a 390 px y 1440 px:
+
+```bash
+agent-browser --session tgw-work eval 'JSON.stringify({h1:getComputedStyle(document.querySelector("h1")).fontSize,h2:getComputedStyle(document.querySelector("h2")).fontSize,body:getComputedStyle(document.body).fontSize,lh:getComputedStyle(document.body).lineHeight,menu:getComputedStyle(document.querySelector("header nav a")).fontSize,ls:getComputedStyle(document.querySelector("header nav a")).letterSpacing,tt:getComputedStyle(document.querySelector("header nav a")).textTransform})'
+```
+
+Expected: titular de portada 44 px a 390 px; H1 de plantilla 40–48 px móvil y 48–64 px escritorio; H2 30–36 px; cuerpo 16 px con interlineado 1.55–1.7; menú de más de 10 px, `letter-spacing: normal` y sin mayúsculas forzadas; `font-variant-numeric: tabular-nums` en precios.
+
+- [ ] **Step 4: Corregir footer, metadata y migas de pan**
+
+Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Conservar junto a WhatsApp la aclaración `con asistente virtual`. Añadir en `layout/theme.liquid` (el envío a México y Estados Unidos está confirmado por David el 2026-12-08), solo para la portada y si no existe ya una descripción:
 
 ```liquid
 {% if request.page_type == 'index' and page_description == blank %}
@@ -315,17 +349,22 @@ Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en 
 {% endif %}
 ```
 
-Crear `snippets/breadcrumbs.liquid` para sustituir el `div.crumb` actual en las tareas siguientes:
+Crear `snippets/breadcrumbs.liquid` para sustituir el `div.crumb` actual en las tareas siguientes. `current_collection` es opcional: en producto se pasa `collection` cuando el comprador llega desde una colección (`Inicio › Colección › Producto`); en colección y en producto directo no se pasa (`Inicio › Título`). Para un producto con `addon-placa` no se muestra el nivel de colección.
 
 ```liquid
 <nav class="crumb" aria-label="Migas de pan">
   <a href="{{ routes.root_url }}">Inicio</a>
   <span aria-hidden="true">›</span>
+  {% if current_collection != blank and current_collection.url != blank %}
+    <span aria-hidden="true">›</span>
+    <a href="{{ current_collection.url }}">{{ current_collection.title }}</a>
+  {% endif %}
+  <span aria-hidden="true">›</span>
   <span class="crumb-active" aria-current="page">{{ current_title }}</span>
 </nav>
 ```
 
-- [ ] **Step 4: Verificar y subir al tema no publicado**
+- [ ] **Step 5: Verificar y subir al tema no publicado**
 
 ```bash
 shopify theme check --path . --fail-level error
@@ -333,11 +372,16 @@ agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 390 844
 agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 360 800
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 1440 1000
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work eval 'JSON.stringify({vp:document.querySelector("meta[name=viewport]")?.content,buy:getComputedStyle(document.querySelector(".cta-buy")||document.body).minHeight})'
 ```
 
-Expected: footer sin enlaces duplicados, CTA de al menos 48 px y foco visible. No hay violaciones axe nuevas respecto a la línea base.
+Expected: footer sin enlaces duplicados, `.cta-buy` de 48 px y los demás botones de al menos 44 px, foco visible y el gris `#626262` aplicado. La etiqueta `viewport` no contiene `user-scalable=no` ni `maximum-scale` menor que 5 (zoom permitido). El número de errores axe a 360, 390 y 1440 px es igual o menor que el guardado en `artifacts/baseline/axe-<viewport>.txt` en la Tarea 0.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add layout config sections assets snippets
@@ -368,7 +412,7 @@ En la copia sin cambios, el check de la Tarea 0 debe seguir mostrando `/collecti
 
 - [ ] **Step 2: Corregir destinos y estados vacíos**
 
-En `hero.liquid`, usar `routes.all_products_collection_url` para el CTA. En `templates/index.json`, asignar los handles reales `"arras"` y `"accesorios-de-boda"` a los bloques correspondientes; Shopify guarda handles, no IDs numéricos, en settings de tipo `collection`. No usar `"default"` en settings de tipo `collection`, que Shopify no admite. Los handles verificados en la Tarea 0 sirven solo como fallback Liquid si el bloque queda vacío.
+En `hero.liquid`, usar `routes.all_products_collection_url` para el CTA. Las tarjetas de portada son bloques, cada uno con una colección elegible desde el editor del tema (setting de tipo `collection`; Shopify guarda handles, no IDs numéricos; no usar `"default"`, que no se admite). En `templates/index.json` solo se asigna Arras, con el handle confirmado en la Tarea 0. Una tarjeta sin colección asignada o con colección vacía no se renderiza: ni hueco ni enlace roto; la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve la tarjeta de Arras; Lazos y Cojines quedan preparadas y se activan cuando David cree esas colecciones, asignándolas en el editor, sin tocar código.
 
 Patrón Liquid para cada tarjeta:
 
@@ -386,11 +430,11 @@ Patrón Liquid para cada tarjeta:
 {% endif %}
 ```
 
-Conservar las imágenes actuales y sus dimensiones. No crear enlaces `aria-disabled` falsos: una colección vacía es contenido, no navegación.
+Conservar las imágenes actuales y sus dimensiones. En la foto principal de portada (la del hero) usar `loading="eager"` y `fetchpriority="high"`; el resto de imágenes conserva `loading="lazy"` sin prioridad alta. No crear enlaces `aria-disabled` falsos: una colección vacía es contenido, no navegación.
 
 - [ ] **Step 3: Construir el índice dentro del sistema visual**
 
-La sección de lista usa un solo H1 `Colecciones`, tarjetas con imagen, título, descripción y recuento real. Omitir colecciones vacías del grupo enlazable y mostrar Accesorios como `Próximamente`. No imprimir el texto suelto ` products`.
+La sección de lista usa un solo H1 `Colecciones`, tarjetas con imagen, título, descripción y recuento real. Omitir colecciones vacías del grupo enlazable y mostrar Accesorios como `Próximamente`. Ocultar del índice la colección «Página de inicio» (`frontpage`) si está vacía. No imprimir el texto suelto ` products`.
 
 - [ ] **Step 4: Conectar franja de envío y guía para padrinos**
 
@@ -404,10 +448,17 @@ agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WO
 agent-browser --session tgw-work eval 'JSON.stringify([...document.querySelectorAll("a")].filter(a=>["VER CATÁLOGO","Arras","Lazos","Cojines"].includes(a.innerText.trim())).map(a=>({text:a.innerText.trim(),href:a.getAttribute("href")})))'
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/collections"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work set viewport 360 800
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 390 844
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 1440 1000
 agent-browser --session tgw-work a11y --json
 ```
 
-Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; Lazos/Cojines muestran `Próximamente`; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. Validar lo mismo a 1440 px.
+Comprobar además que la imagen del hero lleva `fetchpriority="high"` y que ninguna otra imagen de portada lo lleva.
+
+Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; con solo Arras asignada se ve una tarjeta bien acomodada a 360, 390 y 1440 px y ningún enlace a colección inexistente (0 respuestas 404); Lazos/Cojines no aparecen; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. `/collections` no lista «Página de inicio» si está vacía. Cada cantidad de errores axe a 360, 390 y 1440 px es igual o menor que la línea base de la Tarea 0. Mismo orden de comprobación a 1440 px.
 
 - [ ] **Step 6: Commit**
 
@@ -470,11 +521,13 @@ Para los títulos actuales, separar el descriptor de acabado del nombre principa
 
 Mantener el título completo en el nombre accesible del enlace. La Tarea 0 valida que todos los títulos siguen el patrón o que el fallback conserva el original.
 
-Usar `paginate collection.products by 50` para el total actual verificado de 31. Dentro de esa página, omitir `addon-placa` y calcular `visible_count` incrementando solo por tarjetas efectivamente renderizadas. Hacer ese preconteo antes de imprimir el encabezado; usar `visible_count == 0` para el estado vacío y aplicar la misma regla en búsqueda cuando solo coincida el addon. Así el recuento y la retícula no se desincronizan. Si una colección supera 50, detener este patrón y crear/configurar primero una colección nativa sin addons; no ocultar tarjetas de forma parcial por página.
+Usar `paginate collection.products by 50` para el total actual verificado de 31. Dentro de esa página, omitir `addon-placa` y calcular `visible_count` incrementando solo por tarjetas efectivamente renderizadas. Hacer ese preconteo antes de imprimir el encabezado; usar `visible_count == 0` para el estado vacío y aplicar la misma regla en la lista de resultados de búsqueda (la exclusión de `addon-placa` en búsqueda, predictivo y recomendaciones se implementa únicamente en la Tarea 4, Paso 5). Así el recuento y la retícula no se desincronizan. Si una colección supera 50, detener este patrón y crear/configurar primero una colección nativa sin addons; no ocultar tarjetas de forma parcial por página.
+
+Estado de carga de filtros: al enviar `Aplicar filtros` o `Limpiar`, marcar el panel con `aria-busy="true"`, deshabilitar los botones y mostrar `Aplicando filtros…` hasta que la página recargue; los chips se quitan con enlace normal y el mismo estado. Búsqueda sin resultados (`search.performed` y 0 resultados visibles, incluido el caso en que solo coincide la placa): mostrar `No encontramos resultados para «{{ search.terms }}»`, sugerir revisar la ortografía y enlazar a `routes.all_products_collection_url`.
 
 - [ ] **Step 4: Aplicar retícula y legibilidad**
 
-Dos columnas móviles, imágenes con proporción consistente, título de 14–15 px y precio visible. Escritorio de tres columnas si la imagen conserva suficiente detalle; no cuatro si obliga a reducir el texto. En escritorio añadir contenido breve del set y disponibilidad; no ocultar agotados. Mantener `loading="lazy"` bajo el primer viewport y dimensiones explícitas.
+Dos columnas móviles, imágenes con proporción consistente, título de 14–15 px y precio visible. Escritorio de tres columnas si la imagen conserva suficiente detalle; no cuatro si obliga a reducir el texto. En escritorio añadir contenido breve del set y disponibilidad; no ocultar agotados. Mantener `loading="lazy"` bajo el primer viewport y dimensiones explícitas; ninguna imagen del catálogo lleva `fetchpriority="high"`.
 
 - [ ] **Step 5: Verificar filtros, vacío, addon y responsive**
 
@@ -482,10 +535,18 @@ Dos columnas móviles, imágenes con proporción consistente, título de 14–15
 shopify theme check --path . --fail-level error
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/collections/all"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work set viewport 360 800
 agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 390 844
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 1440 1000
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/search?q=zzzzzz"
+agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work snapshot -c
 ```
 
-Expected: primer producto más alto que en la línea base; no aparece `Personalización de placa` ni huecos en la retícula; `visible_count` coincide con las tarjetas; filtros sobreviven recarga y cada chip se quita individualmente; una combinación sin resultados muestra vacío + `Limpiar`; 360/390 px sin overflow; teclado abre/cierra panel y devuelve foco.
+Expected: primer producto más alto que en la línea base; no aparece `Personalización de placa` ni huecos en la retícula; `visible_count` coincide con las tarjetas; filtros sobreviven recarga y cada chip se quita individualmente; una combinación sin resultados muestra vacío + `Limpiar`; 360/390 px sin overflow; teclado abre/cierra panel y devuelve foco; al aplicar filtros el panel muestra `Aplicando filtros…` con `aria-busy`; `/search?q=zzzzzz` muestra el mensaje de búsqueda sin resultados con enlace al catálogo; errores axe a 360, 390 y 1440 px iguales o menores que la línea base.
 
 - [ ] **Step 6: Commit**
 
@@ -544,9 +605,11 @@ Al sincronizar cada opción, asignar `button.disabled = !available`, clase `vchi
 
 Repetir la misma comprobación en Liquid para el primer render: un valor solo recibe `disabled` si ninguna variante disponible lo contiene. No depender de JS para mostrar el estado inicial ni aceptar un flash de opciones agotadas.
 
+Si la primera carga llega con `?variant=<id>` y esa variante está agotada (`product.selected_variant.available == false`), Liquid renderiza en el servidor el mensaje `Esta opción está agotada. Elige otro diseño.` junto al selector, con `role="status"`, el CTA y `.shopify-payment-button` deshabilitados y `.stickyM` sin renderizar; no se cambia a otra variante.
+
 - [ ] **Step 3: Convertir opciones en decisiones visuales y completar el layout**
 
-Sustituir el `div.crumb` por `{% render 'breadcrumbs', current_title: product.title %}` y mantener un solo H1.
+Sustituir el `div.crumb` por `{% render 'breadcrumbs', current_title: product.title, current_collection: collection %}` (`collection` solo existe cuando se llega desde una colección; si no, el snippet muestra `Inicio › Producto`) y mantener un solo H1. La foto principal de producto lleva `loading="eager"` y `fetchpriority="high"`; las demás imágenes de la galería y las relacionadas no.
 
 Usar la imagen de la variante cuando exista, con nombre y estado. Al elegir una combinación disponible, actualizar foto, precio, variante oculta, URL y disponibilidad usando la lógica actual. Si `matchingVariant == null`, no leer sus campos, no escribir `?variant=undefined` ni conservar el ID anterior: ocultar/deshabilitar también `.shopify-payment-button` hasta que exista una combinación disponible. En escritorio, galería 60% y compra 40% sticky dentro de su columna; `Comprar ahora` queda secundario y `Contenido del set` conserva sus especificaciones. En tarjetas relacionadas mostrar disponibilidad y contenido breve del set.
 
@@ -587,7 +650,7 @@ En la plantilla de producto, antes del formulario:
 {% endif %}
 ```
 
-Aplicar la misma exclusión en resultados de búsqueda, búsqueda predictiva y recomendaciones identificados en la Tarea 0. No renderizar `.stickyM`, compra dinámica ni recomendaciones de compra para el addon. No desactivar el producto en Shopify ni romper su alta desde productos compatibles. La prevención de placa huérfana en carrito se implementa en la Tarea 5.
+Esta tarea es el único lugar donde se implementa la exclusión de `addon-placa` en resultados de búsqueda, búsqueda predictiva y recomendaciones identificados en la Tarea 0 (la Tarea 3 solo la aplica en la retícula de catálogo). No renderizar `.stickyM`, compra dinámica ni recomendaciones de compra para el addon. No desactivar el producto en Shopify ni romper su alta desde productos compatibles. La prevención de placa huérfana en carrito se implementa en la Tarea 5.
 
 - [ ] **Step 6: Integrar envío, devoluciones y personalización sin rodear WebMCP**
 
@@ -603,10 +666,18 @@ agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work set viewport 360 800
 agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 390 844
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 1440 1000
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins?variant=<ID_CENTENARIO_AGOTADO>"
+agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work eval 'JSON.stringify({msg:document.querySelector("[role=status]")?.innerText,cta:document.querySelector(".cta-buy")?.disabled,sticky:!!document.querySelector(".stickyM"),hi:document.querySelector("img[fetchpriority=high]")?.currentSrc})'
 ```
 
-Expected: Centenario aparece agotado; Virgen Busto seleccionable; `Virgen+Madera` permite navegar a `Centenario+Vidrio`; una combinación inexistente explica y bloquea CTA, sticky y `.shopify-payment-button` sin conservar variante anterior; sticky empieza oculto, aparece solo después de superar el CTA y se oculta junto al footer o con variante agotada; `requestSubmit()` ejecuta el flujo auditado de `placa.js`; placa directa sin formulario, sticky ni resultados de búsqueda; 390/1440 sin overflow.
+Expected: Centenario aparece agotado; Virgen Busto seleccionable; `Virgen+Madera` permite navegar a `Centenario+Vidrio`; una combinación inexistente explica y bloquea CTA, sticky y `.shopify-payment-button` sin conservar variante anterior; sticky empieza oculto, aparece solo después de superar el CTA y se oculta junto al footer o con variante agotada; `requestSubmit()` ejecuta el flujo auditado de `placa.js`; placa directa sin formulario, sticky ni resultados de búsqueda; con `?variant=<agotada>` en la primera carga el mensaje de agotada ya viene en el HTML (sin ejecutar JavaScript), el CTA y el pago rápido quedan bloqueados y no se cambia de variante; solo la foto principal lleva `fetchpriority=high`; migas `Inicio › Colección › Producto` al llegar desde una colección e `Inicio › Producto` en acceso directo; 360/390/1440 sin overflow y errores axe iguales o menores que la línea base.
 
 - [ ] **Step 8: Commit**
 
@@ -638,16 +709,16 @@ En un carrito temporal con una variante disponible, ejecutar `agent-browser a11y
 
 - [ ] **Step 2: Etiquetar cantidad en página y drawer sin duplicar IDs**
 
-En la página principal:
+En la página principal, conservar el formato del campo de cantidad (`name`, `data-*`) que ya usa el tema exportado en lugar de forzar `updates[key]`; `{{ existing_quantity_name }}` representa ese valor existente que la Tarea 0 registra:
 
 ```liquid
 <label class="visually-hidden" for="cart-quantity-{{ item.key }}">
   Cantidad para {{ item.product.title }}{% if item.variant.title != 'Default Title' %}, {{ item.variant.title }}{% endif %}
 </label>
-<input id="cart-quantity-{{ item.key }}" type="number" name="updates[{{ item.key }}]" value="{{ item.quantity }}" min="0">
+<input id="cart-quantity-{{ item.key }}" type="number" name="{{ existing_quantity_name }}" value="{{ item.quantity }}" min="0">
 ```
 
-En el drawer usar el mismo marcado con prefijo `drawer-quantity-`, pero conservar el `name` que ya espere su JavaScript exportado (`updates[]` o `updates[key]`); no forzar el formato de la página. En JavaScript usar `document.getElementById(inputId)`, nunca `querySelector` con `item.key` sin escapar. Los botones de suma/resta y el input tienen objetivos táctiles de al menos 44 × 44 px. Mostrar propiedades de placa junto al producto sin exponer claves internas.
+En el drawer usar el mismo marcado con prefijo `drawer-quantity-`, y conservar igualmente el `name` que ya espere su JavaScript exportado (`updates[]` o `updates[key]`); no forzar ningún formato. En JavaScript usar `document.getElementById(inputId)`, nunca `querySelector` con `item.key` sin escapar. Los botones de suma/resta y el input tienen objetivos táctiles de al menos 44 × 44 px. Mostrar propiedades de placa junto al producto sin exponer claves internas.
 
 - [ ] **Step 3: Impedir placa huérfana cuando sea un segundo line item**
 
@@ -682,7 +753,7 @@ Si la Tarea 0 confirma que `addon-placa` es un segundo item, extraer el identifi
 {% endfor %}
 ```
 
-Si `orphan_addon`, mostrar `La placa necesita un estuche compatible`, deshabilitar el checkout normal y **no renderizar `additional_checkout_buttons`** en página o drawer. Si la personalización vive como propiedades del mismo item, no crear esta validación. Cada actualización AJAX del drawer vuelve a renderizar esta comprobación y el desglose MX/MXN mediante Section Rendering API o la ruta de secciones ya existente; no basta con actualizar cantidades en el cliente.
+Si `orphan_addon`, mostrar `La placa necesita un estuche compatible`, deshabilitar el checkout normal y **no renderizar `additional_checkout_buttons`** en página o drawer. Si la personalización vive como propiedades del mismo item, no crear esta validación. Estado de error del drawer: si la petición falla (red caída) o el repintado de la sección devuelve error o respuesta vacía, no tocar el DOM actual; mostrar `No pudimos actualizar tu carrito. Intenta de nuevo.` con `role="alert"` y botón `Reintentar`, restaurar las cantidades previas y dejar el checkout deshabilitado hasta que un repintado correcto confirme el estado. Cada actualización AJAX del drawer vuelve a renderizar esta comprobación y el desglose MX/MXN mediante Section Rendering API o la ruta de secciones ya existente; no basta con actualizar cantidades en el cliente.
 
 - [ ] **Step 4: Mostrar desglose solo con país, moneda y carrito compatibles**
 
@@ -718,10 +789,20 @@ agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/cart"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work set viewport 360 800
 agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 390 844
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set viewport 1440 1000
+agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work set offline on
 ```
 
-Expected: cero violaciones `label` ni IDs duplicados; MX/MXN muestra subtotal + envío + total estimado; el mercado no-MX seleccionado con el mecanismo nativo no muestra cifra inventada; un ajuste de envío vacío no imprime `$0` ni error Liquid; carrito vacío no muestra texto de envío; quitar el estuche recalcula drawer y marca la placa huérfana, bloqueando checkout normal y acelerado; la placa vinculada conserva `_placa_pair_id`; carrito vaciado mediante `get_cart`/WebMCP en la misma sesión y confirmado en 0.
+Con la red cortada (`set offline on`), cambiar una cantidad en el drawer y comprobar el mensaje de error; después `set offline off`.
+
+Expected: cero violaciones `label` ni IDs duplicados; MX/MXN muestra subtotal + envío + total estimado; el mercado no-MX seleccionado con el mecanismo nativo no muestra cifra inventada; un ajuste de envío vacío no imprime `$0` ni error Liquid; carrito vacío no muestra texto de envío; quitar el estuche recalcula drawer y marca la placa huérfana, bloqueando checkout normal y acelerado; la placa vinculada conserva `_placa_pair_id`; con la red cortada el drawer muestra `No pudimos actualizar tu carrito`, conserva las cantidades y bloquea el checkout; el mismo mensaje aparece si el repintado de la sección falla; errores axe a 360, 390 y 1440 px iguales o menores que la línea base; carrito vaciado mediante `get_cart`/WebMCP en la misma sesión y confirmado en 0.
+
+Seguimiento de bajo riesgo: los carritos ya existentes con una placa sin `_placa_pair_id` quedarán marcados como incompletos (placa huérfana) al publicar. No se migran; se anota para vigilar tras la publicación.
 
 - [ ] **Step 7: Commit**
 
@@ -753,7 +834,7 @@ Expected: Theme Check sin errores introducidos, diff sin whitespace errors y ár
 
 - [ ] **Step 2: Ejecutar recorrido real completo en preview**
 
-A 360 × 800, 390 × 844, 1280 × 800 y 1440 × 1000, validando `Shopify.theme.id === Number(WORK_THEME_ID)` antes de cada página:
+Con `agent-browser set viewport 360 800`, `390 844`, `1280 800` y `1440 1000`, validando `Shopify.theme.id === Number(WORK_THEME_ID)` antes de cada página:
 
 1. Portada → Ver catálogo → filtro → producto disponible.
 2. Variante agotada → variante disponible → personalización compatible → carrito solo si WebMCP soporta sus propiedades; si no, evidencia de UI/payload y aceptación manual de David antes de publicar.
@@ -772,7 +853,7 @@ agent-browser --session tgw-work errors
 agent-browser --session tgw-work console
 ```
 
-Repetir en `/`, `/collections`, `/collections/all`, `/collections/arras`, Caoba, producto con dos opciones, placa directa y carrito. Expected: cero violaciones confirmadas nuevas; el carrito corrige `label`; consola sin errores nuevos. Comparar capturas antes/después y revisar que no haya texto tapado por sticky.
+Repetir a 360, 390 y 1440 px (`set viewport`), comparando el número de errores axe contra `artifacts/baseline/axe-<viewport>.txt`, en `/`, `/collections`, `/collections/all`, `/collections/arras`, Caoba, producto con dos opciones, placa directa y carrito. Expected: cero violaciones confirmadas nuevas; el carrito corrige `label`; consola sin errores nuevos. Comparar capturas antes/después y revisar que no haya texto tapado por sticky.
 
 - [ ] **Step 4: Comparar rendimiento bajo las mismas condiciones**
 

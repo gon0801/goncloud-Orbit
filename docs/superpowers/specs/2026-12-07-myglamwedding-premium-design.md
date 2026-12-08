@@ -11,7 +11,7 @@ Este documento cubre diseño y comportamiento. La ejecución se divide en correc
 La portada ya tiene una base visual cuidada: fotografía propia, serif editorial, paleta sobria y una composición asimétrica reconocible. No se considera todavía una experiencia premium completa porque:
 
 - La página intermedia `/collections` conserva una salida genérica en inglés y sin el sistema visual del resto.
-- La portada dirige Arras, Lazos y Cojines a esa página intermedia; Accesorios de Boda tiene 0 productos.
+- La portada dirige Arras (y, cuando existan, Lazos y Cojines) a esa página intermedia; Accesorios de Boda tiene 0 productos.
 - El catálogo móvil presenta demasiada interfaz antes del primer producto y títulos largos que compiten con las fotografías.
 - En producto, todas las opciones se renderizan como botones habilitados aunque algunas variantes estén agotadas. En la ficha Caoba revisada, Shopify reporta 2 opciones disponibles de 8.
 - La barra fija móvil de compra es intencional y útil; no es un botón roto duplicado. Debe dejar de competir con el CTA principal cuando este ya está visible.
@@ -62,28 +62,30 @@ No se sustituyen las familias tipográficas ni la paleta actual.
 - Marfil: `#F7F4F0`, bandas editoriales y resumen secundario.
 - Lino: `#E8E2D9`, separadores y estados inactivos.
 - Tinta: `#1C1C1C`, texto y acciones principales.
-- Salvia profundo: `#527773`, acentos y enlaces.
-- Salvia de acción: `#537E79`; hover `#46706B`.
-- Gris: `#6B6B6B`, texto secundario que cumpla contraste.
+- Salvia profundo: `#527773` (4.95:1 sobre blanco), texto, enlaces, foco y acentos.
+- Salvia de acción: `#537E79` (4.54:1 con texto blanco), solo como relleno de botón; hover `#46706B` (5.54:1). Los dos valores existen en el tema por usos distintos (texto frente a relleno de botón). La Tarea 0 confirma el nombre real de cada variable y su uso; si el tema no usa `#537E79` en ningún botón, se unifica todo en `#527773` y se elimina el segundo valor.
+- Gris: `#626262`, texto secundario y estados inactivos. Contraste calculado (WCAG): 4.74:1 sobre Lino, 5.56:1 sobre Marfil y 6.10:1 sobre Blanco. `#6B6B6B` queda descartado: sobre Lino da 4.14:1 y no llega a 4.5:1.
 - Error: se usa el color de error existente del tema; si no existe, `#A43B35` como token nuevo único.
 
 ### Tipografía
 
 - Display y titulares: `Cormorant Garamond`, con fallback Georgia/serif.
 - Interfaz y cuerpo: `DM Sans`, con fallback system-ui/sans-serif.
-- Hero móvil: 44 px; escritorio: se conserva la escala actual si no reduce legibilidad.
-- H1 de plantilla: 40–48 px móvil, 48–64 px escritorio.
-- H2: 30–36 px.
+- Titular de portada: 44 px en móvil; escritorio: se conserva la escala actual si no reduce legibilidad.
+- Título de página (H1 de plantilla): 40–48 px móvil, 48–64 px escritorio.
+- Subtítulos (H2): 30–36 px.
 - Cuerpo: 16 px mínimo, interlineado 1.55–1.7.
 - Texto de producto en retícula: 14–15 px móvil, 15–16 px escritorio.
 - Botones: 13–14 px, peso 500–600; no 9–10 px.
 - Metadatos: 12–13 px solo cuando no sean la acción ni la información principal.
-- Precios y comparaciones: cifras tabulares.
+- Precios y comparaciones: cifras tabulares (`font-variant-numeric: tabular-nums`).
+- Sin versalitas ni `letter-spacing` en texto de interfaz; el menú del header usa más de 10 px.
+- La Tarea 1 implementa esta escala y la verifica con `getComputedStyle` en el preview.
 
 ### Layout e interacción
 
 - Contenedor máximo: 1280 px, verificado en `--maxw`.
-- Controles principales: mínimo 44 × 44 px; 48 px de alto para CTA de compra.
+- Controles principales: mínimo 44 × 44 px; 48 px de alto solo para el CTA de compra (`.cta-buy`). Los demás botones y controles usan 44 px.
 - Móvil objetivo obligatorio: 390 × 844; también se verifica 360 × 800.
 - Escritorio objetivo obligatorio: 1440 × 1000; también se verifica 1280 × 800.
 - Espacio inferior en barras fijas: `env(safe-area-inset-bottom)`.
@@ -98,8 +100,8 @@ No se sustituyen las familias tipográficas ni la paleta actual.
 Cambios limitados; no se rediseña el hero.
 
 1. `Ver catálogo` usa la ruta real de todos los productos.
-2. La tarjeta Arras usa la colección Arras Matrimoniales.
-3. Lazos y Cojines dejan de funcionar como enlaces mientras su colección esté vacía; muestran `Próximamente` sin simular que existe catálogo.
+2. Las tarjetas son bloques con colección elegible desde el editor. Arras usa Arras Matrimoniales, confirmada en la Tarea 0. Lazos y Cojines son colecciones futuras, confirmado por David el 2026-12-08: una tarjeta sin colección o con colección vacía no se muestra y la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve Arras; las otras se activan al crear sus colecciones, sin tocar código.
+3. Una tarjeta cuya colección esté vacía deja de funcionar como enlace y muestra `Próximamente` sin simular que existe catálogo.
 4. Se conserva el encuadre asimétrico y el mensaje principal.
 5. La franja de envío distingue preparación y transporte con el mismo texto fuente usado en producto y carrito.
 6. El bloque editorial para padrinos se convierte en una guía de elección visible, sin añadir un cuestionario nuevo en esta fase.
@@ -112,7 +114,7 @@ Se reemplaza la salida genérica por una página en español dentro del sistema 
 - Tarjetas con imagen, nombre, descripción breve y recuento real.
 - Arras enlaza a su colección.
 - Accesorios vacíos aparecen como `Próximamente`, sin enlace.
-- Página de inicio no aparece si está vacía.
+- La colección «Página de inicio» no aparece en el índice si está vacía.
 - No hay recuentos incompletos como ` products`.
 
 ### Catálogo
@@ -150,6 +152,8 @@ Reglas:
 - Dos columnas en móvil, imágenes con proporción consistente y recorte que no oculte el producto.
 - Nombre corto derivado de datos existentes: estuche + acabado. El nombre completo permanece en `aria-label`, title SEO y ficha.
 - No se fusionan productos ni se cambian URLs en este encargo.
+- Estado de carga de filtros: al aplicar o limpiar, el panel muestra `Aplicando filtros…` (`aria-busy`, botón deshabilitado) hasta que la página recarga; no se muestra una retícula vieja como si fuera la nueva.
+- Búsqueda sin resultados: mensaje en español con el término buscado, enlace a catálogo y sugerencia de revisar la ortografía; también cuando solo coincide `addon-placa`.
 - `addon-placa` no produce tarjeta de catálogo, búsqueda, recomendaciones ni compra independiente. Con el catálogo actual, la exclusión y el recuento se calculan sobre una sola página de 50; nunca se dejan huecos ni totales distintos por página.
 
 ### Producto
@@ -193,7 +197,8 @@ Comportamiento:
 - Un solo precio por contexto visual; la barra fija puede repetirlo solo cuando el CTA principal ya no es visible.
 - `.stickyM` se renderiza oculta y aparece solo cuando el CTA principal ya salió por arriba del viewport; se oculta al volver, al acercarse al footer y cuando la variante está agotada. Su disponibilidad inicial proviene de la variante seleccionada.
 - Cada opción muestra imagen del diseño cuando existe, nombre y estado. Un valor solo se deshabilita si está agotado en todas sus combinaciones; una combinación seleccionada inexistente explica el estado y bloquea compra sin cambiarla silenciosamente.
-- Si una opción agotada llega por URL, se explica y se permite elegir otra; nunca se cambia silenciosamente a otra variante.
+- Si una opción agotada llega por URL, se explica y se permite elegir otra; nunca se cambia silenciosamente a otra variante. Esto incluye la primera carga con `?variant=<agotada>`: el mensaje sale desde Liquid, sin esperar a JavaScript.
+- Migas de pan en producto: `Inicio › Colección › Producto` cuando se llega desde una colección (`collection` en contexto); `Inicio › Producto` si se llega directo.
 - Cambiar diseño actualiza foto, variante, disponibilidad y URL sin perder la personalización válida.
 - La personalización conserva su flujo actual y su precio explícito. `addon-placa` directo muestra instrucciones para elegir un estuche y no formulario, sticky, búsqueda ni recomendaciones de compra. Si se agrega como segundo line item, queda vinculado al estuche mediante `_placa_pair_id` y una placa huérfana bloquea también los botones acelerados de checkout.
 - Junto al CTA: `Preparación: 1–2 días hábiles. Envío Express: 1–3 días hábiles · $199 MXN en México.` Este desglose reproduce la política actual y no promete entrega total en 1–3 días.
@@ -203,6 +208,7 @@ Comportamiento:
 
 - Tarjeta de producto con foto, variante, personalización y precio.
 - Cantidad con `aria-label` específico por producto y controles táctiles de al menos 44 × 44 px. Página y drawer usan prefijos de ID distintos y reciben la misma validación de placa y desglose.
+- Error del carrito lateral: si falla la red o el repintado de la sección al actualizar, el drawer muestra `No pudimos actualizar tu carrito. Intenta de nuevo.` con botón de reintento, conserva las cantidades previas y nunca deja el checkout habilitado con datos desactualizados.
 - Subtotal, envío conocido y total estimado solo cuando país sea MX, moneda sea MXN, el carrito tenga artículos y requiera envío; no se inventa un total para otros países o monedas.
 - Texto para México: `Subtotal`, `Envío Express`, `Total estimado`. Si el cálculo real de Shopify difiere, prevalece el checkout y se indica antes de pagar.
 - `Ir a pagar` como CTA dominante; `Actualizar` solo cuando sea necesario y no con el mismo peso visual.
@@ -218,6 +224,7 @@ Comportamiento:
   - Marca: Sobre nosotros, Privacidad.
 - WhatsApp mantiene la aclaración `con asistente virtual`.
 - Se añade meta description en portada con el posicionamiento real; no se cambian titles de producto ni URLs.
+- Envío a México y Estados Unidos: hecho confirmado por David el 2026-12-08. La meta description puede decirlo; no es una promesa nueva sin respaldo. El costo de $199 MXN sigue siendo solo para México.
 
 ## Dirección fotográfica
 
@@ -238,11 +245,15 @@ Como mejora posterior, no incluida como dependencia: una serie común de detalle
 - Breadcrumbs con `nav aria-label="Migas de pan"` y un solo H1 por plantilla.
 - Teclado completo para menú, galería, variantes, personalización, filtros y carrito.
 - Foco visible y retorno de foco al cerrar paneles.
-- Zoom del navegador no bloqueado.
-- Imágenes con dimensiones, lazy load bajo el primer viewport y prioridad solo para LCP.
+- Zoom del navegador no bloqueado: la etiqueta `viewport` no incluye `user-scalable=no` ni `maximum-scale` menor que 5; se verifica leyendo la etiqueta en el preview.
+- Imágenes con dimensiones, lazy load bajo el primer viewport y prioridad solo para LCP: `fetchpriority="high"` y `loading="eager"` únicamente en la foto principal de portada y en la foto principal de producto; el resto no lleva prioridad alta.
 - Sin `transition: all` en componentes tocados.
 - Sin overflow horizontal ni CLS introducido por sticky, fuentes o imágenes.
 - Se comparan Core Web Vitals de laboratorio con la misma red y navegador antes/después; una corrida local sin throttling no se reporta como evidencia de campo.
+
+## Seguimiento de bajo riesgo
+
+- Los carritos ya existentes con una placa sin `_placa_pair_id` quedarán marcados como incompletos al publicar. Es de bajo riesgo (solo pide elegir un estuche) y no se migran carritos; se anota para vigilar tras publicar.
 
 ## Fuera de alcance
 
