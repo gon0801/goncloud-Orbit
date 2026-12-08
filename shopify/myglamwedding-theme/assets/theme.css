@@ -1379,3 +1379,4 @@ img { max-width: 100%; height: auto; display: block; }
   .cart-actions .cta { width: 100%; }
 }
 .cart-totals__list { margin: 0; }
+@media (max-width: 880px) { .logo { font-size: 24px; white-space: nowrap; } }
