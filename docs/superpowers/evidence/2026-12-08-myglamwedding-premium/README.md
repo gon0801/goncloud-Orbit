@@ -22,7 +22,7 @@ Los archivos del tema que cambian están en `shopify/myglamwedding-theme/` (un c
 ## Cómo se verificó lo que no se pudo con carrito real
 
 `WebMCP` no existe en este navegador (`navigator.modelContext === undefined`) y el plan prohíbe `/cart.js` y controles de página para crear carritos. No se creó ningún carrito ni pedido. En su lugar:
-- Las plantillas de carrito y de cajón se renderizaron fuera de línea con `liquidjs` y datos simulados (`scripts/cart-test.mjs`): MX/MXN con estuche + placa vinculada (1,989 + 199 = 2,188), placa huérfana (sin estuche y con vínculo distinto), EE. UU./USD, envío sin configurar (sin «$0») y carrito vacío.
+- Las plantillas de carrito y de cajón se renderizaron fuera de línea con `liquidjs` y datos simulados (`scripts/cart-test.mjs`): MX/MXN con estuche + placa vinculada (1,889 + 100 = 1,989; la placa cuesta $100 MXN por unidad, el $199 es el envío Express), placa huérfana (sin estuche y con vínculo distinto), EE. UU./USD, envío sin configurar (sin «$0») y carrito vacío.
 - Ese HTML se inyectó en la página real del preview y se pasó axe a 360/390/1440: 0 violaciones, 0 IDs duplicados, campo de cantidad de 44 px con etiqueta.
 - El cajón con errores se probó con la red cortada: aparece «No pudimos actualizar tu carrito», se restauran cantidades y el pago queda bloqueado.
 - **Pendiente para David antes de publicar:** una compra real con estuche + placa y el desglose en un carrito vivo.

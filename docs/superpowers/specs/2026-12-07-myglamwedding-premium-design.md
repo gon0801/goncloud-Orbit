@@ -222,7 +222,7 @@ Comportamiento:
   - Comprar: Catálogo, Arras.
   - Ayuda: Envíos, Devoluciones, Contacto.
   - Marca: Sobre nosotros, Privacidad.
-- WhatsApp mantiene la aclaración `con asistente virtual`.
+- WhatsApp no menciona asistente virtual ni 24/7 mientras el bot de WhatsApp esté pausado (decisión de David, 2026-12-08). Horario único: `lun–sáb 9:00–19:00 (CDMX)`.
 - Se añade meta description en portada con el posicionamiento real; no se cambian titles de producto ni URLs.
 - Envío a México y Estados Unidos: hecho confirmado por David el 2026-12-08. La meta description puede decirlo; no es una promesa nueva sin respaldo. El costo de $199 MXN sigue siendo solo para México.
 
