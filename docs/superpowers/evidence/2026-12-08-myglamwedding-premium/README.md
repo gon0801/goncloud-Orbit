@@ -70,3 +70,14 @@ El módulo `shopify/myglamwedding-validation/` implementa `cart.validations.gene
 Prueba real ejecutada en esta sesión: `npm test` en `shopify/myglamwedding-validation/extensions/placa-validation` terminó con **12/12 pruebas pasando** (8 unitarias + 4 de integración con el runner oficial de Shopify). La configuración de app usada para compilar la integración es temporal y se elimina al finalizar; no hay credenciales en el PR.
 
 Antes de publicar siguen pendientes: app real y elegibilidad de tienda para Functions, activación con `blockOnFailure: true`, y prueba real de placa en `/checkout`. El preview del tema no pudo actualizarse en esta sesión por falta de OAuth.
+
+## Verificación en preview con OAuth autorizado
+
+Tras autorizar Shopify, el preview `194219147562` se actualizó con `shopify theme push --nodelete`; el tema activo `194147516714` sigue intacto y no se publicó nada.
+
+- Filtro de precio: `1000` se envía como `100000` en `filter.v.price.gte`. Confirmado en preview a 390 px.
+- Galería: 49 de 64 imágenes visibles, el resultado correcto para esta ficha: 48 generales + la principal de la variante. Antes había solo 4.
+- `Shopify.theme.id === 194219147562` en todas las comprobaciones.
+- Producto sin violaciones axe después de retirar la barra externa de preview de Shopify.
+
+No se usaron controles de página para crear carritos ni se inició checkout. La prueba real de foco y «Comprar ahora» debe hacerse respetando WebMCP, y la validación de placa en checkout real requiere activar primero la app real de Functions.
