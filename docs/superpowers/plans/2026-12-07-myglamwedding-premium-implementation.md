@@ -20,7 +20,7 @@
 - Las pruebas automatizadas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` mientras `tools/push-preview.sh --dev` está corriendo con `--nodelete`, y comprueban `window.Shopify?.theme?.id === Number(WORK_THEME_ID)` en cada página. `WORK_SHARE_URL` se reserva para la revisión de David; nunca se mezclan orígenes ni se navega al dominio vivo antes de publicación.
 - La publicación y la reversa son acciones separadas, aprobadas por David y ejecutadas por el coordinador.
 - Mantener Cormorant Garamond, DM Sans y la paleta verificada en la especificación.
-- Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 16 px; botones de 13–14 px.
+- Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 17 px; botones de 9 px en mayúsculas con el tracking del tema activo.
 - Gris de texto secundario y estados inactivos: `#626262` (4.74:1 sobre Lino). No usar `#6B6B6B`.
 - No añadir dependencias de JavaScript, frameworks, iconos, reseñas, urgencia o testimonios.
 - Conservar el flujo de personalización `placa.js`; no sustituirlo ni rodear las herramientas WebMCP de Shopify.

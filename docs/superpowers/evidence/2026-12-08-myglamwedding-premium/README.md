@@ -101,3 +101,7 @@ Después de la revisión visual de David, se restauraron las miniaturas de las v
 ## Réplica del selector del tema activo
 
 David aclaró que la referencia era el diseño activo, no las miniaturas. Se eliminaron las sobrescrituras de tarjetas grandes y se restauró el chip original: texto serif de 12 px, padding 10×14, borde lino y selección salvia. Las opciones agotadas conservan `disabled` y su nombre accesible, sin repetir «Agotado» en cada chip. La galería sigue mostrando solo las 4 fotos de la variante elegida.
+
+## Tipografía del tema activo restaurada
+
+Se retiraron las sobrescrituras de escala y estilo posteriores. La familia sigue siendo Cormorant Garamond + DM Sans, pero ahora también coinciden tamaño, peso, mayúsculas y tracking del tema activo: botones 9 px uppercase, logo 30 px, H2 28 px, producto 28 px móvil/36 px escritorio, cuerpo 17 px, retícula 18 px y enlaces de footer 12 px. Las etiquetas pequeñas recuperan sus 9 px y tracking original.

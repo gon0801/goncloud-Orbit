@@ -72,14 +72,14 @@ No se sustituyen las familias tipográficas ni la paleta actual.
 - Display y titulares: `Cormorant Garamond`, con fallback Georgia/serif.
 - Interfaz y cuerpo: `DM Sans`, con fallback system-ui/sans-serif.
 - Titular de portada: 44 px en móvil; escritorio: se conserva la escala actual si no reduce legibilidad.
-- Título de página (H1 de plantilla): 40–48 px móvil, 48–64 px escritorio.
-- Subtítulos (H2): 30–36 px.
-- Cuerpo: 16 px mínimo, interlineado 1.55–1.7.
-- Texto de producto en retícula: 14–15 px móvil, 15–16 px escritorio.
-- Botones: 13–14 px, peso 500–600; no 9–10 px.
-- Metadatos: 12–13 px solo cuando no sean la acción ni la información principal.
+- Título de producto (H1): 28 px móvil, 36 px escritorio. Otras plantillas conservan su escala original.
+- Subtítulos (H2): 28–36 px.
+- Cuerpo: 17 px, con el interlineado original del tema.
+- Texto de producto en retícula: 18 px con el peso original.
+- Botones: 9 px en mayúsculas, tracking del tema activo, peso 500.
+- Metadatos y etiquetas: 9 px en mayúsculas con tracking original.
 - Precios y comparaciones: cifras tabulares (`font-variant-numeric: tabular-nums`).
-- Sin versalitas ni `letter-spacing` en texto de interfaz; el menú del header usa más de 10 px.
+- Versalitas y `letter-spacing` se conservan del tema activo; no se aumentan artificialmente.
 - La Tarea 1 implementa esta escala y la verifica con `getComputedStyle` en el preview.
 
 ### Layout e interacción
