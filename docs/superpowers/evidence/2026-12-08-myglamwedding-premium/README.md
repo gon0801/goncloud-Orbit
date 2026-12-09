@@ -97,3 +97,7 @@ El tema activo sigue intacto y el preview `194219147562` no se publicó.
 ## Restauración del selector visual
 
 Después de la revisión visual de David, se restauraron las miniaturas de las variantes. El selector conserva nombre, disponibilidad y borde de selección. La galería sigue limitada a las 4 fotos de la variante elegida. Verificado en Caoba: 8 miniaturas de opción y 4 fotos visibles en la galería. El tema activo no se publicó.
+
+## Réplica del selector del tema activo
+
+David aclaró que la referencia era el diseño activo, no las miniaturas. Se eliminaron las sobrescrituras de tarjetas grandes y se restauró el chip original: texto serif de 12 px, padding 10×14, borde lino y selección salvia. Las opciones agotadas conservan `disabled` y su nombre accesible, sin repetir «Agotado» en cada chip. La galería sigue mostrando solo las 4 fotos de la variante elegida.

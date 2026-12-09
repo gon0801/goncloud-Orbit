@@ -166,7 +166,7 @@ Foto principal                      Migas de pan
 Detalle / cenital                   Nombre completo
                                     Precio
                                     Diseño: Virgen Busto
-                                    [miniaturas de diseño]
+                                    [diseños en texto]
                                     Disponibilidad
                                     Personalización cuando aplique
                                     Cantidad
@@ -184,7 +184,7 @@ Galería
 Nombre
 Precio
 Diseño seleccionado
-[variantes con miniaturas y agotados identificados]
+[diseños en texto con agotados identificados]
 Personalización cuando aplique
 Cantidad
 [Agregar al carrito]
@@ -196,7 +196,7 @@ Comportamiento:
 
 - Un solo precio por contexto visual; la barra fija puede repetirlo solo cuando el CTA principal ya no es visible.
 - `.stickyM` se renderiza oculta y aparece solo cuando el CTA principal ya salió por arriba del viewport; se oculta al volver, al acercarse al footer y cuando la variante está agotada. Su disponibilidad inicial proviene de la variante seleccionada.
-- Cada opción muestra la miniatura del diseño cuando existe, nombre y estado. Un valor solo se deshabilita si está agotado en todas sus combinaciones; una combinación seleccionada inexistente explica el estado y bloquea compra sin cambiarla silenciosamente.
+- Cada opción usa el chip de texto del tema activo, sin miniaturas. Un valor solo se deshabilita si está agotado en todas sus combinaciones; una combinación seleccionada inexistente explica el estado y bloquea compra sin cambiarla silenciosamente.
 - La galería muestra solo las fotos de la variante elegida y no una lista de todas las variantes.
 - Si una opción agotada llega por URL, se explica y se permite elegir otra; nunca se cambia silenciosamente a otra variante. Esto incluye la primera carga con `?variant=<agotada>`: el mensaje sale desde Liquid, sin esperar a JavaScript.
 - Migas de pan en producto: `Inicio › Colección › Producto` cuando se llega desde una colección (`collection` en contexto); `Inicio › Producto` si se llega directo.
