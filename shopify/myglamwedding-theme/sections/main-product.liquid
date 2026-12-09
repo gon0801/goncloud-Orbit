@@ -138,15 +138,30 @@
               <div class="vrow">
                 {%- for value in option.values -%}
                   {%- assign value_available = false -%}
+                  {%- assign value_image = blank -%}
                   {%- for pv in product.variants -%}
                     {%- case option.position -%}
                       {%- when 1 -%}{%- assign pv_value = pv.option1 -%}
                       {%- when 2 -%}{%- assign pv_value = pv.option2 -%}
                       {%- else -%}{%- assign pv_value = pv.option3 -%}
                     {%- endcase -%}
-                    {%- if pv_value == value and pv.available -%}{%- assign value_available = true -%}{%- endif -%}
+                    {%- if pv_value == value -%}
+                      {%- if pv.available -%}{%- assign value_available = true -%}{%- endif -%}
+                      {%- if value_image == blank and pv.featured_image != blank -%}{%- assign value_image = pv.featured_image -%}{%- endif -%}
+                    {%- endif -%}
                   {%- endfor -%}
+                  {%- assign value_tone = '' -%}
+                  {%- if option.name == 'Acabado' -%}
+                    {%- assign v_down = value | downcase -%}
+                    {%- if v_down contains 'champagne' or v_down contains 'dorado' -%}{%- assign value_tone = 'champagne' -%}
+                    {%- elsif v_down contains 'pulida' or v_down contains 'polished' -%}{%- assign value_tone = 'polished' -%}
+                    {%- else -%}{%- assign value_tone = 'silver' -%}
+                    {%- endif -%}
+                  {%- endif -%}
                   <button type="button" class="vchip {% if value == option.selected_value %}vchip-on{% endif %}{% unless value_available %} vchip--sold-out{% endunless %}" data-value="{{ value | escape }}" data-label="{{ value | escape }}" aria-pressed="{% if value == option.selected_value %}true{% else %}false{% endif %}"{% unless value_available %} disabled aria-label="{{ value | escape }} — agotado"{% endunless %}>
+                    {%- if value_image != blank -%}
+                      <span class="vchip-img" aria-hidden="true">{{ value_image | image_url: width: 96 | image_tag: loading: 'lazy', width: 48, height: 48, alt: '' }}</span>
+                    {%- elsif value_tone != '' -%}{% render 'tone-dot', tone: value_tone %}{%- endif -%}
                     <span class="vchip-text"><span>{{ value }}</span>{% unless value_available %}<small>Agotado</small>{% endunless %}</span>
                   </button>
                 {%- endfor -%}

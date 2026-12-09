@@ -93,3 +93,7 @@ No se usaron controles de página para crear carritos ni se inició checkout. La
 - Verificado en preview: 4 imágenes visibles de 64, 0 miniaturas de variante, 3 categorías, sin texto `Preparación` ni `$199` en portada, `24/7` presente y 0 violaciones axe después de retirar la barra externa de Shopify.
 
 El tema activo sigue intacto y el preview `194219147562` no se publicó.
+
+## Restauración del selector visual
+
+Después de la revisión visual de David, se restauraron las miniaturas de las variantes. El selector conserva nombre, disponibilidad y borde de selección. La galería sigue limitada a las 4 fotos de la variante elegida. Verificado en Caoba: 8 miniaturas de opción y 4 fotos visibles en la galería. El tema activo no se publicó.
