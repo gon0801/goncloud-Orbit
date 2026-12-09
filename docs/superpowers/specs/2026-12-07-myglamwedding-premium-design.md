@@ -166,13 +166,13 @@ Foto principal                      Migas de pan
 Detalle / cenital                   Nombre completo
                                     Precio
                                     Diseño: Virgen Busto
-                                    [miniaturas de diseño]
+                                    [diseños en texto]
                                     Disponibilidad
                                     Personalización cuando aplique
                                     Cantidad
                                     [Agregar al carrito]
                                     [Comprar ahora, secundario]
-                                    Preparación + transporte
+                                    Envío + devoluciones
                                     Devoluciones resumidas
 Contenido del set / significado / especificaciones
 ```
@@ -184,11 +184,11 @@ Galería
 Nombre
 Precio
 Diseño seleccionado
-[variantes visuales con agotados identificados]
+[diseños en texto con agotados identificados]
 Personalización cuando aplique
 Cantidad
 [Agregar al carrito]
-Preparación + transporte + devoluciones
+Envío + devoluciones
 Contenido del set
 ```
 
@@ -196,12 +196,13 @@ Comportamiento:
 
 - Un solo precio por contexto visual; la barra fija puede repetirlo solo cuando el CTA principal ya no es visible.
 - `.stickyM` se renderiza oculta y aparece solo cuando el CTA principal ya salió por arriba del viewport; se oculta al volver, al acercarse al footer y cuando la variante está agotada. Su disponibilidad inicial proviene de la variante seleccionada.
-- Cada opción muestra imagen del diseño cuando existe, nombre y estado. Un valor solo se deshabilita si está agotado en todas sus combinaciones; una combinación seleccionada inexistente explica el estado y bloquea compra sin cambiarla silenciosamente.
+- Cada opción se muestra solo con texto y estado, sin miniaturas. Un valor solo se deshabilita si está agotado en todas sus combinaciones; una combinación seleccionada inexistente explica el estado y bloquea compra sin cambiarla silenciosamente.
+- La galería muestra solo las fotos de la variante elegida y no una lista de todas las variantes.
 - Si una opción agotada llega por URL, se explica y se permite elegir otra; nunca se cambia silenciosamente a otra variante. Esto incluye la primera carga con `?variant=<agotada>`: el mensaje sale desde Liquid, sin esperar a JavaScript.
 - Migas de pan en producto: `Inicio › Colección › Producto` cuando se llega desde una colección (`collection` en contexto); `Inicio › Producto` si se llega directo.
 - Cambiar diseño actualiza foto, variante, disponibilidad y URL sin perder la personalización válida.
 - La personalización conserva su flujo actual y su precio explícito. `addon-placa` directo muestra instrucciones para elegir un estuche y no formulario, sticky, búsqueda ni recomendaciones de compra. Si se agrega como segundo line item, queda vinculado al estuche mediante `_placa_pair_id` y una placa huérfana bloquea también los botones acelerados de checkout.
-- Junto al CTA: `Preparación: 1–2 días hábiles. Envío Express: 1–3 días hábiles · $199 MXN en México.` Este desglose reproduce la política actual y no promete entrega total en 1–3 días.
+- Junto al CTA y en la franja de portada: `Envío Express: 1–3 días hábiles en México.` Sin tiempo de preparación ni precio de envío. El precio de envío solo se desglosa en el carrito.
 - Resumen visible: `Devoluciones: 7 días naturales. Los productos personalizados no aplican.` con enlace a la política.
 
 ### Carrito
@@ -222,7 +223,7 @@ Comportamiento:
   - Comprar: Catálogo, Arras.
   - Ayuda: Envíos, Devoluciones, Contacto.
   - Marca: Sobre nosotros, Privacidad.
-- WhatsApp no menciona asistente virtual ni 24/7 mientras el bot de WhatsApp esté pausado (decisión de David, 2026-12-08). Horario único: `lun–sáb 9:00–19:00 (CDMX)`.
+- WhatsApp: `Atención 24/7 por WhatsApp`, sin mencionar asistente virtual (decisión de David, 2026-12-08).
 - Se añade meta description en portada con el posicionamiento real; no se cambian titles de producto ni URLs.
 - Envío a México y Estados Unidos: hecho confirmado por David el 2026-12-08. La meta description puede decirlo; no es una promesa nueva sin respaldo. El costo de $199 MXN sigue siendo solo para México.
 

@@ -81,3 +81,15 @@ Tras autorizar Shopify, el preview `194219147562` se actualizó con `shopify the
 - Producto sin violaciones axe después de retirar la barra externa de preview de Shopify.
 
 No se usaron controles de página para crear carritos ni se inició checkout. La prueba real de foco y «Comprar ahora» debe hacerse respetando WebMCP, y la validación de placa en checkout real requiere activar primero la app real de Functions.
+
+## Ajustes visuales pedidos por David
+
+- Variantes de producto solo con texto, sin miniaturas.
+- Galería limitada a las 4 fotos de la variante elegida, no a las 64 imágenes de todas las variantes.
+- Footer compacto: enlaces con `padding: 4px 0` y `gap: 12px`.
+- Portada recupera «Tres piezas, una sola ceremonia.» y las categorías Arras, Lazos y Cojines; las dos últimas muestran `Próximamente`.
+- WhatsApp unificado como `Atención 24/7 por WhatsApp`.
+- Portada y producto usan `Envío Express: 1–3 días hábiles en México`, sin preparación ni precio de envío. El desglose del carrito conserva el costo real.
+- Verificado en preview: 4 imágenes visibles de 64, 0 miniaturas de variante, 3 categorías, sin texto `Preparación` ni `$199` en portada, `24/7` presente y 0 violaciones axe después de retirar la barra externa de Shopify.
+
+El tema activo sigue intacto y el preview `194219147562` no se publicó.

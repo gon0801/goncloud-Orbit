@@ -1193,7 +1193,9 @@ img { max-width: 100%; height: auto; display: block; }
 .qty input { width: 48px; height: 44px; font-size: 16px; }
 .vchip { min-height: 44px; font-size: 15px; }
 .cl-pagination a, .cl-pagination span { min-height: 44px; display: inline-flex; align-items: center; }
-.ft-cols a { font-size: 14px; padding: 10px 0; }
+.ft-cols a { font-size: 14px; padding: 4px 0; }
+.ft-h { margin-bottom: 8px; }
+.ft-cols { gap: 12px; }
 .ft-bot { font-size: 13px; }
 .logo { font-size: 28px; }
 

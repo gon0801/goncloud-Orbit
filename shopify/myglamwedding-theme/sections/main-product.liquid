@@ -23,14 +23,15 @@
   {%- if gallery_layout == 'grid' -%}
     <div class="gallery gallery-grid">
       {%- if product.media.size > 0 -%}
+        {%- assign group = '' -%}
+        {%- assign group_title = '' -%}
         {%- for media in product.media -%}
-          {%- assign group = '' -%}
-          {%- assign group_title = '' -%}
+          {%- comment -%} La imagen principal abre un grupo; las siguientes pertenecen al mismo diseño hasta la próxima variante. {%- endcomment -%}
           {%- for v in product.variants -%}
             {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
           {%- endfor -%}
           {%- assign is_hidden = false -%}
-          {%- if selected_group != blank and group != '' and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
+          {%- if selected_group != blank and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
           {%- assign fb_alt = product.title -%}
           {%- if group_title != blank and group_title != 'Default Title' -%}{%- assign fb_alt = product.title | append: ' – ' | append: group_title -%}{%- endif -%}
           {%- assign is_main = false -%}
@@ -77,14 +78,15 @@
   {%- else -%}
     <div class="gallery gallery-vertical" data-gallery-scroll>
       {%- if product.media.size > 0 -%}
+        {%- assign group = '' -%}
+        {%- assign group_title = '' -%}
         {%- for media in product.media -%}
-          {%- assign group = '' -%}
-          {%- assign group_title = '' -%}
+          {%- comment -%} La imagen principal abre un grupo; las siguientes pertenecen al mismo diseño hasta la próxima variante. {%- endcomment -%}
           {%- for v in product.variants -%}
             {%- if v.featured_media.id == media.id -%}{%- assign group = media.id -%}{%- assign group_title = v.title -%}{%- break -%}{%- endif -%}
           {%- endfor -%}
           {%- assign is_hidden = false -%}
-          {%- if selected_group != blank and group != '' and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
+          {%- if selected_group != blank and group != selected_group -%}{%- assign is_hidden = true -%}{%- endif -%}
           {%- assign fb_alt = product.title -%}
           {%- if group_title != blank and group_title != 'Default Title' -%}{%- assign fb_alt = product.title | append: ' – ' | append: group_title -%}{%- endif -%}
           {%- assign is_main = false -%}
@@ -136,30 +138,15 @@
               <div class="vrow">
                 {%- for value in option.values -%}
                   {%- assign value_available = false -%}
-                  {%- assign value_image = blank -%}
                   {%- for pv in product.variants -%}
                     {%- case option.position -%}
                       {%- when 1 -%}{%- assign pv_value = pv.option1 -%}
                       {%- when 2 -%}{%- assign pv_value = pv.option2 -%}
                       {%- else -%}{%- assign pv_value = pv.option3 -%}
                     {%- endcase -%}
-                    {%- if pv_value == value -%}
-                      {%- if pv.available -%}{%- assign value_available = true -%}{%- endif -%}
-                      {%- if value_image == blank and pv.featured_image != blank -%}{%- assign value_image = pv.featured_image -%}{%- endif -%}
-                    {%- endif -%}
+                    {%- if pv_value == value and pv.available -%}{%- assign value_available = true -%}{%- endif -%}
                   {%- endfor -%}
-                  {%- assign value_tone = '' -%}
-                  {%- if option.name == 'Acabado' -%}
-                    {%- assign v_down = value | downcase -%}
-                    {%- if v_down contains 'champagne' or v_down contains 'dorado' -%}{%- assign value_tone = 'champagne' -%}
-                    {%- elsif v_down contains 'pulida' or v_down contains 'polished' -%}{%- assign value_tone = 'polished' -%}
-                    {%- else -%}{%- assign value_tone = 'silver' -%}
-                    {%- endif -%}
-                  {%- endif -%}
                   <button type="button" class="vchip {% if value == option.selected_value %}vchip-on{% endif %}{% unless value_available %} vchip--sold-out{% endunless %}" data-value="{{ value | escape }}" data-label="{{ value | escape }}" aria-pressed="{% if value == option.selected_value %}true{% else %}false{% endif %}"{% unless value_available %} disabled aria-label="{{ value | escape }} — agotado"{% endunless %}>
-                    {%- if value_image != blank -%}
-                      <span class="vchip-img" aria-hidden="true">{{ value_image | image_url: width: 96 | image_tag: loading: 'lazy', width: 48, height: 48, alt: '' }}</span>
-                    {%- elsif value_tone != '' -%}{% render 'tone-dot', tone: value_tone %}{%- endif -%}
                     <span class="vchip-text"><span>{{ value }}</span>{% unless value_available %}<small>Agotado</small>{% endunless %}</span>
                   </button>
                 {%- endfor -%}
@@ -331,11 +318,11 @@
     { "type": "header", "content": "Mini-trust list" },
     { "type": "text", "id": "mini_trust_1", "label": "Línea 1", "default": "Envío Express a todo México: $199 MXN" },
     { "type": "text", "id": "mini_trust_2", "label": "Línea 2", "default": "Empaque de regalo incluido, sin costo" },
-    { "type": "text", "id": "mini_trust_3", "label": "Línea 3", "default": "Atención por WhatsApp, lun–sáb" },
+    { "type": "text", "id": "mini_trust_3", "label": "Línea 3", "default": "Atención 24/7 por WhatsApp" },
     { "type": "header", "content": "Trust strip" },
     { "type": "checkbox", "id": "show_trust", "label": "Mostrar trust strip", "default": true },
     { "type": "text", "id": "trust_keys",   "label": "Etiquetas (separadas por |)", "default": "Envío|Empaque|Contacto" },
-    { "type": "text", "id": "trust_values", "label": "Textos (separados por |)", "default": "Express $199 MXN — entrega en México en 1 a 3 días hábiles|Cada pieza llega lista para regalo — sin costo extra|WhatsApp lun–sáb, 9:00–19:00 CDMX" },
+    { "type": "text", "id": "trust_values", "label": "Textos (separados por |)", "default": "Envío Express en México — 1 a 3 días hábiles|Cada pieza llega lista para regalo — sin costo extra|Atención 24/7 por WhatsApp" },
     { "type": "header", "content": "Significado" },
     { "type": "checkbox", "id": "show_significado", "label": "Mostrar accordion", "default": true },
     { "type": "richtext", "id": "significado_text", "label": "Texto", "default": "<p>En la tradición católica, las arras son trece monedas que el novio entrega a la novia durante la ceremonia. Representan el compromiso de proveer y administrar juntos — no la fortuna que se tiene, sino la disposición a compartir todo lo que vendrá.</p><p>El número trece tiene dos lecturas: doce monedas por los meses del año y una más por la confianza en lo imprevisto.</p><p>— Elige las que estén a la altura del voto.</p>" },

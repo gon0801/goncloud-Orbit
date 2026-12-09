@@ -159,7 +159,7 @@
       if (!mediaId || !shots.some(el => el.dataset.mediaGroup === String(mediaId))) return;
       shots.forEach(el => {
         const group = el.dataset.mediaGroup;
-        el.hidden = group !== '' && group !== String(mediaId);
+        el.hidden = group !== String(mediaId);
       });
       const gallery = shots[0].parentElement;
       gallery.scrollLeft = 0;

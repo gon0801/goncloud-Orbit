@@ -5,10 +5,7 @@
   </div>
 
   {%- comment -%} Una tarjeta solo existe si su colección está asignada y tiene productos: sin hueco ni enlace roto. {%- endcomment -%}
-  {%- assign visible_cards = 0 -%}
-  {%- for block in section.blocks -%}
-    {%- if block.type == 'category' and block.settings.collection != blank and block.settings.collection.products_count > 0 -%}{%- assign visible_cards = visible_cards | plus: 1 -%}{%- endif -%}
-  {%- endfor -%}
+  {%- assign visible_cards = section.blocks.size -%}
   <div class="hm-cats-grid hm-cats-grid--{{ visible_cards }}">
     {%- for block in section.blocks -%}
       {%- assign coll = block.settings.collection -%}
@@ -38,6 +35,28 @@
             {%- endif -%}
           </div>
         </a>
+      {%- elsif block.type == 'category' and coll != blank -%}
+        <div class="hm-cat hm-cat--soon">
+          <div class="hm-cat-img">
+            {%- if block.settings.image != blank -%}
+              {{ block.settings.image | image_url: width: 800 | image_tag: loading: 'lazy', sizes: '(min-width: 1280px) 387px, (min-width: 881px) calc((100vw - 120px) / 3), 91vw', widths: '320, 480, 640, 800', alt: '' }}
+            {%- else -%}
+              {%- case block.settings.fallback -%}
+                {%- when 'lazo'  -%}{% render 'svg-lazo' %}
+                {%- when 'cojin' -%}{% render 'svg-cojin' %}
+                {%- when 'set'   -%}{% render 'svg-set', tone: block.settings.tone %}
+                {%- when 'stack' -%}{% render 'svg-stack', tone: block.settings.tone %}
+                {%- when 'detail'-%}{% render 'svg-detail', tone: block.settings.tone %}
+                {%- when 'case'  -%}{% render 'svg-case' %}
+                {%- else         -%}{% render 'svg-hero', tone: block.settings.tone %}
+              {%- endcase -%}
+            {%- endif -%}
+          </div>
+          <div class="hm-cat-meta">
+            <h3 class="hm-cat-name">{{ block.settings.name }}</h3>
+            <span class="hm-cat-count">Próximamente</span>
+          </div>
+        </div>
       {%- endif -%}
     {%- endfor -%}
   </div>

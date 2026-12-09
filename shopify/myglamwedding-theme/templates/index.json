@@ -46,7 +46,7 @@
         "b4": {
           "type": "item",
           "settings": {
-            "text": "Atención por WhatsApp, lun–sáb 9:00–19:00 (CDMX) · ES & EN"
+            "text": "Atención 24/7 por WhatsApp · ES & EN"
           }
         }
       },
@@ -77,7 +77,8 @@
             "name": "Lazos",
             "count": "",
             "fallback": "lazo",
-            "image": "shopify://shop_images/cat-lazos.jpg"
+            "image": "shopify://shop_images/cat-lazos.jpg",
+            "collection": "accesorios-de-boda"
           }
         },
         "c3": {
@@ -86,7 +87,8 @@
             "name": "Cojines",
             "count": "",
             "fallback": "cojin",
-            "image": "shopify://shop_images/cat-cojines.jpg"
+            "image": "shopify://shop_images/cat-cojines.jpg",
+            "collection": "accesorios-de-boda"
           }
         }
       },
@@ -96,7 +98,7 @@
         "c3"
       ],
       "settings": {
-        "heading": "Arras matrimoniales."
+        "heading": "Tres piezas, una sola ceremonia."
       }
     },
     "featured": {
@@ -175,7 +177,7 @@
             "heading": "¿Es la primera vez que regalas arras?",
             "body": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos, y la opción de preguntar por WhatsApp si necesitas confirmar algo antes de comprar.",
             "cta_label": "Ver arras ›",
-            "steps": "Acabado: dorado o plateado.\nEstuche: elige el diseño que combine con tu ceremonia.\nFecha de ceremonia: cuenta la preparación y el envío antes de pedir.",
+            "steps": "Acabado: dorado o plateado.\nEstuche: elige el diseño que combine con tu ceremonia.\nFecha de ceremonia: revisa que tu pedido llegue a tiempo.",
             "cta_link": "shopify://collections/arras",
             "cta2_label": "Preguntar por WhatsApp ›",
             "cta2_link": "https://wa.me/525540841007"
