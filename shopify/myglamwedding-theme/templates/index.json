@@ -1,0 +1,217 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "hero": {
+      "type": "home-hero",
+      "settings": {
+        "image_main": "shopify://shop_images/hero-1-v2.jpg",
+        "image_main_alt": "Set de arras doradas con cofre y bandeja ovalada en estuche abierto color vino",
+        "image_overlay": "shopify://shop_images/hero-2.jpg",
+        "image_overlay_alt": "Arras doradas y cofre vistos desde arriba en un estuche cuadrado color vino",
+        "meta_text": ""
+      }
+    },
+    "strip": {
+      "type": "home-strip",
+      "blocks": {
+        "b1": {
+          "type": "item",
+          "disabled": true,
+          "settings": {
+            "text": "Hecho a mano en México"
+          }
+        },
+        "b2": {
+          "type": "item",
+          "settings": {
+            "text": "Envío Express a todo México · 1 a 3 días hábiles"
+          },
+          "disabled": true
+        },
+        "b3": {
+          "type": "item",
+          "settings": {
+            "text": "Empaque de regalo incluido"
+          },
+          "disabled": true
+        },
+        "b4": {
+          "type": "item",
+          "settings": {
+            "text": "Atención 24/7 por WhatsApp · ES & EN"
+          }
+        }
+      },
+      "block_order": [
+        "b1",
+        "b2",
+        "b3",
+        "b4"
+      ],
+      "settings": {}
+    },
+    "categories": {
+      "type": "home-categories",
+      "blocks": {
+        "c1": {
+          "type": "category",
+          "settings": {
+            "name": "Arras",
+            "count": "",
+            "fallback": "hero",
+            "image": "shopify://shop_images/cat-arras.jpg",
+            "collection": "arras"
+          }
+        },
+        "c2": {
+          "type": "category",
+          "settings": {
+            "name": "Lazos",
+            "count": "",
+            "fallback": "lazo",
+            "image": "shopify://shop_images/cat-lazos.jpg",
+            "collection": "accesorios-de-boda"
+          }
+        },
+        "c3": {
+          "type": "category",
+          "settings": {
+            "name": "Cojines",
+            "count": "",
+            "fallback": "cojin",
+            "image": "shopify://shop_images/cat-cojines.jpg",
+            "collection": "accesorios-de-boda"
+          }
+        }
+      },
+      "block_order": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "settings": {
+        "heading": "Tres piezas, una sola ceremonia."
+      }
+    },
+    "featured": {
+      "type": "home-featured",
+      "settings": {
+        "image": "shopify://shop_images/pieza-del-mes-v2.jpg"
+      },
+      "disabled": true
+    },
+    "significado": {
+      "type": "home-significado",
+      "settings": {
+        "image": "shopify://shop_images/significado.jpg",
+        "image_alt": "Arras doradas alineadas en un estuche rectangular blanco con borde dorado",
+        "cta_label": ""
+      }
+    },
+    "lookbook": {
+      "type": "home-lookbook",
+      "blocks": {
+        "l1": {
+          "type": "cell",
+          "settings": {
+            "caption": "",
+            "alt": "Set de arras doradas con cofre y bandeja ovalada en un estuche negro abierto",
+            "fallback": "stack",
+            "tone": "silver",
+            "image": "shopify://shop_images/look-1.jpg"
+          }
+        },
+        "l2": {
+          "type": "cell",
+          "settings": {
+            "caption": "",
+            "alt": "Manos sostienen un estuche blanco abierto con arras doradas, cofre y bandeja",
+            "fallback": "case",
+            "image": "shopify://shop_images/look-2.jpg"
+          }
+        },
+        "l3": {
+          "type": "cell",
+          "settings": {
+            "caption": "",
+            "alt": "Vista superior de un estuche blanco con arras doradas alrededor de un cofre",
+            "fallback": "detail",
+            "tone": "champagne",
+            "image": "shopify://shop_images/look-3.jpg"
+          }
+        },
+        "l4": {
+          "type": "cell",
+          "settings": {
+            "caption": "",
+            "alt": "Arras doradas y cofre en un estuche azul abierto sobre formas geométricas verdes",
+            "fallback": "hero",
+            "tone": "silver",
+            "image": "shopify://shop_images/look-4.jpg"
+          }
+        }
+      },
+      "block_order": [
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "settings": {}
+    },
+    "dual": {
+      "type": "home-dual",
+      "blocks": {
+        "d1": {
+          "type": "cell",
+          "settings": {
+            "eyebrow": "Para padrinos",
+            "heading": "¿Es la primera vez que regalas arras?",
+            "body": "Te ayudamos a elegir la pieza correcta en menos de tres minutos — con una guía corta, sin tecnicismos, y la opción de preguntar por WhatsApp si necesitas confirmar algo antes de comprar.",
+            "cta_label": "Ver arras ›",
+            "steps": "Acabado: dorado o plateado.\nEstuche: elige el diseño que combine con tu ceremonia.\nFecha de ceremonia: revisa que tu pedido llegue a tiempo.",
+            "cta_link": "shopify://collections/arras",
+            "cta2_label": "Preguntar por WhatsApp ›",
+            "cta2_link": "https://wa.me/525540841007"
+          }
+        },
+        "d2": {
+          "type": "cell",
+          "settings": {
+            "eyebrow": "Para novias",
+            "heading": "Coordina la estética de tu ceremonia.",
+            "body": "Sets completos con arras, lazo y cojín en la misma paleta. Pensados para que combinen con tu vestido, las flores y la fotografía — sin que ninguna pieza compita con otra.",
+            "cta_label": ""
+          }
+        }
+      },
+      "block_order": [
+        "d1",
+        "d2"
+      ],
+      "settings": {}
+    },
+    "newsletter": {
+      "type": "home-newsletter",
+      "settings": {}
+    }
+  },
+  "order": [
+    "hero",
+    "strip",
+    "categories",
+    "featured",
+    "significado",
+    "lookbook",
+    "dual",
+    "newsletter"
+  ]
+}

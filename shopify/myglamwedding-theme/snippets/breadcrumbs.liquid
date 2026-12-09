@@ -1,0 +1,13 @@
+{%- comment -%}
+  Migas de pan. Params: current_title (obligatorio), current_collection (opcional).
+  Siempre es una lista de enlaces + página actual; un solo nivel de colección.
+{%- endcomment -%}
+<nav class="crumb" aria-label="Migas de pan">
+  <a href="{{ routes.root_url }}">Inicio</a>
+  {%- if current_collection != blank and current_collection.url != blank -%}
+    <span aria-hidden="true">›</span>
+    <a href="{{ current_collection.url }}">{{ current_collection.title }}</a>
+  {%- endif -%}
+  <span aria-hidden="true">›</span>
+  <span class="crumb-active" aria-current="page">{{ current_title }}</span>
+</nav>

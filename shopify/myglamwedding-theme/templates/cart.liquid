@@ -1,0 +1,93 @@
+{%- capture orphan_addon -%}{% render 'cart-orphan' %}{%- endcapture -%}
+<section class="cl-hero">
+  <h1 class="cl-h1">{% if cart.item_count == 0 %}Tu carrito está vacío.{% else %}Resumen de tu pedido.{% endif %}</h1>
+</section>
+
+<section class="cart-page">
+  {%- if cart.item_count == 0 -%}
+    <p class="cart-empty">Cuando agregues una pieza, la verás aquí con su acabado y el estuche elegido.</p>
+    <a class="cta cta-primary cta-inline" href="{{ routes.all_products_collection_url }}">Ver catálogo</a>
+  {%- else -%}
+    <form action="{{ routes.cart_url }}" method="post" id="cart">
+      {%- for item in cart.items -%}
+        {%- if item.product.tags contains 'addon-placa' -%}
+        <div class="cd-line cd-addon cart-line" data-placa-addon="{{ item.properties['_placa'] }}" data-key="{{ item.key }}">
+          <div></div>
+          <div class="cd-meta"><div class="cd-name">{{ item.product.title }}</div>
+            <div class="cd-foot"><span>× {{ item.quantity }}</span><strong>{{ item.final_line_price | money }}</strong></div></div>
+          {%- capture line_orphan -%}{% render 'cart-orphan', only_key: item.key %}{%- endcapture -%}
+          {%- if line_orphan != blank -%}
+            <a class="cd-rm" href="{{ item.url_to_remove }}" aria-label="Quitar {{ item.product.title }}">quitar</a>
+          {%- else -%}<span></span>{%- endif -%}
+        </div>
+        {%- else -%}
+        <div class="cd-line cart-line" data-placa-main="{{ item.properties['_placa'] }}">
+          <div class="cd-thumb">
+            {%- if item.image -%}
+              {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', alt: item.product.title | escape }}
+            {%- else -%}
+              {% render 'svg-hero', tone: item.variant.metafields.display.tone %}
+            {%- endif -%}
+          </div>
+          <div class="cd-meta">
+            <a class="cd-name" href="{{ item.product.url }}">{{ item.product.title }}</a>
+            {%- if item.options_with_values.size > 0 -%}
+              <div class="cd-vars">—
+                {%- for opt in item.options_with_values -%}{{ opt.value }}{% unless forloop.last %} · {% endunless %}{%- endfor -%}
+              </div>
+            {%- endif -%}
+            {% render 'cart-props', item: item %}
+            <div class="cd-foot">
+              <div class="cart-qty">
+                <label class="visually-hidden" for="cart-quantity-{{ item.key }}">Cantidad para {{ item.product.title }}{% if item.variant.title != 'Default Title' %}, {{ item.variant.title }}{% endif %}</label>
+                <input id="cart-quantity-{{ item.key }}" type="number" name="updates[{{ item.key }}]" value="{{ item.quantity }}" min="0" inputmode="numeric">
+              </div>
+              <strong>{{ item.final_line_price | money }}</strong>
+            </div>
+          </div>
+          <a class="cd-rm" href="{{ item.url_to_remove }}" aria-label="Quitar {{ item.product.title }}">quitar</a>
+        </div>
+        {%- endif -%}
+      {%- endfor -%}
+
+      <div class="cart-summary">
+        {% render 'cart-totals' %}
+        {%- if orphan_addon != blank -%}
+          <p class="cart-orphan" role="alert">La placa necesita un estuche compatible. Quita la placa o vuelve a elegir el estuche.</p>
+        {%- endif -%}
+        <p class="cart-orphan" role="alert" data-cart-rm-error hidden>No se pudo quitar la pieza. Inténtalo de nuevo.</p>
+        <div class="cart-actions">
+          <button type="submit" name="checkout" class="cta cta-primary cta-inline cart-checkout"{% if orphan_addon != blank %} disabled{% endif %}>Ir a pagar</button>
+          <button type="submit" name="update" class="cta cta-ghost cta-inline">Actualizar</button>
+        </div>
+        <a class="cart-continue" href="{{ collections['arras'].url | default: routes.all_products_collection_url }}">Seguir viendo arras</a>
+      </div>
+    </form>
+    <script>
+      (function () {
+        var f = document.getElementById('cart');
+        f.addEventListener('submit', function () {
+          f.querySelectorAll('[data-placa-main]').forEach(function (m) {
+            var ref = m.getAttribute('data-placa-main'); if (!ref) return;
+            var q = m.querySelector('input[type=number]');
+            var a = f.querySelector('[data-placa-addon="' + CSS.escape(ref) + '"]');
+            if (!q || !a) return;
+            var key = a.getAttribute('data-key');
+            var h = document.createElement('input'); h.type = 'hidden'; h.name = 'updates[' + key + ']'; h.value = q.value; f.appendChild(h);
+          });
+        });
+        f.querySelectorAll('a.cd-rm').forEach(function (a) {
+          a.addEventListener('click', function (e) {
+            var m = a.closest('[data-placa-main]'); var ref = m && m.getAttribute('data-placa-main'); if (!ref) return;
+            e.preventDefault();
+            var key = new URL(a.href, location.href).searchParams.get('id');
+            var u = {}; u[key] = 0;
+            var ad = f.querySelector('[data-placa-addon="' + CSS.escape(ref) + '"]'); if (ad) u[ad.getAttribute('data-key')] = 0;
+            fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates: u }) }).then(function (r) { if (!r.ok) throw new Error('update ' + r.status); location.reload(); })
+              .catch(function () { var er = f.querySelector('[data-cart-rm-error]'); if (er) er.hidden = false; });
+          });
+        });
+      })();
+    </script>
+  {%- endif -%}
+</section>

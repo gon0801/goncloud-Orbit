@@ -1,0 +1,57 @@
+<footer class="ft">
+  <div class="ft-inner">
+    <div class="ft-brand">
+      <div class="logo logo-ft"><span>{{ section.settings.logo_text | default: shop.name | default: 'The Glam Wedding' }}</span></div>
+      {%- if section.settings.tagline != blank -%}
+        <p>{{ section.settings.tagline }}</p>
+      {%- endif -%}
+      {%- if section.settings.contact != blank -%}
+        <div class="ft-contact">{{ section.settings.contact }}</div>
+      {%- endif -%}
+    </div>
+
+    <div class="ft-cols">
+      {%- assign shipping_page = pages['politica-de-envios'] -%}
+      {%- assign refund_page = pages['politica-de-devoluciones'] -%}
+      {%- assign about_page = pages['sobre-nosotros'] -%}
+      {%- assign contact_page = pages['contact'] -%}
+      {%- assign privacy_url = shop.privacy_policy.url | default: pages['data-sharing-opt-out'].url -%}
+      <div>
+        <div class="ft-h">Comprar</div>
+        <a href="{{ routes.all_products_collection_url }}">Catálogo</a>
+        {%- if collections['arras'] != blank -%}<a href="{{ collections['arras'].url }}">Arras</a>{%- endif -%}
+      </div>
+      <div>
+        <div class="ft-h">Ayuda</div>
+        {%- if shipping_page.url != blank -%}<a href="{{ shipping_page.url }}">Envíos</a>{%- endif -%}
+        {%- if refund_page.url != blank -%}<a href="{{ refund_page.url }}">Devoluciones</a>{%- endif -%}
+        {%- if contact_page.url != blank -%}<a href="{{ contact_page.url }}">Contacto</a>{%- endif -%}
+      </div>
+      <div>
+        <div class="ft-h">Marca</div>
+        {%- if about_page.url != blank -%}<a href="{{ about_page.url }}">Sobre nosotros</a>{%- endif -%}
+        {%- if privacy_url != blank -%}<a href="{{ privacy_url }}">Privacidad</a>{%- endif -%}
+      </div>
+    </div>
+  </div>
+
+  <div class="ft-bot">
+    <span>{{ section.settings.copyright | default: '© 2026 The Glam Wedding' }}</span>
+    {%- if section.settings.origin != blank -%}
+      <span>{{ section.settings.origin }}</span>
+    {%- endif -%}
+  </div>
+</footer>
+
+{% schema %}
+{
+  "name": "Footer",
+  "settings": [
+    { "type": "text", "id": "logo_text", "label": "Logo", "default": "The Glam Wedding" },
+    { "type": "richtext", "id": "tagline", "label": "Tagline", "default": "<p>El detalle que hace sagrado el momento.</p>" },
+    { "type": "richtext", "id": "contact", "label": "Contacto", "default": "<p>Atención 24/7 por WhatsApp: <a href=\"https://wa.me/525540841007\">+52 55 4084 1007</a><br/><a href=\"mailto:hola@myglamwedding.com\">hola@myglamwedding.com</a></p>" },
+    { "type": "text", "id": "copyright", "label": "Copyright", "default": "© 2026 The Glam Wedding" },
+    { "type": "text", "id": "origin", "label": "Línea de origen", "default": "Hecho en México — entregado donde haga falta" }
+  ]
+}
+{% endschema %}

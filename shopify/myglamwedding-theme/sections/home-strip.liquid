@@ -1,0 +1,38 @@
+<div class="hm-strip">
+  <div class="hm-strip-inner">
+    {%- for block in section.blocks -%}
+      {%- if block.type == 'item' -%}
+        <span {{ block.shopify_attributes }}>— {{ block.settings.text }}</span>
+      {%- endif -%}
+    {%- endfor -%}
+    <span class="hm-strip-ship">— {% render 'shipping-promise', compact: true %}</span>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Home · Strip",
+  "settings": [],
+  "blocks": [
+    {
+      "type": "item",
+      "name": "Item",
+      "settings": [
+        { "type": "text", "id": "text", "label": "Texto", "default": "Hecho a mano en México" }
+      ]
+    }
+  ],
+  "max_blocks": 6,
+  "presets": [
+    {
+      "name": "Home · Strip",
+      "blocks": [
+        { "type": "item", "settings": { "text": "Hecho a mano en México" } },
+        { "type": "item", "settings": { "text": "Envío gratis sobre $1,500 MXN" } },
+        { "type": "item", "settings": { "text": "Empaque de regalo incluido" } },
+        { "type": "item", "settings": { "text": "Atención bilingüe: ES & EN" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

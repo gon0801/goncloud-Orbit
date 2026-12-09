@@ -20,12 +20,12 @@
 - Las pruebas automatizadas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` mientras `tools/push-preview.sh --dev` está corriendo con `--nodelete`, y comprueban `window.Shopify?.theme?.id === Number(WORK_THEME_ID)` en cada página. `WORK_SHARE_URL` se reserva para la revisión de David; nunca se mezclan orígenes ni se navega al dominio vivo antes de publicación.
 - La publicación y la reversa son acciones separadas, aprobadas por David y ejecutadas por el coordinador.
 - Mantener Cormorant Garamond, DM Sans y la paleta verificada en la especificación.
-- Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 16 px; botones de 13–14 px.
+- Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 17 px; botones de 9 px en mayúsculas con el tracking del tema activo.
 - Gris de texto secundario y estados inactivos: `#626262` (4.74:1 sobre Lino). No usar `#6B6B6B`.
 - No añadir dependencias de JavaScript, frameworks, iconos, reseñas, urgencia o testimonios.
 - Conservar el flujo de personalización `placa.js`; no sustituirlo ni rodear las herramientas WebMCP de Shopify.
 - Las acciones de carrito de las pruebas se hacen con WebMCP en la misma sesión de navegador y se vacían al terminar. No se inicia checkout ni se crean pedidos. No usar `/cart.js`: las instrucciones públicas de la tienda exigen UCP/WebMCP para esas operaciones.
-- La promesa comercial usada en la copia es la actual: preparación de 1–2 días hábiles, transporte Express de 1–3 días hábiles y $199 MXN en México. No se presenta como entrega total garantizada.
+- La promesa comercial visible es `Envío Express: 1–3 días hábiles en México`, sin tiempo de preparación ni precio de envío. El precio de envío solo se desglosa en el carrito.
 - Toda regresión nueva se demuestra primero contra el tema activo o la copia sin cambios y después contra el tema de trabajo.
 - Commits pequeños en español, uno por tarea verificable. No commitear tokens, contraseñas, cookies, URLs con claves de carrito ni datos de compradores.
 
@@ -262,9 +262,9 @@ Crear `snippets/shipping-promise.liquid`:
 ```liquid
 {% assign shipping_mx = settings.shipping_mx_amount | plus: 0 %}
 {% if shipping_mx > 0 %}
-  <p>{{ settings.shipping_preparation }}. Envío Express: 1–3 días hábiles · ${{ shipping_mx }} MXN en México.</p>
+  <p>Envío Express: 1–3 días hábiles en México.</p>
 {% else %}
-  <p>{{ settings.shipping_preparation }}. El costo de envío se confirma antes de pagar.</p>
+  <p>El costo de envío se confirma antes de pagar.</p>
 {% endif %}
 {% assign refund_url = shop.refund_policy.url %}
 {% if refund_url == blank %}
@@ -341,7 +341,7 @@ Expected: titular de portada 44 px a 390 px; H1 de plantilla 40–48 px móvil y
 
 - [ ] **Step 4: Corregir footer, metadata y migas de pan**
 
-Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Conservar junto a WhatsApp la aclaración `con asistente virtual`. Añadir en `layout/theme.liquid` (el envío a México y Estados Unidos está confirmado por David el 2026-12-08), solo para la portada y si no existe ya una descripción:
+Hacer que las columnas sean Comprar, Ayuda y Marca con los enlaces definidos en la especificación. Unificar WhatsApp como `Atención 24/7 por WhatsApp`, sin mencionar asistente virtual. Añadir en `layout/theme.liquid` (el envío a México y Estados Unidos está confirmado por David el 2026-12-08), solo para la portada y si no existe ya una descripción:
 
 ```liquid
 {% if request.page_type == 'index' and page_description == blank %}
@@ -611,7 +611,7 @@ Si la primera carga llega con `?variant=<id>` y esa variante está agotada (`pro
 
 Sustituir el `div.crumb` por `{% render 'breadcrumbs', current_title: product.title, current_collection: collection %}` (`collection` solo existe cuando se llega desde una colección; si no, el snippet muestra `Inicio › Producto`) y mantener un solo H1. La foto principal de producto lleva `loading="eager"` y `fetchpriority="high"`; las demás imágenes de la galería y las relacionadas no.
 
-Usar la imagen de la variante cuando exista, con nombre y estado. Al elegir una combinación disponible, actualizar foto, precio, variante oculta, URL y disponibilidad usando la lógica actual. Si `matchingVariant == null`, no leer sus campos, no escribir `?variant=undefined` ni conservar el ID anterior: ocultar/deshabilitar también `.shopify-payment-button` hasta que exista una combinación disponible. En escritorio, galería 60% y compra 40% sticky dentro de su columna; `Comprar ahora` queda secundario y `Contenido del set` conserva sus especificaciones. En tarjetas relacionadas mostrar disponibilidad y contenido breve del set.
+Usar el chip de texto del tema activo, con nombre y estado. La galería muestra solo las fotos de la variante elegida. Al elegir una combinación disponible, actualizar foto, precio, variante oculta, URL y disponibilidad usando la lógica actual. Si `matchingVariant == null`, no leer sus campos, no escribir `?variant=undefined` ni conservar el ID anterior: ocultar/deshabilitar también `.shopify-payment-button` hasta que exista una combinación disponible. En escritorio, galería 60% y compra 40% sticky dentro de su columna; `Comprar ahora` queda secundario y `Contenido del set` conserva sus especificaciones. En tarjetas relacionadas mostrar disponibilidad y contenido breve del set.
 
 - [ ] **Step 4: Mostrar sticky solo después de superar el CTA y nunca sobre footer o agotados**
 

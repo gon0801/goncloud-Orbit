@@ -1,0 +1,23 @@
+{%- comment -%}
+  Subtotal, envío conocido y total estimado. El desglose solo existe con país MX, moneda MXN, artículos y envío requerido;
+  en cualquier otro caso no se inventa una cifra. El importe de envío se imprime literal en MXN.
+{%- endcomment -%}
+{%- assign shipping_mx = settings.shipping_mx_amount | plus: 0 -%}
+{%- if cart.item_count > 0 -%}
+  <div class="cart-totals">
+  <dl class="cart-totals__list">
+    <div class="cart-totals__row"><dt>Subtotal</dt><dd>{{ cart.total_price | money }}</dd></div>
+    {%- if localization.country.iso_code == 'MX' and cart.currency.iso_code == 'MXN' and cart.requires_shipping and shipping_mx > 0 -%}
+      {%- assign shipping_cents = shipping_mx | times: 100 -%}
+      {%- assign estimated_total = cart.total_price | plus: shipping_cents -%}
+      <div class="cart-totals__row"><dt>Envío Express</dt><dd>${{ shipping_mx }} MXN</dd></div>
+      <div class="cart-totals__row cart-totals__total"><dt>Total estimado</dt><dd class="cart-summary__total-estimate">{{ estimated_total | money }}</dd></div>
+    {%- endif -%}
+  </dl>
+  {%- if localization.country.iso_code == 'MX' and cart.currency.iso_code == 'MXN' and cart.requires_shipping and shipping_mx > 0 -%}
+    <p class="cart-totals__note">El importe final se confirma antes de pagar.</p>
+  {%- else -%}
+    <p class="cart-totals__note">El envío se calcula según el destino antes de pagar.</p>
+  {%- endif -%}
+  </div>
+{%- endif -%}
