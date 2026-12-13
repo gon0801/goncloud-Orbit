@@ -243,9 +243,12 @@ Si un secret NUEVO se crea como root (p. ej. al rotar el token), hay que
 darle el uid: `chown 10001:10001 secrets/<archivo>` tras escribirlo (el
 chmod 600 se mantiene). El mount es `:ro` (el contenedor no puede escribir
 ni relajar permisos) — **excepción**: desde REPUTACION 01/A.7 es `:rw`
-para que el refresh OAuth MeLi persista `meli_tokens.json` (MeLi rota el
-refresh_token; con `:ro` el cron moriría al 2º día). Cambio autorizado por
-el dueño con respaldo y reversa (ver sección Reputación v1). El invariante
+para que el refresh OAuth MeLi persistiera `meli_tokens.json`. **Superado
+el 2026-10-16:** Orbit ya no refresca MeLi. Bridge renueva el acceso y
+`/usr/local/bin/orbit_meli_pase_copy.sh` (cron del host, cada 6 h) deja en
+`meli_tokens.json` solo `access_token`, `user_id` y `scope`. La app no
+escribe en `secrets/`, de modo que el `:rw` ya no hace falta. Volver a
+`:ro` es seguimiento de P12 (ver `docs/evidencia/p12/`). El invariante
 "jamás relajar permisos de archivos" sigue intacto (700/600, uid 10001).
 
 **Env por servicio (4.1):** ni `db` ni `app` declaran `env_file: .env`
@@ -256,8 +259,8 @@ el dueño con respaldo y reversa (ver sección Reputación v1). El invariante
 NO entra a ningún contenedor: su rol tiene `ADMIN OPTION` sobre `app_*`
 (escritura en prod) y solo lo usa la suite local por túnel.
 
-**Qué se monta:** SOLO `secrets/` (`:rw` desde A.7 por refresh OAuth
-MeLi; era read-only — ver excepción arriba). Ni backups, ni `.env`
+**Qué se monta:** SOLO `secrets/` (`:rw` desde A.7; la razón original,
+el refresh OAuth MeLi, dejó de existir el 2026-10-16 — ver excepción arriba). Ni backups, ni `.env`
 como archivo (los DSN llegan por interpolación). `.dockerignore`
 excluye `.env` y `secrets/` del contexto de build: no entran a la imagen.
 El mismo contenedor corre API (`ORBIT_DSN_READ` + `ORBIT_DSN_ADMIN` para
@@ -2186,8 +2189,11 @@ taskkill //PID <pid> //F                # Windows; en Linux: kill <pid>
 
 ## Backups
 
-- **Cron en goncloud (root):** `30 3 * * * /mnt/data/appdata/orbit/backup.sh`
-  (log en `/mnt/data/appdata/orbit/backup.log`).
+- **Cron en goncloud (root):** `30 3 * * *`, envuelto en
+  `/usr/local/bin/cron-avisa --nombre "Respaldo de Orbit" --cada 24`, que
+  avisa por Telegram si falla o se atrasa (log en
+  `/mnt/data/appdata/orbit/backup.log`). Al terminar bien, el script
+  instalado avisa además a Uptime Kuma por push.
 - Cada corrida publica un **directorio fechado** `backups/orbit_YYYY-MM-DD/`
   (dir `700`, archivos `600`) con la pareja completa:
   - `orbit_YYYY-MM-DD.dump` — datos+esquema (`pg_dump -Fc`).
@@ -2259,7 +2265,11 @@ else
 fi
 ls -1dt "$DIR"/orbit_[0-9]*[0-9]/ | tail -n +15 | xargs -r rm -rf
 echo "$(date -Is) backup OK: $FINAL ($(stat -c%s "$FINAL/orbit_$STAMP.dump") + $(stat -c%s "$FINAL/orbit_globals_$STAMP.sql") bytes)"
+curl -fsS --max-time 15 "http://10.13.13.1:3001/api/push/<token-del-monitor-kuma>?status=up&msg=backup-ok" >/dev/null 2>&1 || true
 ```
+
+La última línea avisa a Uptime Kuma. El token del monitor push no se
+versiona: sale del monitor «Respaldo de Orbit» en Kuma o del script instalado.
 
 ### Backup pre-cutover (ORBIT 04 4.4, 2026-08-28)
 
@@ -2352,7 +2362,7 @@ Instalación del cron (idempotente):
 
 ```bash
 ssh goncloud '( crontab -l 2>/dev/null | grep -v "/mnt/data/appdata/orbit/backup.sh" ; \
-  echo "30 3 * * * /mnt/data/appdata/orbit/backup.sh >> /mnt/data/appdata/orbit/backup.log 2>&1" ) | crontab -'
+  echo "30 3 * * * /usr/local/bin/cron-avisa --nombre \"Respaldo de Orbit\" --cada 24 -- /bin/bash -c '"'"'/mnt/data/appdata/orbit/backup.sh'"'"' >> /mnt/data/appdata/orbit/backup.log 2>&1" ) | crontab -'
 ```
 
 ## Smoke de candados (chequeo rápido de que el esquema defiende)
@@ -2573,16 +2583,20 @@ cierre) además del diario `orbit_2026-09-08/`.
 
 **Secretos** (`secrets/`, 600, dueño 10001):
 
-- `meli_tokens.json`: access/refresh + `client_id`/`client_secret`
-  (copiados de `accounting.env` con GO del dueño 2026-09-08; backup
-  `meli_tokens.json.bak-<STAMP>`). El refresh rota y reescribe el
-  archivo (tmp + rename atómico).
+- `meli_tokens.json` **(estado vigente desde el 2026-10-16):** solo trae
+  `access_token`, `user_id` y `scope`, copiados de Bridge cada 6 h por
+  `/usr/local/bin/orbit_meli_pase_copy.sh` (cron del host). Orbit no
+  refresca ni escribe el archivo; un 401 se reporta como «pase del bridge
+  vencido». *Histórico de A.7 (2026-09-08 a 2026-10-16):* traía
+  access/refresh + `client_id`/`client_secret` copiados de `accounting.env`
+  y el refresh de Orbit lo reescribía.
 
-**Mount rw**: `docker-compose.yml` monta `secrets/` en `:rw` (antes
-`:ro`) para que el refresh OAuth MeLi persista. Cambio autorizado por
-el dueño; respaldo `docker-compose.yml.bak-A7-<STAMP>`; reversa =
-restaurar el respaldo + `up -d --no-deps app` (pero el cron MeLi
-moriría al 2º día: MeLi rota el refresh_token).
+**Montaje rw** *(histórico de A.7)*: `docker-compose.yml` pasó `secrets/`
+de `:ro` a `:rw` el 2026-09-08 para que aquel refresh persistiera; respaldo
+`docker-compose.yml.bak-A7-<STAMP>`. **Hoy esa razón ya no existe:** la app
+no escribe en `secrets/`, así que volver a solo lectura es seguro y queda
+como seguimiento de P12 (`docs/evidencia/p12/`). La advertencia vieja de que
+con `:ro` «el cron MeLi moriría al 2º día» ya no aplica.
 
 **Crons** (crontab de `gon`, ADITIVOS; respaldo
 `archive/crontab-gon.<STAMP>`; accounting byte-igual verificado):
