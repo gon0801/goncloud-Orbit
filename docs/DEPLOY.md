@@ -2265,7 +2265,11 @@ else
 fi
 ls -1dt "$DIR"/orbit_[0-9]*[0-9]/ | tail -n +15 | xargs -r rm -rf
 echo "$(date -Is) backup OK: $FINAL ($(stat -c%s "$FINAL/orbit_$STAMP.dump") + $(stat -c%s "$FINAL/orbit_globals_$STAMP.sql") bytes)"
+curl -fsS --max-time 15 "http://10.13.13.1:3001/api/push/<token-del-monitor-kuma>?status=up&msg=backup-ok" >/dev/null 2>&1 || true
 ```
+
+La última línea avisa a Uptime Kuma. El token del monitor push no se
+versiona: sale del monitor «Respaldo de Orbit» en Kuma o del script instalado.
 
 ### Backup pre-cutover (ORBIT 04 4.4, 2026-08-28)
 
@@ -2579,18 +2583,20 @@ cierre) además del diario `orbit_2026-09-08/`.
 
 **Secretos** (`secrets/`, 600, dueño 10001):
 
-- `meli_tokens.json`: access/refresh + `client_id`/`client_secret`
-  (copiados de `accounting.env` con GO del dueño 2026-09-08; backup
-  `meli_tokens.json.bak-<STAMP>`). El refresh rota y reescribe el
-  archivo (tmp + rename atómico). **Histórico:** desde el 2026-10-16 el
-  archivo solo trae `access_token`, `user_id` y `scope`, copiados de Bridge
-  por `/usr/local/bin/orbit_meli_pase_copy.sh`; Orbit ya no refresca.
+- `meli_tokens.json` **(estado vigente desde el 2026-10-16):** solo trae
+  `access_token`, `user_id` y `scope`, copiados de Bridge cada 6 h por
+  `/usr/local/bin/orbit_meli_pase_copy.sh` (cron del host). Orbit no
+  refresca ni escribe el archivo; un 401 se reporta como «pase del bridge
+  vencido». *Histórico de A.7 (2026-09-08 a 2026-10-16):* traía
+  access/refresh + `client_id`/`client_secret` copiados de `accounting.env`
+  y el refresh de Orbit lo reescribía.
 
-**Mount rw**: `docker-compose.yml` monta `secrets/` en `:rw` (antes
-`:ro`) para que el refresh OAuth MeLi persista. Cambio autorizado por
-el dueño; respaldo `docker-compose.yml.bak-A7-<STAMP>`; reversa =
-restaurar el respaldo + `up -d --no-deps app` (pero el cron MeLi
-moriría al 2º día: MeLi rota el refresh_token).
+**Montaje rw** *(histórico de A.7)*: `docker-compose.yml` pasó `secrets/`
+de `:ro` a `:rw` el 2026-09-08 para que aquel refresh persistiera; respaldo
+`docker-compose.yml.bak-A7-<STAMP>`. **Hoy esa razón ya no existe:** la app
+no escribe en `secrets/`, así que volver a solo lectura es seguro y queda
+como seguimiento de P12 (`docs/evidencia/p12/`). La advertencia vieja de que
+con `:ro` «el cron MeLi moriría al 2º día» ya no aplica.
 
 **Crons** (crontab de `gon`, ADITIVOS; respaldo
 `archive/crontab-gon.<STAMP>`; accounting byte-igual verificado):

@@ -16,9 +16,10 @@ services:
 
   # API + CLI (ORBIT 03 / 4.1). ADITIVO: el servicio db de arriba no se toca.
   # Bind SOLO en 127.0.0.1 (leccion 8055/8056). secrets/ se monta con
-  # ESCRITURA desde el 2026-09-08 (PR #291): la app reescribe
-  # meli_tokens.json al refrescar el OAuth de MeLi. Decision del dueno,
-  # permanente. Es el UNICO bind con escritura del servicio y el candado
+  # ESCRITURA desde el 2026-09-08 (PR #291) para el refresh OAuth de MeLi.
+  # Esa razon desaparecio el 2026-10-16: el pase lo copia un cron del host
+  # y la app ya no escribe ahi; volver a solo lectura es seguimiento de P12.
+  # Es el UNICO bind con escritura del servicio y el candado
   # test_compose_app_solo_un_bind_de_escritura_y_es_el_autorizado lo sella:
   # cualquier segundo montaje de escritura revienta.
   # user 10001:10001 = uid dueno de esos archivos en el server (4.1:
@@ -51,7 +52,7 @@ services:
       # wg0 son del dueno.
       - "10.13.13.1:8010:8000"
     volumes:
-      - /mnt/data/appdata/orbit/secrets:/mnt/data/appdata/orbit/secrets:rw  # A.7 2026-09-08: rw para refresh OAuth MeLi (meli_tokens.json), autorizado por el dueno
+      - /mnt/data/appdata/orbit/secrets:/mnt/data/appdata/orbit/secrets:rw  # A.7 2026-09-08; razon superada el 2026-10-16 (P12: volver a solo lectura)
     depends_on:
       - db
 
