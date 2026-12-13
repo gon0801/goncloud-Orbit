@@ -187,10 +187,10 @@ def test_cron_con_date_escapa_porcentaje_de_date():
             assert "+%F" not in ln.replace(r"+\%F", "")
 
 
-SECRETS_MOUNT = "/mnt/data/appdata/orbit/secrets:/mnt/data/appdata/orbit/secrets:rw"
+SECRETS_MOUNT = "/mnt/data/appdata/orbit/secrets:/mnt/data/appdata/orbit/secrets:ro"
 
 
-def test_compose_app_en_loopback_8010_con_secrets_rw_autorizado():
+def test_compose_app_en_loopback_8010_con_secrets_solo_lectura():
     # Scoped al BLOQUE del servicio app: un texto igual en un comentario
     # o en otro servicio ya no da falso verde (hallazgo CodeRabbit)
     bloque = _bloque_servicio(COMPOSE.read_text(encoding="utf-8"), "app")
@@ -202,19 +202,15 @@ def test_compose_app_en_loopback_8010_con_secrets_rw_autorizado():
     assert "ORBIT_PG_HOST: db" in bloque
 
 
-def test_compose_app_solo_un_bind_de_escritura_y_es_el_autorizado():
-    """El bind de secrets paso de :ro a :rw el 2026-09-08 (PR #291, hotfix
-    del refresh de OAuth MeLi: la app reescribe meli_tokens.json), decision
-    del dueno, confirmada como PERMANENTE el 2026-09-17.
+def test_compose_app_sin_montajes_de_escritura():
+    """P12 (2026-12-13): el servicio app no monta nada con escritura.
 
-    El candado viejo pinchaba `:ro` y quedo rojo en master desde ese merge
-    sin que nadie lo notara. Cambiarlo a `:rw` a secas habria dejado pasar
-    CUALQUIER montaje de escritura nuevo, que es justo lo que un candado de
-    secretos existe para impedir. Asi que el invariante ya no es "nada se
-    escribe" sino "se escribe en EXACTAMENTE un lugar, y es este".
-
-    Rojo-primero: con un segundo bind `:rw` sembrado en el bloque app, o con
-    el modo de un bind existente cambiado a `:rw`, este test revienta.
+    Entre el 2026-09-08 (PR #291) y P12, secrets/ iba `:rw` para el refresh
+    OAuth de MeLi. Desde el 2026-10-16 el pase lo copia un cron del host
+    (`orbit_meli_pase_copy.sh`) y la app no escribe en secrets/, asi que
+    volvio a solo lectura: un proceso comprometido ya no puede cambiar las
+    llaves. Rojo-primero: con el bind de secrets en `:rw`, o con cualquier
+    montaje de escritura sembrado en el bloque app, este test revienta.
     """
     # Se parsea como YAML, no por prefijo de linea (hallazgo CodeRabbit PR
     # #294): `- "/otro:/otro:rw"` entre comillas no empieza con `- /` y se
@@ -234,10 +230,7 @@ def test_compose_app_solo_un_bind_de_escritura_y_es_el_autorizado():
         modo = m.rsplit(":", 1)[-1] if m.count(":") >= 2 else ""
         if modo != "ro":
             escritura.append(m)
-    assert escritura == [SECRETS_MOUNT], (
-        f"montajes con escritura en el servicio app: {escritura}; "
-        f"el unico autorizado es {SECRETS_MOUNT}"
-    )
+    assert escritura == [], f"montajes con escritura en el servicio app: {escritura}"
 
 
 def test_compose_comentario_del_bloque_app_no_contradice_el_montaje():
@@ -255,13 +248,11 @@ def test_compose_comentario_del_bloque_app_no_contradice_el_montaje():
         if "#" not in ln:
             continue
         comentario = ln.split("#", 1)[1]
-        # No se prohibe `:ro` a secas: un montaje de solo lectura NUEVO es la
-        # direccion segura y el candado no debe castigarla. Lo que se prohibe
-        # es un comentario que diga que los SECRETOS van de solo lectura,
-        # porque hoy van con escritura y esa mentira es la que hace que el
-        # siguiente lector no verifique.
-        assert not ("secret" in comentario.lower() and ":ro" in comentario), (
-            f"un comentario afirma que los secretos se montan :ro: {ln.strip()}"
+        # Desde P12 los secretos van de solo lectura. Lo que se prohibe es un
+        # comentario que diga que hoy se montan con escritura (`:rw`), porque
+        # esa mentira es la que hace que el siguiente lector no verifique.
+        assert not ("secret" in comentario.lower() and ":rw" in comentario), (
+            f"un comentario afirma que los secretos se montan :rw: {ln.strip()}"
         )
 
 

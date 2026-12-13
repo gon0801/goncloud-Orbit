@@ -241,14 +241,14 @@ stat -c '%a %u:%g %n' /mnt/data/appdata/orbit/secrets \
 
 Si un secret NUEVO se crea como root (p. ej. al rotar el token), hay que
 darle el uid: `chown 10001:10001 secrets/<archivo>` tras escribirlo (el
-chmod 600 se mantiene). El mount es `:ro` (el contenedor no puede escribir
-ni relajar permisos) — **excepción**: desde REPUTACION 01/A.7 es `:rw`
-para que el refresh OAuth MeLi persistiera `meli_tokens.json`. **Superado
-el 2026-10-16:** Orbit ya no refresca MeLi. Bridge renueva el acceso y
+chmod 600 se mantiene). El mount es `:ro`: el contenedor no puede escribir
+ni relajar permisos. Entre REPUTACION 01/A.7 (2026-09-08) y P12
+(2026-12-13) fue `:rw` para el refresh OAuth de MeLi. Desde el 2026-10-16
+Orbit ya no refresca MeLi: Bridge renueva el acceso y
 `/usr/local/bin/orbit_meli_pase_copy.sh` (cron del host, cada 6 h) deja en
-`meli_tokens.json` solo `access_token`, `user_id` y `scope`. La app no
-escribe en `secrets/`, de modo que el `:rw` ya no hace falta. Volver a
-`:ro` es seguimiento de P12 (ver `docs/evidencia/p12/`). El invariante
+`meli_tokens.json` solo `access_token`, `user_id` y `scope`. El host
+escribe el archivo y el contenedor lo ve al instante porque el montaje es
+de la carpeta, no del archivo (ver `docs/evidencia/p12/`). El invariante
 "jamás relajar permisos de archivos" sigue intacto (700/600, uid 10001).
 
 **Env por servicio (4.1):** ni `db` ni `app` declaran `env_file: .env`
@@ -259,8 +259,7 @@ escribe en `secrets/`, de modo que el `:rw` ya no hace falta. Volver a
 NO entra a ningún contenedor: su rol tiene `ADMIN OPTION` sobre `app_*`
 (escritura en prod) y solo lo usa la suite local por túnel.
 
-**Qué se monta:** SOLO `secrets/` (`:rw` desde A.7; la razón original,
-el refresh OAuth MeLi, dejó de existir el 2026-10-16 — ver excepción arriba). Ni backups, ni `.env`
+**Qué se monta:** SOLO `secrets/`, de solo lectura (`:ro`) desde P12. Ni backups, ni `.env`
 como archivo (los DSN llegan por interpolación). `.dockerignore`
 excluye `.env` y `secrets/` del contexto de build: no entran a la imagen.
 El mismo contenedor corre API (`ORBIT_DSN_READ` + `ORBIT_DSN_ADMIN` para
@@ -2593,10 +2592,10 @@ cierre) además del diario `orbit_2026-09-08/`.
 
 **Montaje rw** *(histórico de A.7)*: `docker-compose.yml` pasó `secrets/`
 de `:ro` a `:rw` el 2026-09-08 para que aquel refresh persistiera; respaldo
-`docker-compose.yml.bak-A7-<STAMP>`. **Hoy esa razón ya no existe:** la app
-no escribe en `secrets/`, así que volver a solo lectura es seguro y queda
-como seguimiento de P12 (`docs/evidencia/p12/`). La advertencia vieja de que
-con `:ro` «el cron MeLi moriría al 2º día» ya no aplica.
+`docker-compose.yml.bak-A7-<STAMP>`. Esa razón dejó de existir el 2026-10-16
+y P12 devolvió el montaje a `:ro` el 2026-12-13 (`docs/evidencia/p12/`). La
+advertencia vieja de que con `:ro` «el cron MeLi moriría al 2º día» ya no
+aplica.
 
 **Crons** (crontab de `gon`, ADITIVOS; respaldo
 `archive/crontab-gon.<STAMP>`; accounting byte-igual verificado):

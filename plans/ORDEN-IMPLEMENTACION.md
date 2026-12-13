@@ -86,7 +86,7 @@ Los P del [ROADMAP](ROADMAP.md) conservan su evidencia fechada. «Falta comproba
 - `meli-ads-01` (propuestas, sin escritura publicitaria): **diseño y plan formal aprobados por Fable (29-nov-2026 UTC, 0 P0/P1, listos para implementar):** [spec](../docs/superpowers/specs/2026-11-29-meli-ads-01-design.md), [plan](../docs/superpowers/plans/2026-11-29-meli-ads-01.md). AUTO-08/promociones: sin plan ejecutable. ENVIOS 01 (envíos Amazon/MeLi) está entregado: PR #780, `52cb4b02`, [acta](../docs/evidencia/envios-01/cierre-produccion.md).
 - AUTO-09/REPUTACION 02: stub sin brief. Su fuente Amazon debe redefinirse después de retirar Apify; P05 no es permiso para reactivarlo.
 - Integraciones cruzadas reputación/campañas/promociones/envíos; JEV E.1/E.3/fábrica excluidos de cierres anteriores.
-- P10 atribución de reseñas compartidas: opcional. P11 lotes Apify: propuesta histórica superada por la retirada de 03 D-B, sin trabajo vigente de lotes ni recarga. P12 cifrado/observabilidad: cerrado como riesgo aceptado, sin implementación; el compromiso del proceso de la app sigue abierto y volver `secrets/` a solo lectura es seguimiento.
+- P10 atribución de reseñas compartidas: opcional. P11 lotes Apify: propuesta histórica superada por la retirada de 03 D-B, sin trabajo vigente de lotes ni recarga. P12 cifrado/observabilidad: cerrado como riesgo aceptado, sin implementación; el compromiso del proceso de la app sigue abierto para la lectura; `secrets/` se monta de solo lectura desde el 13-dic.
 - Refactorización global posterior a 05 y notas antiguas de estilo/escala de ADS PROTECCION: no son nuevos bloqueos ni autorización. Revisar solo por impacto demostrado.
 
 ## Histórico cerrado y archivos auxiliares
