@@ -299,3 +299,9 @@ def test_dockerfile_copia_las_cli_que_corren_dentro_del_contenedor():
         "tools/auto04_verifica.py",
         "tools/pausa_economica_verifica.py",
     }
+
+
+def test_auto05_piloto_entra_en_la_imagen():
+    ruta = "docs/evidencia/auto-05/medicion/piloto.json"
+    assert f"COPY {ruta} ./{ruta}" in DOCKERFILE.read_text(encoding="utf-8")
+    assert f"!{ruta}" in (RAIZ / ".dockerignore").read_text(encoding="utf-8")

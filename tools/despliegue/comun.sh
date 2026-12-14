@@ -32,6 +32,8 @@ CRON_ORBIT=tools/despliegue/cron_orbit.sh
 CRON_BLOQUE=tools/despliegue/crontab-orbit.txt
 # CLARIDAD 01 F: el cron de root corre $SRV/refresh_estimacion.sh; desplegar lo instala desde tools/.
 REFRESCO=refresh_estimacion.sh
+PILOTO=docs/evidencia/auto-05/medicion/piloto.json
+PILOTO_DIR=docs/evidencia/auto-05/medicion
 
 srv() { ssh goncloud "$@"; }
 
@@ -364,7 +366,9 @@ revierte() {
     if srv "set -e; cd $SRV; test -d $P/app; test -d $P/tools; rm -rf app tools; cp -a $P/app $P/tools .; \
         cp -a $P/Dockerfile $P/.dockerignore $P/pyproject.toml $P/uv.lock .; \
         if [ -f $P/$REFRESCO ]; then install -m 755 $P/$REFRESCO $REFRESCO; \
-        elif [ -f $P/$REFRESCO.ausente ]; then rm -f $REFRESCO; fi" \
+        elif [ -f $P/$REFRESCO.ausente ]; then rm -f $REFRESCO; fi; \
+        if [ -f $P/$PILOTO ]; then mkdir -p $PILOTO_DIR; cp -a $P/$PILOTO $PILOTO; \
+        else rm -f $PILOTO; fi" \
       && recrea_contenedor --reversa && espera_salud; then
       echo "codigo restaurado de $CODIGO; /health 200"
     else

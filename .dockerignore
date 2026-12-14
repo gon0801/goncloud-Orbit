@@ -12,7 +12,14 @@ secrets/**
 backups
 archive
 logs
-docs
+docs/*
+!docs/evidencia/
+docs/evidencia/*
+!docs/evidencia/auto-05/
+docs/evidencia/auto-05/*
+!docs/evidencia/auto-05/medicion/
+docs/evidencia/auto-05/medicion/*
+!docs/evidencia/auto-05/medicion/piloto.json
 plans
 tests
 out
