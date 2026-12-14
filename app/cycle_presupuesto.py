@@ -356,6 +356,7 @@ def tx2_presupuestos(
     goals: tuple[g.Goal | None, Mapping[int, g.Goal]] | None = None,
     target_margen_plataforma: Decimal | None = None,
     grupo_id: int | None = None,
+    solo_autorizaciones: bool = False,
 ) -> None:
     """Evalua los grupos presupuestarios activos en la misma conexion TX2 (cero N+1)."""
     if not presupuesto_io.esquema_presupuestos_disponible(conn):
@@ -375,6 +376,8 @@ def tx2_presupuestos(
         ).fetchall():
             auths_por_grupo.setdefault(int(gid), []).append(int(aid))
             contadores.presupuestos_auth_pendientes.append((int(aid), int(gid)))
+    if solo_autorizaciones:
+        return
 
     moneda = PLATAFORMAS_MONEDA[platform]
     for gid, modo_grp in trabajo.grupos_activos:
@@ -415,6 +418,7 @@ def fase_lecturas_solo_presupuestos(
     decided_at: dt.datetime,
     contadores: Any,
     grupo_id: int | None = None,
+    solo_autorizaciones: bool = False,
 ) -> None:
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -425,6 +429,7 @@ def fase_lecturas_solo_presupuestos(
             decided_at=decided_at,
             contadores=contadores,
             grupo_id=grupo_id,
+            solo_autorizaciones=solo_autorizaciones,
         )
 
 
@@ -648,7 +653,7 @@ def corre_solo_presupuestos(
     cuerpo: dict[str, Any] = {"solo_presupuestos": True, "solo_recuperacion": solo_recup}
     status = "done"
     lotes_live: tuple[int, ...] = ()
-    if not solo_recup and config_id is not None:
+    if config_id is not None:
         fase_lecturas_solo_presupuestos(
             conn,
             platform=platform,
@@ -656,28 +661,31 @@ def corre_solo_presupuestos(
             decided_at=decided_at,
             contadores=contadores,
             grupo_id=grupo_presupuesto_id,
+            solo_autorizaciones=solo_recup,
         )
-        with conn.transaction():
-            lotes_live = tx3_presupuestos(
-                conn,
-                cycle_id=cycle_id,
-                config_version_id=config_id,
-                platform=platform,
-                settings=settings,
-                decided_at=decided_at,
-                contadores=contadores,
-                cuerpo=cuerpo,
-            )
-            n_dec = conn.execute(
-                "SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)
-            ).fetchone()[0]
-            cierra_envelope(
-                conn,
-                cycle_id,
-                status,
-                int(n_dec),
-                json.dumps(cuerpo, ensure_ascii=False, default=str),
-            )
+        if not solo_recup or contadores.presupuestos_auth_pendientes:
+            with conn.transaction():
+                lotes_live = tx3_presupuestos(
+                    conn,
+                    cycle_id=cycle_id,
+                    config_version_id=config_id,
+                    platform=platform,
+                    settings=settings,
+                    decided_at=decided_at,
+                    contadores=contadores,
+                    cuerpo=cuerpo,
+                )
+                if not solo_recup:
+                    n_dec = conn.execute(
+                        "SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)
+                    ).fetchone()[0]
+                    cierra_envelope(
+                        conn,
+                        cycle_id,
+                        status,
+                        int(n_dec),
+                        json.dumps(cuerpo, ensure_ascii=False, default=str),
+                    )
     fase = fase_apply_fn(
         conn,
         cycle_id=cycle_id,
@@ -700,16 +708,16 @@ def corre_solo_presupuestos(
         if fase.fallo:
             status = "degraded"
     notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
+    n_fin = int(
+        conn.execute("SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
+    )
     if solo_recup:
         with tx_durable(conn):
-            cierra_envelope(conn, cycle_id, status, 0, notas)
-        return status, 0, notas
+            cierra_envelope(conn, cycle_id, status, n_fin, notas)
+        return status, n_fin, notas
     if fase.notas:
         notas = sella_post_apply(conn, cycle_id, cuerpo, degradar=fase.fallo)
-    n_fin = conn.execute(
-        "SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)
-    ).fetchone()[0]
-    return status, int(n_fin), notas
+    return status, n_fin, notas
 
 
 def registra_cli(sub) -> None:

@@ -1024,7 +1024,11 @@ def _atiende(
                 muertos = _cierra_rastro(conn, owner, platform, ciclo_id)
         tick = _tick_heartbeat(hb, job_key, owner, heartbeat_cada)
         guard = _guard_apply(conn, job_key, owner, tick, hb=hb)
-        modo_rec = modo if ciclo_id is not None else g.ModoEfectivo(modo="shadow", nota=modo.nota)
+        modo_rec = (
+            modo
+            if (ciclo_id is not None and not plan_p.omitir_bids)
+            else g.ModoEfectivo(modo="shadow", nota=modo.nota)
+        )
         if not (solo_presupuestos and ciclo_id is None):
             try:
                 reconciliacion = _fase_reconciliacion(
@@ -1039,7 +1043,7 @@ def _atiende(
                     origen=origen,
                     settings=settings,
                     ahora=decided_at,
-                    solo_presupuestos=plan_p.omitir_bids,
+                    solo_presupuestos=solo_presupuestos,
                     grupo_presupuesto_id=grupo_presupuesto_id,
                 )
             except (ApplyAbortado, DuenoDelClaimCambio) as exc:

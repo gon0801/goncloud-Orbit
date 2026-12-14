@@ -1068,3 +1068,190 @@ def test_reconcilia_presupuesto_parsea_httpx_response_y_aisla_errores_5xx():
             ).fetchone()[0]
             is True
         )
+
+
+@_skip_db
+def test_cron_bids_off_con_presupuesto_shadow_sigue_conciliando_ubicaciones(monkeypatch):
+    """En cron (solo_presupuestos=False), omitir_bids no salta la conciliacion no-live."""
+    from app import cycle_apply
+    from app.apply_ubicacion import ResumenReconcilia
+
+    with db_desde_template("orbit_cy_conc_ub") as (conn, _dsn):
+        env = _siembra_entorno_ciclo(
+            conn, bids_mode="off", presup_plat_mode="shadow", presup_grupo_mode="shadow"
+        )
+        _parcha_politica(monkeypatch, env)
+
+        reconcilio_ubic = {"n": 0}
+        monkeypatch.setattr(cycle_apply, "hay_pendientes_automaticos", lambda c, p: True)
+        monkeypatch.setattr(
+            cycle_apply,
+            "reconcilia_automaticos",
+            lambda c, cli, p, tick=None: (
+                reconcilio_ubic.__setitem__("n", reconcilio_ubic["n"] + 1)
+                or ResumenReconcilia(1, 1, 0)
+            ),
+        )
+
+        # 1) Cron normal (solo_presupuestos=False): bids off + presupuesto shadow SI concilia
+        #    ubicaciones AUTO-04 en rama no-live y ademas crea el lote shadow.
+        llamadas: list[dict] = []
+        at = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:cron-ub",
+            ahora=_ANCLA,
+            aplicador_factory=_fabrica_espiada(llamadas),
+        )
+        assert at.ciclo is not None
+        assert reconcilio_ubic["n"] == 1
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM presupuesto_lote WHERE modo_origen = 'shadow'"
+            ).fetchone()[0]
+            == 1
+        )
+
+        # 2) CLI solo_presupuestos=True SI corta temprano y NO corre reconcilia_automaticos.
+        at_cli = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:cli-ub",
+            ahora=_ANCLA,
+            solo_presupuestos=True,
+            aplicador_factory=_fabrica_espiada(llamadas),
+        )
+        assert at_cli.ciclo is not None
+        assert reconcilio_ubic["n"] == 1
+
+
+@_skip_db
+def test_recupera_y_cron_tras_ciclo_cerrado_consumen_autorizacion_cambio_total(monkeypatch):
+    """presupuesto-recupera y cron tras ciclo cerrado procesan autorizaciones cambio_total."""
+    from app import cycle_presupuesto
+    from app.presupuesto_io import revision_config_campana
+
+    with db_desde_template("orbit_cy_ct_rec") as (conn, dsn):
+        env = _siembra_entorno_ciclo(
+            conn, bids_mode="shadow", presup_plat_mode="live", presup_grupo_mode="live"
+        )
+        _parcha_politica(monkeypatch, env)
+        monkeypatch.setenv("ORBIT_DSN_DECIDE", dsn)
+
+        c_cerr = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform, status, finished_at)"
+            " VALUES ('shadow', 'amazon_mx', 'done', now()) RETURNING id"
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE optimizer_cycle SET decision_committed_at = %s WHERE id = %s",
+            (_ANCLA - dt.timedelta(hours=1), c_cerr),
+        )
+        rev_rec = revision_config_campana(env["cfg_receptora"], Decimal("100.05"), "MXN")
+        rev_don = revision_config_campana(env["cfg_donante"], Decimal("200.03"), "MXN")
+        destinos = {str(env["receptora"]): "150.05", str(env["donante"]): "190.03"}
+        revisiones = {str(env["receptora"]): rev_rec, str(env["donante"]): rev_don}
+        auth_id = conn.execute(
+            "INSERT INTO presupuesto_autorizacion_total (grupo_id, platform, moneda,"
+            " total_nuevo, destinos, revisiones, vence_el, actor, go_literal)"
+            " VALUES (%s, 'amazon_mx', 'MXN', 340.08, %s::jsonb, %s::jsonb, %s,"
+            " 'david', 'AUTORIZAR TOTAL') RETURNING id",
+            (
+                env["grupo_id"],
+                json.dumps(destinos),
+                json.dumps(revisiones),
+                _ANCLA + dt.timedelta(hours=4),
+            ),
+        ).fetchone()[0]
+        conn.commit()
+
+        lotes_recibidos: list[tuple[int, ...]] = []
+        orig_aplica = cycle_presupuesto.fase_apply_presupuestos
+
+        def _spy_aplica(c, **kw):
+            lotes_recibidos.append(tuple(kw.get("lotes_live_nuevos") or ()))
+            return orig_aplica(c, **kw)
+
+        monkeypatch.setattr(cycle_presupuesto, "fase_apply_presupuestos", _spy_aplica)
+        llamadas: list[dict] = []
+        monkeypatch.setattr("app.cycle_apply._aplicador_real", _fabrica_espiada(llamadas))
+
+        # 1) presupuesto-recupera procesa cambio_total sin abrir redistribucion ni bids.
+        rc = cli.main(
+            [
+                "presupuesto-recupera",
+                "--platform",
+                "amazon_mx",
+                "--grupo-id",
+                str(env["grupo_id"]),
+                "--decided-at",
+                _ANCLA.isoformat(),
+            ]
+        )
+        assert rc == 0
+        lote_ct = conn.execute(
+            "SELECT id, tipo, modo_origen, autorizacion_total_id FROM presupuesto_lote"
+            " WHERE autorizacion_total_id = %s",
+            (auth_id,),
+        ).fetchone()
+        assert lote_ct is not None
+        assert lote_ct[1:] == ("cambio_total", "live", auth_id)
+        assert lotes_recibidos == [(lote_ct[0],)]
+        assert conn.execute("SELECT count(*) FROM decision WHERE kind = 'bid'").fetchone()[0] == 0
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM presupuesto_lote WHERE tipo = 'redistribucion'"
+            ).fetchone()[0]
+            == 0
+        )
+
+        # 2) Cron tras ciclo cerrado (solo_presupuestos=False) tambien consume cambio_total.
+        for (dec_id,) in conn.execute(
+            "SELECT id FROM decision WHERE presupuesto_lote_id = %s", (lote_ct[0],)
+        ).fetchall():
+            conn.execute(
+                "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload,"
+                " quota_cobrada, resultado, finished_at)"
+                " VALUES (%s, 1, 'normal', '{}'::jsonb, false, 'ok', now())",
+                (dec_id,),
+            )
+            conn.execute(
+                "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok,"
+                " platform_ack) VALUES (%s, now(), true, '{\"ok\": true}'::jsonb)",
+                (dec_id,),
+            )
+        destinos2 = {str(env["receptora"]): "160.05", str(env["donante"]): "190.03"}
+        auth_id2 = conn.execute(
+            "INSERT INTO presupuesto_autorizacion_total (grupo_id, platform, moneda,"
+            " total_nuevo, destinos, revisiones, vence_el, actor, go_literal)"
+            " VALUES (%s, 'amazon_mx', 'MXN', 350.08, %s::jsonb, %s::jsonb, %s,"
+            " 'david', 'AUTORIZAR TOTAL') RETURNING id",
+            (
+                env["grupo_id"],
+                json.dumps(destinos2),
+                json.dumps(revisiones),
+                _ANCLA + dt.timedelta(hours=4),
+            ),
+        ).fetchone()[0]
+        conn.commit()
+
+        at_cron = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:cron-ct",
+            ahora=_ANCLA,
+            aplicador_factory=_fabrica_espiada(llamadas),
+        )
+        assert at_cron.ciclo is not None
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM presupuesto_lote WHERE autorizacion_total_id = %s",
+                (auth_id2,),
+            ).fetchone()[0]
+            == 1
+        )
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM optimizer_cycle WHERE decision_committed_at IS NOT NULL"
+            ).fetchone()[0]
+            == 1
+        )
