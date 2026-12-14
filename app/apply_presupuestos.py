@@ -96,7 +96,8 @@ SELECT d.cycle_id, d.decided_at, l.grupo_id, l.platform::text, l.moneda::text,
        l.reversa_autorizacion_id,
        COALESCE(da.verify_ok IS TRUE, false),
        EXISTS (SELECT 1 FROM decision_sin_aplicar sa WHERE sa.decision_id = d.id),
-       EXISTS (SELECT 1 FROM apply_attempt a WHERE a.decision_id = d.id AND a.finished_at IS NULL)
+       EXISTS (SELECT 1 FROM apply_attempt a WHERE a.decision_id = d.id AND a.finished_at IS NULL),
+       EXISTS (SELECT 1 FROM presupuesto_reversa_autorizacion ra WHERE ra.lote_id = l.id)
   FROM decision d
   JOIN presupuesto_lote l ON l.id = d.presupuesto_lote_id
   LEFT JOIN decision_application da ON da.decision_id = d.id
@@ -130,6 +131,10 @@ SELECT lote_id, grupo_id, tipo, estado, autorizacion_total_id, total_intentos, c
   FROM v_presupuesto_lote_estado
  WHERE platform = %s::platform AND modo_origen = 'live' AND tipo <> 'reversa'
    AND NOT es_terminal AND (%s::bigint IS NULL OR grupo_id = %s::bigint)
+   AND NOT EXISTS (
+       SELECT 1 FROM presupuesto_reversa_autorizacion ra
+        WHERE ra.lote_id = v_presupuesto_lote_estado.lote_id
+   )
  ORDER BY lote_id ASC
 """
 _SQL_LOTE_TIENE_RECHAZO = """
@@ -424,6 +429,14 @@ def _valida_en_candado(
     )
     if (es_rev and modo_eff == "shadow") or (not es_rev and modo_eff != "live"):
         return None, _res(dec, "omitida_modo", "modo_no_live")
+    if not es_rev and meta[13]:
+        return None, _descarta(
+            conn,
+            dec,
+            cyc_ef,
+            apply_cuota.MOTIVO_ORDEN_POSTERIOR,
+            {"razon": "reversa_autorizada", "lote_id": dec.lote_id},
+        )
     if auth_id is not None and _auth_total_vencida(conn, int(auth_id), ahora_utc):
         return None, _descarta(
             conn,

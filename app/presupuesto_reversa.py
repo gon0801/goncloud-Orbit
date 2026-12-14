@@ -691,6 +691,20 @@ def revierte_lote(
             ahora_utc=ahora_utc,
         )
     if lote_rev_id is None:
+        pend_orig = ap._carga_decisiones_pendientes(conn, orig_lid_i)
+        if pend_orig:
+            sin_ap: list[tuple[int, str]] = []
+            with tx_durable(conn):
+                for dec_p, _dat_p in pend_orig:
+                    apply_cuota.registra_sin_aplicar(
+                        conn,
+                        dec_p.decision_id,
+                        cyc_ef,
+                        apply_cuota.MOTIVO_ORDEN_POSTERIOR,
+                        detalle={"reversa_autorizacion_id": int(ra_id), "lote_id": orig_lid_i},
+                    )
+                    sin_ap.append((dec_p.decision_id, apply_cuota.MOTIVO_ORDEN_POSTERIOR))
+            return ResumenAplica(candidatas=len(pend_orig), sin_aplicar=tuple(sin_ap))
         return ResumenAplica()
 
     ap.reconcilia_presupuestos(conn, cliente, platform, tick=tick, cycle_id_ejecutor=cyc_ef)

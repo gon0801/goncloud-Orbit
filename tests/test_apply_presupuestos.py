@@ -1931,3 +1931,153 @@ def test_migracion_0112_y_reversa_conservan_grants_y_triggers_auto04_en_copia():
             ).fetchone()[0]
             is True
         )
+
+
+@_skip_db
+def test_reversa_autorizada_bloquea_aplicar_lote_original_con_receptora_pendiente(monkeypatch):
+    """PR #898: reversa autorizada impide aplicar receptora pendiente (o lote sin efectos)."""
+    # Escenario 1: donante A confirmada, receptora B pendiente (modo paso a off en medio).
+    # Admin autoriza reversa; al volver a live el PUT de restauracion de A da timeout (incierto).
+    # En ese mismo ciclo, aplica_presupuestos NO debe aplicar B ni subir el total > total_antes.
+    with db_desde_template("orbit_ap_rev_pend") as (conn, dsn):
+        env = _siembra_escenario(conn)
+        _parcha_politica(monkeypatch, env)
+        cycle_id, lote_id, _d_don, d_rec = _crea_lote_live_manual(conn, env)
+        settings = conn.execute(
+            "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+
+        def _off_tras_donante(ext, cuerpo, cli):
+            if ext == env["ext_donante"]:
+                cli.remoto[ext] = Decimal("190.03")
+                with psycopg.connect(dsn, autocommit=False) as c_m:
+                    _cambia_modo(
+                        c_m,
+                        platform="amazon_mx",
+                        grupo_id=env["grupo_id"],
+                        modo_plat="off",
+                        modo_grupo="off",
+                        label="off-mid",
+                    )
+                return httpx.Response(207, json={"campaigns": [{"code": "200"}]})
+            raise AssertionError("B no debe aplicarse tras cambiar a off")
+
+        cli_sim = ClienteSimuladoAmazon(
+            {env["ext_donante"]: Decimal("200.03"), env["ext_receptora"]: Decimal("100.05")},
+            on_put=_off_tras_donante,
+        )
+        apply_presupuestos.aplica_presupuestos(
+            conn,
+            dsn=dsn,
+            cliente=cli_sim,
+            platform="amazon_mx",
+            cycle_id=cycle_id,
+            settings=settings,
+        )
+        assert [ext for ext, _ in cli_sim.puts] == [env["ext_donante"]]
+
+        # Admin autoriza la reversa del lote L y el grupo vuelve a live.
+        conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE')",
+            (lote_id,),
+        )
+        conn.commit()
+        _cambia_modo(
+            conn,
+            platform="amazon_mx",
+            grupo_id=env["grupo_id"],
+            modo_plat="live",
+            modo_grupo="live",
+            label="vuelve-live",
+        )
+        cli_sim.puts.clear()
+
+        # En el ciclo live, la restauracion de A aplica en Amazon pero responde timeout (incierto).
+        def _timeout_restaura_a(ext, cuerpo, cli):
+            if ext == env["ext_donante"]:
+                cli.remoto[ext] = Decimal("200.03")
+                raise httpx.ReadTimeout("timeout al restaurar donante")
+            raise AssertionError("receptora B nunca debe recibir PUT tras autorizar reversa")
+
+        cli_sim.on_put = _timeout_restaura_a
+        cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:rev-to",
+            ahora=_ANCLA + dt.timedelta(minutes=5),
+            forzar=True,
+            solo_presupuestos=True,
+            grupo_presupuesto_id=env["grupo_id"],
+            aplicador_factory=_fabrica_simulada(cli_sim),
+        )
+        # Solo salio el PUT de reversa de A; B recibio 0 PUT y 0 intentos.
+        assert [ext for ext, _ in cli_sim.puts] == [env["ext_donante"]]
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM apply_attempt WHERE decision_id = %s", (d_rec,)
+            ).fetchone()[0]
+            == 0
+        )
+
+        # Tambien llamada directa a aplica_presupuesto_decision sobre B debe frenar con 0 PUT.
+        dec_b = DecisionPresupuesto(
+            decision_id=d_rec,
+            lote_id=lote_id,
+            campana_id=env["receptora"],
+            campana_external_id=env["ext_receptora"],
+            antes=Dinero(Decimal("100.05"), "MXN"),
+            despues=Dinero(Decimal("110.05"), "MXN"),
+            tipo_lote="redistribucion",
+            modo_origen="live",
+            inputs={"motor": "presupuesto", "rol": "receptora"},
+        )
+        cli_sim.on_put = None
+        res_b = apply_presupuestos.aplica_presupuesto_decision(
+            conn, cli_sim, platform="amazon_mx", decision=dec_b
+        )
+        assert res_b.put_enviado is False
+        assert res_b.motivo == "orden_posterior"
+        assert [ext for ext, _ in cli_sim.puts] == [env["ext_donante"]]
+
+        # Reconciliacion confirma la restauracion de A: total == 300.08 (nunca supera total_antes).
+        rec = apply_presupuestos.reconcilia_presupuestos(conn, cli_sim, "amazon_mx")
+        conn.commit()
+        assert rec.confirmados == 1
+        assert cli_sim.remoto[env["ext_donante"]] == Decimal("200.03")
+        assert cli_sim.remoto[env["ext_receptora"]] == Decimal("100.05")
+        assert cli_sim.remoto[env["ext_donante"]] + cli_sim.remoto[env["ext_receptora"]] == Decimal(
+            "300.08"
+        )
+        assert {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}[
+            lote_id
+        ] == "revertido"
+
+    # Escenario 2: lote sin efectos confirmados (sin_intentos) con reversa autorizada -> 0 PUT.
+    with db_desde_template("orbit_ap_rev_sin_ef") as (conn, dsn):
+        env = _siembra_escenario(conn)
+        _parcha_politica(monkeypatch, env)
+        _c_id, lote_sin, _d_don, _d_rec = _crea_lote_live_manual(conn, env, huella="sin-ef-1")
+        conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE')",
+            (lote_sin,),
+        )
+        conn.commit()
+        cli_cero = ClienteSimuladoAmazon(
+            {env["ext_donante"]: Decimal("200.03"), env["ext_receptora"]: Decimal("100.05")}
+        )
+        cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:rev-sin-ef",
+            ahora=_ANCLA + dt.timedelta(minutes=5),
+            forzar=True,
+            solo_presupuestos=True,
+            grupo_presupuesto_id=env["grupo_id"],
+            aplicador_factory=_fabrica_simulada(cli_cero),
+        )
+        assert cli_cero.puts == []
+        est_sin = {e.lote_id: e for e in estado_lotes(conn, plataforma="amazon_mx")}[lote_sin]
+        assert est_sin.es_terminal is True
+        assert est_sin.estado == "invalidado"
