@@ -163,6 +163,12 @@ del reloj de la base (`now()`), así que se comparan en el mismo reloj.
   devuelve una fila con `NULL`: la guarda es `ultima is not None`, no
   `fila is not None` (hoy toda entidad de producción está sin filas).
 
+### Documentos del PR de código
+
+`docs/APPLY.md` §3.3 y la fila de pausa `applying` de §6.1, y
+`docs/DATABASE.md` (`reactivacion_manual`): PK compuesta, gracia desde la
+detección más reciente y una detección nueva por reactivación.
+
 ### Lectores (ya tratan cada fila como evento, sin cambio de código)
 
 - `app/temporada_io.py:493` (`sql_pausas_de_baja`): `NOT EXISTS` una
