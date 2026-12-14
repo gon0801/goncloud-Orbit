@@ -199,12 +199,66 @@ function refrescarPlanGrupo(form) {
         estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
         return;
       }
-      var revs = (r.data && r.data.revisiones) || {};
-      form.querySelectorAll("input[data-destino-campana]").forEach(function (inp) {
-        var rev = revs[inp.dataset.destinoCampana];
-        if (rev) inp.dataset.revisionCampana = rev;
+      var data = r.data || {};
+      var revs = data.revisiones || {};
+      var moneda = data.moneda || form.dataset.moneda || "";
+      var porCampana = {};
+      var activas = Array.isArray(data.campanas_activas) ? data.campanas_activas : null;
+      if (activas) {
+        activas.forEach(function (c) {
+          porCampana[String(c.campana_id)] = c;
+        });
+      }
+      var inputs = Array.prototype.slice.call(
+        form.querySelectorAll("input[data-destino-campana]")
+      );
+      if (activas) {
+        var idsForm = inputs.map(function (inp) { return inp.dataset.destinoCampana; }).sort();
+        var idsPlan = Object.keys(porCampana).sort();
+        if (idsForm.join(",") !== idsPlan.join(",")) {
+          if (form.elements.confirmacion) form.elements.confirmacion.value = "";
+          estado.textContent = "Cambió la lista de campañas activas del grupo:"
+            + " recarga la página antes de autorizar.";
+          return;
+        }
+      }
+      var articulo = typeof form.closest === "function"
+        ? form.closest("[data-presupuesto-grupo]")
+        : null;
+      var totalEl = articulo ? articulo.querySelector("[data-grupo-total-actual]") : null;
+      if (totalEl && Object.prototype.hasOwnProperty.call(data, "total_actual")) {
+        totalEl.textContent = data.total_actual !== null
+          ? "Total actual: " + Orbit.dinero(data.total_actual) + " " + moneda
+          : "Total actual: desconocido";
+      }
+      var cambiadas = 0;
+      inputs.forEach(function (inp) {
+        var cid = inp.dataset.destinoCampana;
+        var camp = porCampana[cid];
+        var hoyEl = form.querySelector('[data-hoy-campana="' + cid + '"]');
+        if (hoyEl && camp && camp.presupuesto_diario !== null && camp.presupuesto_diario !== undefined) {
+          hoyEl.textContent = "(hoy " + Orbit.dinero(camp.presupuesto_diario) + " " + moneda + ")";
+        }
+        var revAnterior = inp.dataset.revisionCampana || "";
+        var revNueva = (camp && camp.revision) || revs[cid];
+        if (revNueva && revNueva !== revAnterior) {
+          inp.dataset.revisionCampana = revNueva;
+          inp.value = "";
+          inp.dataset.revisionCambio = "1";
+          cambiadas += 1;
+        } else if (revNueva) {
+          delete inp.dataset.revisionCambio;
+        }
       });
-      estado.textContent = "Revisiones actualizadas.";
+      if (cambiadas > 0) {
+        if (form.elements.total_nuevo) form.elements.total_nuevo.value = "";
+        if (form.elements.confirmacion) form.elements.confirmacion.value = "";
+        estado.textContent = "Cambió el presupuesto vigente en " + cambiadas
+          + " campaña(s): revisa los montos «hoy» actualizados y vuelve a escribir"
+          + " destino, total y AUTORIZAR TOTAL.";
+      } else {
+        estado.textContent = "Revisiones vigentes sin cambios.";
+      }
     })
     .catch(function () {
       estado.textContent = "Error de red al consultar el plan del grupo.";

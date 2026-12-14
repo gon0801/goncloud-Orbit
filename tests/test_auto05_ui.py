@@ -1224,11 +1224,13 @@ global.Orbit = new Function("document", fmtSrc)({
   getElementById: () => ({textContent: '{"etiquetas":{},"sufijo_libre":[]}'}),
 });
 const inp1 = {
-  dataset: {destinoCampana: "10", revisionCampana: "cfg:1:400.00:MXN"}, value: "600.00",
+  dataset: {destinoCampana: "10", revisionCampana: "cfg:1:100.00:MXN"}, value: "150.00",
 };
 const inp2 = {
   dataset: {destinoCampana: "11", revisionCampana: "cfg:2:350.00:MXN"}, value: "400.00",
 };
+const hoy1 = {textContent: "(hoy 100.00 MXN)"};
+const hoy2 = {textContent: "(hoy 350.00 MXN)"};
 const estado = {textContent: ""};
 const btnSubmit = {disabled: false};
 const btnRef = {events: {}, addEventListener(e, f) { this.events[e] = f; }};
@@ -1236,11 +1238,11 @@ const form = {
   dataset: {grupoId: "2", moneda: "MXN", plataforma: "amazon_mx"},
   hidden: true,
   elements: {
-    total_nuevo: {value: "1000.00"},
+    total_nuevo: {value: "550.00"},
     vence_el: {value: "2026-12-20T23:59:00Z"},
     actor: {value: "david"},
     token: {value: "tok-js"},
-    confirmacion: {value: "mal literal"},
+    confirmacion: {value: "AUTORIZAR TOTAL"},
   },
   events: {},
   addEventListener(e, f) { this.events[e] = f; },
@@ -1248,6 +1250,8 @@ const form = {
     if (sel === "[data-estado-autorizar]") return estado;
     if (sel === "[data-refrescar-plan-grupo]") return btnRef;
     if (sel === 'button[type="submit"]') return btnSubmit;
+    if (sel === '[data-hoy-campana="10"]') return hoy1;
+    if (sel === '[data-hoy-campana="11"]') return hoy2;
     return null;
   },
   querySelectorAll(sel) {
@@ -1269,11 +1273,19 @@ global.document = {
   addEventListener(e, f) { docEvents[e] = f; },
 };
 const calls = [];
+let planPayload = {
+  moneda: "MXN",
+  total_actual: "650.00",
+  revisiones: {"10": "cfg:9:300.00:MXN", "11": "cfg:2:350.00:MXN"},
+  campanas_activas: [
+    {campana_id: 10, presupuesto_diario: "300.00", moneda: "MXN", revision: "cfg:9:300.00:MXN"},
+    {campana_id: 11, presupuesto_diario: "350.00", moneda: "MXN", revision: "cfg:2:350.00:MXN"},
+  ],
+};
 global.fetch = async (url, options = {}) => {
   calls.push({url, options});
   if (url.startsWith("/api/ads-optimizer/presupuesto-lote/plan")) {
-    const revs = {"10": "cfg:9:400.00:MXN", "11": "cfg:10:350.00:MXN"};
-    return {ok: true, status: 200, json: async () => ({revisiones: revs})};
+    return {ok: true, status: 200, json: async () => planPayload};
   }
   return {ok: true, status: 200, json: async () => ({autorizacion_total_id: 42})};
 };
@@ -1286,26 +1298,55 @@ vm.runInThisContext(fs.readFileSync(dineroPath, "utf8"));
   };
   btnAbrir.events.click();
   assert.equal(form.hidden, false);
+  // Escenario del comentario: campana 10 paso de 100 a 300 fuera de la pantalla.
+  // Actualizar revisiones debe pintar el nuevo "hoy", limpiar el destino cambiado,
+  // limpiar total_nuevo y confirmacion, y bloquear el reenvio silencioso.
   btnRef.events.click();
   await tick();
   assert.equal(calls.length, 1);
   assert.ok(calls[0].url.includes("plataforma=amazon_mx") && calls[0].url.includes("grupo_id=2"));
-  assert.equal(inp1.dataset.revisionCampana, "cfg:9:400.00:MXN");
+  assert.equal(inp1.dataset.revisionCampana, "cfg:9:300.00:MXN");
+  assert.equal(hoy1.textContent, "(hoy 300.00 MXN)");
+  assert.equal(hoy2.textContent, "(hoy 350.00 MXN)");
+  assert.equal(inp1.value, "", "destino de campana modificada se limpia");
+  assert.equal(inp2.value, "400.00", "destino de campana sin cambio se conserva");
+  assert.equal(form.elements.total_nuevo.value, "", "total_nuevo se limpia al cambiar base");
+  assert.equal(form.elements.confirmacion.value, "", "literal se limpia al cambiar base");
   form.events.submit({preventDefault() {}});
   await tick();
-  assert.equal(calls.length, 1, "sin literal exacto no sale POST");
+  assert.equal(calls.length, 1, "sin reconfirmar tras cambio de revision no sale POST");
   assert.equal(estado.textContent, "Escribe AUTORIZAR TOTAL para confirmar.");
+
+  // Si cambio la lista de campanas activas, no re-firma y exige recargar la pagina.
+  planPayload = {
+    moneda: "MXN",
+    total_actual: "300.00",
+    revisiones: {"10": "cfg:9:300.00:MXN"},
+    campanas_activas: [
+      {campana_id: 10, presupuesto_diario: "300.00", moneda: "MXN", revision: "cfg:9:300.00:MXN"},
+    ],
+  };
+  form.elements.confirmacion.value = "AUTORIZAR TOTAL";
+  btnRef.events.click();
+  await tick();
+  assert.equal(form.elements.confirmacion.value, "");
+  assert.ok(estado.textContent.toLowerCase().includes("recarga"));
+
+  // Con la revision ya vista y los nuevos montos escritos explicitamente, si envia POST.
+  inp1.value = "350.00";
+  inp2.value = "400.00";
+  form.elements.total_nuevo.value = "750.00";
   form.elements.confirmacion.value = "AUTORIZAR TOTAL";
   form.events.submit({preventDefault() {}});
   await tick();
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].url, "/api/ads-optimizer/presupuesto-lote/autorizar-total");
-  assert.equal(calls[1].options.headers["x-orbit-token"], "tok-js");
-  const body = JSON.parse(calls[1].options.body);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].url, "/api/ads-optimizer/presupuesto-lote/autorizar-total");
+  assert.equal(calls[2].options.headers["x-orbit-token"], "tok-js");
+  const body = JSON.parse(calls[2].options.body);
   assert.deepEqual(body, {
-    grupo_id: 2, moneda: "MXN", total_nuevo: "1000.00",
-    destinos: {"10": "600.00", "11": "400.00"},
-    revisiones: {"10": "cfg:9:400.00:MXN", "11": "cfg:10:350.00:MXN"},
+    grupo_id: 2, moneda: "MXN", total_nuevo: "750.00",
+    destinos: {"10": "350.00", "11": "400.00"},
+    revisiones: {"10": "cfg:9:300.00:MXN", "11": "cfg:2:350.00:MXN"},
     vence_el: "2026-12-20T23:59:00Z", actor: "david", confirmacion: "AUTORIZAR TOTAL",
   });
   assert.equal(estado.textContent, "Autorización registrada (#42).");

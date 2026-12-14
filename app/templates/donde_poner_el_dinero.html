@@ -282,7 +282,7 @@
               {% for c in g.campanas_activas %}
               <label>
                 <span data-dato-libre>{{ c.nombre or ("Campaña #" ~ c.campana_id) }}</span>
-                (hoy {{ c.presupuesto_diario | dinero }} {{ g.moneda }})
+                <span data-hoy-campana="{{ c.campana_id }}">(hoy {{ c.presupuesto_diario | dinero }} {{ g.moneda }})</span>
                 <input name="destino_{{ c.campana_id }}" data-destino-campana="{{ c.campana_id }}" data-revision-campana="{{ c.revision }}" value="{{ c.presupuesto_diario }}" inputmode="decimal" required>
               </label>
               {% endfor %}
