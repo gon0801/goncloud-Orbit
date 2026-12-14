@@ -58,7 +58,7 @@ from app.cycle_grupos import (  # noqa: F401 - re-export publico
     _Contadores,
     _harvest_destino_notes,
 )
-from app.cycle_notifica import _fase_notifica
+from app.cycle_notifica import _fase_notifica, actualiza_notas_presupuesto_post_apply
 from app.cycle_recorrido import _fase_lecturas
 from app.cycle_serializacion import (  # noqa: F401 - re-export publico
     _notas_cuerpo,
@@ -800,6 +800,9 @@ def _corre_fases(
         cuerpo["apply"] = notas_apply
         if fase.fallo:
             status = "degraded"
+    actualiza_notas_presupuesto_post_apply(
+        conn, platform, cycle_id=cycle_id, cuerpo=cuerpo, notas_apply=notas_apply
+    )
     # Una reactivacion cuya lectura no trajo el estado dejo su intento abierto:
     # falta leerla, asi que el origen no esta completo (la vista de huerfanas
     # no la ve y sin esta marca nadie volveria a hacerlo ese dia).

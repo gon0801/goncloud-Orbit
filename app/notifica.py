@@ -416,7 +416,12 @@ def _lineas_presupuesto(resumen: dict, apply: dict) -> list[str]:
         lineas.append(f"ALERTA presupuesto efecto parcial (compensacion pendiente){suf}")
 
     err_txt = " ".join(
-        str(datos.get(k) or "") for k in ("presupuesto_error", "presupuesto_reconcilia_error")
+        str(datos.get(k) or "")
+        for k in (
+            "presupuesto_error",
+            "presupuesto_reconcilia_error",
+            "presupuesto_reversa_error",
+        )
     )
     auth_flag = (
         bool(datos.get("auth_bloqueado"))
@@ -430,6 +435,17 @@ def _lineas_presupuesto(resumen: dict, apply: dict) -> list[str]:
     n_rev, det_rev = _conteo_o_ids(
         datos.get("reversa_incompleta") or datos.get("reversas_incompletas")
     )
+    if not n_rev and datos.get("presupuesto_reversa_error"):
+        n_rev = 1
+    if not n_rev:
+        fallo_rev = [
+            lid
+            for r in (datos.get("reversas") or ())
+            if isinstance(r, dict) and (r.get("rechazadas") or r.get("inciertas"))
+            for lid in (r.get("lotes_procesados") or ())
+        ]
+        if fallo_rev:
+            n_rev, det_rev = len(fallo_rev), ", ".join(str(x) for x in fallo_rev)
     if n_rev:
         suf = f" (lotes {det_rev})" if det_rev else ""
         lineas.append(f"ALERTA presupuesto reversa incompleta{suf}")

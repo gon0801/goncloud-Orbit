@@ -1362,3 +1362,350 @@ vm.runInThisContext(fs.readFileSync(dineroPath, "utf8"));
         timeout=15,
     )
     assert res.returncode == 0, res.stderr or res.stdout
+
+
+def _fabrica_aplicador_cliente(cliente):
+    class _ApFalso:
+        def _cliente(self):
+            return cliente
+
+        def close(self):
+            pass
+
+    return lambda *a, **k: _ApFalso()
+
+
+@contextmanager
+def _canal_telegram_falso(monkeypatch, tmp_path: Path):
+    sec_dir = tmp_path / f"sec_tg_{uuid.uuid4().hex[:6]}"
+    sec_dir.mkdir(exist_ok=True)
+    (sec_dir / "telegram.json").write_text(
+        json.dumps({"bot_token": "999999:AAF-fake-post-apply", "chat_id": "12345"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ORBIT_SECRETS_DIR", str(sec_dir))
+    enviados: list[dict] = []
+
+    def _tg_handler(request: httpx.Request) -> httpx.Response:
+        enviados.append({"url": str(request.url), **json.loads(request.content)})
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": len(enviados)}})
+
+    monkeypatch.setattr(notifica, "_transporte_test", httpx.MockTransport(_tg_handler))
+    notifica._reset()
+    try:
+        yield enviados
+    finally:
+        notifica._reset()
+
+
+@_skip_db
+def test_ciclo_real_post_apply_alerta_reversa_rechazada_400_y_no_repite_en_siguiente(
+    monkeypatch, tmp_path
+):
+    """Orden real (tx3 -> apply con 400 en reversa -> notifica/digest_ciclo): alerta en ciclo N
+    y no repite la reversa terminal vieja en ciclo N+1."""
+    from test_apply_presupuestos import (
+        ClienteSimuladoAmazon,
+        _api_error,
+        _cambia_modo,
+        _parcha_politica,
+        _siembra_escenario,
+    )
+
+    from app import apply_presupuestos
+    from app.presupuesto_io import estado_lotes
+
+    with (
+        db_desde_template("a05_rev400") as (conn, _dsn),
+        _canal_telegram_falso(monkeypatch, tmp_path) as enviados,
+    ):
+        env = _siembra_escenario(
+            conn,
+            bids_mode="shadow",
+            presup_plat_mode="live",
+            presup_grupo_mode="live",
+        )
+        _parcha_politica(monkeypatch, env)
+        remoto = {
+            env["ext_receptora"]: Decimal("100.05"),
+            env["ext_donante"]: Decimal("200.03"),
+        }
+        cliente_ok = ClienteSimuladoAmazon(remoto)
+
+        # Ciclo 0 (dia D): crea y confirma el lote live original
+        r0 = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:rev400-0",
+            ahora=_ANCLA,
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_ok),
+        )
+        assert r0.ciclo is not None
+        (lote_orig,) = estado_lotes(conn, plataforma="amazon_mx")
+        assert lote_orig.estado == "confirmado"
+
+        # Dueno autoriza reversa y pasa el grupo a off (la reversa autorizada si ejecuta)
+        apply_presupuestos.autoriza_reversa_lote(
+            conn,
+            lote_id=lote_orig.lote_id,
+            actor="david",
+            confirmacion="REVERTIR LOTE",
+        )
+        _cambia_modo(
+            conn,
+            platform="amazon_mx",
+            grupo_id=env["grupo_id"],
+            modo_plat="off",
+            modo_grupo="off",
+            bids_mode="shadow",
+        )
+
+        # Ciclo N (dia D+1): tx3 corre antes de apply; apply crea lote reversa y recibe 400
+        def _falla_400(ext, _cuerpo, _cli):
+            raise _api_error(f"HTTP 400 rechazo determinista en {ext}", 400)
+
+        cliente_400 = ClienteSimuladoAmazon(cliente_ok.remoto, on_put=_falla_400)
+        enviados.clear()
+        r_n = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:rev400-n",
+            ahora=_ANCLA + dt.timedelta(days=1),
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_400),
+        )
+        assert r_n.ciclo is not None
+        revs = [lt for lt in estado_lotes(conn, plataforma="amazon_mx") if lt.tipo == "reversa"]
+        assert len(revs) == 1
+        lote_rev = revs[0]
+        assert lote_rev.estado == "rechazado"
+        assert lote_rev.cycle_id == r_n.ciclo.cycle_id
+
+        notes_n = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (r_n.ciclo.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert "presupuesto" in notes_n
+        assert lote_rev.lote_id in notes_n["presupuesto"]["reversa_incompleta"]
+        assert len(enviados) >= 1
+        digest_n = enviados[-1]["text"]
+        assert "reversa incompleta" in digest_n.lower(), digest_n
+        assert str(lote_rev.lote_id) in digest_n
+
+        # Ciclo N+1 (dia D+2): ingesta fresca + shadow sin nuevos fallos; terminal viejo NO repite
+        ahora_n1 = _ANCLA + dt.timedelta(days=2)
+        run_s2 = conn.execute(
+            "INSERT INTO ingest_run (source, ok, started_at, finished_at)"
+            " VALUES ('amazon_ads_structure_v2', true, %s, %s) RETURNING id",
+            (ahora_n1 - dt.timedelta(hours=2), ahora_n1 - dt.timedelta(hours=1)),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO ads_listado_plataforma (ingest_run_id, platform,"
+            " ad_groups_recibidos, product_ads_recibidos, product_ads_sin_grupo)"
+            " VALUES (%s, 'amazon_mx', 2, 2, 0)",
+            (run_s2,),
+        )
+        _cambia_modo(
+            conn,
+            platform="amazon_mx",
+            grupo_id=env["grupo_id"],
+            modo_plat="shadow",
+            modo_grupo="shadow",
+            bids_mode="shadow",
+        )
+        enviados.clear()
+        r_n1 = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:rev400-n1",
+            ahora=ahora_n1,
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_ok),
+        )
+        assert r_n1.ciclo is not None
+        assert r_n1.ciclo.status == "done"
+        notes_n1 = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (r_n1.ciclo.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert notes_n1["presupuesto"]["reversa_incompleta"] == []
+        assert len(enviados) >= 1
+        digest_n1 = enviados[-1]["text"]
+        assert "reversa incompleta" not in digest_n1.lower(), digest_n1
+
+
+@_skip_db
+def test_ciclo_real_post_apply_alerta_401_403_y_no_repite_en_siguiente(monkeypatch, tmp_path):
+    """Orden real (tx3 -> apply con 401 -> notifica/digest_ciclo): alerta 401/403 en ciclo N
+    y no repite el lote rechazado viejo en ciclo N+1 cuando se recuperan credenciales."""
+    from test_apply_presupuestos import (
+        ClienteSimuladoAmazon,
+        _cambia_modo,
+        _parcha_politica,
+        _siembra_escenario,
+    )
+
+    from app.ads.client import AdsAuthError
+    from app.presupuesto_io import estado_lotes
+
+    with (
+        db_desde_template("a05_auth401") as (conn, _dsn),
+        _canal_telegram_falso(monkeypatch, tmp_path) as enviados,
+    ):
+        env = _siembra_escenario(
+            conn,
+            bids_mode="shadow",
+            presup_plat_mode="live",
+            presup_grupo_mode="live",
+        )
+        _parcha_politica(monkeypatch, env)
+        remoto = {
+            env["ext_receptora"]: Decimal("100.05"),
+            env["ext_donante"]: Decimal("200.03"),
+        }
+
+        def _falla_401(ext, _cuerpo, _cli):
+            err = AdsAuthError(f"HTTP 401 unauthorized en {ext}")
+            err.status = 401
+            raise err
+
+        cliente_401 = ClienteSimuladoAmazon(remoto, on_put=_falla_401)
+
+        # Ciclo N (dia D): tx3 crea lote live sin intentos (auth_bloqueado=False en tx3);
+        # _fase_apply intenta PUT, recibe 401 y el lote queda rechazado terminal.
+        r_n = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:auth401-n",
+            ahora=_ANCLA,
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_401),
+        )
+        assert r_n.ciclo is not None
+        (lote_401,) = estado_lotes(conn, plataforma="amazon_mx")
+        assert lote_401.estado == "rechazado"
+        assert lote_401.cycle_id == r_n.ciclo.cycle_id
+
+        notes_n = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (r_n.ciclo.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert notes_n["presupuesto"]["auth_bloqueado"] is True
+        assert len(enviados) >= 1
+        digest_n = enviados[-1]["text"]
+        assert "401/403" in digest_n, digest_n
+
+        # Ciclo N+1 (dia D+1): credenciales recuperadas (shadow sin errores 401/403)
+        _cambia_modo(
+            conn,
+            platform="amazon_mx",
+            grupo_id=env["grupo_id"],
+            modo_plat="shadow",
+            modo_grupo="shadow",
+            bids_mode="shadow",
+        )
+        cliente_ok = ClienteSimuladoAmazon(remoto)
+        enviados.clear()
+        r_n1 = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:auth401-n1",
+            ahora=_ANCLA + dt.timedelta(days=1),
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_ok),
+        )
+        assert r_n1.ciclo is not None
+        notes_n1 = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (r_n1.ciclo.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert notes_n1["presupuesto"]["auth_bloqueado"] is False
+        assert len(enviados) >= 1
+        digest_n1 = enviados[-1]["text"]
+        assert "401/403" not in digest_n1, digest_n1
+
+
+@_skip_db
+def test_solo_presupuestos_recupera_alerta_reversa_400_en_digest(monkeypatch, tmp_path):
+    """En `presupuesto-recupera` (`solo_presupuestos=True, forzar=True`), una reversa
+    rechazada 400 tambien actualiza notes['presupuesto'] post-apply y envia alerta en digest."""
+    from test_apply_presupuestos import (
+        ClienteSimuladoAmazon,
+        _api_error,
+        _cambia_modo,
+        _parcha_politica,
+        _siembra_escenario,
+    )
+
+    from app import apply_presupuestos
+    from app.presupuesto_io import estado_lotes
+
+    with (
+        db_desde_template("a05_solorev") as (conn, _dsn),
+        _canal_telegram_falso(monkeypatch, tmp_path) as enviados,
+    ):
+        env = _siembra_escenario(
+            conn,
+            bids_mode="off",
+            presup_plat_mode="live",
+            presup_grupo_mode="live",
+        )
+        _parcha_politica(monkeypatch, env)
+        remoto = {
+            env["ext_receptora"]: Decimal("100.05"),
+            env["ext_donante"]: Decimal("200.03"),
+        }
+        cliente_ok = ClienteSimuladoAmazon(remoto)
+        r0 = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:srev-0",
+            ahora=_ANCLA,
+            solo_presupuestos=True,
+            forzar=False,
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_ok),
+        )
+        assert r0.ciclo is not None
+        (lote_orig,) = estado_lotes(conn, plataforma="amazon_mx")
+        assert lote_orig.estado == "confirmado"
+
+        apply_presupuestos.autoriza_reversa_lote(
+            conn, lote_id=lote_orig.lote_id, actor="david", confirmacion="REVERTIR LOTE"
+        )
+        _cambia_modo(
+            conn,
+            platform="amazon_mx",
+            grupo_id=env["grupo_id"],
+            modo_plat="off",
+            modo_grupo="off",
+            bids_mode="off",
+        )
+
+        def _falla_400(ext, _cuerpo, _cli):
+            raise _api_error(f"HTTP 400 rechazo determinista en {ext}", 400)
+
+        cliente_400 = ClienteSimuladoAmazon(cliente_ok.remoto, on_put=_falla_400)
+        enviados.clear()
+        r_rec = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:srev-rec",
+            ahora=_ANCLA + dt.timedelta(hours=1),
+            solo_presupuestos=True,
+            forzar=True,
+            aplicador_factory=_fabrica_aplicador_cliente(cliente_400),
+        )
+        assert r_rec.ciclo is not None
+        (lote_rev,) = [
+            lt for lt in estado_lotes(conn, plataforma="amazon_mx") if lt.tipo == "reversa"
+        ]
+        assert lote_rev.estado == "rechazado"
+        notes_rec = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (r_rec.ciclo.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert lote_rev.lote_id in notes_rec["presupuesto"]["reversa_incompleta"]
+        assert len(enviados) == 1
+        assert "reversa incompleta" in enviados[0]["text"].lower()
+        assert str(lote_rev.lote_id) in enviados[0]["text"]

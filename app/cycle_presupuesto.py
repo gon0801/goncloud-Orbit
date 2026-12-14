@@ -23,7 +23,7 @@ from typing import Any
 import psycopg
 from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_presupuestos, config_write, presupuesto_io
+from app import apply, apply_presupuestos, config_write, cycle_notifica, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
 from app.cycle_target import _resuelve_target_ciclo
@@ -722,15 +722,18 @@ def corre_solo_presupuestos(
         cuerpo["apply"] = fase.notas
         if fase.fallo:
             status = "degraded"
-    notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
     n_fin = int(
         conn.execute("SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
     )
+    cycle_notifica.notifica_solo_presupuestos(
+        conn, cycle_id, platform, modo.modo, status, n_fin, cuerpo, fase.notas or {}, guard
+    )
+    notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
     if solo_recup:
         with tx_durable(conn):
             cierra_envelope(conn, cycle_id, status, n_fin, notas)
         return status, n_fin, notas
-    if fase.notas:
+    if fase.notas or cuerpo.get("telegram"):
         notas = sella_post_apply(conn, cycle_id, cuerpo, degradar=fase.fallo)
     return status, n_fin, notas
 
@@ -765,11 +768,8 @@ def _corre_presupuesto_modo(args) -> int:
         print("--grupo-id debe ser > 0", file=sys.stderr)
         return 2
     if args.mostrar:
-        dsn = (
-            os.environ.get("ORBIT_DSN_ADMIN")
-            or os.environ.get("ORBIT_DSN_READ")
-            or os.environ.get("ORBIT_DSN_DECIDE")
-        )
+        claves = ("ORBIT_DSN_ADMIN", "ORBIT_DSN_READ", "ORBIT_DSN_DECIDE")
+        dsn = next((os.environ[k] for k in claves if os.environ.get(k)), None)
         if not dsn:
             print("sin DSN configurado para leer presupuesto-modo (fail-closed)", file=sys.stderr)
             return 2

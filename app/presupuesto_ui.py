@@ -841,14 +841,16 @@ _SQL_NOTAS_ESTADO = (
     "  WHERE estado = 'incierto' AND cycle_id < %s), ARRAY[]::bigint[]),"
     " COALESCE((SELECT array_agg(r.lote_id ORDER BY r.lote_id) FROM st r"
     "  WHERE r.tipo = 'reversa' AND r.modo_origen = 'live'"
-    "  AND (NOT r.es_terminal OR (r.estado IN ('rechazado', 'invalidado') AND r.cycle_id = %s))"
+    "  AND (NOT r.es_terminal OR (r.estado IN ('rechazado', 'invalidado')"
+    "   AND (r.cycle_id = %s OR r.lote_id = ANY(%s::bigint[]))))"
     "  AND NOT EXISTS (SELECT 1 FROM st o"
     "   WHERE o.lote_id = r.reversa_de_lote_id AND o.estado = 'revertido')), ARRAY[]::bigint[]),"
     " EXISTS (SELECT 1 FROM st l"
     "  JOIN decision d ON d.presupuesto_lote_id = l.lote_id AND d.kind = 'budget'"
     "  JOIN apply_attempt a ON a.decision_id = d.id"
     "  WHERE l.modo_origen = 'live'"
-    "  AND (NOT l.es_terminal OR (l.estado = 'rechazado' AND l.cycle_id = %s))"
+    "  AND (NOT l.es_terminal OR (l.estado = 'rechazado'"
+    "   AND (l.cycle_id = %s OR l.lote_id = ANY(%s::bigint[]))))"
     "  AND (a.resultado IN ('fallo:401', 'fallo:403', 'fallo:auth')"
     "   OR a.resultado ~ 'fallo:.*(401|403)' OR a.ack->>'status_code' IN ('401', '403')))"
 )
@@ -864,6 +866,7 @@ def resumen_notas_presupuesto(
     lotes_live: Sequence[int],
     lotes_shadow: Sequence[int],
     auth_error: bool = False,
+    lotes_tocados: Sequence[int] = (),
 ) -> dict[str, Any]:
     """Construye `optimizer_cycle.notes['presupuesto']` con estado vivo y alertas."""
     lotes_ab: list[int] = []
@@ -872,8 +875,8 @@ def resumen_notas_presupuesto(
     rev_inc: list[int] = []
     auth_db = False
     if esquema_presupuestos_disponible(conn):
-        cid_i = int(cycle_id)
-        row = conn.execute(_SQL_NOTAS_ESTADO, (platform, cid_i, cid_i, cid_i)).fetchone()
+        cid_i, toc = int(cycle_id), [int(x) for x in lotes_tocados]
+        row = conn.execute(_SQL_NOTAS_ESTADO, (platform, cid_i, cid_i, toc, cid_i, toc)).fetchone()
         if row is not None:
             lotes_ab, comps = [int(x) for x in row[0]], [int(x) for x in row[1]]
             inc_pers, rev_inc = [int(x) for x in row[2]], [int(x) for x in row[3]]
