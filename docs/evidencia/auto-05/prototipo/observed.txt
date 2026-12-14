@@ -1,0 +1,98 @@
+AUTO-05 prototipo desechable policy=safe fecha=2026-12-13
+
+=== mxn_usd ===
+  decision=mueve_10.00_MXN_un_par
+  lote=8fb37d6de909f461 tipo=redistribucion modo=live total=300.08 MXN->300.08 MXN
+  MX-DON:200.03 MXN->190.03 MXN
+  MX-TOPE:100.05 MXN->110.05 MXN
+  estado=confirmado intentos_nuevos=2
+  decision=mueve_1.00_USD_un_par
+  lote=5276ae621d73acf1 tipo=redistribucion modo=live total=30.02 USD->30.02 USD
+  US-DON:20.01 USD->19.01 USD
+  US-TOPE:10.01 USD->11.01 USD
+  estado=confirmado intentos_nuevos=2
+  MXN=300.08 MXN
+  USD=30.02 USD
+  intentos=4 conversion=ninguna
+
+=== datos_limites ===
+  ausente: sin_receptora intentos=0
+  inmadura: sin_receptora intentos=0
+  sin_donante: sin_donante intentos=0
+  receptora_en_techo: limites_sin_capacidad intentos=0
+  total_desconocido: total_desconocido
+
+=== invalidacion_antes ===
+  estado=invalidado intentos_nuevos=0
+  replan_sin_intentos=mueve_10.00_MXN_un_par permitido=True
+
+=== invalidacion_parcial ===
+  estado=compensacion_pendiente intentos_nuevos=1 intentos=1
+  total_parcial=334.03 MXN
+  misma_evidencia=lote_abierto_requiere_reconciliacion nueva_evidencia=lote_abierto_requiere_reconciliacion
+
+=== shadow_live ===
+  shadow_aplicar=estado=rechazado_plan_shadow intentos_nuevos=0
+  live_fresco=estado=confirmado intentos_nuevos=2
+  shadow_viejo=estado=rechazado_plan_shadow intentos_nuevos=0
+  off=off_sin_lote
+
+=== replay ===
+  primero=estado=confirmado intentos_nuevos=2
+  replay=estado=confirmado replay_sin_intentos acumulado=2
+
+=== timeout ===
+  receptor: estado=incierto intentos_nuevos=2
+  replay=estado=incierto replay_sin_intentos
+  reconcilia=estado=confirmado intentos_nuevos=0
+  total=300.08 MXN intentos=2
+  donante: estado=incierto intentos_nuevos=1
+  reconcilia_donante=estado=reconciliado intentos_nuevos=0
+  reanuda=estado=confirmado intentos_nuevos=1 total=300.08 MXN
+
+=== rechazo_reversa ===
+  estado=compensacion_pendiente intentos_nuevos=2
+  total_parcial=290.08 MXN
+  reversa_parcial=estado=confirmado intentos_nuevos=1
+  total_restaurado=300.08 MXN intentos=3
+  original_abierto=False resultado=revertido
+
+=== auth ===
+  401: estado=detenido_auth intentos_nuevos=1
+  replay=estado=detenido_auth intentos_nuevos=0 acumulado=1
+  403: estado=detenido_auth intentos_nuevos=1
+  replay=estado=detenido_auth intentos_nuevos=0 acumulado=1
+
+=== reversa_completa ===
+  estado=confirmado intentos_nuevos=2
+  total=300.08 MXN intentos=4
+  orden_reversa=['Z-TOPE', 'Z-DON']
+
+=== pacing ===
+  decision=pacing_shadow_solo_gasto_y_tiempo
+  lote=38a0146f5a215500 tipo=pacing modo=shadow total=100.00 MXN->80.00 MXN
+  PACE:100.00 MXN->80.00 MXN
+  repite_misma_base=pacing_no_aumenta
+  ausente=sin_gasto_intradia
+  stale=gasto_stale_u_otro_dia
+  dayparting=conflicto_dayparting
+
+=== cambio_total ===
+  decision=total_autorizado_por_david
+  lote=0f3837ead32e7fd5 tipo=cambio_total modo=live total=300.08 MXN->305.08 MXN
+  Q-DON:200.03 MXN->195.03 MXN
+  Q-TOPE:100.05 MXN->110.05 MXN
+  estado=confirmado intentos_nuevos=2
+  vencida=autorizacion_invalida_o_vencida
+
+Fin: cero base, red, Amazon e imports de app.
+AUTO-05 prototipo desechable policy=naive fecha=2026-12-13
+
+=== dos_dias ===
+  dia1=estado=confirmado intentos_nuevos=2
+  dia2=mueve_11.00_MXN_un_par intentos_acumulados=2
+  dia2_aplicar=estado=confirmado intentos_nuevos=2 acumulado=4
+  X-DON=179.03 MXN
+  X-TOPE=121.05 MXN
+
+Fin: cero base, red, Amazon e imports de app.
