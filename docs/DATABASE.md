@@ -681,8 +681,8 @@ su última detección y marca el instante. **Gracia de 7d desde la detección
 más reciente**: durante la gracia el motor no vuelve a cortar esa entidad;
 después puede volver a pausarla, y si el dueño la enciende otra vez nace
 otra detección. Solo el caso detectable (entidades nunca tocadas por
-el motor quedan invisibles — residual declarado del header). Grants
-INSERT/SELECT solo a `app_decide`. `structure.py` no se toca.
+el motor quedan invisibles — residual declarado del header). El INSERT es
+exclusivo de `app_decide`. `structure.py` no se toca.
 *Cómo se audita*: invariante — cortes a entidades dentro de su gracia.
 
 **Sellos de `apply_quota_state` (0002)** — La fila del día `(motor,

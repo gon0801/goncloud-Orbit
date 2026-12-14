@@ -1652,7 +1652,7 @@ def test_segunda_reactivacion_abre_gracia_nueva():
         assert res.descartadas == [MOTIVO_REACTIVACION_MANUAL]
         detecciones = _detecciones(conn, ids)
         assert len(detecciones) == 2, "la segunda reactivacion tiene su propia deteccion"
-        assert ids["ahora"] - detecciones[-1] < dt.timedelta(minutes=5)
+        assert abs(ids["ahora"] - detecciones[-1]) < dt.timedelta(minutes=5)
 
         ciclo3 = conn.execute(
             "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"

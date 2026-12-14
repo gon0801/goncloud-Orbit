@@ -270,8 +270,8 @@ responde 409 "en vuelo" y no toca ninguna.
 El re-check por GET fresco ve la entidad ENABLED con una pausa propia
 verificada **posterior a su última detección** → agrega una fila a
 `reactivacion_manual (ad_entity_id, detectada_en)` (PK compuesta desde
-0113, AUTO-06; **la escribe el APLICADOR, no el sync**; grants INSERT/SELECT
-acotados a `app_decide`). **Gracia = 7d desde la detección más reciente**:
+0113, AUTO-06; **la escribe el APLICADOR, no el sync**; el INSERT es
+exclusivo de `app_decide`). **Gracia = 7d desde la detección más reciente**:
 durante la gracia el motor no vuelve a cortar esa entidad; al terminar puede
 volver a pausarla, y si el dueño la enciende de nuevo nace otra detección. La
 pausa que deshizo la temporada no cuenta como propia. `structure.py` no se toca; solo el caso detectable (residual #3
