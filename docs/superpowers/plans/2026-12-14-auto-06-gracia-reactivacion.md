@@ -102,10 +102,29 @@ COMMENT ON TABLE reactivacion_manual IS '... un evento por detección ...';
 Sin `BEGIN`/`COMMIT` (la aplica `desplegar.sh` con `psql -1`). Los triggers
 append-only, el FK y los GRANT (INSERT solo `app_decide`) no cambian.
 
-Reversa `0113_reversa_auto06_reactivacion_eventos.sql`: si alguna entidad
-tiene dos o más detecciones, se niega con `restrict_violation` y un mensaje
-claro (la historia no se borra; el código anterior funciona con la PK
-compuesta). Si no, restaura la PK en `ad_entity_id` y el COMMENT de 0002.
+Reversa `0113_reversa_auto06_reactivacion_eventos.sql`, también sin
+`BEGIN`/`COMMIT` (`comun.sh` la aplica con `psql -1 -f -`): si alguna
+entidad tiene dos o más detecciones, se niega con `restrict_violation` y un
+mensaje claro, porque la historia no se borra. Si no, restaura la PK en
+`ad_entity_id` y el COMMENT de 0002.
+
+**Contrato de vuelta atrás.** El código anterior a AUTO-06 no es seguro con
+la PK compuesta: lee `detectada_en` sin orden y su `INSERT ... ON CONFLICT DO
+NOTHING` ya no choca, así que agregaría una detección falsa e imborrable en
+cada descarte, y temporada (`lecturas_historia`, `temporada_hoja`,
+`recuperacion`) la leería como mano del dueño. Por eso:
+
+1. Mientras ninguna entidad tenga dos detecciones (los primeros días tras el
+   despliegue), `rollback.sh` revierte código y 0113 limpio: restaura el
+   código y enseguida la reversa devuelve la PK de 0002.
+2. Si ya hay una entidad con dos detecciones, **no se vuelve al código
+   anterior**: la reversa se niega, `rollback.sh` deja `rollback_incompleto`
+   (con el código viejo ya restaurado, `comun.sh` revierte código antes que
+   migraciones) y hay que resolverlo como dice `docs/DEPLOY.md` (reversa
+   bloqueada a propósito: decide el dueño) desplegando de inmediato un
+   arreglo hacia adelante sobre el código de AUTO-06. Antes de correr
+   `rollback.sh` se consulta en solo lectura
+   `SELECT ad_entity_id FROM reactivacion_manual GROUP BY 1 HAVING count(*) > 1`.
 
 ### Escritores (dos, una sola regla)
 
@@ -128,14 +147,21 @@ del reloj de la base (`now()`), así que se comparan en el mismo reloj.
   (3) si no, sigue la regla de pausa de hoy. `_pause_propio_verificado` y el
   `_SQL_INSERT_REACTIVACION` sueltos se borran; el parámetro inyectable
   `pause_propio_fn` pasa a `detecta_reactivacion_fn` y se migran sus
-  llamadores (`apply_cola._revalida_pause` y los `monkeypatch` de
-  `tests/test_pause_economica.py`).
+  llamadores: `apply_cola._revalida_pause` y sus re-exportaciones
+  (`_SQL_PAUSE_PROPIO`, `_SQL_INSERT_REACTIVACION`,
+  `_pause_propio_verificado`), los `monkeypatch` de
+  `tests/test_pause_economica.py`, `pause_propio_fn` en
+  `tests/test_temporada01_d.py` y la llamada directa de
+  `tests/test_temporada01_f.py`, que pasa a `detecta_reactivacion` y sigue
+  probando la exclusión de temporada.
 - `apply_harvest_reconciliacion._reconcilia_pauses` (huérfana `applying` leída
   `ENABLED`): llama a la misma función en lugar de su copia del SQL. Si la
   única pausa propia ya tenía detección, no abre gracia nueva: Amazon
   simplemente no aplicó el PUT. La importación va dentro de la función si el
   orden de módulos lo exige (ya lo hace con `apply_cola`).
-- `_gracia_activa` lee `SELECT max(detectada_en) ...`.
+- `_gracia_activa` lee `SELECT max(detectada_en) ...`. Sin filas, `max`
+  devuelve una fila con `NULL`: la guarda es `ultima is not None`, no
+  `fila is not None` (hoy toda entidad de producción está sin filas).
 
 ### Lectores (ya tratan cada fila como evento, sin cambio de código)
 
@@ -164,7 +190,7 @@ anterior y una reactivación nueva crea su propia reposición. No se toca.
 | Concurrencia | Entidad | — | Dos ciclos de la misma plataforma no corren a la vez (`ads_optimizer_lock`, `cycle.job_key_de`). Si coincidieran, a lo sumo dos detecciones con milisegundos de diferencia: la gracia sale de la última (P2) | — | — |
 | Reconciliación de pausa `applying` huérfana | Entidad | Lectura ambigua: se salta y reintenta (sin cambio). `ENABLED`: `failed` y detección solo si hay pausa propia posterior a la última detección | — | Reinicio: la fila sin sello sigue `applying` y se reconcilia en el ciclo siguiente (sin cambio) | T3 |
 | Temporada (pieza vecina) | Entidad | — | Pausa revertida por temporada: no cuenta como propia (exclusión de hoy). `sql_pausas_de_baja` y `lecturas_historia` aceptan varias filas. Temporada apagada: no interviene | — | Suites `tests/test_temporada01_*.py` en verde |
-| Despliegue | Base | — | Migración antes que código (`desplegar.sh` pasos 4 y 5) y sin ciclo corriendo. Código viejo con la PK nueva: su `ON CONFLICT` ya no choca y agrega una fila por descarte; sigue descartando como hoy, sin daño. Reversa con historia nueva: se niega y se revierte solo el código | — | T4 |
+| Despliegue y vuelta atrás | Base | — | Migración antes que código (`desplegar.sh` pasos 4 y 5) sin ciclo corriendo, así que el código viejo no corre sobre la PK nueva al desplegar. Vuelta atrás: ver «Contrato de vuelta atrás»; con dos detecciones en una entidad no se vuelve al código anterior | — | T4 |
 
 ## Pruebas
 
@@ -175,19 +201,23 @@ el PR de código fallando contra `origin/master` y pasando con el cambio.
   con más de 7 días y sin pausa propia posterior → la pausa se aplica (PUT
   enviado, cola `applied`). **Falla hoy** (descarta con
   `reactivacion_manual`).
-- **T2** `libera_vencidos`: segunda reactivación. Tras T1, la nueva pausa
-  queda verificada, el dueño enciende otra vez → nueva fila de detección (2
-  en total) y descarte; dentro de la gracia, otro corte se descarta sin fila
-  nueva; 8 días después se aplica. **Falla hoy** (la PK impide la segunda
-  fila). Sustituye al test actual de la sección 13, que afirma «una sola fila
-  para siempre».
+- **T2** `libera_vencidos`: segunda reactivación. Pausa propia, detección
+  hace 20 días, otra pausa propia hace 10 días y la keyword `ENABLED` →
+  segunda fila de detección y descarte; dentro de esa gracia, otro corte se
+  descarta sin tercera fila. **Falla hoy.** El test actual de la sección 13
+  (de 0 a 1 detección e idempotencia dentro de la primera gracia) se queda.
 - **T3** `apply_harvest_reconciliacion.reconcilia_harvest`
   (`tests/test_apply_harvest.py`): huérfana `ENABLED` cuya única pausa propia
-  ya tiene detección → `failed` sin detección nueva. Guarda de regresión del
-  diseño nuevo (hoy pasa por la PK).
-- **T4** esquema (`tests/test_apply_schema.py`): con 0113, dos detecciones de
-  la misma entidad se aceptan, `UPDATE`/`DELETE` siguen prohibidos, la
-  reversa se niega con dos filas y restaura la PK con una.
+  ya tiene detección → `failed` sin detección nueva. Corre sobre la PK
+  compuesta, así que falla con el SQL viejo.
+- **T4** esquema (`tests/test_apply_schema.py`, en bases temporales propias):
+  la sonda da `f` → `t` → `f`; con 0113 dos detecciones de la misma entidad
+  se aceptan y `UPDATE` sigue prohibido; la reversa se niega con dos filas y,
+  con una, restaura la PK.
+- Los `_db_temporal` de `tests/test_apply_cola.py`,
+  `tests/test_apply_harvest.py` y `tests/test_cycle_apply.py` aplican 0113,
+  para que T1-T3 y las suites de temporada corran con el esquema de
+  producción.
 - Se corren además `tests/test_pause_economica.py`,
   `tests/test_temporada01_*.py`, `tests/test_ola_a1_invariantes.py`,
   `tests/test_schema.py` y `tests/test_apply_producto.py`. CI (Linux) corre
