@@ -125,6 +125,8 @@ cada descarte, y temporada (`lecturas_historia`, `temporada_hoja`,
    arreglo hacia adelante sobre el código de AUTO-06. Antes de correr
    `rollback.sh` se consulta en solo lectura
    `SELECT ad_entity_id FROM reactivacion_manual GROUP BY 1 HAVING count(*) > 1`.
+   Si aun así se corrió, `rollback_incompleto` bloquea todo `desplegar.sh`
+   hasta destrabar `ultimo.env` según `docs/DEPLOY.md`.
 
 ### Escritores (dos, una sola regla)
 
