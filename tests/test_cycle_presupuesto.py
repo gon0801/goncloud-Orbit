@@ -1529,35 +1529,52 @@ def test_atender_plataforma_live_simulado_extremo_a_extremo_y_perf(monkeypatch):
             lote_live.lote_id
         ] == "revertido"
 
-        # 5) Render de donde_poner_el_dinero.html con lotes_presupuesto sin inline scripts (CSP).
-        from app import ui
+        # 5) Ruta real GET /donde-poner-el-dinero entrega lotes_presupuesto y form CSP-safe.
+        from fastapi.testclient import TestClient
 
-        html = ui.templates.env.get_template("donde_poner_el_dinero.html").render(
-            pantalla="donde-poner-el-dinero",
-            plataforma="amazon_mx",
-            moneda="MXN",
-            desde="2026-11-04",
-            hasta="2026-12-03",
-            filas=[],
-            total=None,
-            hojas_sin_clasificar=0,
-            target_acos_pct=None,
-            por_ubicacion=[],
-            por_campana=[],
-            clases_ajuste=[],
-            asset_version="test",
-            lotes_presupuesto=[
-                {
-                    "lote_id": lote_live.lote_id,
-                    "grupo_id": env["grupo_id"],
-                    "tipo": "redistribucion",
-                    "modo_origen": "live",
-                    "total_antes": "300.08 MXN",
-                    "total_despues": "300.08 MXN",
-                    "estado": "confirmado",
-                }
-            ],
+        from app.main import app as fastapi_app
+
+        monkeypatch.setenv("ORBIT_DSN_READ", _dsn)
+        resp_ui = TestClient(fastapi_app).get("/donde-poner-el-dinero?plataforma=amazon_mx")
+        assert resp_ui.status_code == 200
+        assert "Lotes de presupuesto" in resp_ui.text
+        assert f"#{lote_live.lote_id}" in resp_ui.text
+        assert "onclick=" not in resp_ui.text
+
+        # Lote live confirmado sin reversa autorizada muestra Revertir lote en la ruta real.
+        c_ui = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        l_btn = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('e2e-ui-btn', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-ui-btn', 300.08, 300.08) RETURNING id",
+            (c_ui, env["cv"], env["grupo_id"]),
+        ).fetchone()[0]
+        d_ui = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 200.03, 190.03, 'MXN', '{}'::jsonb, %s)"
+            " RETURNING id",
+            (c_ui, env["donante"], _ANCLA, env["cv"], _OBS_MET, _W_INI, _W_FIN, l_btn),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok, platform_ack)"
+            " VALUES (%s, now(), true, '{\"ok\": true}'::jsonb)",
+            (d_ui,),
         )
-        assert f'data-revertir-lote="{lote_live.lote_id}"' in html
-        assert "REVERTIR LOTE" in html
-        assert "onclick=" not in html
+        conn.commit()
+        resp_btn = TestClient(fastapi_app).get("/donde-poner-el-dinero?plataforma=amazon_mx")
+        assert resp_btn.status_code == 200
+        assert f'data-revertir-lote="{l_btn}"' in resp_btn.text
+        assert "REVERTIR LOTE" in resp_btn.text
+
+        # La API de dashboard tambien entrega lotes_presupuesto y funciona sin esquema 0112.
+        resp_api = TestClient(fastapi_app).get(
+            "/api/dashboard/donde-poner-el-dinero?plataforma=amazon_mx"
+        )
+        assert resp_api.status_code == 200
+        lotes_api = resp_api.json()["lotes_presupuesto"]
+        assert any(it["lote_id"] == l_btn and it["reversa_autorizada"] is False for it in lotes_api)

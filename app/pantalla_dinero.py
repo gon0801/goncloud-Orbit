@@ -328,6 +328,32 @@ def _sugerencia_dict(sugerencia: SugerenciaUbicacion) -> dict:
 
 
 @dataclass(frozen=True)
+class FilaLotePresupuesto:
+    """Resumen visible de un lote AUTO-05 en Donde poner el dinero."""
+
+    lote_id: int
+    grupo_id: int
+    tipo: str
+    modo_origen: str
+    total_antes: str
+    total_despues: str
+    estado: str
+    reversa_autorizada: bool = False
+
+    def como_dict(self) -> dict:
+        return {
+            "lote_id": self.lote_id,
+            "grupo_id": self.grupo_id,
+            "tipo": self.tipo,
+            "modo_origen": self.modo_origen,
+            "total_antes": self.total_antes,
+            "total_despues": self.total_despues,
+            "estado": self.estado,
+            "reversa_autorizada": self.reversa_autorizada,
+        }
+
+
+@dataclass(frozen=True)
 class PantallaDinero:
     """Una tabla por mercado, solo lo que hoy esta encendido."""
 
@@ -341,6 +367,7 @@ class PantallaDinero:
     target_acos_pct: Decimal | None
     por_ubicacion: tuple[FilaUbicacion, ...] = ()
     por_campana: tuple[FilaCampana, ...] = ()
+    lotes_presupuesto: tuple[FilaLotePresupuesto, ...] = ()
 
     def como_dict(self) -> dict:
         from app.campana_ajustes import CLASES_SELLADAS, ORDEN_CLASES
@@ -357,6 +384,7 @@ class PantallaDinero:
             "target_acos_pct": None if self.target_acos_pct is None else str(self.target_acos_pct),
             "por_ubicacion": [fila.como_dict() for fila in self.por_ubicacion],
             "por_campana": [fila.como_dict() for fila in self.por_campana],
+            "lotes_presupuesto": [lote.como_dict() for lote in self.lotes_presupuesto],
         }
 
 
@@ -639,6 +667,8 @@ def lee_dinero(
         conn, plataforma=plataforma, desde=desde_30, hasta=fin, settings=settings
     )
     por_campana = _con_avisos(conn, plataforma, por_ubicacion, por_campana, settings=settings)
+    target_acos = target_margen_del_ciclo(conn, plataforma)
+    lotes_presupuesto = lee_lotes_presupuesto(conn, plataforma=plataforma)
     return PantallaDinero(
         plataforma=plataforma,
         moneda=PLATAFORMAS_MONEDA[plataforma],
@@ -647,9 +677,39 @@ def lee_dinero(
         filas=filas,
         total=total,
         hojas_sin_clasificar=sum(vals[3] for _, vals in resto),
-        target_acos_pct=target_margen_del_ciclo(conn, plataforma),
+        target_acos_pct=target_acos,
         por_ubicacion=por_ubicacion,
         por_campana=por_campana,
+        lotes_presupuesto=lotes_presupuesto,
+    )
+
+
+def lee_lotes_presupuesto(
+    conn, *, plataforma: Plataforma, limite: int = 20
+) -> tuple[FilaLotePresupuesto, ...]:
+    """Lotes recientes de AUTO-05 para la pantalla; devuelve () si el esquema 0112 no existe."""
+    from app import presupuesto_io
+
+    lotes = presupuesto_io.estado_lotes(conn, plataforma=plataforma)[:limite]
+    if not lotes:
+        return ()
+    ids = [lote.lote_id for lote in lotes]
+    q_auth = (
+        "SELECT lote_id FROM presupuesto_reversa_autorizacion WHERE lote_id = ANY(%s::bigint[])"
+    )
+    autorizados = {int(f[0]) for f in conn.execute(q_auth, (ids,)).fetchall()}
+    return tuple(
+        FilaLotePresupuesto(
+            lote_id=lote.lote_id,
+            grupo_id=lote.grupo_id,
+            tipo=lote.tipo,
+            modo_origen=lote.modo_origen,
+            total_antes=f"{lote.total_antes.valor:.2f} {lote.total_antes.moneda}",
+            total_despues=f"{lote.total_despues.valor:.2f} {lote.total_despues.moneda}",
+            estado=lote.estado,
+            reversa_autorizada=lote.lote_id in autorizados,
+        )
+        for lote in lotes
     )
 
 

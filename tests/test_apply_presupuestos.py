@@ -2081,3 +2081,113 @@ def test_reversa_autorizada_bloquea_aplicar_lote_original_con_receptora_pendient
         est_sin = {e.lote_id: e for e in estado_lotes(conn, plataforma="amazon_mx")}[lote_sin]
         assert est_sin.es_terminal is True
         assert est_sin.estado == "invalidado"
+
+
+@_skip_db
+def test_reversa_con_dos_receptoras_y_una_superada_cierra_terminal_sin_restaurar_donante():
+    """PR #898: con dos receptoras (B1 ok, B2 superada), donante se descarta y reversa cierra."""
+    from app import presupuesto_io, presupuesto_reversa
+
+    with db_desde_template("orbit_ap_rev_2rec") as (conn, dsn):
+        env = _siembra_escenario(conn, tercera_campana=Decimal("50.00"))
+        # Lote original: donante A (200.03 -> 180.03), receptora B1 (100.05 -> 110.05),
+        # receptora B2 (50.00 -> 60.00). Todas confirmadas (total 350.08).
+        cycle_id = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        lote_orig = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-2rec', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-2rec', 350.08, 350.08) RETURNING id",
+            (cycle_id, env["cv"], env["grupo_id"]),
+        ).fetchone()[0]
+        decs_spec = (
+            (env["donante"], Decimal("200.03"), Decimal("180.03"), "donante"),
+            (env["receptora"], Decimal("100.05"), Decimal("110.05"), "receptora"),
+            (env["tercera"], Decimal("50.00"), Decimal("60.00"), "receptora"),
+        )
+        t_orig = _ANCLA - dt.timedelta(minutes=20)
+        for cid, old_v, new_v, rol in decs_spec:
+            did = conn.execute(
+                "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at,"
+                " config_version_id, data_observed_at, window_start, window_end, old_value,"
+                " new_value, value_currency, inputs, presupuesto_lote_id)"
+                " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, %s, %s, 'MXN', %s::jsonb, %s)"
+                " RETURNING id",
+                (
+                    cycle_id,
+                    cid,
+                    t_orig,
+                    env["cv"],
+                    _OBS_MET,
+                    _W_INI,
+                    _W_FIN,
+                    old_v,
+                    new_v,
+                    json.dumps({"motor": "presupuesto", "rol": rol}),
+                    lote_orig,
+                ),
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload,"
+                " quota_cobrada, resultado, finished_at)"
+                " VALUES (%s, 1, 'normal', '{}'::jsonb, false, 'ok', now())",
+                (did,),
+            )
+            conn.execute(
+                "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok,"
+                " platform_ack) VALUES (%s, now(), true, '{\"ok\": true}'::jsonb)",
+                (did,),
+            )
+
+        # Ajuste manual posterior sobre la segunda receptora B2 (tercera).
+        cfg_b2 = ConfigCampana(
+            campana_externa=env["ext_tercera"],
+            presupuesto_diario=Decimal("75.00"),
+            moneda="MXN",
+            estrategia_puja="LEGACY_FOR_SALES",
+            ajuste_top_pct=0,
+            ajuste_resto_pct=0,
+            ajuste_producto_pct=0,
+        )
+        conn.execute(
+            "INSERT INTO campana_ajuste (campana_id, platform, clase, antes_config_id, despues,"
+            " huella, actor, go_literal, creado_el, confirmado_el)"
+            " VALUES (%s, 'amazon_mx', 'presupuesto', %s, %s::jsonb, 'h-man-b2', 'david',"
+            " 'APLICAR AJUSTE', %s, %s)",
+            (env["tercera"], env["cfg_tercera"], json.dumps(cfg_b2.como_json()), _ANCLA, _ANCLA),
+        )
+        ra_id = conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE') RETURNING id",
+            (lote_orig,),
+        ).fetchone()[0]
+        conn.commit()
+
+        cli = ClienteSimuladoAmazon(
+            {
+                env["ext_donante"]: Decimal("180.03"),
+                env["ext_receptora"]: Decimal("110.05"),
+                env["ext_tercera"]: Decimal("75.00"),
+            }
+        )
+        res = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        # B1 se reduce y confirma; B2 queda orden_posterior; donante A queda base_invalida (0 PUT).
+        assert res.aplicadas == 1
+        assert [ext for ext, _ in cli.puts] == [env["ext_receptora"]]
+        assert cli.remoto[env["ext_receptora"]] == Decimal("100.05")
+        assert cli.remoto[env["ext_donante"]] == Decimal("180.03")
+        motivos_sa = {mot for _did, mot in res.sin_aplicar}
+        assert "orden_posterior" in motivos_sa
+        assert "base_invalida" in motivos_sa
+
+        # La reversa llega a estado terminal y NO deja el grupo bloqueado ni reabre el ejecutor.
+        lote_rev_id = res.lotes_procesados[0]
+        estados = {e.lote_id: e for e in estado_lotes(conn, plataforma="amazon_mx")}
+        assert estados[lote_rev_id].es_terminal is True
+        assert estados[lote_rev_id].bloquea_grupo is False
+        assert presupuesto_io.lote_abierto(conn, env["grupo_id"], "MXN") is False
+        assert presupuesto_reversa.reversas_pendientes_o_en_curso(conn, "amazon_mx", ()) == ()

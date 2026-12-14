@@ -757,7 +757,40 @@ def revierte_lote(
         "   AND NOT COALESCE(da.verify_ok IS TRUE, false) LIMIT 1",
         (lote_rev_id,),
     ).fetchone()
-    if falta_receptora is None:
+    if falta_receptora is not None:
+        rec_definitiva = conn.execute(
+            "WITH ult_att AS ("
+            "  SELECT DISTINCT ON (a.decision_id) a.decision_id, a.resultado, a.finished_at"
+            "    FROM apply_attempt a JOIN decision d ON d.id = a.decision_id"
+            "   WHERE d.presupuesto_lote_id = %s ORDER BY a.decision_id, a.seq DESC, a.id DESC"
+            ")"
+            " SELECT 1 FROM decision d"
+            " LEFT JOIN decision_application da ON da.decision_id = d.id"
+            " LEFT JOIN ult_att ua ON ua.decision_id = d.id"
+            " WHERE d.presupuesto_lote_id = %s AND d.new_value < d.old_value"
+            "   AND NOT COALESCE(da.verify_ok IS TRUE, false)"
+            "   AND ("
+            "       EXISTS (SELECT 1 FROM decision_sin_aplicar sa WHERE sa.decision_id = d.id)"
+            "       OR (ua.finished_at IS NOT NULL AND ua.resultado LIKE 'fallo:%%'"
+            "           AND ua.resultado <> 'fallo:readback_ambiguo')"
+            "   ) LIMIT 1",
+            (lote_rev_id, lote_rev_id),
+        ).fetchone()
+        hay_abierto_rev = conn.execute(q_abierto, (lote_rev_id,)).fetchone()
+        if rec_definitiva is not None and hay_abierto_rev is None:
+            restantes = ap._carga_decisiones_pendientes(conn, lote_rev_id)
+            if restantes:
+                with tx_durable(conn):
+                    for dec_r, _dat_r in restantes:
+                        apply_cuota.registra_sin_aplicar(
+                            conn,
+                            dec_r.decision_id,
+                            cyc_ef,
+                            apply_cuota.MOTIVO_BASE_INVALIDA,
+                            detalle={"razon": "receptora_no_reducida", "lote_id": lote_rev_id},
+                        )
+                        sin_aplicar.append((dec_r.decision_id, apply_cuota.MOTIVO_BASE_INVALIDA))
+    else:
         for dec, _dat in restauraciones:
             c_ded = abrir()
             try:

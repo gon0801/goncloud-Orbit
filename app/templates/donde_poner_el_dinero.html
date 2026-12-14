@@ -215,7 +215,7 @@
               <td class="num">{{ lote.total_despues }}</td>
               <td>{{ lote.estado }}</td>
               <td>
-                {% if lote.modo_origen == "live" and lote.tipo != "reversa" and lote.estado in ("confirmado", "compensacion_pendiente") %}
+                {% if lote.modo_origen == "live" and lote.tipo != "reversa" and not lote.reversa_autorizada and lote.estado in ("confirmado", "compensacion_pendiente") %}
                 <button type="button" data-revertir-lote="{{ lote.lote_id }}">Revertir lote</button>
                 <form hidden id="revertir-lote-{{ lote.lote_id }}" data-revertir-lote-form data-lote-id="{{ lote.lote_id }}">
                   <label>Actor <input name="actor"></label>
@@ -224,7 +224,7 @@
                   <button type="submit">Autorizar reversa</button>
                   <p data-estado></p>
                 </form>
-                {% else %}—{% endif %}
+                {% elif lote.reversa_autorizada %}Reversa autorizada{% else %}—{% endif %}
               </td>
             </tr>
             {% endfor %}
