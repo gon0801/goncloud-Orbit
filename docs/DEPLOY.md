@@ -416,24 +416,30 @@ Mismo patrón de snapshot que los costos, contra la SQLite del **bridge**
 `amazon_sku_mapping` — unir por texto de SKU está PROHIBIDO (ver
 `plans/orbit-06.md` §Obstáculos de la 0.2 y §Decisiones de la 0.2).
 
+`tools/refresh_listings.sh` hace las tres partes (snapshot único por corrida con
+`mktemp`, 600 en el host y 644 solo dentro del contenedor; ingesta; limpieza en
+host y contenedor). Para una corrida a mano se usa la copia del servidor:
+
 ```bash
-ssh goncloud
-# 1) snapshot del bridge (misma API .backup(); chmod 644 por el UID 10001 de la app)
-python3 -c "import sqlite3; src=sqlite3.connect('file:/mnt/data/appdata/bridge/data/bridge.db?mode=ro', uri=True); dst=sqlite3.connect('/tmp/bridge-snapshot.db'); src.backup(dst); dst.close(); src.close()" \
-  && chmod 644 /tmp/bridge-snapshot.db
-# 2) al contenedor y correr (mismo camino que el cron)
-docker cp /tmp/bridge-snapshot.db orbit-app-1:/tmp/bridge-snapshot.db
-docker exec orbit-app-1 python -m app.cli ingest listings --sqlite /tmp/bridge-snapshot.db
-# 3) limpieza (host y contenedor con -u 0: sticky bit + uid numerico de docker cp)
-rm /tmp/bridge-snapshot.db
-docker exec -u 0 orbit-app-1 rm /tmp/bridge-snapshot.db
+ssh goncloud '/mnt/data/appdata/orbit/refresh_listings.sh'
 ```
 
-Corrida diaria (desde 2026-12-14): `tools/refresh_listings.sh`, copia en
-`/mnt/data/appdata/orbit/refresh_listings.sh`, cron del usuario `gon`:
+Corrida diaria (desde 2026-12-14): cron del usuario `gon`, **fuera** del bloque
+`# === Orbit (` para que instalar ese bloque no la quite:
 
 ```
-50 7 * * * /usr/local/bin/cron-avisa --nombre "Publicaciones de Amazon en Orbit" --cada 24 -- /bin/bash -c '/mnt/data/appdata/orbit/refresh_listings.sh' >> /mnt/data/appdata/orbit/logs/listings.log 2>&1
+30 6 * * * /usr/local/bin/cron-avisa --nombre "Publicaciones de Amazon en Orbit" --cada 24 -- /bin/bash -c '/mnt/data/appdata/orbit/refresh_listings.sh' >> /mnt/data/appdata/orbit/logs/listings.log 2>&1
+```
+
+06:30 UTC va antes de `ingest:structure` (06:45), el único que escribe
+`ad_entity.listing_id`: una publicación nueva queda ligada a su anuncio el mismo
+día.
+
+`desplegar.sh` solo instala `refresh_estimacion.sh`, así que un cambio a
+`tools/refresh_listings.sh` se copia a mano y se comprueba que quedó igual:
+
+```bash
+git show HEAD:tools/refresh_listings.sh | ssh goncloud 'cmp - /mnt/data/appdata/orbit/refresh_listings.sh && echo igual'
 ```
 
 Sin la corrida diaria el mapa se congela: del 2026-09-02 al 2026-12-13 Orbit

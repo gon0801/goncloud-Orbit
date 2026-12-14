@@ -12,10 +12,13 @@
 # limpieza de snapshot y laterales -wal/-shm en host y contenedor.
 #
 # Despliegue (server goncloud): copia en /mnt/data/appdata/orbit/refresh_listings.sh,
-# cron del usuario `gon`:
-#   50 7 * * * /usr/local/bin/cron-avisa --nombre "Publicaciones de Amazon en Orbit" --cada 24 -- /bin/bash -c '/mnt/data/appdata/orbit/refresh_listings.sh' >> /mnt/data/appdata/orbit/logs/listings.log 2>&1
-# 07:50 UTC: despues del reporte de precios del bridge (~00:35) y antes de
-# costos (08:15) y de los ciclos 08:40/08:41, que leen listing.product_id.
+# cron del usuario `gon`, FUERA del bloque "# === Orbit (" para que instalar ese
+# bloque no lo quite (desplegar.sh no instala este script: ver docs/DEPLOY.md):
+#   30 6 * * * /usr/local/bin/cron-avisa --nombre "Publicaciones de Amazon en Orbit" --cada 24 -- /bin/bash -c '/mnt/data/appdata/orbit/refresh_listings.sh' >> /mnt/data/appdata/orbit/logs/listings.log 2>&1
+# 06:30 UTC: antes de ingest:structure (06:45), unico escritor de
+# ad_entity.listing_id, para que una publicacion nueva quede ligada a su anuncio
+# el mismo dia; y antes de costos (08:15) y de los ciclos 09:40/09:41. Toma el
+# reporte de precios del bridge de las 00:35 (el de las 06:35 llega despues).
 set -euo pipefail
 SNAP=$(mktemp /tmp/bridge-snapshot.XXXXXXXX.db)
 limpiar() {
