@@ -6,6 +6,7 @@
 
 .analisis-contenido {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
   align-content: start;
@@ -255,6 +256,108 @@
   min-width: 720px;
 }
 
+#presupuesto-grupos {
+  min-width: 0;
+  max-width: 100%;
+}
+#presupuesto-grupos .analisis-panel-cuerpo,
+.presupuesto-grupo,
+.presupuesto-propuesta,
+[data-presupuesto-abstenciones] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.presupuesto-grupo {
+  display: block;
+  padding: 18px;
+}
+.presupuesto-grupo-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.presupuesto-grupo-cab strong {
+  font-size: 14px;
+}
+.presupuesto-grupo-cab .mutado {
+  margin-left: 8px;
+  font-size: 11px;
+}
+.presupuesto-grupo-cab p {
+  margin: 5px 0 0;
+  font-size: 12px;
+}
+.presupuesto-modo {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.presupuesto-propuesta {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--neutral-soft);
+}
+.presupuesto-propuesta p {
+  margin: 0 0 9px;
+  line-height: 1.5;
+}
+.presupuesto-propuesta p:last-of-type {
+  margin-bottom: 0;
+}
+.presupuesto-propuesta-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.presupuesto-propuesta-titulo span {
+  color: var(--muted);
+}
+.presupuesto-propuesta details {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.presupuesto-propuesta details p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+[data-presupuesto-abstenciones] {
+  margin-top: 14px;
+}
+[data-presupuesto-abstenciones] > p {
+  margin: 0 0 6px;
+}
+[data-presupuesto-abstenciones] ul {
+  margin: 0;
+  padding-left: 20px;
+}
+[data-presupuesto-abstenciones] li {
+  margin: 4px 0;
+  line-height: 1.45;
+}
+.presupuesto-alerta {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-soft);
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  line-height: 1.45;
+}
+.presupuesto-grupo > button,
+.presupuesto-grupo form {
+  margin-top: 14px;
+}
+
 @media (max-width: 40rem) {
   .analisis-resumen.rendimiento-resumen,
   .analisis-resumen.historial-resumen {
@@ -277,6 +380,20 @@
   }
   .analisis-panel-cuerpo {
     padding: 4px 14px 14px;
+  }
+  .presupuesto-grupo {
+    padding: 14px;
+  }
+  .presupuesto-grupo-cab {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .presupuesto-grupo-cab .mutado {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .presupuesto-modo {
+    align-self: flex-start;
   }
 
   /* Una fila de tabla es una tarjeta compacta: la entidad ocupa la primera

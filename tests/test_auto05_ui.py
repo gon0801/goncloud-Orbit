@@ -348,6 +348,12 @@ def test_propuesta_explica_movimiento_y_abstenciones(monkeypatch, tmp_path):
         assert "lote_abierto" in html
         assert "NecklaceUS" not in html
         assert "data-aplicar-propuesta" not in html
+        assert "Mover 10.00 MXN diarios" in html
+        assert "sin cambiar el total de 300.08 MXN" in html
+        assert "Práctica: no se aplica a Amazon" in html
+        assert "Por qué no hay propuesta" in html
+        assert "modo shadow (plataforma shadow" not in html
+        assert "data-detalle-tecnico" in html
 
         # 3) US aislado en su propio mercado
         r_us = client.get(

@@ -204,60 +204,66 @@
         <p class="mutado" data-presupuesto-vacio>Sin grupos de presupuesto en este mercado.</p>
         {% else %}
         {% for g in grupos_p %}
-        <article class="analisis-fila" data-presupuesto-grupo="{{ g.grupo_id }}" data-moneda="{{ g.moneda }}">
-          <header>
-            <strong data-dato-libre>{{ g.nombre_base }}</strong>
-            <span class="mutado">Grupo #{{ g.grupo_id }} · modo {{ g.modo_efectivo }} (plataforma {{ g.modo_plataforma }}, grupo {{ g.modo_grupo }}) · moneda {{ g.moneda }}</span>
-            <p class="mutado" data-grupo-total-actual>
-              Total actual: {% if g.total_actual is not none %}{{ g.total_actual | dinero }} {{ g.moneda }}{% else %}desconocido{% endif %}
-            </p>
+        <article class="analisis-fila presupuesto-grupo" data-presupuesto-grupo="{{ g.grupo_id }}" data-moneda="{{ g.moneda }}">
+          <header class="presupuesto-grupo-cab">
+            <div>
+              <strong data-dato-libre>{{ g.nombre_base }}</strong>
+              <span class="mutado">Grupo #{{ g.grupo_id }} · {{ g.moneda }}</span>
+              <p class="mutado" data-grupo-total-actual>
+                Presupuesto diario actual: {% if g.total_actual is not none %}{{ g.total_actual | dinero }} {{ g.moneda }}{% else %}desconocido{% endif %}
+              </p>
+            </div>
+            <span class="presupuesto-modo">{% if g.modo_efectivo == "shadow" %}Práctica{% elif g.modo_efectivo == "live" %}Automático{% else %}Apagado{% endif %}</span>
           </header>
 
           {% if g.fuente_stale %}
-          <p class="alerta" role="alert" data-alerta-stale>{{ g.alerta_stale }}</p>
+          <p class="alerta presupuesto-alerta" role="alert" data-alerta-stale>Fuente desactualizada: no se hará ningún cambio. Orbit esperará datos recientes antes de proponer movimientos.</p>
           {% endif %}
 
           {% if g.propuesta %}
           {% set p = g.propuesta %}
-          <div data-presupuesto-propuesta data-lote-id="{{ p.lote_id }}" data-estado="{{ p.estado }}">
-            <p>
-              <strong>Propuesta #{{ p.lote_id }}</strong> ·
-              <span data-propuesta-estado>{{ p.estado_texto }}</span>
-              ({{ p.tipo }}, origen {{ p.modo_origen }})
+          <div class="presupuesto-propuesta" data-presupuesto-propuesta data-lote-id="{{ p.lote_id }}" data-estado="{{ p.estado }}">
+            <p class="presupuesto-propuesta-titulo">
+              <strong>Propuesta #{{ p.lote_id }}</strong>
+              <span data-propuesta-estado>{% if p.modo_origen == "shadow" %}Práctica: no se aplica a Amazon{% else %}{{ p.estado_texto }}{% endif %}</span>
             </p>
             <p data-propuesta-totales>
-              Total antes: <strong>{{ p.total_antes | dinero }} {{ p.moneda }}</strong> ·
-              Total después: <strong>{{ p.total_despues | dinero }} {{ p.moneda }}</strong>
-              {% if p.monto_movido %} · Movimiento: {{ p.monto_movido | dinero }} {{ p.moneda }}{% endif %}
+              {% if p.monto_movido %}<strong>Mover {{ p.monto_movido | dinero }} {{ p.moneda }} diarios</strong> sin cambiar el total de {{ p.total_antes | dinero }} {{ p.moneda }}.{% else %}Cambiar el total diario de {{ p.total_antes | dinero }} a {{ p.total_despues | dinero }} {{ p.moneda }}.{% endif %}
             </p>
             {% if p.donante %}
             <p data-propuesta-donante>
-              Donante: <span data-dato-libre>{{ p.donante.nombre or ("Campaña #" ~ p.donante.campana_id) }}</span>
-              ({{ p.donante.antes | dinero }} → {{ p.donante.despues | dinero }} {{ p.moneda }})
+              <strong>De</strong> <span data-dato-libre>{{ p.donante.nombre or ("Campaña #" ~ p.donante.campana_id) }}</span>:
+              {{ p.donante.antes | dinero }} → {{ p.donante.despues | dinero }} {{ p.moneda }} diarios.
             </p>
             {% endif %}
             {% if p.receptora %}
             <p data-propuesta-receptora>
-              Receptora: <span data-dato-libre>{{ p.receptora.nombre or ("Campaña #" ~ p.receptora.campana_id) }}</span>
-              ({{ p.receptora.antes | dinero }} → {{ p.receptora.despues | dinero }} {{ p.moneda }})
+              <strong>Para</strong> <span data-dato-libre>{{ p.receptora.nombre or ("Campaña #" ~ p.receptora.campana_id) }}</span>:
+              {{ p.receptora.antes | dinero }} → {{ p.receptora.despues | dinero }} {{ p.moneda }} diarios.
             </p>
             {% endif %}
             <p class="mutado" data-propuesta-evidencia>
-              Evidencia: <code>{{ p.evidencia.sha256_corto }}</code>
-              {% if p.evidencia.window_start and p.evidencia.window_end %} · ventana {{ p.evidencia.window_start }} a {{ p.evidencia.window_end }}{% endif %}
-              {% if p.evidencia.data_observed_at %} · observado {{ p.evidencia.data_observed_at }}{% endif %}
+              Datos usados: {{ p.evidencia.window_start }} a {{ p.evidencia.window_end }}.
             </p>
+            <details data-detalle-tecnico>
+              <summary>Detalle técnico</summary>
+              <p>
+                Estado {{ p.estado }} · tipo {{ p.tipo }} · origen {{ p.modo_origen }} ·
+                evidencia <code>{{ p.evidencia.sha256_corto }}</code>
+                {% if p.evidencia.data_observed_at %} · observado {{ p.evidencia.data_observed_at }}{% endif %}
+              </p>
+            </details>
           </div>
           {% endif %}
 
           {% if g.abstenciones %}
           <div data-presupuesto-abstenciones>
-            <p><strong>Motivos de abstención</strong></p>
+            <p><strong>Por qué no hay propuesta</strong></p>
             <ul>
               {% for ab in g.abstenciones %}
               <li data-abstencion-categoria="{{ ab.categoria }}" data-abstencion-motivo="{{ ab.motivo }}"{% if ab.campana_id is not none %} data-campana-id="{{ ab.campana_id }}"{% endif %}>
                 {% if ab.campana_id is not none %}<span data-dato-libre>{{ ab.campana_nombre or ("Campaña #" ~ ab.campana_id) }}</span>: {% else %}Grupo: {% endif %}
-                {{ ab.texto }} (<code>{{ ab.categoria }}</code>{% if ab.motivo != ab.categoria %}, {{ ab.motivo }}{% endif %})
+                {{ ab.texto }}.
               </li>
               {% endfor %}
             </ul>
