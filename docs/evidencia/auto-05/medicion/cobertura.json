@@ -1,0 +1,223 @@
+{
+  "config_version_id": 82,
+  "hasta": "2026-12-04",
+  "por_grupo": [
+    {
+      "campanas_sin_metricas_30d": [],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "415284": 30,
+        "415285": 30,
+        "415286": 30,
+        "415287": 30,
+        "415288": 30
+      },
+      "diferencia_target_pp": "6.29",
+      "grupo_id": 1,
+      "moneda": "MXN",
+      "nombre_base": "Personalizado",
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "100.00"
+      },
+      "target_grupo_congelado_pct": "21.08",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "total_conocido": true
+    },
+    {
+      "campanas_sin_metricas_30d": [],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "143": 30,
+        "145": 30,
+        "147": 30,
+        "150": 30
+      },
+      "diferencia_target_pp": "7.37",
+      "grupo_id": 2,
+      "moneda": "MXN",
+      "nombre_base": "AC",
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "total_conocido": true
+    },
+    {
+      "campanas_sin_metricas_30d": [
+        161,
+        164
+      ],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "161": 0,
+        "162": 16,
+        "164": 0,
+        "165": 30
+      },
+      "diferencia_target_pp": "7.37",
+      "grupo_id": 3,
+      "moneda": "MXN",
+      "nombre_base": "AGM2M",
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "800.00"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "total_conocido": true
+    },
+    {
+      "campanas_sin_metricas_30d": [],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "153": 30,
+        "154": 30,
+        "155": 30,
+        "156": 30
+      },
+      "diferencia_target_pp": "7.37",
+      "grupo_id": 4,
+      "moneda": "MXN",
+      "nombre_base": "AGMX",
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "1008.15"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "total_conocido": true
+    },
+    {
+      "campanas_sin_metricas_30d": [],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "144": 30,
+        "148": 30,
+        "149": 30
+      },
+      "diferencia_target_pp": "7.37",
+      "grupo_id": 5,
+      "moneda": "MXN",
+      "nombre_base": "ASEM",
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "397.14"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "total_conocido": true
+    },
+    {
+      "campanas_sin_metricas_30d": [],
+      "cobertura_config": "1.0000",
+      "dias_metrica_por_campana": {
+        "3915": 30,
+        "3919": 30
+      },
+      "diferencia_target_pp": "8.34",
+      "grupo_id": 6,
+      "moneda": "USD",
+      "nombre_base": "USPerNog",
+      "plataforma": "amazon_us",
+      "presupuesto_total": {
+        "moneda": "USD",
+        "valor": "22.80"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "28.34",
+      "target_vigente_min_pct": "28.34",
+      "total_conocido": true
+    }
+  ],
+  "por_plataforma": {
+    "amazon_mx": {
+      "activas_con_config": 20,
+      "activas_con_metrica_30d_completa": 17,
+      "activas_sin_metricas_30d": 2,
+      "cambios_manuales_presupuesto": 0,
+      "campanas_activas_en_grupos": 20,
+      "campanas_enabled_sin_grupo": 14,
+      "cobertura_config": "1.0000",
+      "grupos": 5,
+      "grupos_con_total_conocido": 5,
+      "moneda": "MXN",
+      "presupuesto_total_grupos_conocidos": {
+        "moneda": "MXN",
+        "valor": "3422.55"
+      },
+      "targets_vigentes_cascada_pct": [
+        "27.37"
+      ],
+      "ultima_observacion_config_utc": "2026-10-11T06:46:01.026555+00:00",
+      "ultima_observacion_metrica_utc": "2026-12-13T08:15:22.804677+00:00"
+    },
+    "amazon_us": {
+      "activas_con_config": 2,
+      "activas_con_metrica_30d_completa": 2,
+      "activas_sin_metricas_30d": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas_activas_en_grupos": 2,
+      "campanas_enabled_sin_grupo": 7,
+      "cobertura_config": "1.0000",
+      "grupos": 1,
+      "grupos_con_total_conocido": 1,
+      "moneda": "USD",
+      "presupuesto_total_grupos_conocidos": {
+        "moneda": "USD",
+        "valor": "22.80"
+      },
+      "targets_vigentes_cascada_pct": [
+        "28.34"
+      ],
+      "ultima_observacion_config_utc": "2026-10-11T06:46:01.026555+00:00",
+      "ultima_observacion_metrica_utc": "2026-12-13T08:15:22.804677+00:00"
+    }
+  },
+  "resumen_global": {
+    "activas_con_config": 22,
+    "campanas_activas_en_grupos": 22,
+    "campanas_enabled_sin_grupo_por_plataforma": {
+      "amazon_mx": 14,
+      "amazon_us": 7
+    },
+    "cobertura_config_global": "1.0000",
+    "grupos_con_total_conocido": 6,
+    "total_campanas_en_grupos": 22,
+    "total_grupos": 6
+  },
+  "ventana_madura": {
+    "desde": "2026-11-05",
+    "hasta": "2026-12-04"
+  }
+}

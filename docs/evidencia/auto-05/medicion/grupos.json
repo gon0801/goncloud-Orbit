@@ -1,0 +1,1324 @@
+{
+  "config_version_id": 82,
+  "grupos": [
+    {
+      "acos_maduro_pct": null,
+      "activas_con_config": 5,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 415284,
+          "config_observation_id": 149,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "70314694808265",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "9.50"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "kit_arras | Personalizado | product_targeting | 2026-09-09",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "rol": "product_targeting",
+          "target_grupo_congelado_pct": "21.08",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0158",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 415285,
+          "config_observation_id": 33,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "146133635461259",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "kit_arras | Personalizado | category_phrase | 2026-09-09",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "rol": "category_phrase",
+          "target_grupo_congelado_pct": "21.08",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0000",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 415286,
+          "config_observation_id": 77,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "208065490960987",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "14.68"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "kit_arras | Personalizado | category_broad | 2026-09-09",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "rol": "category_broad",
+          "target_grupo_congelado_pct": "21.08",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0245",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 415287,
+          "config_observation_id": 32,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "145787501515469",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "21.31"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "kit_arras | Personalizado | category_exact | 2026-09-09",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "21.08",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0355",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 415288,
+          "config_observation_id": 43,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 23,
+          "dias_subutilizacion_7d": 5,
+          "dias_topados_30d": 7,
+          "dias_topados_7d": 2,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "166729699150154",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "311.74"
+          },
+          "max_dias_topados_7d_30d": 4,
+          "moneda": "MXN",
+          "nombre": "kit_arras | Personalizado | auto_discovery | 2026-09-09",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "21.08",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.5196",
+          "utilizacion_7d": "0.7301",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        }
+      ],
+      "campanas_activas": 5,
+      "cobertura_config": "1.0000",
+      "gasto_30d": {
+        "moneda": "MXN",
+        "valor": "357.23"
+      },
+      "grupo_id": 1,
+      "hasta": "2026-12-04",
+      "moneda": "MXN",
+      "monedas_observadas": [
+        "MXN"
+      ],
+      "nombre_base": "Personalizado",
+      "pedidos_30d": 0,
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "100.00"
+      },
+      "target_grupo_congelado_pct": "21.08",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 5,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": "0.1191",
+      "venta_30d": {
+        "moneda": "MXN",
+        "valor": "0.00"
+      },
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    },
+    {
+      "acos_maduro_pct": "13.78",
+      "activas_con_config": 4,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": "18.22",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 143,
+          "config_observation_id": 46,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 29,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 1,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "170680510319588",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "1717.28"
+          },
+          "max_dias_topados_7d_30d": 1,
+          "moneda": "MXN",
+          "nombre": "AC - Product Targeting - MX",
+          "pedidos_30d": 9,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "product_targeting",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.2862",
+          "utilizacion_7d": "0.1764",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "9425.17"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "12.14",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 145,
+          "config_observation_id": 128,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 7,
+          "dias_subutilizacion_7d": 2,
+          "dias_topados_30d": 16,
+          "dias_topados_7d": 1,
+          "estado": "ENABLED",
+          "estrategia_puja": "AUTO_FOR_SALES",
+          "external_id": "36419758709592",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "7821.48"
+          },
+          "max_dias_topados_7d_30d": 7,
+          "moneda": "MXN",
+          "nombre": "AC - Category Exact - MX",
+          "pedidos_30d": 66,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "300.00"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": "2026-11-19",
+          "utilizacion_30d": "0.8691",
+          "utilizacion_7d": "0.7424",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "64406.68"
+          },
+          "ventanas_topadas_30d": 9
+        },
+        {
+          "acos_maduro_pct": "33.08",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 147,
+          "config_observation_id": 68,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 29,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 1,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "1928166522818",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "1529.62"
+          },
+          "max_dias_topados_7d_30d": 1,
+          "moneda": "MXN",
+          "nombre": "AC - Category Phrase - MX",
+          "pedidos_30d": 5,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "300.00"
+          },
+          "rol": "category_phrase",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.1700",
+          "utilizacion_7d": "0.1416",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "4624.22"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "8.10",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 150,
+          "config_observation_id": 147,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "6725297929896",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "362.29"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "AC - Auto Discovery - MX",
+          "pedidos_30d": 5,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "317.26"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0381",
+          "utilizacion_7d": "0.0113",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "4474.04"
+          },
+          "ventanas_topadas_30d": 0
+        }
+      ],
+      "campanas_activas": 4,
+      "cobertura_config": "1.0000",
+      "gasto_30d": {
+        "moneda": "MXN",
+        "valor": "11430.67"
+      },
+      "grupo_id": 2,
+      "hasta": "2026-12-04",
+      "moneda": "MXN",
+      "monedas_observadas": [
+        "MXN"
+      ],
+      "nombre_base": "AC",
+      "pedidos_30d": 85,
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 4,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": "0.3410",
+      "venta_30d": {
+        "moneda": "MXN",
+        "valor": "82930.11"
+      },
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    },
+    {
+      "acos_maduro_pct": null,
+      "activas_con_config": 4,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 161,
+          "config_observation_id": 4,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 0,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 0,
+          "dias_subutilizacion_30d": null,
+          "dias_subutilizacion_7d": null,
+          "dias_topados_30d": null,
+          "dias_topados_7d": null,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "104269918219765",
+          "fuera_de_amazon": null,
+          "gasto_30d": null,
+          "max_dias_topados_7d_30d": null,
+          "moneda": "MXN",
+          "nombre": "AGM2M - Product Targeting - MX",
+          "pedidos_30d": null,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "product_targeting",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": null,
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": null,
+          "utilizacion_7d": null,
+          "venta_30d": null,
+          "ventanas_topadas_30d": null
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 162,
+          "config_observation_id": 37,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 16,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 16,
+          "dias_subutilizacion_30d": 13,
+          "dias_subutilizacion_7d": 4,
+          "dias_topados_30d": 3,
+          "dias_topados_7d": 3,
+          "estado": "ENABLED",
+          "estrategia_puja": "AUTO_FOR_SALES",
+          "external_id": "150524793905747",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "805.11"
+          },
+          "max_dias_topados_7d_30d": 3,
+          "moneda": "MXN",
+          "nombre": "AGM2M - Category Exact - MX",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.2516",
+          "utilizacion_7d": "0.5126",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 164,
+          "config_observation_id": 169,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 0,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 0,
+          "dias_subutilizacion_30d": null,
+          "dias_subutilizacion_7d": null,
+          "dias_topados_30d": null,
+          "dias_topados_7d": null,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "95461755558026",
+          "fuera_de_amazon": null,
+          "gasto_30d": null,
+          "max_dias_topados_7d_30d": null,
+          "moneda": "MXN",
+          "nombre": "AGM2M - Category Phrase - MX",
+          "pedidos_30d": null,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "category_phrase",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": null,
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": null,
+          "utilizacion_7d": null,
+          "venta_30d": null,
+          "ventanas_topadas_30d": null
+        },
+        {
+          "acos_maduro_pct": "16.86",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 165,
+          "config_observation_id": 64,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 29,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 1,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "186754400178437",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "1303.60"
+          },
+          "max_dias_topados_7d_30d": 1,
+          "moneda": "MXN",
+          "nombre": "AGM2M - Auto Discovery - MX",
+          "pedidos_30d": 9,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.2173",
+          "utilizacion_7d": "0.0965",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "7731.82"
+          },
+          "ventanas_topadas_30d": 0
+        }
+      ],
+      "campanas_activas": 4,
+      "cobertura_config": "1.0000",
+      "gasto_30d": null,
+      "grupo_id": 3,
+      "hasta": "2026-12-04",
+      "moneda": "MXN",
+      "monedas_observadas": [
+        "MXN"
+      ],
+      "nombre_base": "AGM2M",
+      "pedidos_30d": null,
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "800.00"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 4,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": null,
+      "venta_30d": null,
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    },
+    {
+      "acos_maduro_pct": "15.21",
+      "activas_con_config": 4,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 153,
+          "config_observation_id": 154,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "AUTO_FOR_SALES",
+          "external_id": "77497572464498",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "14.78"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "AGMX - Category Exact - MX",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "133.82"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0037",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "14.34",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 154,
+          "config_observation_id": 3,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "103896791234989",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "588.95"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "AGMX - Product Targeting - MX",
+          "pedidos_30d": 3,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "365.32"
+          },
+          "rol": "product_targeting",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0537",
+          "utilizacion_7d": "0.0404",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "4107.92"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 155,
+          "config_observation_id": 28,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "138540322850772",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "2.38"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "AGMX - Auto Discovery - MX",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "209.01"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0004",
+          "utilizacion_7d": "0.0000",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "15.38",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 156,
+          "config_observation_id": 156,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "79296609147301",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "1726.38"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "AGMX - Category Phrase - MX",
+          "pedidos_30d": 6,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "300.00"
+          },
+          "rol": "category_phrase",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.1918",
+          "utilizacion_7d": "0.1039",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "11224.04"
+          },
+          "ventanas_topadas_30d": 0
+        }
+      ],
+      "campanas_activas": 4,
+      "cobertura_config": "1.0000",
+      "gasto_30d": {
+        "moneda": "MXN",
+        "valor": "2332.49"
+      },
+      "grupo_id": 4,
+      "hasta": "2026-12-04",
+      "moneda": "MXN",
+      "monedas_observadas": [
+        "MXN"
+      ],
+      "nombre_base": "AGMX",
+      "pedidos_30d": 9,
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "1008.15"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 4,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": "0.0771",
+      "venta_30d": {
+        "moneda": "MXN",
+        "valor": "15331.96"
+      },
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    },
+    {
+      "acos_maduro_pct": "27.13",
+      "activas_con_config": 3,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": null,
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 144,
+          "config_observation_id": 97,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 21,
+          "dias_subutilizacion_7d": 4,
+          "dias_topados_30d": 6,
+          "dias_topados_7d": 2,
+          "estado": "ENABLED",
+          "estrategia_puja": "AUTO_FOR_SALES",
+          "external_id": "240839688795909",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "1121.04"
+          },
+          "max_dias_topados_7d_30d": 3,
+          "moneda": "MXN",
+          "nombre": "ASEM - Category Exact - MX",
+          "pedidos_30d": 0,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "84.82"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.4406",
+          "utilizacion_7d": "0.4837",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "0.00"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "11.52",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 148,
+          "config_observation_id": 117,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "26722751353851",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "558.00"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "ASEM - Auto Discovery - MX",
+          "pedidos_30d": 5,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "112.32"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.1656",
+          "utilizacion_7d": "0.1100",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "4843.19"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "15.55",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 149,
+          "config_observation_id": 62,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "183722893302577",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "MXN",
+            "valor": "489.86"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "MXN",
+          "nombre": "ASEM - Category Phrase - MX",
+          "pedidos_30d": 4,
+          "plataforma": "amazon_mx",
+          "presupuesto_diario": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "rol": "category_phrase",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "27.37",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.0816",
+          "utilizacion_7d": "0.0287",
+          "venta_30d": {
+            "moneda": "MXN",
+            "valor": "3150.86"
+          },
+          "ventanas_topadas_30d": 0
+        }
+      ],
+      "campanas_activas": 3,
+      "cobertura_config": "1.0000",
+      "gasto_30d": {
+        "moneda": "MXN",
+        "valor": "2168.90"
+      },
+      "grupo_id": 5,
+      "hasta": "2026-12-04",
+      "moneda": "MXN",
+      "monedas_observadas": [
+        "MXN"
+      ],
+      "nombre_base": "ASEM",
+      "pedidos_30d": 9,
+      "plataforma": "amazon_mx",
+      "presupuesto_total": {
+        "moneda": "MXN",
+        "valor": "397.14"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "27.37",
+      "target_vigente_min_pct": "27.37",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 3,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": "0.1820",
+      "venta_30d": {
+        "moneda": "MXN",
+        "valor": "7994.05"
+      },
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    },
+    {
+      "acos_maduro_pct": "51.85",
+      "activas_con_config": 2,
+      "cambios_manuales_pendientes": 0,
+      "cambios_manuales_presupuesto": 0,
+      "campanas": [
+        {
+          "acos_maduro_pct": "31.97",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 3915,
+          "config_observation_id": 184,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 30,
+          "dias_subutilizacion_7d": 7,
+          "dias_topados_30d": 0,
+          "dias_topados_7d": 0,
+          "estado": "ENABLED",
+          "estrategia_puja": "LEGACY_FOR_SALES",
+          "external_id": "140602818838686",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "USD",
+            "valor": "71.68"
+          },
+          "max_dias_topados_7d_30d": 0,
+          "moneda": "USD",
+          "nombre": "USPerNog - Auto Discovery - US",
+          "pedidos_30d": 2,
+          "plataforma": "amazon_us",
+          "presupuesto_diario": {
+            "moneda": "USD",
+            "valor": "15.00"
+          },
+          "rol": "auto_discovery",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "28.34",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": null,
+          "utilizacion_30d": "0.1593",
+          "utilizacion_7d": "0.0836",
+          "venta_30d": {
+            "moneda": "USD",
+            "valor": "224.20"
+          },
+          "ventanas_topadas_30d": 0
+        },
+        {
+          "acos_maduro_pct": "71.99",
+          "cambios_config_presupuesto": 0,
+          "cambios_manuales_pendientes": 0,
+          "cambios_manuales_presupuesto": 0,
+          "campana_id": 3919,
+          "config_observation_id": 213,
+          "config_observed_at": "2026-10-11T06:46:01.026555+00:00",
+          "dias_con_gasto_valido_30d": 30,
+          "dias_esperados_30d": 30,
+          "dias_medidos_7d": 7,
+          "dias_metrica_30d": 30,
+          "dias_subutilizacion_30d": 16,
+          "dias_subutilizacion_7d": 4,
+          "dias_topados_30d": 13,
+          "dias_topados_7d": 3,
+          "estado": "ENABLED",
+          "estrategia_puja": "AUTO_FOR_SALES",
+          "external_id": "251723662158466",
+          "fuera_de_amazon": null,
+          "gasto_30d": {
+            "moneda": "USD",
+            "valor": "159.38"
+          },
+          "max_dias_topados_7d_30d": 7,
+          "moneda": "USD",
+          "nombre": "USPerNog - Category Exact - US",
+          "pedidos_30d": 2,
+          "plataforma": "amazon_us",
+          "presupuesto_diario": {
+            "moneda": "USD",
+            "valor": "7.80"
+          },
+          "rol": "category_exact",
+          "target_grupo_congelado_pct": "20.00",
+          "target_procedencia": "margen_plataforma",
+          "target_vigente_pct": "28.34",
+          "ultima_observacion_metrica": "2026-12-13T08:15:22.804677+00:00",
+          "ultima_ventana_topada_30d": "2026-11-15",
+          "utilizacion_30d": "0.6811",
+          "utilizacion_7d": "0.7333",
+          "venta_30d": {
+            "moneda": "USD",
+            "valor": "221.40"
+          },
+          "ventanas_topadas_30d": 5
+        }
+      ],
+      "campanas_activas": 2,
+      "cobertura_config": "1.0000",
+      "gasto_30d": {
+        "moneda": "USD",
+        "valor": "231.06"
+      },
+      "grupo_id": 6,
+      "hasta": "2026-12-04",
+      "moneda": "USD",
+      "monedas_observadas": [
+        "USD"
+      ],
+      "nombre_base": "USPerNog",
+      "pedidos_30d": 4,
+      "plataforma": "amazon_us",
+      "presupuesto_total": {
+        "moneda": "USD",
+        "valor": "22.80"
+      },
+      "target_grupo_congelado_pct": "20.00",
+      "target_procedencias": [
+        "margen_plataforma"
+      ],
+      "target_vigente_max_pct": "28.34",
+      "target_vigente_min_pct": "28.34",
+      "tipo_producto": "kit_arras",
+      "topada": {
+        "dias": 5,
+        "pct": "0.90"
+      },
+      "total_campanas": 2,
+      "total_conocido": true,
+      "utilizacion_30d_ponderada": "0.3378",
+      "venta_30d": {
+        "moneda": "USD",
+        "valor": "445.60"
+      },
+      "ventana_madura": {
+        "desde": "2026-11-05",
+        "hasta": "2026-12-04"
+      }
+    }
+  ],
+  "hasta": "2026-12-04",
+  "topada": {
+    "dias": 5,
+    "pct": "0.90"
+  },
+  "ventana_madura": {
+    "desde": "2026-11-05",
+    "hasta": "2026-12-04"
+  }
+}

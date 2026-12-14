@@ -1,0 +1,92 @@
+{
+  "dia_perfil_y_zona_iana": {
+    "amazon_mx": {
+      "dia_perfil": "2026-12-13",
+      "moneda": "MXN",
+      "zona_iana": "America/Mexico_City"
+    },
+    "amazon_us": {
+      "dia_perfil": "2026-12-13",
+      "moneda": "USD",
+      "zona_iana": "America/Los_Angeles"
+    }
+  },
+  "frecuencia": null,
+  "frescura_medida": {
+    "ingestas_amazon_ads_30d": {
+      "amazon_ads_placements_v3": {
+        "antiguedad_segundos": 64588,
+        "corridas_30d": 30,
+        "corridas_ok_30d": 30,
+        "primera_en_30d_utc": "2026-11-14T07:10:02.742879+00:00",
+        "ultima_fin_utc": "2026-12-13T08:14:50.451452+00:00",
+        "ultima_inicio_utc": "2026-12-13T08:10:02.714708+00:00"
+      },
+      "amazon_ads_products_v3": {
+        "antiguedad_segundos": 64592,
+        "corridas_30d": 30,
+        "corridas_ok_30d": 30,
+        "primera_en_30d_utc": "2026-11-14T07:10:02.742879+00:00",
+        "ultima_fin_utc": "2026-12-13T08:14:46.355283+00:00",
+        "ultima_inicio_utc": "2026-12-13T08:10:02.714708+00:00"
+      },
+      "amazon_ads_reports_v3": {
+        "antiguedad_segundos": 64556,
+        "corridas_30d": 30,
+        "corridas_ok_30d": 30,
+        "primera_en_30d_utc": "2026-11-14T07:10:02.742879+00:00",
+        "ultima_fin_utc": "2026-12-13T08:15:22.804677+00:00",
+        "ultima_inicio_utc": "2026-12-13T08:10:02.714708+00:00"
+      },
+      "amazon_ads_structure_v2": {
+        "antiguedad_segundos": 69921,
+        "corridas_30d": 29,
+        "corridas_ok_30d": 29,
+        "primera_en_30d_utc": "2026-11-14T06:45:57.788405+00:00",
+        "ultima_fin_utc": "2026-12-13T06:45:57.690843+00:00",
+        "ultima_inicio_utc": "2026-12-13T06:45:57.683555+00:00"
+      }
+    },
+    "metricas_campana_sp": {
+      "amazon_mx": {
+        "antiguedad_segundos": 64556,
+        "horas_distintas_ultimos_7d": 7,
+        "max_metric_date": "2026-12-12",
+        "max_observed_at_utc": "2026-12-13T08:15:22.804677+00:00",
+        "observaciones_mismo_dia_utc": 0
+      },
+      "amazon_us": {
+        "antiguedad_segundos": 64556,
+        "horas_distintas_ultimos_7d": 7,
+        "max_metric_date": "2026-12-12",
+        "max_observed_at_utc": "2026-12-13T08:15:22.804677+00:00",
+        "observaciones_mismo_dia_utc": 0
+      }
+    }
+  },
+  "fuente": null,
+  "medido_el_utc": "2026-12-14T02:11:19.105867+00:00",
+  "moneda": {
+    "amazon_mx": "MXN",
+    "amazon_us": "USD"
+  },
+  "motivo": "No existe integracion AMS/Stream ni tabla de gasto intradia en Orbit; amazon_ads_reports_v3 corre 1 vez al dia sobre dias cerrados (observaciones_mismo_dia_utc=0 en amazon_mx y amazon_us). AUTO05-06 permanece bloqueado sin fabricar gasto desde metricas diarias.",
+  "otros_escritores": {
+    "campana_ajuste_registrados": [],
+    "dayparting_externo_verificable_en_bd": false,
+    "decision_kind_budget_total": 0,
+    "nota_escritores": "Ningun modulo interno escribe presupuestos automaticamente (TEMPORADA solo emite propuestas humanas; AUTO-04 escribe dynamicBidding y opera en shadow). Reglas externas de consola/dayparting no son visibles desde Postgres.",
+    "temporada_escribe_presupuesto": false,
+    "temporada_modo": {
+      "amazon_mx": "live",
+      "amazon_us": "live"
+    },
+    "ubicacion_evaluaciones_total": 731,
+    "ubicacion_modo": {
+      "amazon_mx": "shadow",
+      "amazon_us": "shadow"
+    }
+  },
+  "pacing_estado": "sin_fuente",
+  "tablas_intradia_detectadas": []
+}
