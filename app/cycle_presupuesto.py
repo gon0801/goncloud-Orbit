@@ -17,15 +17,15 @@ import socket
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 
-from app import apply, config_write, presupuesto_io
+from app import apply, apply_presupuestos, config_write, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
-from app.apply_estados import AccionCambio
 from app.cycle_target import _resuelve_target_ciclo
 from app.db import connect, tx_durable
 from app.optimizer import goals as g
@@ -36,7 +36,6 @@ from app.optimizer.presupuesto import (
     ModoPresupuesto,
     PoliticaPresupuesto,
     decide_redistribucion,
-    redondea_centavos,
 )
 from app.redaction import scrub
 
@@ -190,76 +189,20 @@ def modo_envelope_presupuesto(trabajo: TrabajoPresupuestoPendiente) -> str:
     return "live" if trabajo.requiere_cliente else "shadow"
 
 
-def _presupuesto_de_item(item: Mapping[str, Any]) -> Decimal | None:
-    b = item.get("budget")
-    crudo = b.get("budget") if isinstance(b, Mapping) else None
-    if crudo is None or isinstance(crudo, bool):
-        return None
-    try:
-        dec = Decimal(str(crudo))
-    except InvalidOperation:
-        return None
-    return redondea_centavos(dec) if dec.is_finite() and dec > 0 else None
-
-
-def _campaigns_de_respuesta(resp: Any) -> list[Any]:
-    """Extrae `campaigns` de `httpx.Response.json()`; JSON ilegible o forma invalida -> vacio."""
-    try:
-        cuerpo = resp.json()
-    except (ValueError, AttributeError):
-        return []
-    if not isinstance(cuerpo, Mapping):
-        return []
-    items = cuerpo.get("campaigns")
-    return items if isinstance(items, list) else []
+def _dsn_de_conn(conn: psycopg.Connection) -> str:
+    dsn = conn.info.dsn
+    if conn.info.password:
+        dsn = make_conninfo(dsn, password=conn.info.password)
+    return dsn
 
 
 def reconcilia_lotes_presupuesto(
     conn: psycopg.Connection, cliente: Any, platform: str, *, cycle_id_ejecutor: int, tick=None
 ) -> dict[str, int]:
     """Concilia por lectura (solo GET/list, cero PUT) intentos abiertos de presupuestos live."""
-    vacio = {"revisados": 0, "confirmados": 0, "reconciliados": 0, "inciertos": 0, "externos": 0}
-    if not presupuesto_io.esquema_presupuestos_disponible(conn):
-        return vacio
-    filas = conn.execute(
-        "SELECT a.id, d.id, e.external_id, d.old_value, d.new_value"
-        " FROM apply_attempt a JOIN decision d ON d.id = a.decision_id"
-        " JOIN presupuesto_lote l ON l.id = d.presupuesto_lote_id"
-        " JOIN ad_entity e ON e.id = d.ad_entity_id"
-        " WHERE a.finished_at IS NULL AND d.kind = 'budget'"
-        " AND l.modo_origen = 'live' AND l.platform = %s::platform ORDER BY a.id",
-        (platform,),
-    ).fetchall()
-    if not filas:
-        return vacio
-    if tick is not None:
-        tick()
-    resp = cliente.list_sellado(
-        "/sp/campaigns/list", {"campaignIdFilter": {"include": sorted({str(f[2]) for f in filas})}}
-    )
-    por_ext = {
-        str(it["campaignId"]): _presupuesto_de_item(it)
-        for it in _campaigns_de_respuesta(resp)
-        if isinstance(it, Mapping) and it.get("campaignId") is not None
-    }
-    cont = dict(vacio, revisados=len(filas))
-    mapa = {
-        AccionCambio.SELLAR_APLICADO: "confirmados",
-        AccionCambio.CONTAR_INTENTO: "reconciliados",
-        AccionCambio.SELLAR_TERMINAL: "externos",
-    }
-    for att_id, dec_id, ext_id, old_v, new_v in filas:
-        tr = presupuesto_io.reconcilia_intento_presupuesto(
-            conn,
-            decision_id=int(dec_id),
-            attempt_id=int(att_id),
-            presupuesto_vivo=por_ext.get(str(ext_id)),
-            antes=Decimal(old_v),
-            destino=Decimal(new_v),
-            cycle_id_ejecutor=cycle_id_ejecutor,
-        )
-        cont[mapa.get(tr.accion, "inciertos")] += 1
-    return cont
+    return apply_presupuestos.reconcilia_presupuestos(
+        conn, cliente, platform, tick=tick, cycle_id_ejecutor=cycle_id_ejecutor
+    ).como_dict()
 
 
 def construye_cliente_presupuesto(
@@ -342,6 +285,12 @@ def fase_reconcilia_presupuestos(
         except (AdsClientError, AdsConfigError) as exc:
             conn.rollback()
             notas["presupuesto_reconcilia_error"] = scrub(str(exc)) or type(exc).__name__
+            if apply_presupuestos.es_auth_error(exc):
+                notas["presupuesto_auth_bloqueado"] = True
+                if dueno is not None and callable(getattr(dueno, "close", None)):
+                    with contextlib.suppress(Exception):
+                        dueno.close()
+                return None, None, notas
     else:
         conn.commit()
     return cliente, dueno, notas
@@ -488,29 +437,28 @@ def tx3_presupuestos(
             )
         )
 
-    for auth_id, gid in contadores.presupuestos_auth_pendientes:
-        modo_g = presupuesto_io.modo_efectivo_presupuesto(settings, platform, gid)
-        politica = carga_politica_para_grupo(gid, settings)
-        if politica is None:
-            abstenciones += 1
-            _ev(gid, modo_g, "sin_limites_politica", det={"autorizacion_total_id": auth_id})
-            continue
-        try:
-            lid = presupuesto_io.crea_lote_cambio_total(
-                conn,
-                autorizacion_total_id=auth_id,
-                cycle_id=cycle_id,
-                config_version_id=config_version_id,
-                politica=politica,
-                decided_at=decided_at,
-            )
-            lotes_live.append(lid)
-            _ev(gid, "live", "cambio_total_creado", lid=lid, det={"autorizacion_total_id": auth_id})
-        except presupuesto_io.AutorizacionTotalError as exc:
-            abstenciones += 1
-            _ev(gid, modo_g, exc.motivo, det={"autorizacion_total_id": auth_id, "error": str(exc)})
+    grupos_auth: set[int] = set()
+    if contadores.presupuestos_auth_pendientes:
+        ev_auth: list[presupuesto_io.EvaluacionPresupuesto] = []
+        creados_ct = apply_presupuestos.procesa_autorizaciones_pendientes(
+            conn,
+            cycle_id=cycle_id,
+            config_version_id=config_version_id,
+            politica=None,
+            decided_at=decided_at,
+            platform=platform,
+            settings=settings,
+            politica_por_grupo=lambda g_id: carga_politica_para_grupo(g_id, settings),
+            grupos_bloqueados=grupos_auth,
+            evaluaciones_out=ev_auth,
+        )
+        lotes_live.extend(creados_ct)
+        evals.extend(ev_auth)
+        abstenciones += sum(1 for e in ev_auth if e.motivo != "cambio_total_creado")
 
     for item in contadores.presupuestos:
+        if item.grupo_id in grupos_auth:
+            continue
         res = item.resultado
         if isinstance(res, LotePresupuesto):
             try:
@@ -593,10 +541,16 @@ def fase_apply_presupuestos(
     lotes_live_nuevos: tuple[int, ...],
     ahora: dt.datetime,
     grupo_id: int | None = None,
+    dsn: str | None = None,
+    auth_bloqueado: bool = False,
 ) -> tuple[dict[str, Any], bool]:
     """Compuerta de apply presupuestario gobernada solo por `ads_presupuesto_*`."""
+    from app import presupuesto_reversa as p_rev
+
     if not presupuesto_io.esquema_presupuestos_disponible(conn):
         return {}, False
+    if auth_bloqueado:
+        return {"presupuesto_auth_bloqueado": True}, True
     settings_actual = presupuesto_io._settings_vigentes_db(conn)
     trabajo = trabajo_pendiente_presupuesto(
         conn, platform, settings_actual, ahora=ahora, grupo_id=grupo_id
@@ -620,14 +574,20 @@ def fase_apply_presupuestos(
         )
         if error is not None:
             return {"presupuesto_error": error}, True
+    dsn_ef = dsn if dsn is not None else _dsn_de_conn(conn)
     try:
+        reversas_ids = p_rev.reversas_pendientes_o_en_curso(
+            conn, platform, trabajo.reversas_autorizadas_pendientes, grupo_id=grupo_id
+        )
         notas: dict[str, Any] = {
             "cliente_disponible": cliente is not None,
             "lotes_live_nuevos": list(lotes_live_nuevos),
             "lotes_abiertos": list(trabajo.lotes_abiertos),
-            "reversas_pendientes": list(trabajo.reversas_autorizadas_pendientes),
+            "reversas_pendientes": list(reversas_ids),
         }
-        if cliente is not None and trabajo.lotes_abiertos:
+        if cliente is None:
+            return notas, False
+        if trabajo.lotes_abiertos:
             try:
                 with conn.transaction():
                     notas["reconciliacion"] = reconcilia_lotes_presupuesto(
@@ -636,6 +596,47 @@ def fase_apply_presupuestos(
                 conn.commit()
             except (AdsClientError, AdsConfigError) as exc:
                 notas["presupuesto_reconcilia_error"] = scrub(str(exc)) or type(exc).__name__
+                if apply_presupuestos.es_auth_error(exc):
+                    notas["presupuesto_auth_bloqueado"] = True
+                    return notas, True
+                return notas, False
+        if dsn_ef and reversas_ids:
+            res_revs, err_rev, auth_err = p_rev.ejecuta_reversas_pendientes(
+                conn,
+                reversa_ids=reversas_ids,
+                dsn=dsn_ef,
+                cliente=cliente,
+                tick=guard,
+                cycle_id=cycle_id,
+                ahora=ahora,
+            )
+            if res_revs:
+                notas["reversas"] = res_revs
+            if err_rev is not None:
+                notas["presupuesto_reversa_error"] = err_rev
+                if auth_err:
+                    notas["presupuesto_auth_bloqueado"] = True
+                    return notas, True
+        if dsn_ef:
+            try:
+                res_ap = apply_presupuestos.aplica_presupuestos(
+                    conn,
+                    dsn=dsn_ef,
+                    cliente=cliente,
+                    platform=platform,
+                    cycle_id=cycle_id,
+                    settings=settings_actual,
+                    tick=guard,
+                    ahora=ahora,
+                    grupo_id=grupo_id,
+                )
+                if res_ap.lotes_procesados or res_ap.candidatas or res_ap.aplicadas:
+                    notas["aplicacion"] = res_ap.como_dict()
+            except (AdsClientError, AdsConfigError) as exc:
+                notas["presupuesto_error"] = scrub(str(exc)) or type(exc).__name__
+                if apply_presupuestos.es_auth_error(exc):
+                    notas["presupuesto_auth_bloqueado"] = True
+                    return notas, True
         return notas, False
     finally:
         if dueno_local is not None and callable(getattr(dueno_local, "close", None)):

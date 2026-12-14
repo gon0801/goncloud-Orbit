@@ -148,6 +148,45 @@ function regresar(form) {
     });
 }
 
+function revertirLote(form) {
+  var estado = form.querySelector("[data-estado]");
+  if (form.elements.confirmacion.value !== "REVERTIR LOTE") {
+    estado.textContent = "Escribe REVERTIR LOTE para confirmar.";
+    return;
+  }
+  if (form.dataset.enviando) {
+    return;
+  }
+  form.dataset.enviando = "1";
+  var boton = form.querySelector('button[type="submit"]');
+  boton.disabled = true;
+  estado.textContent = "Enviando…";
+  Orbit.postJson(
+    "/api/ads-optimizer/presupuesto-lote/" + form.dataset.loteId + "/revertir",
+    {
+      actor: form.elements.actor.value,
+      confirmacion: form.elements.confirmacion.value,
+    },
+    form.elements.token.value
+  )
+    .then(function (r) {
+      if (r.ok) {
+        estado.textContent =
+          "Reversa autorizada (#" + r.data.reversa_autorizacion_id + ").";
+      } else {
+        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
+        boton.disabled = false;
+      }
+    })
+    .catch(function () {
+      estado.textContent = "Error de red al autorizar la reversa.";
+      boton.disabled = false;
+    })
+    .finally(function () {
+      delete form.dataset.enviando;
+    });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("button[data-ajuste-clase]").forEach(function (boton) {
     boton.addEventListener("click", function () {
@@ -193,6 +232,18 @@ document.addEventListener("DOMContentLoaded", function () {
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
       regresar(form);
+    });
+  });
+  document.querySelectorAll("button[data-revertir-lote]").forEach(function (boton) {
+    boton.addEventListener("click", function () {
+      var form = document.getElementById("revertir-lote-" + boton.dataset.revertirLote);
+      if (form) form.hidden = !form.hidden;
+    });
+  });
+  document.querySelectorAll("form[data-revertir-lote-form]").forEach(function (form) {
+    form.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      revertirLote(form);
     });
   });
 });

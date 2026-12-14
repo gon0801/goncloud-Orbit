@@ -86,6 +86,25 @@ class SinPerfilAjuste(Exception):
     """Sin perfil ACEPTADO para la plataforma al aplicar un ajuste (503)."""
 
 
+GO_REVERTIR_LOTE = "REVERTIR LOTE"
+
+
+class ConfirmacionReversaInvalida(Exception):
+    """El literal de confirmacion de reversa de lote no coincide con REVERTIR LOTE (422)."""
+
+
+class ReversaLoteInexistente(Exception):
+    """El lote de presupuesto pedido para revertir no existe (404)."""
+
+
+class ReversaLoteInvalida(Exception):
+    """El lote no es revertible (p. ej. shadow o ya es una reversa) (409)."""
+
+
+class ReversaLoteYaAutorizada(Exception):
+    """Ya existe una autorizacion admin de reversa para este lote (409)."""
+
+
 _SQL_DECISION_POR_ID = """
 SELECT d.id, d.cycle_id, d.ad_entity_id, d.old_value, d.new_value,
        d.value_currency, d.inputs, oc.platform::text

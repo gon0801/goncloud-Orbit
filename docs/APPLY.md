@@ -1187,6 +1187,56 @@ y regreso reales en MX y US, 14 dias de practica con
 `python -m tools.auto04_verifica replay` en cero discrepancias y los caps
 sembrados con aprobacion de David.
 
+### 9.5 Presupuestos automaticos (AUTO-05)
+
+La redistribucion de presupuesto diario y los cambios autorizados del total corren
+en `app/apply_presupuestos.py` y `app/presupuesto_reversa.py`, compartiendo el
+nucleo de mutacion `PUT /sp/campaigns` (`envia_put_presupuesto`) y el candado
+`campana:<campana_id>:presupuesto_diario` de `app/apply_ajustes.py`.
+
+- **Modos independientes de bids:** solo `ads_presupuesto_<plataforma>` y
+  `ads_presupuesto_grupo_<grupo_id>` gobiernan presupuestos (el nivel mas
+  restrictivo manda). `ads_optimizer_mode` en `off` o `shadow` no impide crear ni
+  aplicar lotes presupuestarios `live`, reconciliar intentos abiertos ni ejecutar
+  reversas autorizadas (`cliente_presupuesto` vive separado del `aplicador` de
+  bids).
+- **Precedencia de `cambio_total`:** al abrir la fase presupuestaria,
+  `procesa_autorizaciones_pendientes` lee `presupuesto_autorizacion_total` vigentes
+  sin lote `live` ordenadas por `id` y ejecuta `crea_lote_cambio_total` antes de
+  `redistribucion`. Si crea el lote o falla por base/revision/lote abierto, ese
+  grupo queda fuera de `redistribucion` en esa fase. El vencimiento frena nuevos
+  PUT (`autorizacion_vencida`), pero nunca frena reconciliacion ni reversa.
+- **Validacion conjunta y orden externo:** antes del primer PUT de un lote, una
+  lectura conjunta por `/sp/campaigns/list` valida presupuesto, moneda, grupo,
+  plataforma, estado `ENABLED`, propiedad del campo y orden posterior unificado. Si
+  cualquier campana (incluida la receptora) fue alterada, el lote entero hace cero
+  PUT y queda `invalidado`. Las reducciones (donantes) siempre se aplican y
+  confirman antes que los aumentos (receptoras).
+- **Candado durante HTTP y revalidacion:** cada decision corre en conexion dedicada
+  `autocommit=False`, retiene el candado `campana:<id>:presupuesto_diario` desde la
+  revalidacion de modo/orden posterior/lectura individual hasta el commit del sello
+  final, y commitea `apply_attempt` antes de enviar el PUT. Si el modo cambia a
+  `off` o `shadow` entre donante y receptora, no nace otro intento ni PUT.
+- **Orden posterior unificado:** compara `campana_ajuste(clase='presupuesto')` que
+  cambie presupuesto (`creado_el`, prioridad 1) y `decision(kind='budget')` de
+  lotes `live` pendientes o confirmadas (`decided_at`, prioridad 0) por
+  `(timestamp_utc, prioridad, id)`. Manual gana en empate exacto; ubicacion,
+  `shadow` y otras campanas no invalidan.
+- **Fallos, reconciliacion y 401/403:** un timeout/5xx/429 o readback ambiguo deja
+  el intento abierto (`incierto`) y detiene el lote; `reconcilia_presupuestos` solo
+  lee (cero PUT) y confirma destino, marca `ok:no_aplicado` o registra
+  `cambio_externo` via `apply_estados.decidir`. Un 401/403 sella `fallo:auth_*`,
+  consume evidencia y nunca reanima el lote al recuperar acceso (`rechazado`
+  terminal sin efectos; `compensacion_pendiente` con efectos previos).
+- **Reversa separada admin/motor:** `POST /api/ads-optimizer/presupuesto-lote/{lote_id}/revertir`
+  exige token, actor y `REVERTIR LOTE` y solo inserta
+  `presupuesto_reversa_autorizacion` como `app_admin` (sin DSN de motor ni cliente
+  Amazon). El ciclo (`app_decide`) ejecuta `revierte_lote` creando o reutilizando
+  su unico lote `tipo='reversa'` enlazado 1:1, reduciendo todas las receptoras
+  antes de restaurar donantes, exigiendo que el total proyectado nunca supere
+  `original.total_antes` ni el limite vigente y respetando ordenes posteriores.
+  Ejecuta en `live` y en `off` (sin abrir politica nueva) y nunca en `shadow`.
+
 ## 10. Superficies: auth de escritura, veto, Telegram, goals (sellados 18-20, 26)
 
 ### 10.1 AUTH de escritura (sellado 18)

@@ -1383,3 +1383,198 @@ def test_presupuesto_ciclo_y_bids_resuelven_mismo_target_margen_plataforma(monke
         assert targets_capturados[0] == Decimal("0.2000")
         assert targets_capturados[1] == targets_capturados[0]
         assert targets_capturados[2] == targets_capturados[0]
+
+
+@_skip_db
+def test_atender_plataforma_live_simulado_extremo_a_extremo_y_perf(monkeypatch):
+    """AUTO05-05: atender_plataforma real con transporte simulado live completo + cota perf."""
+    from app.presupuesto_io import estado_lotes
+
+    with db_desde_template("orbit_cy_e2e_live") as (conn, _dsn):
+        env = _siembra_entorno_ciclo(
+            conn, bids_mode="off", presup_plat_mode="shadow", presup_grupo_mode="shadow"
+        )
+        _parcha_politica(monkeypatch, env)
+
+        remoto = {"cy-don": Decimal("200.03"), "cy-rec": Decimal("100.05")}
+        puts_log: list[tuple[str, Decimal]] = []
+        lists_log: list[list[str]] = []
+
+        class _ClienteE2E:
+            def list_sellado(self, path: str, payload: dict) -> httpx.Response:
+                ids = [str(x) for x in (payload.get("campaignIdFilter") or {}).get("include") or []]
+                lists_log.append(ids)
+                campanas = [
+                    {
+                        "campaignId": ext,
+                        "state": "ENABLED",
+                        "budget": {"budget": float(remoto[ext]), "budgetType": "DAILY"},
+                        "dynamicBidding": {"strategy": "LEGACY_FOR_SALES"},
+                    }
+                    for ext in ids
+                    if ext in remoto
+                ]
+                return httpx.Response(200, json={"campaigns": campanas})
+
+            def ajustar_campana(self, externa: str, cuerpo: dict) -> httpx.Response:
+                nuevo = Decimal(str(cuerpo["budget"]["budget"])).quantize(Decimal("0.01"))
+                puts_log.append((str(externa), nuevo))
+                remoto[str(externa)] = nuevo
+                return httpx.Response(207, json={"campaigns": [{"code": "200"}]})
+
+            def close(self) -> None:
+                pass
+
+        cliente_e2e = _ClienteE2E()
+
+        def _factory_e2e(c, *, platform, cycle_id_ejecutor, owner, job_key, tick):
+            ap = Aplicador(
+                c,
+                platform=platform,
+                cycle_id_ejecutor=cycle_id_ejecutor,
+                owner=owner,
+                job_key=job_key,
+                tick=tick,
+                transport=httpx.MockTransport(lambda req: httpx.Response(200, json={})),
+            )
+            ap._cliente = lambda: cliente_e2e  # type: ignore[method-assign]
+            return ap
+
+        # 1) Shadow: cero PUT, cero llamadas HTTP.
+        at_sh = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:e2e-sh",
+            ahora=_ANCLA,
+            solo_presupuestos=True,
+            aplicador_factory=_factory_e2e,
+        )
+        assert at_sh.ciclo is not None
+        assert puts_log == []
+        assert lists_log == []
+
+        # 2) Shadow -> Live: crea lote live, aplica donante primero y luego receptora (2 PUT).
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('e2e-live', %s::jsonb)",
+            (
+                json.dumps(
+                    {
+                        "ads_optimizer_mode": "off",
+                        "ads_target_acos_amazon_mx": "27.37",
+                        "ads_presupuesto_amazon_mx": "live",
+                        f"ads_presupuesto_grupo_{env['grupo_id']}": "live",
+                    }
+                ),
+            ),
+        )
+        conn.commit()
+        at_lv = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:e2e-lv",
+            ahora=_ANCLA + dt.timedelta(minutes=5),
+            solo_presupuestos=True,
+            aplicador_factory=_factory_e2e,
+        )
+        assert at_lv.ciclo is not None
+        assert [ext for ext, _ in puts_log] == ["cy-don", "cy-rec"]
+        assert remoto["cy-don"] + remoto["cy-rec"] == Decimal("300.08")
+        # Perf: <= 1 PUT por campana modificada y readback acotado (1 conjunta + 2*(pre+post) = 5).
+        assert len(puts_log) == 2
+        assert len(lists_log) <= 5
+        lote_live = next(
+            e for e in estado_lotes(conn, plataforma="amazon_mx") if e.modo_origen == "live"
+        )
+        assert lote_live.estado == "confirmado"
+
+        # 3) Re-ejecutar con misma evidencia -> 0 PUT, 0 list.
+        puts_prev, lists_prev = len(puts_log), len(lists_log)
+        at_rep = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:e2e-rep",
+            ahora=_ANCLA + dt.timedelta(minutes=10),
+            solo_presupuestos=True,
+            aplicador_factory=_factory_e2e,
+        )
+        assert at_rep.ciclo is not None
+        assert len(puts_log) == puts_prev
+        assert len(lists_log) == lists_prev
+
+        # 4) Autorizacion de reversa + modo off -> revierte (receptora -> donante), 0 politica.
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('e2e-off', %s::jsonb)",
+            (json.dumps({"ads_optimizer_mode": "off"}),),
+        )
+        conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE')",
+            (lote_live.lote_id,),
+        )
+        conn.commit()
+        at_rev = cycle.atender_plataforma(
+            conn,
+            "amazon_mx",
+            owner="test:e2e-rev",
+            ahora=_ANCLA + dt.timedelta(minutes=15),
+            forzar=True,
+            solo_presupuestos=True,
+            grupo_presupuesto_id=env["grupo_id"],
+            aplicador_factory=_factory_e2e,
+        )
+        assert at_rev.ciclo is not None
+        assert [ext for ext, _ in puts_log[2:]] == ["cy-rec", "cy-don"]
+        assert remoto == {"cy-don": Decimal("200.03"), "cy-rec": Decimal("100.05")}
+        assert {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}[
+            lote_live.lote_id
+        ] == "revertido"
+
+        # 5) Ruta real GET /donde-poner-el-dinero entrega lotes_presupuesto y form CSP-safe.
+        from fastapi.testclient import TestClient
+
+        from app.main import app as fastapi_app
+
+        monkeypatch.setenv("ORBIT_DSN_READ", _dsn)
+        resp_ui = TestClient(fastapi_app).get("/donde-poner-el-dinero?plataforma=amazon_mx")
+        assert resp_ui.status_code == 200
+        assert "Lotes de presupuesto" in resp_ui.text
+        assert f"#{lote_live.lote_id}" in resp_ui.text
+        assert "onclick=" not in resp_ui.text
+
+        # Lote live confirmado sin reversa autorizada muestra Revertir lote en la ruta real.
+        c_ui = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        l_btn = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('e2e-ui-btn', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-ui-btn', 300.08, 300.08) RETURNING id",
+            (c_ui, env["cv"], env["grupo_id"]),
+        ).fetchone()[0]
+        d_ui = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 200.03, 190.03, 'MXN', '{}'::jsonb, %s)"
+            " RETURNING id",
+            (c_ui, env["donante"], _ANCLA, env["cv"], _OBS_MET, _W_INI, _W_FIN, l_btn),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok, platform_ack)"
+            " VALUES (%s, now(), true, '{\"ok\": true}'::jsonb)",
+            (d_ui,),
+        )
+        conn.commit()
+        resp_btn = TestClient(fastapi_app).get("/donde-poner-el-dinero?plataforma=amazon_mx")
+        assert resp_btn.status_code == 200
+        assert f'data-revertir-lote="{l_btn}"' in resp_btn.text
+        assert "REVERTIR LOTE" in resp_btn.text
+
+        # La API de dashboard tambien entrega lotes_presupuesto y funciona sin esquema 0112.
+        resp_api = TestClient(fastapi_app).get(
+            "/api/dashboard/donde-poner-el-dinero?plataforma=amazon_mx"
+        )
+        assert resp_api.status_code == 200
+        lotes_api = resp_api.json()["lotes_presupuesto"]
+        assert any(it["lote_id"] == l_btn and it["reversa_autorizada"] is False for it in lotes_api)

@@ -116,6 +116,8 @@ def _lee(
             # AUTO-04: sin migracion 0104 no hay sugerencias de ubicacion.
             [(False,)],
             notas,
+            # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
+            [(False,)],
         ]
     )
     pantalla = lee_dinero(conn, plataforma=plataforma, dias=dias, hasta=hasta)

@@ -2847,3 +2847,196 @@ def test_ubicacion_manual_falla_cerrado_en_segunda_lectura_y_recuperacion(monkey
         )
         assert (reg.ajuste_id, reg.confirmada, len(puts)) == (hijo_id, True, 2)
         assert conn.execute("SELECT count(*) FROM campana_ajuste").fetchone()[0] == 2
+
+
+@_skip_db
+def test_orden_posterior_budget_live_invalida_ajuste_manual_y_shadow_no(monkeypatch):
+    """AUTO05-05: decision(kind='budget') posterior de lote live invalida ajuste manual;
+    un lote shadow o ajuste de ubicacion no invalidan."""
+    from tests.helpers.pg import db_desde_template
+
+    with db_desde_template("orbit_aj_ord_auto") as (conn, _dsn):
+        camp, cfg_id = _siembra(conn)
+        _creds_fake(monkeypatch)
+        # Creamos grupo y estructura minima para lotes budget.
+        conn.execute(
+            "INSERT INTO fabrica_lote (lote, platform, tipo_producto, nombre_base, go_literal,"
+            " huella, plan, modo_goal, estado)"
+            " VALUES ('l-ord', 'amazon_mx', 'collar', 'O', 'CREAR', 'h-ord',"
+            " '{}'::jsonb, 'shadow', 'applied')"
+        )
+        gid = conn.execute(
+            "INSERT INTO campana_grupo (platform, tipo_producto, nombre_base, lote,"
+            " target_acos_pct, target_derivado_pct, fraccion, target_procedencia, go_literal)"
+            " VALUES ('amazon_mx', 'collar', 'O', 'l-ord', 25, 25, 0.50, 'margen_plataforma',"
+            " 'CREAR') RETURNING id"
+        ).fetchone()[0]
+        ag_id = conn.execute(
+            "INSERT INTO ad_entity (platform, kind, external_id, parent_id)"
+            " VALUES ('amazon_mx', 'ad_group', 'ag-ord', %s) RETURNING id",
+            (camp,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO campana_grupo_rol (grupo_id, rol, ad_entity_id, ad_group_ad_entity_id)"
+            " VALUES (%s, 'auto_discovery', %s, %s)",
+            (gid, camp, ag_id),
+        )
+        cv = conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('ord-cv', '{}'::jsonb)"
+            " RETURNING id"
+        ).fetchone()[0]
+        cyc = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+
+        t0 = dt.datetime(2026, 12, 13, 10, 0, tzinfo=dt.UTC)
+        plan = _plan(conn, camp, CambiarPresupuesto(presupuesto_diario=Decimal("120")))
+        # Insertamos ajuste manual pendiente en t0.
+        aj_id = conn.execute(
+            "INSERT INTO campana_ajuste (campana_id, platform, clase, antes_config_id, despues,"
+            " huella, actor, go_literal, creado_el)"
+            " VALUES (%s, 'amazon_mx', 'presupuesto', %s, %s::jsonb, %s, 'dueno',"
+            " 'APLICAR AJUSTE', %s) RETURNING id",
+            (camp, cfg_id, json.dumps(plan.despues.como_json()), plan.huella(), t0),
+        ).fetchone()[0]
+        # Lote SHADOW posterior (t0 + 5m) NO invalida el ajuste manual.
+        l_sh = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-ord-sh', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'shadow',"
+            " 'ev-sh', 100.00, 100.00) RETURNING id",
+            (cyc, cv, gid),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, '2026-11-04', '2026-12-03', 100.00, 90.00,"
+            " 'MXN', '{}'::jsonb, %s)",
+            (cyc, camp, t0 + dt.timedelta(minutes=5), cv, t0, l_sh),
+        )
+        conn.commit()
+        assert (
+            apply_ajustes._superada(
+                conn,
+                aj_id,
+                campana_id=camp,
+                clase="presupuesto",
+                ajuste=plan.ajuste,
+                incluir_pendientes=True,
+            )
+            is False
+        )
+
+        # Lote LIVE posterior (t0 + 10m) pendiente SI invalida el ajuste manual (cero PUT).
+        l_lv = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-ord-lv', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-lv', 100.00, 100.00) RETURNING id",
+            (cyc, cv, gid),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, '2026-11-04', '2026-12-03', 100.00, 90.00,"
+            " 'MXN', '{}'::jsonb, %s)",
+            (cyc, camp, t0 + dt.timedelta(minutes=10), cv, t0, l_lv),
+        )
+        conn.commit()
+        assert (
+            apply_ajustes._superada(
+                conn,
+                aj_id,
+                campana_id=camp,
+                clase="presupuesto",
+                ajuste=plan.ajuste,
+                incluir_pendientes=True,
+            )
+            is True
+        )
+
+
+@_skip_db
+def test_empate_timestamp_orden_posterior_manual_gana_a_automatico():
+    """AUTO05-05: en empate exacto (creado_el == decided_at), manual (prioridad 1) gana."""
+    from app import apply_presupuestos
+    from tests.helpers.pg import db_desde_template
+
+    with db_desde_template("orbit_aj_empate") as (conn, _dsn):
+        camp, cfg_id = _siembra(conn)
+        conn.execute(
+            "INSERT INTO fabrica_lote (lote, platform, tipo_producto, nombre_base, go_literal,"
+            " huella, plan, modo_goal, estado)"
+            " VALUES ('l-emp', 'amazon_mx', 'collar', 'E', 'CREAR', 'h-emp',"
+            " '{}'::jsonb, 'shadow', 'applied')"
+        )
+        gid = conn.execute(
+            "INSERT INTO campana_grupo (platform, tipo_producto, nombre_base, lote,"
+            " target_acos_pct, target_derivado_pct, fraccion, target_procedencia, go_literal)"
+            " VALUES ('amazon_mx', 'collar', 'E', 'l-emp', 25, 25, 0.50, 'margen_plataforma',"
+            " 'CREAR') RETURNING id"
+        ).fetchone()[0]
+        ag_id = conn.execute(
+            "INSERT INTO ad_entity (platform, kind, external_id, parent_id)"
+            " VALUES ('amazon_mx', 'ad_group', 'ag-emp', %s) RETURNING id",
+            (camp,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO campana_grupo_rol (grupo_id, rol, ad_entity_id, ad_group_ad_entity_id)"
+            " VALUES (%s, 'auto_discovery', %s, %s)",
+            (gid, camp, ag_id),
+        )
+        cv = conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('emp-cv', '{}'::jsonb)"
+            " RETURNING id"
+        ).fetchone()[0]
+        cyc = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        t_eq = dt.datetime(2026, 12, 13, 11, 0, tzinfo=dt.UTC)
+        plan = _plan(conn, camp, CambiarPresupuesto(presupuesto_diario=Decimal("120")))
+        aj_id = conn.execute(
+            "INSERT INTO campana_ajuste (campana_id, platform, clase, antes_config_id, despues,"
+            " huella, actor, go_literal, creado_el)"
+            " VALUES (%s, 'amazon_mx', 'presupuesto', %s, %s::jsonb, %s, 'dueno',"
+            " 'APLICAR AJUSTE', %s) RETURNING id",
+            (camp, cfg_id, json.dumps(plan.despues.como_json()), plan.huella(), t_eq),
+        ).fetchone()[0]
+        l_lv = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-emp-lv', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-emp', 100.00, 100.00) RETURNING id",
+            (cyc, cv, gid),
+        ).fetchone()[0]
+        dec_id = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, '2026-11-04', '2026-12-03', 100.00, 90.00,"
+            " 'MXN', '{}'::jsonb, %s) RETURNING id",
+            (cyc, camp, t_eq, cv, t_eq, l_lv),
+        ).fetchone()[0]
+        conn.commit()
+
+        # Manual NO es invalidado por la automatica en el mismo instante.
+        assert (
+            apply_ajustes._superada(
+                conn,
+                aj_id,
+                campana_id=camp,
+                clase="presupuesto",
+                ajuste=plan.ajuste,
+                incluir_pendientes=True,
+            )
+            is False
+        )
+        # Automatica SI es invalidada por el manual en el mismo instante.
+        assert (
+            apply_presupuestos.hay_orden_posterior_presupuesto(
+                conn, campana_id=camp, decision_id=dec_id, decided_at=t_eq
+            )
+            is True
+        )
