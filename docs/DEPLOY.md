@@ -436,10 +436,17 @@ Corrida diaria (desde 2026-12-14): cron del usuario `gon`, **fuera** del bloque
 día.
 
 `desplegar.sh` solo instala `refresh_estimacion.sh`, así que un cambio a
-`tools/refresh_listings.sh` se copia a mano y se comprueba que quedó igual:
+`tools/refresh_listings.sh` se copia a mano (guardando la copia anterior), con
+permiso de ejecución porque el cron la llama directo, y se comprueba que quedó
+igual:
 
 ```bash
-git show HEAD:tools/refresh_listings.sh | ssh goncloud 'cmp - /mnt/data/appdata/orbit/refresh_listings.sh && echo igual'
+D=/mnt/data/appdata/orbit
+ssh goncloud "cp -a $D/refresh_listings.sh $D/refresh_listings.sh.anterior"
+git show HEAD:tools/refresh_listings.sh | ssh goncloud "cat > /tmp/refresh_listings.sh && install -m 0755 /tmp/refresh_listings.sh $D/refresh_listings.sh && rm /tmp/refresh_listings.sh"
+git show HEAD:tools/refresh_listings.sh | ssh goncloud "cmp - $D/refresh_listings.sh && test -x $D/refresh_listings.sh && echo igual"
+# reversa
+ssh goncloud "install -m 0755 $D/refresh_listings.sh.anterior $D/refresh_listings.sh"
 ```
 
 Sin la corrida diaria el mapa se congela: del 2026-09-02 al 2026-12-13 Orbit
