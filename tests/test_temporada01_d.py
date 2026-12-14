@@ -1394,7 +1394,7 @@ def test_temporada01_ola1_frontera_hoja_reactivacion_y_revalida_utc(db_template,
         evidencias,
         evidencia_grupos={},
         modo_economica_fn=lambda *_c: "live",
-        pause_propio_fn=lambda _c, _e: False,
+        detecta_reactivacion_fn=lambda _c, _e: False,
     )
     assert evidencias, "la pausa economica debe registrar su evidencia"
     assert evidencias[-1]["exceso_minimo"] == str(motor_bid.EXCESO_MINIMO["MXN"] * 2), (

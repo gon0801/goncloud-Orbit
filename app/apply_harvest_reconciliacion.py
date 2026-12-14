@@ -113,27 +113,6 @@ SELECT id, ad_entity_id, decision_id
  ORDER BY id
 """
 
-_SQL_PAUSE_PROPIO = """
-SELECT EXISTS (
-    SELECT 1
-      FROM decision_application da
-      JOIN decision d ON d.id = da.decision_id
-     WHERE d.ad_entity_id = %s AND d.kind = 'pause' AND da.verify_ok IS TRUE
-       AND NOT EXISTS (
-           SELECT 1
-             FROM decision r
-            WHERE r.kind = 'resume' AND r.inputs->>'motor' = 'temporada'
-              AND (r.inputs->>'pausa_decision_id')::bigint = d.id
-              AND EXISTS (SELECT 1 FROM apply_attempt a
-                           WHERE a.decision_id = d.id
-                             AND a.tipo = 'reversa' AND a.resultado = 'ok'))
-)
-"""
-
-_SQL_INSERT_REACTIVACION = """
-INSERT INTO reactivacion_manual (ad_entity_id) VALUES (%s) ON CONFLICT DO NOTHING
-"""
-
 _SQL_CACHE_ESTADO = """
 UPDATE ad_entity_state SET status = %s, synced_at = now() WHERE ad_entity_id = %s
 """
@@ -279,12 +258,12 @@ def _reconcilia_pauses(conn: psycopg.Connection, aplicador, platform: str) -> tu
     clave entity_cut bloqueada para siempre. LIST FRESCO de estado decide
     (probe 2.5: el GET directo esta retirado; wire UPPER): PAUSED (Amazon SI
     proceso) → confirmar/applied; ENABLED (no proceso, o el dueno re-activo)
-    → failed y, con pause propio verificado, INSERT reactivacion_manual
-    (gracia 7d, sellado 17). Lectura ilegible/ambigua → se salta al ciclo
-    siguiente (la fila sin sello ES el rastro). AUTO-03 I.4: la pausa de un
+    → failed y, con una pausa propia verificada aun sin detectar, INSERT
+    reactivacion_manual (gracia 7d, sellado 17). Lectura ilegible/ambigua →
+    se salta al ciclo siguiente (la fila sin sello ES el rastro). AUTO-03 I.4: la pausa de un
     product_ad la reconcilia app/apply_producto.py por la intencion de retiro
     de su decision, sin otro PUT ni otra cuota."""
-    from app import apply_cola, apply_producto
+    from app import apply_cola, apply_producto, apply_revalidacion
 
     confirmadas = fallidas = 0
     cliente = None
@@ -322,10 +301,9 @@ def _reconcilia_pauses(conn: psycopg.Connection, aplicador, platform: str) -> tu
         if estado == apply.ESTADO_WIRE_ENABLED:
             with tx_durable(conn):
                 _ejecucion._sella_pendientes(conn, decision_id, "fallo:reconciliado_enabled")
-                if conn.execute(_SQL_PAUSE_PROPIO, (entidad,)).fetchone()[0]:
-                    # Pause propio verificado + ENABLED vivo: el dueno
-                    # re-activo a mano (sellado 17) — gracia de 7d.
-                    conn.execute(_SQL_INSERT_REACTIVACION, (entidad,))
+                # Pausa propia sin detectar + ENABLED vivo: el dueno la
+                # re-activo a mano (sellado 17), gracia de 7d.
+                apply_revalidacion.detecta_reactivacion(conn, entidad)
                 _ejecucion._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue

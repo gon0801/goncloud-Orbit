@@ -138,6 +138,9 @@ SQL96 = (
     / "migrations"
     / "0096_arreglos05_regreso_destino_efectivo.sql"
 ).read_text(encoding="utf-8")
+SQL113 = (
+    Path(__file__).resolve().parents[1] / "migrations" / "0113_auto06_reactivacion_eventos.sql"
+).read_text(encoding="utf-8")
 
 FAKE_CLIENT_ID = "fake-client-id-123"
 FAKE_CLIENT_SECRET = "fake-client-secret-XYZ"
@@ -246,6 +249,7 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL96)  # 0096 (ARREGLOS 05 B): historial del regreso del dueno
         conn.execute(SQL99)  # 0099: motivo tope_ciclo del CHECK
         conn.execute(SQL105)  # 0105 (P03): pausa economica v2 + espera reciente
+        conn.execute(SQL113)  # 0113 (AUTO-06): una deteccion por evento
         conn.execute(SQL51)  # ARREGLOS 01 J: acta de listado por plataforma
         yield conn, conectar_extra
     finally:

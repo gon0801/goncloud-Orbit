@@ -160,6 +160,10 @@ SQL96 = (
     / "migrations"
     / "0096_arreglos05_regreso_destino_efectivo.sql"
 ).read_text(encoding="utf-8")
+# AUTO-06 (0113): una fila de reactivacion_manual por deteccion.
+SQL113 = (
+    Path(__file__).resolve().parents[1] / "migrations" / "0113_auto06_reactivacion_eventos.sql"
+).read_text(encoding="utf-8")
 
 FAKE_CLIENT_ID = "fake-client-id-123"
 FAKE_CLIENT_SECRET = "fake-client-secret-XYZ"
@@ -238,6 +242,7 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL94)  # 0094 (ARREGLOS 05 A): sello de TX3 y origen del ejecutor
         conn.execute(SQL95)  # 0095 (ARREGLOS 05 B): evidencia previa del ledger
         conn.execute(SQL96)  # 0096 (ARREGLOS 05 B): historial del regreso del dueno
+        conn.execute(SQL113)  # 0113 (AUTO-06): una deteccion por evento
         yield conn
     finally:
         if conn is not None:
@@ -1962,8 +1967,8 @@ def test_reconcilia_pause_aplicando_huerfana_enabled_failed():
 @_skip_db
 def test_reconcilia_pause_enabled_con_pause_propio_marca_reactivacion():
     """Celda ENABLED + pause propio verificado: el dueno re-activo a mano ->
-    failed + INSERT reactivacion_manual (gracia 7d, idempotente por PK --
-    sellado 17): el motor no vuelve a cortar la entidad durante la gracia."""
+    failed + INSERT reactivacion_manual (gracia 7d, sellado 17): el motor no
+    vuelve a cortar la entidad durante la gracia."""
     with _db_temporal("orbit_har_rpausa3") as conn:
         ids = _semilla(conn, caps={"ads_apply_cap_amazon_us_pause": 2})
         # Pause propio verificado PREVIO: decision de pause vieja (en SU
@@ -1998,6 +2003,51 @@ def test_reconcilia_pause_enabled_con_pause_propio_marca_reactivacion():
             "SELECT detectada_en FROM reactivacion_manual WHERE ad_entity_id = %s", (ids["kw"],)
         ).fetchone()
         assert deteccion is not None, "ENABLED + pause propio verificado abre la gracia 7d"
+
+
+@_skip_db
+def test_reconcilia_pause_enabled_con_pausa_ya_detectada_no_abre_otra_gracia():
+    """AUTO-06: la unica pausa propia ya tiene su deteccion. Una huerfana
+    leida ENABLED es un PUT que Amazon no aplico, no una reactivacion nueva:
+    failed y ninguna deteccion mas (la gracia no se reinicia)."""
+    with _db_temporal("orbit_har_rpausa4") as conn:
+        ids = _semilla(conn, caps={"ads_apply_cap_amazon_us_pause": 2})
+        ciclo_viejo = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
+        ).fetchone()[0]
+        dec_vieja = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, inputs) VALUES (%s, %s, 'pause',"
+            " now() - interval '20 days', %s, now() - interval '21 days', CURRENT_DATE - 80,"
+            " CURRENT_DATE - 50, '{}'::jsonb) RETURNING id",
+            (ciclo_viejo, ids["kw"], ids["config"]),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO decision_application (decision_id, confirmed_at, platform_ack,"
+            " verify_ok) VALUES (%s, now() - interval '20 days', '{}'::jsonb, true)",
+            (dec_vieja,),
+        )
+        conn.execute(
+            "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en)"
+            " VALUES (%s, now() - interval '10 days')",
+            (ids["kw"],),
+        )
+        q, _dec = _pause_aplicando_huerfana(conn, ids)
+        handler, _v = _handler_pause_estado("ENABLED")
+
+        resumen = _reconcilia(conn, handler, ids["ciclo_ejec"])
+
+        assert resumen.pausas_fallidas == 1
+        assert (
+            conn.execute("SELECT estado FROM apply_queue WHERE id = %s", (q,)).fetchone()[0]
+            == "failed"
+        )
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM reactivacion_manual WHERE ad_entity_id = %s", (ids["kw"],)
+            ).fetchone()[0]
+            == 1
+        )
 
 
 # ===========================================================================

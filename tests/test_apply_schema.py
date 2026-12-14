@@ -806,6 +806,60 @@ def test_grants_con_rol_real_y_reactivacion_manual():
             conn.execute("TRUNCATE reactivacion_manual")
 
 
+_MIGRACIONES = Path(__file__).resolve().parents[1] / "migrations"
+SQL113 = (_MIGRACIONES / "0113_auto06_reactivacion_eventos.sql").read_text(encoding="utf-8")
+SQL113_REVERSA = (_MIGRACIONES / "0113_reversa_auto06_reactivacion_eventos.sql").read_text(
+    encoding="utf-8"
+)
+SONDA113 = SQL113.splitlines()[0].removeprefix("-- sonda-aplicada: ")
+
+
+def test_0113_varias_detecciones_por_entidad_y_reversa_que_no_borra_historia():
+    """AUTO-06: con 0113 una entidad acumula una deteccion por reactivacion,
+    la tabla sigue append-only, y la reversa se niega si ya hay historia de
+    dos detecciones; sin ella, vuelve la PK de una fila por entidad."""
+    if _postgres_obligatorio_ausente():
+        pytest.skip("sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432")
+    with _db_temporal("orbit_0113") as conn:
+        kw = _entidad(conn, "campaign", "7001")
+        kw2 = _entidad(conn, "campaign", "7002")
+        assert conn.execute(SONDA113).fetchone()[0] is False
+        conn.execute(SQL113)
+        conn.execute("SET ROLE app_read")  # el rol con que el despliegue corre la sonda
+        try:
+            assert conn.execute(SONDA113).fetchone()[0] is True
+        finally:
+            conn.execute("SET ROLE NONE")
+
+        conn.execute("SET ROLE app_decide")  # el unico escritor sigue pudiendo insertar
+        try:
+            conn.execute(
+                "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en)"
+                " VALUES (%s, now() - interval '20 days'), (%s, now()), (%s, now())",
+                (kw, kw, kw2),
+            )
+        finally:
+            conn.execute("SET ROLE NONE")
+        with pytest.raises(psycopg.errors.RestrictViolation):
+            conn.execute("UPDATE reactivacion_manual SET detectada_en = now()")
+        with pytest.raises(psycopg.errors.RestrictViolation, match="reversa 0113"):
+            conn.execute(SQL113_REVERSA)
+        assert conn.execute(SONDA113).fetchone()[0] is True
+
+    with _db_temporal("orbit_0113r") as conn:
+        kw = _entidad(conn, "campaign", "7001")
+        conn.execute(SQL113)
+        conn.execute("INSERT INTO reactivacion_manual (ad_entity_id) VALUES (%s)", (kw,))
+        conn.execute(SQL113_REVERSA)
+        assert conn.execute(SONDA113).fetchone()[0] is False
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute(
+                "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en)"
+                " VALUES (%s, now() + interval '1 day')",
+                (kw,),
+            )
+
+
 # ===========================================================================
 # ADS D.1 (migracion 0044): decision_sin_aplicar — el desenlace "no aplicado"
 # deja de ser invisible; v_decision_huerfana distingue hueco historico

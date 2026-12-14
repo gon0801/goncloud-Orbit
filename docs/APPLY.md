@@ -267,12 +267,14 @@ responde 409 "en vuelo" y no toca ninguna.
 
 ### 3.3 Reactivación manual y gracia 7d (sellado 17)
 
-El re-check por GET fresco detecta "pause verificado propio + estado vivo
-ENABLED" → marca `reactivacion_manual (ad_entity_id PK, detectada_en)` si
-no existe (INSERT idempotente por PK; **la escribe el APLICADOR, no el
-sync**; grants INSERT/SELECT acotados a `app_decide`). **Gracia = 7d desde
-`detectada_en`**: durante la gracia el motor no vuelve a cortar esa
-entidad. `structure.py` no se toca; solo el caso detectable (residual #3
+El re-check por GET fresco ve la entidad ENABLED con una pausa propia
+verificada **posterior a su última detección** → agrega una fila a
+`reactivacion_manual (ad_entity_id, detectada_en)` (PK compuesta desde
+0113, AUTO-06; **la escribe el APLICADOR, no el sync**; el INSERT es
+exclusivo de `app_decide`). **Gracia = 7d desde la detección más reciente**:
+durante la gracia el motor no vuelve a cortar esa entidad; al terminar puede
+volver a pausarla, y si el dueño la enciende de nuevo nace otra detección. La
+pausa que deshizo la temporada no cuenta como propia. `structure.py` no se toca; solo el caso detectable (residual #3
 del header declarado).
 
 ---
@@ -572,7 +574,7 @@ matchType, state}`. La tarea 1.3 amplía `LIST_REQUEST_TYPES` con este path.
 |---|---|---|---|
 | Cola `pending_veto` / `released` | NADA (no hay mutación en vuelo) | — | Sin acción: la ventana sigue su reloj (§1.4) |
 | Ledger sin sello — bid (los bids NO van a la cola, §1.1) | readback GET fresco (keyword / product_target por id externo) | plataforma/profile + entidad + `new_value` quantizado | GET == pedido → confirmar (sellar ledger §4, resumen, `applied_cycle_id`); GET != pedido → divergencia → `failed` (nunca reenvía: el único escritor de bids es `aplica_bids`; la hoja se decide de nuevo con el bid leído); GET ambiguo/5xx → `failed` SIN reintento (conserva su cobro) |
-| Cola `applying` huérfana — pause | GET fresco de estado | plataforma/profile + entidad | PAUSED → confirmar; ENABLED → `failed` y además, si "pause verificado propio + ENABLED vivo" → marcar `reactivacion_manual` (§3.3) |
+| Cola `applying` huérfana — pause | GET fresco de estado | plataforma/profile + entidad | PAUSED → confirmar; ENABLED → `failed` y además, si hay una pausa propia verificada sin detectar → marcar `reactivacion_manual` (§3.3) |
 | Cola `applying` huérfana — negative | negativeKeywords list (evidencia arriba) | plataforma/profile + adGroupId destino + keywordText + matchType | Desde ARREGLOS 05 B la lectura la clasifica el resolver único (`evento_desde_lectura_objeto`). Existe uno con identidad → confirmar por LIST **solo si el intento abierto trae su `ausencia_previa` de esa misma identidad**; el resumen guarda `platform_ack` con `fuente: list` y `procedencia: efecto_reconciliado`, sin fabricar un ACK remoto. Sin evidencia previa, con varios candidatos o con el ID del ACK sustituido → pendiente, nada se toca. Existe SOLO en otro ad group (señuelo) → `failed`. No existe → reintento (tope) o `failed`; el reintento nace con su evidencia |
 | `harvest_job` fase `pending` | negativeKeywords list del ad group ORIGEN | plataforma/profile + adGroupId origen + keyword_text + match_type | Negativo NO existe → reintentar el POST (seguro: la fuente confirma que no está; el job en vuelo bloquea duplicados); existe → avanzar a `negative_created` |
 | `harvest_job` fase `negative_created` | negativeKeywords list (origen) + keywords list (destino) | negativo origen + adGroupId DESTINO + keyword_text + match_type | Keyword destino existe → avanzar `exact_created`/`done`; no existe → reintentar POST keyword; **fallo definitivo → `failed` + reversa automática (delete del negativo) + alerta** (sellado 13) |

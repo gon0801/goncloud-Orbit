@@ -166,7 +166,7 @@ def test_revalida_pause_economica_con_venta_tardia(monkeypatch, cost, revenue, t
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     # P03: la revalidacion economica exige el modo del mercado en `live`.
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
@@ -261,7 +261,7 @@ def test_pause_antigua_con_venta_tardia_conserva_corte_si_exceso_sigue_alto(monk
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     # P03: la revalidacion economica exige el modo del mercado en `live`.
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
@@ -312,7 +312,7 @@ def test_revalida_pause_sin_target_espera_solo_con_goal(monkeypatch, hay_goal, e
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_target_pause_vigente", lambda *_, **__: (None, None))
     monkeypatch.setattr(apply_cola, "_hay_goal", lambda *_: hay_goal)
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
@@ -485,7 +485,7 @@ def test_flag_apagado_revalidacion_legada_no_adopta_regla_economica(monkeypatch)
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "off")
     monkeypatch.setattr(
         apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
@@ -534,7 +534,7 @@ def test_fila_economica_que_solo_califica_umbral_sigue_aplicando(monkeypatch):
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
         apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
@@ -592,7 +592,7 @@ def test_evidencia_registra_version_efectiva_no_nominal(monkeypatch):
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "off")
     monkeypatch.setattr(
         apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
@@ -651,7 +651,7 @@ def test_revalida_no_espera_reciente_si_la_madura_ya_no_cruza(monkeypatch):
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
         apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
@@ -716,7 +716,7 @@ def test_revalida_pausa_por_umbral_con_procedencia_producto_sin_target(monkeypat
     monkeypatch.setattr(apply_cola.apply, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
     monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_pause_propio_verificado", lambda *_: False)
+    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
     monkeypatch.setattr(apply_cola, "_target_pause_vigente", lambda *_, **__: (None, None))
     monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(

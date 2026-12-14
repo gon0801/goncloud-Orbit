@@ -674,13 +674,15 @@ ledger](#evidencia-previa-del-ledger-arreglos-05-b-migración-0095).
 reconciliación; COUNT por decisión ≤ 3.
 
 **`reactivacion_manual`** — Detección de reactivación manual del dueño:
-`ad_entity_id` PK, `detectada_en`. La escribe el APLICADOR (no el sync): el
-re-check por GET fresco del apply detecta "pause verificado propio + estado
-vivo ENABLED" y marca el instante si no existe (INSERT idempotente por PK).
-**Gracia de 7d desde `detectada_en`**: durante la gracia el motor no vuelve
-a cortar esa entidad. Solo el caso detectable (entidades nunca tocadas por
-el motor quedan invisibles — residual declarado del header). Grants
-INSERT/SELECT solo a `app_decide`. `structure.py` no se toca.
+una fila por detección, PK `(ad_entity_id, detectada_en)` desde 0113
+(AUTO-06). La escribe el APLICADOR (no el sync): el re-check por GET fresco
+del apply ve la entidad ENABLED con una pausa propia verificada posterior a
+su última detección y marca el instante. **Gracia de 7d desde la detección
+más reciente**: durante la gracia el motor no vuelve a cortar esa entidad;
+después puede volver a pausarla, y si el dueño la enciende otra vez nace
+otra detección. Solo el caso detectable (entidades nunca tocadas por
+el motor quedan invisibles — residual declarado del header). El INSERT es
+exclusivo de `app_decide`. `structure.py` no se toca.
 *Cómo se audita*: invariante — cortes a entidades dentro de su gracia.
 
 **Sellos de `apply_quota_state` (0002)** — La fila del día `(motor,
