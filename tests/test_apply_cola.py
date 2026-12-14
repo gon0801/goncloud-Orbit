@@ -1671,6 +1671,25 @@ def test_segunda_reactivacion_abre_gracia_nueva():
         assert _mutaciones(vistos) == []
 
 
+@_skip_db
+def test_detecta_reactivacion_corre_bajo_app_decide():
+    """AUTO-06 (ai-review F3 en #904): en produccion el aplicador escribe la
+    deteccion como app_decide; el INSERT ... SELECT con max() y RETURNING debe
+    pasar con sus GRANT, y una pausa ya detectada no abre otra."""
+    from app.apply_revalidacion import detecta_reactivacion
+
+    with _db_temporal("orbit_cola_rol") as conn:
+        ids = _semilla(conn)
+        _pausa_propia(conn, ids, hace=dt.timedelta(days=3))
+        conn.execute("SET ROLE app_decide")
+        try:
+            assert detecta_reactivacion(conn, ids["kw"]) is True
+            assert detecta_reactivacion(conn, ids["kw"]) is False
+        finally:
+            conn.execute("RESET ROLE")
+        assert len(_detecciones(conn, ids)) == 1
+
+
 # ---------------------------------------------------------------------------
 # 14. ADV-02 (review adversaria): fila released que espero quota se REINTENTA
 # al ciclo siguiente — misma secuencia, sin contar carrera
