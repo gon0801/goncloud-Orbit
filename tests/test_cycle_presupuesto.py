@@ -1255,3 +1255,131 @@ def test_recupera_y_cron_tras_ciclo_cerrado_consumen_autorizacion_cambio_total(m
             ).fetchone()[0]
             == 1
         )
+
+
+@_skip_db
+def test_presupuesto_ciclo_y_bids_resuelven_mismo_target_margen_plataforma(monkeypatch):
+    """presupuesto-ciclo, cron bids-off y ciclo de bids resuelven el mismo target por margen."""
+    from app import cycle_presupuesto, metricas_listas
+
+    with db_desde_template("orbit_cy_margen") as (conn, dsn):
+        env = _siembra_entorno_ciclo(
+            conn, bids_mode="shadow", presup_plat_mode="shadow", presup_grupo_mode="shadow"
+        )
+        _parcha_politica(monkeypatch, env)
+        monkeypatch.setenv("ORBIT_DSN_DECIDE", dsn)
+        monkeypatch.setattr(metricas_listas, "guarda", lambda *a, **kw: True)
+
+        # Quitamos target del goal de plataforma para que gane el peldano margen_plataforma.
+        conn.execute(
+            "UPDATE ads_optimizer_goal SET target_acos_pct = NULL"
+            " WHERE scope = 'platform' AND platform = 'amazon_mx'"
+        )
+        # Sembramos ledger feliz en amazon_mx (margen 40% * fraccion 0.5 = 20% -> target_acos 0.20).
+        run_l = conn.execute(
+            "INSERT INTO ingest_run (source, finished_at, ok)"
+            " VALUES ('accounting_ledger_events', now(), true) RETURNING id"
+        ).fetchone()[0]
+        prod = conn.execute(
+            "INSERT INTO product (odoo_sku, name) VALUES ('PM-A05', 'PM-A05') RETURNING id"
+        ).fetchone()[0]
+        hoy_bd = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
+        conn.execute(
+            "INSERT INTO sku_cost (product_id, cost_amount, cost_currency, includes_tax,"
+            " valid_from) VALUES (%s, 50, 'MXN', true, %s)",
+            (prod, hoy_bd - dt.timedelta(days=200)),
+        )
+        for i in range(70):
+            conn.execute(
+                "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity,"
+                " amount, amount_currency, ingest_run_id)"
+                " VALUES ('amazon_mx', 'sale', %s, %s, 1, 100, 'MXN', %s)",
+                (hoy_bd - dt.timedelta(days=100 - i), prod, run_l),
+            )
+        for i in range(7):
+            conn.execute(
+                "INSERT INTO ledger_event (platform, kind, event_date, amount,"
+                " amount_currency, fee_type, ingest_run_id)"
+                " VALUES ('amazon_mx', 'fee', %s, -100, 'MXN', 'closing', %s)",
+                (hoy_bd - dt.timedelta(days=90 - i), run_l),
+            )
+        # Config con margen encendido (0.5) y respaldo manual bajo (10.00%, inferior al ACoS 12.25%
+        # de la receptora) + ciclo previo live en 20.00% para converger en 20.00%.
+        ayer_ancla = _ANCLA - dt.timedelta(days=1)
+        prev_id = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform, status, finished_at, notes)"
+            " VALUES ('live', 'amazon_mx', 'done', %s, %s) RETURNING id",
+            (
+                ayer_ancla,
+                json.dumps(
+                    {
+                        "target": {
+                            "target_aplicado": "20.00",
+                            "procedencia": "margen_plataforma",
+                        }
+                    }
+                ),
+            ),
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE optimizer_cycle SET decision_committed_at = %s WHERE id = %s",
+            (ayer_ancla, prev_id),
+        )
+        cfg_margen = {
+            "ads_optimizer_mode": "shadow",
+            "ads_target_acos_pct_amazon_mx": "10.00",
+            "ads_target_fraccion_margen_amazon_mx": "0.5",
+            "ads_bid_politica_amazon_mx": "niveles_v3",
+            "ads_presupuesto_amazon_mx": "shadow",
+            f"ads_presupuesto_grupo_{env['grupo_id']}": "shadow",
+        }
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('margen-on', %s::jsonb)",
+            (json.dumps(cfg_margen),),
+        )
+        conn.commit()
+
+        targets_capturados: list[Decimal | None] = []
+        orig_decide = cycle_presupuesto.decide_redistribucion
+
+        def _spy_decide(casos, *args, **kwargs):
+            rec = next(c for c in casos if c.base.campana_id == env["receptora"])
+            targets_capturados.append(None if rec.evidencia is None else rec.evidencia.target_acos)
+            return orig_decide(casos, *args, **kwargs)
+
+        monkeypatch.setattr(cycle_presupuesto, "decide_redistribucion", _spy_decide)
+
+        # 1) Ciclo normal de bids (usa _recorre_plataforma -> _resuelve_target_ciclo).
+        at_bids = cycle.atender_plataforma(conn, "amazon_mx", owner="test:bids-m", ahora=_ANCLA)
+        assert at_bids.ciclo is not None
+
+        # 2) presupuesto-ciclo (ruta solo_presupuestos=True del CLI).
+        rc = cli.main(
+            [
+                "presupuesto-ciclo",
+                "--platform",
+                "amazon_mx",
+                "--grupo-id",
+                str(env["grupo_id"]),
+                "--decided-at",
+                _ANCLA.isoformat(),
+            ]
+        )
+        assert rc == 0
+
+        # 3) Cron con ads_optimizer_mode=off y grupo en shadow (omitir_bids=True).
+        cfg_off = {**cfg_margen, "ads_optimizer_mode": "off"}
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('margen-off', %s::jsonb)",
+            (json.dumps(cfg_off),),
+        )
+        conn.commit()
+        at_off = cycle.atender_plataforma(
+            conn, "amazon_mx", owner="test:off-m", ahora=_ANCLA, forzar=True
+        )
+        assert at_off.ciclo is not None
+
+        assert len(targets_capturados) == 3
+        assert targets_capturados[0] == Decimal("0.2000")
+        assert targets_capturados[1] == targets_capturados[0]
+        assert targets_capturados[2] == targets_capturados[0]

@@ -26,6 +26,7 @@ from app import apply, config_write, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
 from app.apply_estados import AccionCambio
+from app.cycle_target import _resuelve_target_ciclo
 from app.db import connect, tx_durable
 from app.optimizer import goals as g
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -417,17 +418,31 @@ def fase_lecturas_solo_presupuestos(
     settings: Mapping[str, Any],
     decided_at: dt.datetime,
     contadores: Any,
+    cycle_id: int = 2_147_483_647,
     grupo_id: int | None = None,
     solo_autorizaciones: bool = False,
 ) -> None:
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        target_margen: Decimal | None = None
+        if not solo_autorizaciones:
+            cfg_dict = dict(settings)
+            target_ciclo = _resuelve_target_ciclo(
+                conn,
+                platform=platform,
+                settings=cfg_dict,
+                setting_target=g.target_desde_settings(cfg_dict, platform),
+                cycle_id=cycle_id,
+                decided_at=decided_at,
+            )
+            target_margen = target_ciclo.margen
         tx2_presupuestos(
             conn,
             platform=platform,
             settings=settings,
             decided_at=decided_at,
             contadores=contadores,
+            target_margen_plataforma=target_margen,
             grupo_id=grupo_id,
             solo_autorizaciones=solo_autorizaciones,
         )
@@ -660,6 +675,7 @@ def corre_solo_presupuestos(
             settings=settings,
             decided_at=decided_at,
             contadores=contadores,
+            cycle_id=cycle_id,
             grupo_id=grupo_presupuesto_id,
             solo_autorizaciones=solo_recup,
         )
