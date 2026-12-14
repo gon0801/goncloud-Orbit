@@ -418,7 +418,12 @@ def _lineas_presupuesto(resumen: dict, apply: dict) -> list[str]:
     err_txt = " ".join(
         str(datos.get(k) or "") for k in ("presupuesto_error", "presupuesto_reconcilia_error")
     )
-    auth_flag = bool(datos.get("auth_bloqueado")) or "401" in err_txt or "403" in err_txt
+    auth_flag = (
+        bool(datos.get("auth_bloqueado"))
+        or bool(datos.get("presupuesto_auth_bloqueado"))
+        or "401" in err_txt
+        or "403" in err_txt
+    )
     if auth_flag:
         lineas.append("ALERTA presupuesto 401/403 (auth bloqueado): detenido sin reintentos")
 

@@ -845,15 +845,17 @@ def revertir_lote_presupuesto(
     cuerpo: CuerpoRevertirLote,
     lote_id: int = RutaPath(ge=1),
 ) -> dict:
-    """Autoriza la reversa de un lote live de presupuesto (solo app_admin, cero HTTP)."""
+    """Autoriza la reversa de un lote live de presupuesto (AUTO-05, solo app_admin).
+
+    Registra la autorizacion en `presupuesto_reversa_autorizacion` y devuelve
+    `reversa_autorizacion_id`; no crea decisiones ni realiza llamadas HTTP externas.
+    """
     try:
         return apply_presupuestos.autoriza_reversa_lote(
             conn, lote_id=lote_id, actor=cuerpo.actor, confirmacion=cuerpo.confirmacion
         )
     except tuple(_ERRORES_REVERSA_LOTE) as exc:
-        raise HTTPException(
-            status_code=_ERRORES_REVERSA_LOTE[type(exc)], detail=str(exc)
-        ) from None
+        raise HTTPException(status_code=_ERRORES_REVERSA_LOTE[type(exc)], detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
