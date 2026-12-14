@@ -79,7 +79,8 @@ cambio) y abre el diario; (1) espera las guardas: `meli_sku_alias`
 existe, ningún ciclo `running`, ningún `app.cli` en `docker top
 orbit-app-1` y ningún harvest en vuelo; (2) monotonía; (3) respaldo
 `$SRV/despliegue/predeploy-<stamp>` (dump del esquema y copia de `app/`,
-`tools/`, `Dockerfile`, `.dockerignore`, `pyproject.toml`, `uv.lock` y
+`tools/`, `Dockerfile`, `.dockerignore`, `pyproject.toml`, `uv.lock`,
+`docs/evidencia/auto-05/medicion/piloto.json` cuando existe y
 `refresh_estimacion.sh`, o la marca `refresh_estimacion.sh.ausente` si no estaba,
 comprobada por md5 antes de renombrar el `.parcial`); (4) migraciones de la
 receta; (5) código del SHA por `git archive`, md5 contra el SHA; si el SHA trae
@@ -93,8 +94,12 @@ orbit-app-1` no tenga procesos `app.cli` y recién entonces recrea (`up -d
 --no-deps --no-build app`): la última mirada y la recreación comparten shell,
 así un ciclo que arranque durante el build no se corta. Si el plazo agota con
 procesos vivos sale 75 y revierte (`AVISO` y recreación forzada en la reversa);
-después, `/health` 200 y `$SRV/despliegue/sha`; (5b) si el SHA trae
-`tools/despliegue/cron_orbit.sh` y `tools/despliegue/crontab-orbit.txt`, converge
+después, `/health` 200 y `$SRV/despliegue/sha`. El paquete incluye `piloto.json`
+dentro de la imagen cuando el SHA lo trae: AUTO-05 lo lee ahí para cargar los
+límites aprobados y se abstiene con `sin_limites_politica` si falta. Al sustituir
+código se borra una copia que el nuevo SHA no incluya; la reversa restaura la
+anterior o la retira. (5b) si el SHA trae `tools/despliegue/cron_orbit.sh` y
+`tools/despliegue/crontab-orbit.txt`, converge
 el bloque `# === Orbit (` del crontab de `gon` (que incluye `jev-vigia` y
 `ads-salud`, y elimina cualquier línea `jev-vigia` huérfana fuera del bloque para
 no duplicarla): `prepara` deja respaldo en `$SRV/archive/`, anota
@@ -286,8 +291,8 @@ cd /mnt/data/appdata/orbit
 #    del lead (git archive, no scp: garantiza finales de linea LF):
 #
 #      git archive --format=tar origin/master app Dockerfile .dockerignore \
-#        pyproject.toml uv.lock tools/fabrica_campanas.py \
-#        tools/jev_ads.py tools/jev_fichas.py \
+#        pyproject.toml uv.lock docs/evidencia/auto-05/medicion/piloto.json \
+#        tools/fabrica_campanas.py tools/jev_ads.py tools/jev_fichas.py \
 #        | ssh goncloud "cd /mnt/data/appdata/orbit && tar -xf -"
 #
 #    Los tools/ que se copian son EXACTAMENTE los `COPY tools/...` del

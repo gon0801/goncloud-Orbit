@@ -19,6 +19,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
 COPY app ./app
+COPY docs/evidencia/auto-05/medicion/piloto.json ./docs/evidencia/auto-05/medicion/piloto.json
 COPY tools/fabrica_campanas.py ./tools/fabrica_campanas.py
 COPY tools/jev_ads.py ./tools/jev_ads.py
 COPY tools/jev_fichas.py ./tools/jev_fichas.py

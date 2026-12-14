@@ -337,6 +337,11 @@ def _crea_repo(repo: Path) -> None:
                 encoding="utf-8"
             )
         },
+        "ConPiloto": {
+            "docs/evidencia/auto-05/medicion/piloto.json": (
+                ROOT / "docs/evidencia/auto-05/medicion/piloto.json"
+            ).read_text(encoding="utf-8")
+        },
         "ConTransaccion": {
             "migrations/9005_auto03_tx.sql": "-- sonda-aplicada: "
             "SELECT to_regclass('public.auto03_tx') IS NOT NULL\n"
@@ -953,6 +958,14 @@ def test_interruptores_del_repo_son_los_del_lector():
     assert deseado and set(deseado) <= claves
     for plataforma in productos.PLATAFORMAS:
         productos.modos_desde_settings(deseado, plataforma)
+
+
+def test_auto05_piloto_se_instala_y_la_reversa_lo_retira_si_no_existia(s):
+    ruta = s.srv / "docs/evidencia/auto-05/medicion/piloto.json"
+    assert s.desplegar("ConPiloto").returncode == 0
+    assert ruta.read_bytes() == (ROOT / "docs/evidencia/auto-05/medicion/piloto.json").read_bytes()
+    assert s.rollback("ConPiloto").returncode == 1
+    assert not ruta.exists()
 
 
 def test_refresh_estimacion_desplegar_lo_instala_el_checklist_lo_exige_y_el_rollback_lo_restaura(s):

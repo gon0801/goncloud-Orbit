@@ -159,7 +159,8 @@ if [ -z "$(primero CODIGO "$L")" ]; then
   srv "set -e; cd $SRV; rm -rf $DESP/predeploy-*.parcial; mkdir -p $P.parcial; cp -a app $P.parcial/"
   corte 3a
   srv "set -e; cd $SRV; cp -a tools $ARCH_RESPALDO $P.parcial/; \
-    if [ -f $REFRESCO ]; then cp -a $REFRESCO $P.parcial/; else touch $P.parcial/$REFRESCO.ausente; fi"
+    if [ -f $REFRESCO ]; then cp -a $REFRESCO $P.parcial/; else touch $P.parcial/$REFRESCO.ausente; fi; \
+    if [ -f $PILOTO ]; then mkdir -p $P.parcial/$PILOTO_DIR; cp -a $PILOTO $P.parcial/$PILOTO_DIR/; fi"
   if [ "$SIM" = 1 ]; then
     pg_dump "$DSN_SIM" --schema-only > "$P.parcial/esquema.sql"
   else
@@ -167,7 +168,7 @@ if [ -z "$(primero CODIGO "$L")" ]; then
   fi
   srv "set -e; cd $SRV; test -s $P.parcial/esquema.sql; \
     grep -q 'PostgreSQL database dump complete' $P.parcial/esquema.sql; \
-    R=\$(ls $REFRESCO 2>/dev/null || true); \
+    R=\$(ls $REFRESCO $PILOTO 2>/dev/null || true); \
     find app tools $ARCH_RESPALDO \$R -type f -exec md5sum {} + | LC_ALL=C sort > $P.parcial/md5.txt; \
     (cd $P.parcial && md5sum -c --quiet md5.txt); mv $P.parcial $P"
   anota "CODIGO=predeploy-$STAMP"
@@ -195,6 +196,7 @@ sigue_candado
 TOOLS=$(git show "$SHA:Dockerfile" | tr -d '\r' | sed -n 's#^COPY \(tools/[^ ]*\) .*#\1#p')
 ARCHIVOS="app Dockerfile .dockerignore pyproject.toml uv.lock $TOOLS"
 if git cat-file -e "$SHA:tools/$REFRESCO" 2>/dev/null; then ARCHIVOS="$ARCHIVOS tools/$REFRESCO"; fi
+if git cat-file -e "$SHA:$PILOTO" 2>/dev/null; then ARCHIVOS="$ARCHIVOS $PILOTO"; fi
 TMPC=$(mktemp -d "${TMPDIR:-/tmp}/auto03-codigo.XXXXXX")
 trap 'rm -rf "$TMPC"' EXIT
 git archive --format=tar "$SHA" $ARCHIVOS | tar -xf - -C "$TMPC"
@@ -204,7 +206,9 @@ sigue_candado
 git archive --format=tar "$SHA" $ARCHIVOS | srv "set -e; cd $SRV; rm -rf $N; mkdir -p $N; tar -xf - -C $N; \
   rm -rf app; mv $N/app app; cp -f $N/Dockerfile $N/.dockerignore $N/pyproject.toml $N/uv.lock .; \
   if [ -d $N/tools ]; then mkdir -p tools; cp -f $N/tools/* tools/; fi; \
-  if [ -f $N/tools/$REFRESCO ]; then install -m 755 $N/tools/$REFRESCO $REFRESCO; fi; rm -rf $N"
+  if [ -f $N/tools/$REFRESCO ]; then install -m 755 $N/tools/$REFRESCO $REFRESCO; fi; \
+  rm -f $PILOTO; if [ -f $N/$PILOTO ]; then mkdir -p $PILOTO_DIR; cp -f $N/$PILOTO $PILOTO; fi; \
+  rm -rf $N"
 printf '%s\n' "$MD5" | srv "cd $SRV && md5sum -c --quiet -" \
   || { echo "ABORTA: el md5 del codigo en el servidor no coincide con $SHA" >&2; exit 1; }
 echo "md5 OK: $(printf '%s\n' "$MD5" | wc -l) archivos"
