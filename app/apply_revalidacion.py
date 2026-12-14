@@ -58,15 +58,24 @@ MOTIVOS_ESPERA = frozenset({MOTIVO_ESPERA_TARGET, MOTIVO_ESPERA_PROTECCION, MOTI
 _TARGET_REVALIDA = Decimal("100")
 
 _SQL_GRACIA = """
-SELECT detectada_en FROM reactivacion_manual WHERE ad_entity_id = %s
+SELECT max(detectada_en) FROM reactivacion_manual WHERE ad_entity_id = %s
 """
 
-_SQL_PAUSE_PROPIO = """
-SELECT EXISTS (
+# AUTO-06: una deteccion por reactivacion. Solo cuenta una pausa propia
+# verificada DESPUES de la ultima deteccion (Orbit volvio a pausar); la que
+# deshizo la temporada no es del dueno.
+_SQL_DETECTA_REACTIVACION = """
+INSERT INTO reactivacion_manual (ad_entity_id)
+SELECT %(entidad)s
+ WHERE EXISTS (
     SELECT 1
       FROM decision_application da
       JOIN decision d ON d.id = da.decision_id
-     WHERE d.ad_entity_id = %s AND d.kind = 'pause' AND da.verify_ok IS TRUE
+     WHERE d.ad_entity_id = %(entidad)s AND d.kind = 'pause' AND da.verify_ok IS TRUE
+       AND da.confirmed_at > COALESCE(
+           (SELECT max(m.detectada_en) FROM reactivacion_manual m
+             WHERE m.ad_entity_id = %(entidad)s),
+           '-infinity')
        AND NOT EXISTS (
            SELECT 1
              FROM decision r
@@ -74,12 +83,9 @@ SELECT EXISTS (
               AND (r.inputs->>'pausa_decision_id')::bigint = d.id
               AND EXISTS (SELECT 1 FROM apply_attempt a
                            WHERE a.decision_id = d.id
-                             AND a.tipo = 'reversa' AND a.resultado = 'ok'))
-)
-"""
-
-_SQL_INSERT_REACTIVACION = """
-INSERT INTO reactivacion_manual (ad_entity_id) VALUES (%s) ON CONFLICT DO NOTHING
+                             AND a.tipo = 'reversa' AND a.resultado = 'ok')))
+ON CONFLICT DO NOTHING
+RETURNING detectada_en
 """
 
 _SQL_PADRE = """
@@ -139,12 +145,14 @@ def veredicto_de_motivo(motivo: str | None) -> VeredictoRevalidacion:
 
 
 def _gracia_activa(conn: psycopg.Connection, ad_entity_id: int, ahora: dt.datetime) -> bool:
-    fila = conn.execute(_SQL_GRACIA, (ad_entity_id,)).fetchone()
-    return fila is not None and (ahora - fila[0]) < GRACIA_REACTIVACION
+    ultima = conn.execute(_SQL_GRACIA, (ad_entity_id,)).fetchone()[0]
+    return ultima is not None and (ahora - ultima) < GRACIA_REACTIVACION
 
 
-def _pause_propio_verificado(conn: psycopg.Connection, ad_entity_id: int) -> bool:
-    return conn.execute(_SQL_PAUSE_PROPIO, (ad_entity_id,)).fetchone()[0]
+def detecta_reactivacion(conn: psycopg.Connection, ad_entity_id: int) -> bool:
+    """Con la entidad leida ENABLED: True si el dueno la encendio despues de
+    una pausa propia aun no detectada, y deja la deteccion que abre la gracia."""
+    return conn.execute(_SQL_DETECTA_REACTIVACION, {"entidad": ad_entity_id}).fetchone() is not None
 
 
 def _modo_pausa_economica(conn: psycopg.Connection, platform: str) -> str:
@@ -502,7 +510,7 @@ def revalida_pause(
     temporada_ctx: temporada_io.ContextoRevalidacion | None = None,
     cache_reciente=None,
     gracia_activa_fn=_gracia_activa,
-    pause_propio_fn=_pause_propio_verificado,
+    detecta_reactivacion_fn=detecta_reactivacion,
     modo_economica_fn=_modo_pausa_economica,
     target_vigente_fn=_target_pause_vigente,
     hay_goal_fn=_hay_goal,
@@ -518,8 +526,7 @@ def revalida_pause(
         return MOTIVO_ENTIDAD_NO_VIVA
     if gracia_activa_fn(conn, fila.ad_entity_id, ahora):
         return MOTIVO_REACTIVACION_MANUAL
-    if pause_propio_fn(conn, fila.ad_entity_id):
-        conn.execute(_SQL_INSERT_REACTIVACION, (fila.ad_entity_id,))
+    if detecta_reactivacion_fn(conn, fila.ad_entity_id):
         return MOTIVO_REACTIVACION_MANUAL
     decision = conn.execute(_SQL_DECISION_INPUTS, (fila.decision_id,)).fetchone()
     if decision is None or not isinstance(decision[0], dict):

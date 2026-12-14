@@ -37,8 +37,9 @@ DoD de la tarea, un candado por test (regla 9 en cada uno):
     reversa EXENTO de quota; secuencia aplicada completa (queue applied,
     resumen, applied_cycle_id del EJECUTOR).
 13. Gracia/reactivacion: re-check con entidad ENABLED tras pause propio ->
-    fila en reactivacion_manual (idempotente por PK) y discard del corte; la
-    gracia activa descarta el corte SIGUIENTE sin re-insertar.
+    fila en reactivacion_manual y discard del corte; la gracia activa
+    descarta el corte SIGUIENTE sin otra deteccion. AUTO-06: vencida la
+    gracia la pausa se aplica, y una segunda reactivacion abre otra gracia.
 
 RE-SELLADO contra el probe 2.5 (corrida autorizada del dueno 2026-08-26,
 ledger apply_attempt ids 1-20, log out/smoke-apply-20260826.log): el
@@ -143,6 +144,10 @@ SQL105 = (
 SQL98 = (
     Path(__file__).resolve().parents[1] / "migrations" / "0098_arreglos05_indice_shadow.sql"
 ).read_text(encoding="utf-8")
+# AUTO-06 (0113): una fila de reactivacion_manual por deteccion.
+SQL113 = (
+    Path(__file__).resolve().parents[1] / "migrations" / "0113_auto06_reactivacion_eventos.sql"
+).read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -178,6 +183,7 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL98)  # 0098 (ARREGLOS 05 E): unicidad live y shadow vigente
         conn.execute(SQL99)  # 0099: motivo tope_ciclo del CHECK
         conn.execute(SQL105)  # 0105 (P03): pausa economica v2 + espera reciente
+        conn.execute(SQL113)  # 0113 (AUTO-06): una deteccion por evento
         yield conn
     finally:
         if conn is not None:
@@ -1486,9 +1492,9 @@ def test_negative_se_aplica_y_reversa_negative_delete_exenta_de_quota():
 @_skip_db
 def test_recheck_enabled_tras_pause_propio_marca_reactivacion_y_descarta():
     """Re-check con entidad ENABLED + pause propio verificado antes -> INSERT
-    reactivacion_manual (idempotente por PK) y el corte SE descarta (gracia
-    7d: el motor no vuelve a cortar). Un segundo corte de la misma entidad
-    dentro de la gracia se descarta SIN re-insertar la deteccion."""
+    reactivacion_manual y el corte SE descarta (gracia 7d: el motor no vuelve
+    a cortar). Un segundo corte de la misma entidad dentro de la gracia se
+    descarta SIN otra deteccion: la pausa propia ya quedo detectada."""
     with _db_temporal("orbit_cola_reac") as conn:
         ids = _semilla(conn)
         d = ids["ahora"]
@@ -1527,7 +1533,7 @@ def test_recheck_enabled_tras_pause_propio_marca_reactivacion_y_descarta():
         assert deteccion is not None, "la deteccion abre la gracia de 7d"
         assert _mutaciones(vistos) == [], "no se corta una entidad en gracia"
         # Segundo corte de la MISMA entidad dentro de la gracia: discard sin
-        # nueva deteccion (PK idempotente, detectada_en NO se mueve).
+        # nueva deteccion (detectada_en NO se mueve).
         ciclo3 = conn.execute(
             "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
         ).fetchone()[0]
@@ -1543,8 +1549,125 @@ def test_recheck_enabled_tras_pause_propio_marca_reactivacion_y_descarta():
         total = conn.execute(
             "SELECT count(*), min(detectada_en) FROM reactivacion_manual"
         ).fetchone()
-        assert total[0] == 1, "idempotente por PK"
+        assert total[0] == 1, "la pausa propia ya detectada no abre otra gracia"
         assert total[1] == deteccion[0], "detectada_en jamas se mueve (append-only)"
+        assert _mutaciones(vistos) == []
+
+
+def _pausa_propia(conn, ids, *, hace: dt.timedelta) -> int:
+    """Pausa de Orbit verificada, confirmada `hace` atras (su propio ciclo:
+    el esquema exige una decision por entidad y ciclo)."""
+    ciclo = conn.execute(
+        "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
+    ).fetchone()[0]
+    dec = _decision_corte(
+        conn, ciclo, ids["config"], ids["kw"], "pause", decided_at=ids["ahora"] - hace
+    )
+    conn.execute(
+        "INSERT INTO decision_application (decision_id, confirmed_at, platform_ack,"
+        " verify_ok) VALUES (%s, now() - %s, '{}'::jsonb, true)",
+        (dec, hace),
+    )
+    return dec
+
+
+def _deteccion(conn, ids, *, hace: dt.timedelta) -> None:
+    conn.execute(
+        "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en) VALUES (%s, now() - %s)",
+        (ids["kw"], hace),
+    )
+
+
+def _detecciones(conn, ids) -> list[dt.datetime]:
+    return [
+        f[0]
+        for f in conn.execute(
+            "SELECT detectada_en FROM reactivacion_manual WHERE ad_entity_id = %s"
+            " ORDER BY detectada_en",
+            (ids["kw"],),
+        ).fetchall()
+    ]
+
+
+def _metricas_que_califican(conn, ids) -> None:
+    d = ids["ahora"]
+    for fecha in _fechas(d.date() - dt.timedelta(days=28), d.date() - dt.timedelta(days=11)):
+        _metrica(conn, ids["run"], ids["kw"], fecha, clicks=7, cost=3, orders=0)
+
+
+@_skip_db
+def test_gracia_vencida_orbit_vuelve_a_pausar():
+    """AUTO-06: el dueno encendio la keyword que Orbit pauso; la deteccion
+    tiene 8 dias y no hubo otra pausa propia despues. La gracia termino: si
+    la keyword sigue calificando, la pausa se aplica en Amazon."""
+    with _db_temporal("orbit_cola_gven") as conn:
+        ids = _semilla(conn)
+        _metricas_que_califican(conn, ids)
+        _pausa_propia(conn, ids, hace=dt.timedelta(days=20))
+        _deteccion(conn, ids, hace=dt.timedelta(days=8))
+        dec = _decision_corte(conn, ids["ciclo_dec"], ids["config"], ids["kw"], "pause")
+        q = _encola_fila(conn, dec, ids["kw"], "pause", payload=_payload_pause("7201"))
+        handler, vistos = _handler_cortes()  # estado remoto: ENABLED
+
+        res = libera_vencidos(
+            conn,
+            "amazon_us",
+            ahora=ids["ahora"],
+            aplicador=_aplicador(conn, handler, ids["ciclo_ejec"]),
+        )
+
+        assert res.descartadas == [] and res.aplicadas == 1
+        assert [json.loads(r.content) for r in _mutaciones(vistos)] == [
+            {"keywords": [{"keywordId": "7201", "state": "PAUSED"}]}
+        ]
+        estado = conn.execute("SELECT estado FROM apply_queue WHERE id = %s", (q,)).fetchone()[0]
+        assert estado == "applied"
+        assert len(_detecciones(conn, ids)) == 1, "sin reactivacion nueva no hay deteccion nueva"
+
+
+@_skip_db
+def test_segunda_reactivacion_abre_gracia_nueva():
+    """AUTO-06: Orbit pauso, el dueno encendio (deteccion hace 20 dias), la
+    gracia vencio y Orbit volvio a pausar (hace 10 dias); el dueno encendio
+    otra vez. Esa segunda reactivacion abre su propia gracia: el corte se
+    descarta y queda una deteccion nueva. Otro corte dentro de esa gracia se
+    descarta sin una tercera deteccion."""
+    with _db_temporal("orbit_cola_g2") as conn:
+        ids = _semilla(conn)
+        _metricas_que_califican(conn, ids)
+        _pausa_propia(conn, ids, hace=dt.timedelta(days=30))
+        _deteccion(conn, ids, hace=dt.timedelta(days=20))
+        _pausa_propia(conn, ids, hace=dt.timedelta(days=10))
+        handler, vistos = _handler_cortes()  # el dueno la volvio a encender
+
+        dec = _decision_corte(conn, ids["ciclo_dec"], ids["config"], ids["kw"], "pause")
+        _encola_fila(conn, dec, ids["kw"], "pause", payload=_payload_pause("7201"))
+        res = libera_vencidos(
+            conn,
+            "amazon_us",
+            ahora=ids["ahora"],
+            aplicador=_aplicador(conn, handler, ids["ciclo_ejec"]),
+        )
+
+        assert res.descartadas == [MOTIVO_REACTIVACION_MANUAL]
+        detecciones = _detecciones(conn, ids)
+        assert len(detecciones) == 2, "la segunda reactivacion tiene su propia deteccion"
+        assert ids["ahora"] - detecciones[-1] < dt.timedelta(minutes=5)
+
+        ciclo3 = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
+        ).fetchone()[0]
+        dec3 = _decision_corte(conn, ciclo3, ids["config"], ids["kw"], "pause")
+        _encola_fila(conn, dec3, ids["kw"], "pause", payload=_payload_pause("7201"))
+        res2 = libera_vencidos(
+            conn,
+            "amazon_us",
+            ahora=ids["ahora"],
+            aplicador=_aplicador(conn, handler, ids["ciclo_ejec"]),
+        )
+
+        assert res2.descartadas == [MOTIVO_REACTIVACION_MANUAL]
+        assert _detecciones(conn, ids) == detecciones
         assert _mutaciones(vistos) == []
 
 
