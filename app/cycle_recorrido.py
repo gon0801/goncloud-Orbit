@@ -16,6 +16,7 @@ import psycopg
 from app import (
     apply,
     apply_cola,
+    cycle_presupuesto,
     pausa_economica_io,
     propuestas_campana,
     proteccion_venta,
@@ -824,6 +825,15 @@ def _recorre_plataforma(
             )
             if modo_caso != "off":
                 contadores.ubicaciones.append((caso, modo_caso, decide_ubicacion(caso)))
+    cycle_presupuesto.tx2_presupuestos(
+        conn,
+        platform=platform,
+        settings=settings,
+        decided_at=decided_at,
+        contadores=contadores,
+        goals=goals,
+        target_margen_plataforma=target_ciclo.margen,
+    )
     return target_ciclo
 
 

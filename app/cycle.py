@@ -1,17 +1,9 @@
 """Orquestador del ciclo del optimizador Ads (TX1 -> TX2 -> TX3 -> TX4/Apply -> Notifica).
 
-`atender_plataforma` es la operacion de UN horario (ARREGLOS 05 A): toma el
-claim, mira si hoy ya hubo decision y elige entre abrir un origen nuevo, abrir
-un ejecutor que complete lo pendiente del origen de hoy, o no abrir nada.
-`corre_ciclo` corre siempre un origen nuevo (corrida manual y el arnes de
-aceptacion). Flujo: claim -> conciliacion previa a TX2 -> snapshot y decision
--> TX3 con su sello -> apply -> cierre.
-
-Mantiene la superficie publica sellada (`corre_ciclo`, `atender_plataforma`,
-`reproduce`, `job_key_de`, `motivo_de_salto`, `CicloOcupado`,
-`ApplyAbortado`, `SinPerfilAplicar`, `ResultadoCiclo`, `ResultadoAtencion`,
-`MOTIVO_*`). El recorrido TX2 vive en `app.cycle_recorrido`, la conciliacion
-previa y la fase de apply en `app.cycle_apply`.
+`atender_plataforma` toma el claim, decide entre origen nuevo, ejecutor de
+recuperacion o salto (y delega compuertas presupuestarias a `app.cycle_presupuesto`).
+`corre_ciclo` abre siempre un origen nuevo. Recorrido en `app.cycle_recorrido`,
+conciliacion y apply en `app.cycle_apply`.
 """
 
 from __future__ import annotations
@@ -29,7 +21,15 @@ from psycopg.conninfo import make_conninfo
 from psycopg.errors import LockNotAvailable
 from psycopg.types.json import Json
 
-from app import apply, lock, pantalla_dinero, propuestas_campana, proteccion_venta, temporada_io
+from app import (
+    apply,
+    cycle_presupuesto,
+    lock,
+    pantalla_dinero,
+    propuestas_campana,
+    proteccion_venta,
+    temporada_io,
+)
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.cycle_apply import (  # noqa: F401 - re-export publico
     ApplyAbortado,
@@ -617,14 +617,35 @@ def _corre_fases(
     reconciliacion,
     tick,
     guard,
+    aplicador_factory: Callable[..., Aplicador] | None = None,
+    plan_presupuesto: cycle_presupuesto.PlanPresupuesto | None = None,
+    solo_presupuestos: bool = False,
+    grupo_presupuesto_id: int | None = None,
 ) -> ResultadoCiclo:
-    """Conduce un envelope ya abierto bajo el claim y con la conciliacion previa
-    ya ejecutada: decide (si es un origen), aplica por fases y cierra.
-
-    `origen` None: este envelope es dueno de sus decisiones. Si no: es un
-    ejecutor de recuperacion de ese ciclo; no vuelve a tomar el snapshot ni
-    inserta decisiones (`decisions_count` 0) y aplica lo pendiente del origen.
-    """
+    """Conduce un envelope ya abierto bajo el claim: decide, aplica y cierra."""
+    omitir_bids = solo_presupuestos or bool(plan_presupuesto and plan_presupuesto.omitir_bids)
+    if omitir_bids:
+        status, n_fin, notas = cycle_presupuesto.corre_solo_presupuestos(
+            conn,
+            cycle_id=cycle_id,
+            config_id=config_id,
+            settings=settings,
+            modo=modo,
+            platform=platform,
+            decided_at=decided_at,
+            contadores=contadores,
+            job_key=job_key,
+            owner=owner,
+            reconciliacion=reconciliacion,
+            guard=guard,
+            aplicador_factory=aplicador_factory,
+            solo_recup=bool(plan_presupuesto and plan_presupuesto.solo_recuperacion),
+            grupo_presupuesto_id=grupo_presupuesto_id,
+            cierra_envelope=_cierra_envelope,
+            sella_post_apply=sella_notas_post_apply,
+            fase_apply_fn=_fase_apply,
+        )
+        return ResultadoCiclo(cycle_id, status, n_fin, notas)
     if origen is None and modo.modo == "off":
         notas = _notas_json(
             contadores, ciclos_muertos, modo.nota, MOTIVO_ESCALERA_OFF, "escalera global off"
@@ -635,9 +656,7 @@ def _corre_fases(
     apply.expira_no_intentadas(
         conn, platform, hoy=decided_at.astimezone(dt.UTC).date(), cycle_id_ejecutor=cycle_id
     )
-    pendientes: list[_Pendiente] = []
-    target_ciclo = None
-    avisos_destino: tuple = ()
+    pendientes, target_ciclo, avisos_destino, lotes_live_presup = [], None, (), ()
     if origen is None:
         guarda, target_ciclo, saltos_previos = _fase_lecturas(
             conn,
@@ -734,12 +753,22 @@ def _corre_fases(
                 cuerpo["propuestas_campana"] = propuestas_campana.guarda_evaluaciones(
                     conn, contadores.propuestas_campana, decided_at
                 )
+            lotes_live_presup, n_presup_dec = cycle_presupuesto.tx3_presupuestos_y_conteo(
+                conn,
+                cycle_id=cycle_id,
+                config_version_id=config_id,
+                platform=platform,
+                settings=settings,
+                decided_at=decided_at,
+                contadores=contadores,
+                cuerpo=cuerpo,
+            )
             notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
             _compromete_tx3(
                 conn,
                 cycle_id,
                 status,
-                len(pendientes),
+                len(pendientes) + n_presup_dec,
                 notas,
                 decided_at=decided_at,
                 job_key=job_key,
@@ -759,10 +788,12 @@ def _corre_fases(
         job_key=job_key,
         owner=owner,
         guard=guard,
+        aplicador_factory=aplicador_factory,
         reconciliacion=reconciliacion,
         proteccion_activa=subproteccion.activa_desde_settings(settings),
         avisos_destino=avisos_destino,
         settings=settings,
+        lotes_live_presupuesto=lotes_live_presup,
     )
     notas_apply = fase.notas
     if notas_apply:
@@ -932,10 +963,11 @@ def _atiende(
     heartbeat_cada: int,
     aplicador_factory: Callable[..., Aplicador] | None,
     plan_del_dia: bool,
+    solo_presupuestos: bool = False,
+    forzar: bool = False,
+    grupo_presupuesto_id: int | None = None,
 ) -> ResultadoAtencion:
-    """Un envelope bajo un claim unico (ARREGLOS 05 A.2). Con `plan_del_dia` el
-    plan se lee YA bajo el claim: nadie mas puede abrir un ciclo de la
-    plataforma mientras se decide que abrir."""
+    """Un envelope bajo un claim unico (ARREGLOS 05 A.2)."""
     _validar_entrada(platform, decided_at, heartbeat_cada)
     job_key = job_key_de(platform)
     conn.commit()
@@ -945,10 +977,9 @@ def _atiende(
     tomado = False
     contadores = _Contadores()
     muertos: list[int] = []
+    plan_p: cycle_presupuesto.PlanPresupuesto | None = None
     try:
         with conn.transaction():
-            # Tope de espera: un claim retenido por otra transaccion no cuelga el
-            # horario; a los 5 s esta corrida se trata como ocupada.
             lock.acota_espera_de_cerrojos(conn)
             config_id, settings = _config_reciente(conn)
             modo = g.resuelve_modo(g.modo_desde_settings(settings), _MODO_TOPE_ENVELOPE)
@@ -960,7 +991,7 @@ def _atiende(
                 raise CicloOcupado(f"lock vigente de otro owner para {job_key}")
             plan = (
                 _plan_de_hoy(conn, platform, hoy=decided_at.astimezone(dt.UTC).date())
-                if plan_del_dia
+                if (plan_del_dia and not solo_presupuestos)
                 else _PlanHoy()
             )
             origen, motivo = plan.origen, plan.motivo
@@ -969,28 +1000,50 @@ def _atiende(
                     f"cycle {platform}: quedan decisiones del ciclo {origen} por completar;"
                     f" la escalera esta en {modo.modo} y no aplica nada"
                 )
-            if motivo is None:
+            plan_p = cycle_presupuesto.resuelve_plan_presupuesto(
+                conn,
+                platform=platform,
+                settings=settings,
+                modo_bids=modo.modo,
+                ahora=decided_at,
+                solo_presupuestos=solo_presupuestos,
+                forzar=forzar,
+                grupo_id=grupo_presupuesto_id,
+                plan_bids_origen=origen,
+                plan_bids_motivo=motivo,
+            )
+            if plan_p.omitir_bids:
+                origen = None
+                motivo = plan_p.motivo_sin_trabajo
+                if plan_p.abrir_envelope:
+                    modo_env = cycle_presupuesto.modo_envelope_presupuesto(plan_p.trabajo)
+                    ciclo_id = _abre_envelope(conn, modo_env, platform, resume_of=None)
+                    muertos = _cierra_rastro(conn, owner, platform, ciclo_id)
+            elif motivo is None:
                 ciclo_id = _abre_envelope(conn, modo.modo, platform, resume_of=origen)
                 muertos = _cierra_rastro(conn, owner, platform, ciclo_id)
-        # Primer paso de TODO horario bajo el claim (antes de saltar o cerrar en off):
-        # en live concilia todo; sin ciclo o en shadow/off lee reversas y ubicaciones.
         tick = _tick_heartbeat(hb, job_key, owner, heartbeat_cada)
         guard = _guard_apply(conn, job_key, owner, tick, hb=hb)
         modo_rec = modo if ciclo_id is not None else g.ModoEfectivo(modo="shadow", nota=modo.nota)
-        try:
-            reconciliacion = _fase_reconciliacion(
-                conn,
-                modo=modo_rec,
-                platform=platform,
-                cycle_id_ejecutor=ciclo_id or 0,
-                job_key=job_key,
-                owner=owner,
-                guard=guard,
-                aplicador_factory=aplicador_factory,
-                origen=origen,
-            )
-        except (ApplyAbortado, DuenoDelClaimCambio) as exc:
-            raise CicloOcupado(f"claim perdido antes de decidir: {exc}") from exc
+        if not (solo_presupuestos and ciclo_id is None):
+            try:
+                reconciliacion = _fase_reconciliacion(
+                    conn,
+                    modo=modo_rec,
+                    platform=platform,
+                    cycle_id_ejecutor=ciclo_id or 0,
+                    job_key=job_key,
+                    owner=owner,
+                    guard=guard,
+                    aplicador_factory=aplicador_factory,
+                    origen=origen,
+                    settings=settings,
+                    ahora=decided_at,
+                    solo_presupuestos=plan_p.omitir_bids,
+                    grupo_presupuesto_id=grupo_presupuesto_id,
+                )
+            except (ApplyAbortado, DuenoDelClaimCambio) as exc:
+                raise CicloOcupado(f"claim perdido antes de decidir: {exc}") from exc
         if ciclo_id is None:
             return ResultadoAtencion(None, motivo)
         resultado = _corre_fases(
@@ -1009,6 +1062,10 @@ def _atiende(
             reconciliacion=reconciliacion,
             tick=tick,
             guard=guard,
+            aplicador_factory=aplicador_factory,
+            plan_presupuesto=plan_p,
+            solo_presupuestos=solo_presupuestos,
+            grupo_presupuesto_id=grupo_presupuesto_id,
         )
         return ResultadoAtencion(resultado, None)
     except BaseException as exc:
@@ -1032,25 +1089,14 @@ def atender_plataforma(
     heartbeat_cada: int = 25,
     aplicador_factory: Callable[..., Aplicador] | None = None,
     forzar: bool = False,
+    solo_presupuestos: bool = False,
+    grupo_presupuesto_id: int | None = None,
 ) -> ResultadoAtencion:
-    """Atende UN horario del optimizador para `plataforma` (ARREGLOS 05 A).
+    """Atiende UN horario del optimizador para `plataforma` (ARREGLOS 05 A / AUTO-05).
 
-    El caller no coordina pasos: la operacion toma el claim y decide que toca.
-
-    - Sin decision comprometida hoy: abre un origen y lo corre entero.
-    - Decision comprometida hoy con decisiones live sin completar (apply que
-      no termino, proceso muerto despues de TX3): abre un ejecutor ligado a ese
-      origen. No vuelve a decidir ni renueva el cupo; completa lo pendiente.
-    - Decision comprometida hoy y nada pendiente: no abre nada y devuelve la
-      razon. Un `running` huerfano no cuenta como decision: manda el claim.
-    - La escalera en off o shadow no abre ejecutores porque no habria
-      mutaciones que hacer.
-
-    `forzar` salta el plan y abre un origen nuevo (corrida manual): es la
-    unica forma de decidir dos veces el mismo dia. `ahora` es el reloj de la
-    decision (tz-aware). El resultado conserva el ciclo de origen y el
-    ejecutor de esta invocacion.
-    """
+    En `solo_presupuestos=True`, no hereda `plan_del_dia = not forzar` de bids:
+    `forzar=False` abre origen presupuestario tras ciclo cerrado y `forzar=True`
+    recupera lotes/autorizaciones pendientes sin origen nuevo ni bids."""
     return _atiende(
         conn,
         platform=plataforma,
@@ -1059,6 +1105,9 @@ def atender_plataforma(
         heartbeat_cada=heartbeat_cada,
         aplicador_factory=aplicador_factory,
         plan_del_dia=not forzar,
+        solo_presupuestos=solo_presupuestos,
+        forzar=forzar,
+        grupo_presupuesto_id=grupo_presupuesto_id,
     )
 
 

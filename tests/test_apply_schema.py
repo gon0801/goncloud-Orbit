@@ -860,6 +860,10 @@ SQL99 = (
 SQL105 = (
     Path(__file__).resolve().parents[1] / "migrations" / "0105_pausa_economica_v2.sql"
 ).read_text(encoding="utf-8")
+# AUTO-05 (0112): presupuestos automaticos y 4 motivos nuevos en el CHECK.
+SQL112 = (
+    Path(__file__).resolve().parents[1] / "migrations" / "0112_auto05_presupuesto.sql"
+).read_text(encoding="utf-8")
 
 
 def _sql46() -> str:
@@ -921,6 +925,8 @@ def _db_temporal_d1(prefijo: str):
         conn.execute(SQL96)  # 0096 (ARREGLOS 05 B): historial del regreso del dueno
         conn.execute(SQL99)  # 0099 (ARREGLOS 05 H): motivo tope_ciclo del CHECK
         conn.execute(SQL105)  # 0105 (P03): pausa economica v2 + espera reciente
+        conn.execute(_sql_mig("0018_fabrica_campanas.sql"))  # 0018: campana_grupo (FK 0112)
+        conn.execute(SQL112)  # 0112 (AUTO-05): presupuestos y 4 motivos del CHECK
         yield conn
     finally:
         if conn is not None:

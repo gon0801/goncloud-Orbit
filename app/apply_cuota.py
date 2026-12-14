@@ -77,6 +77,12 @@ MOTIVO_TOPE_CICLO = "tope_ciclo"
 # P03: la pausa es economica y su ventana reciente no es medible todavia:
 # espera sin gastar cuota y se descarta al vencer TOPE_ESPERA_RECIENTE_DIAS.
 MOTIVO_ESPERA_RECIENTE = "espera_reciente_economica"
+# AUTO-05 (0112): desenlaces auditables de presupuestos automaticos cuando un
+# lote o decision no llega a aplicarse en Amazon.
+MOTIVO_BASE_INVALIDA = "base_invalida"
+MOTIVO_CAMBIO_EXTERNO = "cambio_externo"
+MOTIVO_ORDEN_POSTERIOR = "orden_posterior"
+MOTIVO_AUTORIZACION_VENCIDA = "autorizacion_vencida"
 # Etiqueta de skip en memoria del aplicador (NO se persiste): la decision ya
 # tiene un intento normal, cierto o fallido, y el aplicador no la vuelve a
 # mandar. Su desenlace lo pone la conciliacion con una lectura fresca.
@@ -107,6 +113,10 @@ MOTIVOS_SIN_APLICAR = (
     MOTIVO_VIGENCIA_VENCIDA,
     MOTIVO_TOPE_CICLO,
     MOTIVO_ESPERA_RECIENTE,
+    MOTIVO_BASE_INVALIDA,
+    MOTIVO_CAMBIO_EXTERNO,
+    MOTIVO_ORDEN_POSTERIOR,
+    MOTIVO_AUTORIZACION_VENCIDA,
 )
 
 _SQL_SIN_APLICAR = """

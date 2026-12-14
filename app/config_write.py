@@ -1,39 +1,11 @@
-"""Escritura de settings de plataforma desde la UI (DASHBOARD 01 3.1, E1-E6).
+"""Escritura unica de `config_version.settings` (DASHBOARD 01 3.1, regla 1).
 
-UN solo camino (regla 1): `guarda_config` es la UNICA escritura de
-`config_version` del codigo de la app — el endpoint POST
-`/api/ads-optimizer/settings/{platform}` (app/api_write.py, auth sellada 18)
-DESPACHA aqui. Espejo de app/goals_write.py: la logica vive en una funcion
-PURA (`proxima_config`, testeable sin DB) y la cascara solo lee, inserta y
-confirma.
-
-CONFIG = FILA NUEVA (E5): config_version es append-only por trigger; cambiar
-un setting es copiar la config vigente ENTERA, tocar las claves de ESA
-plataforma y escribir una fila nueva con label legible. Lo que no se toca
-viaja intacto (incluido `ads_optimizer_mode`, que esta pantalla JAMAS edita,
-E6). Concurrencia optimista: el caller declara sobre que config edito
-(`base_config_version_id`); si ya no es la vigente -> ConfigObsoleta (409).
-
-EL INTERRUPTOR DEL MARGEN ES LA CLAVE (E3, A4/D-2.3.12): margen encendido =
-`ads_target_fraccion_margen_<plat>` presente con un valor en (0, 1]; apagado
-= la clave se OMITE en la config nueva. Jamas se escribe NULL: la ausencia
-es el apagado, y fraccion_desde_settings devuelve None -> abstencion
-sin_fraccion -> el motor cae al target manual.
-
-ADVERTENCIA DE RESPALDO (E2): editar el target manual con el margen
-encendido (en la config RESULTANTE) exige `ack_respaldo=True`; sin el, la
-edicion se rechaza con el mismo texto que la pantalla muestra ANTES de
-guardar. El servidor no confia en el copy del HTML.
-
-VALIDACION CON LOS LECTORES DEL MOTOR (regla 2): la config nueva se relee
-con target_desde_settings / fraccion_desde_settings / confianza_* /
-motor_evidencia_desde_settings antes de persistirse; lo que el motor
-rechazaria como config corrupta se rechaza aqui como SettingsInvalido (422),
-jamas llega a una fila.
-
-Valores como STRING en el JSONB (regla 4; misma forma que las configs
-sembradas a mano: "20", "0.5", "10").
-"""
+`proxima_config` es pura (sin I/O) y `guarda_config` aplica concurrencia optimista
+por `base_config_version_id` (`ConfigObsoleta` 409) bajo `lock_config_version`.
+`config_version` es append-only: cada edicion copia la config vigente, modifica solo
+las claves pedidas (`off`/apagado omite la clave; valores como string en JSONB) y
+revalida la resultante con los lectores del motor (`SettingsInvalido` 422).
+Editar el target manual con margen encendido exige `ack_respaldo=True`."""
 
 from __future__ import annotations
 
@@ -45,6 +17,7 @@ from typing import Literal
 import psycopg
 from psycopg.types.json import Json
 
+from app import presupuesto_io
 from app.apply_cuota import KINDS_QUOTA, cap_desde_settings
 from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_META
 from app.envios.estado import CLAVE_DIAS_CIERRE, dias_cierre_desde_settings
@@ -663,6 +636,31 @@ def _aplica_pausa_economica(
         raise SettingsInvalido(str(exc)) from None
 
 
+def _aplica_presupuesto_modo(
+    nuevo: dict,
+    cambios: list[str],
+    platform: str,
+    *,
+    modo_plat: str | None,
+    grupo_id: int | None,
+    modo_grupo: str | None,
+) -> None:
+    """AUTO-05: modos de plataforma y grupo de presupuesto (`off` quita la clave)."""
+    if modo_plat is None and modo_grupo is None:
+        return
+    try:
+        presupuesto_io.aplica_presupuesto_modo_en_config(
+            nuevo,
+            cambios,
+            platform,
+            modo_plataforma=modo_plat,
+            grupo_id=grupo_id,
+            modo_grupo=modo_grupo,
+        )
+    except ValueError as exc:
+        raise SettingsInvalido(str(exc)) from None
+
+
 def _aplica_meli_ads_modo(nuevo: dict, cambios: list[str], modo: str | None) -> None:
     """MELI ADS 01 M4: modo del subsistema de propuestas (global, como el de
     precios). `off` apaga el ciclo; `shadow` deja propuestas de practica que
@@ -775,11 +773,8 @@ def _valida_resultante_config(nuevo: dict, platform: str) -> None:
         exige_limites_guardados(nuevo, platform)
         for kind in KINDS_QUOTA:
             cap_desde_settings(nuevo, platform, kind)
-        # TEMPORADA 01 A: la resultante se relee con los lectores del motor
-        # para LAS DOS plataformas (la tarjeta es global); aqui sale el
-        # «Para encender la temporada primero guarda los meses.» cuando el
-        # interruptor llega sin calendario guardado.
         _valida_resultante_temporada(nuevo)
+        presupuesto_io.valida_presupuesto_settings(nuevo, platform)
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
 
@@ -819,29 +814,16 @@ def proxima_config(
     meli_ads_propuestas_modo: str | None = None,
     meli_campanas: Mapping | None = None,
     promos_escritura: Mapping[str, str] | None = None,
+    presupuesto_modo: str | None = None,
+    presupuesto_grupo_id: int | None = None,
+    presupuesto_grupo_modo: str | None = None,
 ) -> tuple[dict, list[str]]:
-    """Config NUEVA a partir de la vigente + la lista legible de cambios.
+    """Config nueva (pura, sin I/O) a partir de la vigente y lista legible de cambios.
 
-    PURA (sin I/O). `None` = no tocar; un valor igual al vigente tampoco es
-    cambio. Copia TODA la config (las claves de otras plataformas y
-    `ads_optimizer_mode` viajan intactas). El margen se resuelve PRIMERO: la
-    exigencia de ack_respaldo se evalua sobre la config RESULTANTE y solo
-    cuando el manual CAMBIA (apagar el margen y editar el manual en la misma
-    edicion no pide ack: el manual va a gobernar). Los modos de precio son
-    GLOBALES (se guardan igual desde cualquier plataforma) y el objeto por
-    universo se FUSIONA por llave (un POST parcial no borra los demas).
-    Las selecciones ORBIT 07 (`proteccion_venta`, `economia_producto`,
-    `economia_cambio`) usan `off` para quitar la clave; una edicion que no
-    cambia nada es invalida (una fila identica seria un rastro que miente).
-    Las cuotas (`caps`) pasan por `_cap_entrante`/`cap_desde_settings`: omitir
-    una llave conserva su valor, `null` explicito, booleanos, fracciones y
-    texto ilegible se rechazan, y un entero valido se escribe canonicalizado.
-    TEMPORADA 01 A: la tarjeta «Temporadas de venta» es global (se guarda
-    igual desde cualquier plataforma) y trae `temporada`, `campana_topada`,
-    `temporada_modo` (par MX/US) y `meta_alta` (par MX/US); la subida rapida
-    (`recuperacion_modo`, `recuperacion_memoria_dias`) es por plataforma.
-    Los objetos llegan crudos (Any en CuerpoSettings) y los revisa
-    temporada.valida antes que nada: un booleano nunca llega como 0 o 1."""
+    `None` no toca la clave; una edicion sin cambios lanza `EdicionVacia`. Copia el
+    resto intacto (`ads_optimizer_mode` y otras plataformas), resuelve margen antes del
+    target manual (`ack_respaldo` sobre la resultante), valida cuotas, temporada,
+    ubicaciones, pausa economica, MeLi, promociones y presupuestos con sus lectores."""
     nuevo = dict(actual)
     cambios: list[str] = []
 
@@ -932,6 +914,14 @@ def proxima_config(
     _aplica_meli_ads_modo(nuevo, cambios, meli_ads_propuestas_modo)
     _aplica_meli_campanas(nuevo, cambios, meli_campanas)
     _aplica_promos_escritura(nuevo, cambios, promos_escritura)
+    _aplica_presupuesto_modo(
+        nuevo,
+        cambios,
+        platform,
+        modo_plat=presupuesto_modo,
+        grupo_id=presupuesto_grupo_id,
+        modo_grupo=presupuesto_grupo_modo,
+    )
 
     if not cambios:
         raise EdicionVacia("edicion vacia: nada que cambiar")
