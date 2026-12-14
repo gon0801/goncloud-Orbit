@@ -115,6 +115,8 @@ def _lee(
             list(ultimo_precio),
             # AUTO-04: sin migracion 0104 no hay sugerencias de ubicacion.
             [(False,)],
+            # AUTO-05: sin migracion 0112 no hay propuestas de presupuesto por grupo.
+            [(False,)],
             notas,
             # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
             [(False,)],

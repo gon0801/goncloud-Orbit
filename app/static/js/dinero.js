@@ -187,6 +187,82 @@ function revertirLote(form) {
     });
 }
 
+function refrescarPlanGrupo(form) {
+  var estado = form.querySelector("[data-estado-autorizar]");
+  var url = "/api/ads-optimizer/presupuesto-lote/plan?plataforma="
+    + encodeURIComponent(form.dataset.plataforma)
+    + "&grupo_id=" + encodeURIComponent(form.dataset.grupoId);
+  estado.textContent = "Actualizando revisiones…";
+  Orbit.getJson(url)
+    .then(function (r) {
+      if (!r.ok) {
+        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
+        return;
+      }
+      var revs = (r.data && r.data.revisiones) || {};
+      form.querySelectorAll("input[data-destino-campana]").forEach(function (inp) {
+        var rev = revs[inp.dataset.destinoCampana];
+        if (rev) inp.dataset.revisionCampana = rev;
+      });
+      estado.textContent = "Revisiones actualizadas.";
+    })
+    .catch(function () {
+      estado.textContent = "Error de red al consultar el plan del grupo.";
+    });
+}
+
+function autorizarTotal(form) {
+  var estado = form.querySelector("[data-estado-autorizar]");
+  if (form.elements.confirmacion.value !== "AUTORIZAR TOTAL") {
+    estado.textContent = "Escribe AUTORIZAR TOTAL para confirmar.";
+    return;
+  }
+  if (form.dataset.enviando) {
+    return;
+  }
+  var destinos = {};
+  var revisiones = {};
+  form.querySelectorAll("input[data-destino-campana]").forEach(function (inp) {
+    var cid = inp.dataset.destinoCampana;
+    destinos[cid] = inp.value.trim();
+    revisiones[cid] = inp.dataset.revisionCampana || "";
+  });
+  form.dataset.enviando = "1";
+  var boton = form.querySelector('button[type="submit"]');
+  boton.disabled = true;
+  estado.textContent = "Registrando autorización…";
+  var cuerpo = {
+    grupo_id: Number(form.dataset.grupoId),
+    moneda: form.dataset.moneda,
+    total_nuevo: form.elements.total_nuevo.value.trim(),
+    destinos: destinos,
+    revisiones: revisiones,
+    vence_el: form.elements.vence_el.value.trim(),
+    actor: form.elements.actor.value,
+    confirmacion: form.elements.confirmacion.value,
+  };
+  Orbit.postJson(
+    "/api/ads-optimizer/presupuesto-lote/autorizar-total",
+    cuerpo,
+    form.elements.token.value
+  )
+    .then(function (r) {
+      if (r.ok) {
+        estado.textContent = "Autorización registrada (#" + r.data.autorizacion_total_id + ").";
+      } else {
+        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
+        boton.disabled = false;
+      }
+    })
+    .catch(function () {
+      estado.textContent = "Error de red al registrar la autorización.";
+      boton.disabled = false;
+    })
+    .finally(function () {
+      delete form.dataset.enviando;
+    });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("button[data-ajuste-clase]").forEach(function (boton) {
     boton.addEventListener("click", function () {
@@ -244,6 +320,24 @@ document.addEventListener("DOMContentLoaded", function () {
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
       revertirLote(form);
+    });
+  });
+  document.querySelectorAll("button[data-abrir-autorizar-total]").forEach(function (boton) {
+    boton.addEventListener("click", function () {
+      var form = document.getElementById("autorizar-total-" + boton.dataset.abrirAutorizarTotal);
+      if (form) form.hidden = !form.hidden;
+    });
+  });
+  document.querySelectorAll("form[data-autorizar-total-form]").forEach(function (form) {
+    var btnRefrescar = form.querySelector("[data-refrescar-plan-grupo]");
+    if (btnRefrescar) {
+      btnRefrescar.addEventListener("click", function () {
+        refrescarPlanGrupo(form);
+      });
+    }
+    form.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      autorizarTotal(form);
     });
   });
 });

@@ -487,12 +487,10 @@ def tx3_presupuestos(
     presupuesto_io.guarda_evaluaciones(
         conn, cycle_id=cycle_id, config_version_id=config_version_id, evaluaciones=evals
     )
-    cuerpo["presupuesto"] = {
-        "evaluaciones": len(evals),
-        "abstenciones": abstenciones,
-        "lotes_live": lotes_live,
-        "lotes_shadow": lotes_shadow,
-    }
+    kw = dict(cycle_id=cycle_id, evals=evals, abstenciones=abstenciones)
+    cuerpo["presupuesto"] = presupuesto_io.resumen_notas_presupuesto(
+        conn, platform, lotes_live=lotes_live, lotes_shadow=lotes_shadow, **kw
+    )
     return tuple(lotes_live)
 
 

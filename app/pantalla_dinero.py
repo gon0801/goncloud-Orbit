@@ -20,13 +20,14 @@ from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, get_args
 
-from app import temporada_io
+from app import presupuesto_io, temporada_io
 from app.db import settings_vigentes
 from app.lecturas_historia import ultimos_dias_ingesta_campanas
 from app.optimizer import temporada
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.goals import gasto_para_concluir_desde_settings
 from app.optimizer.settings_lectura import TECHOS_HUMANOS_POR_MONEDA
+from app.presupuesto_ui import PropuestaGrupoPresupuesto
 from app.ubicacion_io import SugerenciaUbicacion, ultimas_evaluaciones_por_campana
 
 Plataforma = Literal["amazon_mx", "amazon_us"]
@@ -368,6 +369,7 @@ class PantallaDinero:
     por_ubicacion: tuple[FilaUbicacion, ...] = ()
     por_campana: tuple[FilaCampana, ...] = ()
     lotes_presupuesto: tuple[FilaLotePresupuesto, ...] = ()
+    propuestas_presupuesto: tuple[PropuestaGrupoPresupuesto, ...] = ()
 
     def como_dict(self) -> dict:
         from app.campana_ajustes import CLASES_SELLADAS, ORDEN_CLASES
@@ -385,6 +387,7 @@ class PantallaDinero:
             "por_ubicacion": [fila.como_dict() for fila in self.por_ubicacion],
             "por_campana": [fila.como_dict() for fila in self.por_campana],
             "lotes_presupuesto": [lote.como_dict() for lote in self.lotes_presupuesto],
+            "propuestas_presupuesto": [g.como_dict() for g in self.propuestas_presupuesto],
         }
 
 
@@ -471,6 +474,7 @@ def lee_campanas(
     desde: dt.date,
     hasta: dt.date,
     settings: Mapping | None = None,
+    _out_vigentes: dict[int, tuple[str | None, int | None, Decimal | None]] | None = None,
 ) -> tuple[FilaCampana, ...]:
     """Campanas ENABLED del mercado con config vigente y gasto. El gasto
     medio es sobre dias con dato desde el primer dia con dato (dias sin
@@ -480,6 +484,9 @@ def lee_campanas(
     presupuesto no cuenta (la regla de "anterior a la primera
     observacion" se cumple por construccion: sin gasto no hay tope)."""
     campanas = conn.execute(_SQL_CAMPANAS, (plataforma,)).fetchall()
+    if _out_vigentes is not None:
+        for cid_v, nom_v, cfg_v, pres_v, *_ in campanas:
+            _out_vigentes[int(cid_v)] = (nom_v, None if cfg_v is None else int(cfg_v), pres_v)
     crudo = _settings_de(conn, settings)
     topada = temporada.campana_topada_desde_settings(crudo)
     ultimos_7 = list(ultimos_dias_ingesta_campanas(conn, plataforma, hasta, limite=DIAS_TOPE))
@@ -663,10 +670,19 @@ def lee_dinero(
     por_ubicacion = lee_ubicaciones(
         conn, plataforma=plataforma, desde=desde_30, hasta=fin, settings=settings
     )
+    campanas_vig: dict[int, tuple[str | None, int | None, Decimal | None]] = {}
     por_campana = lee_campanas(
-        conn, plataforma=plataforma, desde=desde_30, hasta=fin, settings=settings
+        conn,
+        plataforma=plataforma,
+        desde=desde_30,
+        hasta=fin,
+        settings=settings,
+        _out_vigentes=campanas_vig,
     )
     por_campana = _con_avisos(conn, plataforma, por_ubicacion, por_campana, settings=settings)
+    propuestas_presupuesto = presupuesto_io.lee_propuestas_presupuesto(
+        conn, plataforma=plataforma, settings=settings, campanas_vigentes=campanas_vig
+    )
     target_acos = target_margen_del_ciclo(conn, plataforma)
     lotes_presupuesto = lee_lotes_presupuesto(conn, plataforma=plataforma)
     return PantallaDinero(
@@ -681,6 +697,7 @@ def lee_dinero(
         por_ubicacion=por_ubicacion,
         por_campana=por_campana,
         lotes_presupuesto=lotes_presupuesto,
+        propuestas_presupuesto=propuestas_presupuesto,
     )
 
 
@@ -688,8 +705,6 @@ def lee_lotes_presupuesto(
     conn, *, plataforma: Plataforma, limite: int = 20
 ) -> tuple[FilaLotePresupuesto, ...]:
     """Lotes recientes de AUTO-05 para la pantalla; devuelve () si el esquema 0112 no existe."""
-    from app import presupuesto_io
-
     lotes = presupuesto_io.estado_lotes(conn, plataforma=plataforma)[:limite]
     if not lotes:
         return ()

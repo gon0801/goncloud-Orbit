@@ -40,6 +40,46 @@ def _notifica_alertas_harvest(alertas: tuple, notas: dict[str, str]) -> None:
         logger.warning("notifica: fallo en alertas de harvest: %s", scrub(str(exc)))
 
 
+def _arma_resumen_digest(
+    *,
+    cycle_id: int,
+    platform: str,
+    modo: str,
+    status: str,
+    decisions_count: int,
+    notas_apply: dict,
+    skips: dict | None,
+    resume_of: int | None,
+    presupuesto: dict | None,
+    target: dict | None,
+    target_ancla: str | None,
+) -> tuple[dict, bool, str | None]:
+    resumen = {
+        "cycle_id": cycle_id,
+        "plataforma": platform,
+        "modo": modo,
+        "status": status,
+        "decisions_count": decisions_count,
+        "apply": notas_apply,
+    }
+    if skips is not None:
+        resumen["skips"] = skips
+    if resume_of is not None:
+        resumen["resume_of"] = resume_of
+    if presupuesto is not None:
+        resumen["presupuesto"] = presupuesto
+    emitir = False
+    nuevo_ancla = None
+    if target is not None:
+        resumen["target"] = target
+        emitir, nuevo_ancla = notifica.decide_aviso_target(
+            target.get("target_aplicado"), target_ancla
+        )
+        if target_ancla is not None:
+            resumen["target_ancla"] = target_ancla
+    return resumen, emitir, nuevo_ancla
+
+
 def _fase_notifica(
     avisos: tuple[notifica.CorteEncolado, ...],
     alertas: tuple,
@@ -58,6 +98,7 @@ def _fase_notifica(
     aviso_temporada: str | None = None,
     tick: Callable[[], None] | None = None,
     resume_of: int | None = None,
+    presupuesto: dict | None = None,
 ) -> dict:
     """Avisos Telegram del ciclo (3.3, sellados 2/19): UN aviso por ciclo con sus cortes
     + UN aviso por campana de grupo sin destino + UN aviso por cap de quota saturado
@@ -126,26 +167,19 @@ def _fase_notifica(
             notas["aviso_temporada"] = "fallo: el aviso de temporada no salio (ver log)"
             logger.warning("notifica: fallo en el aviso de temporada: %s", scrub(str(exc)))
     try:
-        resumen = {
-            "cycle_id": cycle_id,
-            "plataforma": platform,
-            "modo": modo,
-            "status": status,
-            "decisions_count": decisions_count,
-            "apply": notas_apply,
-        }
-        if skips is not None:
-            resumen["skips"] = skips
-        if resume_of is not None:
-            resumen["resume_of"] = resume_of
-        emitir = False
-        nuevo_ancla = None
-        if target is not None:
-            resumen["target"] = target
-            aplicado = target.get("target_aplicado")
-            emitir, nuevo_ancla = notifica.decide_aviso_target(aplicado, target_ancla)
-            if target_ancla is not None:
-                resumen["target_ancla"] = target_ancla
+        resumen, emitir, nuevo_ancla = _arma_resumen_digest(
+            cycle_id=cycle_id,
+            platform=platform,
+            modo=modo,
+            status=status,
+            decisions_count=decisions_count,
+            notas_apply=notas_apply,
+            skips=skips,
+            resume_of=resume_of,
+            presupuesto=presupuesto,
+            target=target,
+            target_ancla=target_ancla,
+        )
         if not notifica.notifica_digest(resumen, con_contribucion=resume_of is None):
             notas["digest"] = "fallo: digest del ciclo no enviado por Telegram"
         elif emitir and target is not None:

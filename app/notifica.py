@@ -352,6 +352,86 @@ def _linea_target_margen(plataforma, target, ancla) -> str | None:
     return f"target margen {plat}: {ancla} -> {nuevo}"
 
 
+def _conteo_o_ids(valor) -> tuple[int, str]:
+    if isinstance(valor, bool):
+        return (1 if valor else 0), ""
+    if isinstance(valor, int):
+        return (valor if valor > 0 else 0), str(valor)
+    if isinstance(valor, (list, tuple)):
+        return len(valor), ", ".join(str(x) for x in valor)
+    if isinstance(valor, str) and valor.strip():
+        return 1, valor.strip()
+    return 0, ""
+
+
+def _lineas_presupuesto(resumen: dict, apply: dict) -> list[str]:
+    """Resumen y alertas de presupuestos AUTO-05 para `digest_ciclo` (sin canal nuevo).
+
+    Regla 3: si `presupuesto` no existe ni en el resumen ni en `apply`, devuelve [].
+    Alerta fuente stale, incertidumbre persistente al siguiente ciclo, efecto parcial
+    (compensacion pendiente), 401/403 y reversa incompleta.
+    """
+    p_top = resumen.get("presupuesto")
+    p_app = apply.get("presupuesto")
+    if not isinstance(p_top, dict) and not isinstance(p_app, dict):
+        return []
+    datos: dict = {}
+    if isinstance(p_top, dict):
+        datos.update(p_top)
+    if isinstance(p_app, dict):
+        for k, v in p_app.items():
+            if k not in datos or (v and not datos.get(k)):
+                datos[k] = v
+
+    lineas: list[str] = []
+    partes: list[str] = []
+    for clave in ("evaluaciones", "abstenciones", "lotes_abiertos", "compensaciones"):
+        if clave in datos and datos[clave] is not None:
+            val = datos[clave]
+            partes.append(f"{clave}={len(val) if isinstance(val, (list, tuple)) else val}")
+    if partes:
+        lineas.append("presupuesto: " + " ".join(partes))
+
+    n_stale, det_stale = _conteo_o_ids(datos.get("fuente_stale") or datos.get("stale"))
+    motivos_ab = datos.get("motivos_abstencion") or ()
+    if not n_stale and any(m in ("stale", "evidencia_stale", "fuente_stale") for m in motivos_ab):
+        n_stale = 1
+    if n_stale:
+        suf = f" (grupos {det_stale})" if det_stale else ""
+        lineas.append(f"ALERTA presupuesto fuente desactualizada (stale){suf}: propuesta bloqueada")
+
+    n_inc, det_inc = _conteo_o_ids(
+        datos.get("incertidumbre_persistente") or datos.get("inciertos_persistentes")
+    )
+    if n_inc:
+        suf = f" (lotes {det_inc})" if det_inc else ""
+        lineas.append(
+            f"ALERTA presupuesto incertidumbre persistente al siguiente ciclo{suf}:"
+            " revisar conciliacion sin reenviar"
+        )
+
+    n_comp, det_comp = _conteo_o_ids(datos.get("compensaciones") or datos.get("efecto_parcial"))
+    if n_comp:
+        suf = f" (lotes {det_comp})" if det_comp else ""
+        lineas.append(f"ALERTA presupuesto efecto parcial (compensacion pendiente){suf}")
+
+    err_txt = " ".join(
+        str(datos.get(k) or "") for k in ("presupuesto_error", "presupuesto_reconcilia_error")
+    )
+    auth_flag = bool(datos.get("auth_bloqueado")) or "401" in err_txt or "403" in err_txt
+    if auth_flag:
+        lineas.append("ALERTA presupuesto 401/403 (auth bloqueado): detenido sin reintentos")
+
+    n_rev, det_rev = _conteo_o_ids(
+        datos.get("reversa_incompleta") or datos.get("reversas_incompletas")
+    )
+    if n_rev:
+        suf = f" (lotes {det_rev})" if det_rev else ""
+        lineas.append(f"ALERTA presupuesto reversa incompleta{suf}")
+
+    return lineas
+
+
 def digest_ciclo(resumen: dict) -> str:
     """Digest MINIMO del ciclo ejecutor: cycle_id, plataforma, modo del ciclo
     (live/shadow — en shadow el dueno practica el veto y el digest tambien
@@ -439,6 +519,7 @@ def digest_ciclo(resumen: dict) -> str:
                 f"{notifica_contribucion.formatea_monto(abs(contrib.residual_tacos.monto))} "
                 f"{moneda_res}"
             )
+    lineas.extend(_lineas_presupuesto(resumen, apply))
     return "\n".join(lineas)
 
 

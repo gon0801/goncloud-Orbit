@@ -841,6 +841,7 @@ def _corre_fases(
         skips=cuerpo.get("skips"),
         target=cuerpo.get("target"),
         target_ancla=target_ciclo.ancla if target_ciclo is not None else None,
+        presupuesto=cuerpo.get("presupuesto"),
         tick=tick,
         resume_of=origen,
     )
