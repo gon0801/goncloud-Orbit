@@ -429,6 +429,16 @@ rm /tmp/bridge-snapshot.db
 docker exec -u 0 orbit-app-1 rm /tmp/bridge-snapshot.db
 ```
 
+Corrida diaria (desde 2026-12-14): `tools/refresh_listings.sh`, copia en
+`/mnt/data/appdata/orbit/refresh_listings.sh`, cron del usuario `gon`:
+
+```
+50 7 * * * /usr/local/bin/cron-avisa --nombre "Publicaciones de Amazon en Orbit" --cada 24 -- /bin/bash -c '/mnt/data/appdata/orbit/refresh_listings.sh' >> /mnt/data/appdata/orbit/logs/listings.log 2>&1
+```
+
+Sin la corrida diaria el mapa se congela: del 2026-09-02 al 2026-12-13 Orbit
+siguió con los `NH-` que el bridge ya había pasado a `SET-` (321 publicaciones).
+
 ## Ingesta de estimación (MARGEN ESTIMADO A.3)
 
 Snapshot **del bridge** (mismo patrón `.backup()` que listings). Fuente:
