@@ -1,0 +1,168 @@
+{
+  "descartados": [
+    {
+      "grupo_id": 1,
+      "max_ventanas_topadas_30d": 0,
+      "motivo": "sin_receptora_topada",
+      "nombre_base": "Personalizado",
+      "plataforma": "amazon_mx"
+    },
+    {
+      "grupo_id": 3,
+      "max_ventanas_topadas_30d": 0,
+      "motivo": "sin_receptora_topada",
+      "nombre_base": "AGM2M",
+      "plataforma": "amazon_mx"
+    },
+    {
+      "grupo_id": 4,
+      "max_ventanas_topadas_30d": 0,
+      "motivo": "sin_receptora_topada",
+      "nombre_base": "AGMX",
+      "plataforma": "amazon_mx"
+    },
+    {
+      "grupo_id": 5,
+      "max_ventanas_topadas_30d": 0,
+      "motivo": "sin_receptora_topada",
+      "nombre_base": "ASEM",
+      "plataforma": "amazon_mx"
+    },
+    {
+      "grupo_id": 6,
+      "max_ventanas_topadas_30d": 5,
+      "motivo": "sin_receptora_rentable_con_volumen",
+      "nombre_base": "USPerNog",
+      "plataforma": "amazon_us"
+    }
+  ],
+  "donante_candidata": {
+    "acos_maduro_pct": "8.10",
+    "campana_id": 150,
+    "dias_subutilizacion_30d": 30,
+    "dias_subutilizacion_7d": 7,
+    "nombre": "AC - Auto Discovery - MX",
+    "presupuesto_diario": {
+      "moneda": "MXN",
+      "valor": "317.26"
+    },
+    "rol": "auto_discovery",
+    "target_vigente_pct": "27.37",
+    "utilizacion_30d": "0.0381",
+    "utilizacion_7d": "0.0113"
+  },
+  "estado_seleccion": "seleccionado",
+  "grupo_id": 2,
+  "hasta": "2026-12-04",
+  "limites": {
+    "dias_subutilizacion_min": 5,
+    "max_antiguedad_evidencia_horas": 48,
+    "max_cambio_abs_por_moneda": {
+      "MXN": {
+        "moneda": "MXN",
+        "valor": "50.00"
+      },
+      "USD": {
+        "moneda": "USD",
+        "valor": "5.00"
+      }
+    },
+    "max_cambio_pct": "0.10",
+    "max_movimiento_grupo": {
+      "moneda": "MXN",
+      "valor": "50.00"
+    },
+    "max_total_grupo": {
+      "moneda": "MXN",
+      "valor": "1117.26"
+    },
+    "max_utilizacion_donante": "0.70",
+    "min_pedidos_maduros": 5,
+    "piso_y_techo_por_campana": {
+      "143": {
+        "piso": {
+          "moneda": "MXN",
+          "valor": "100.00"
+        },
+        "techo": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        }
+      },
+      "145": {
+        "piso": {
+          "moneda": "MXN",
+          "valor": "150.00"
+        },
+        "techo": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        }
+      },
+      "147": {
+        "piso": {
+          "moneda": "MXN",
+          "valor": "150.00"
+        },
+        "techo": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        }
+      },
+      "150": {
+        "piso": {
+          "moneda": "MXN",
+          "valor": "158.63"
+        },
+        "techo": {
+          "moneda": "MXN",
+          "valor": "475.89"
+        }
+      }
+    },
+    "topada": {
+      "dias": 5,
+      "pct": "0.90"
+    },
+    "ventana_utilizacion_dias": 7
+  },
+  "moneda": "MXN",
+  "motivo": "elegido_par_valido_en_ventana_madura",
+  "nombre_base": "AC",
+  "plataforma": "amazon_mx",
+  "presupuesto_total": {
+    "moneda": "MXN",
+    "valor": "1117.26"
+  },
+  "razones_seleccion": [
+    "Total conocido 100% (4/4 activas con presupuesto): 1117.26 MXN en amazon_mx.",
+    "Receptora campana 145 (category_exact): cumplio CampanaTopada (>=0.90 en >=5/7d) en 9 ventanas de la ventana madura 30d (pico 7/7, ultima 2026-11-19, 16/30 dias topados), con 66 pedidos y ACoS maduro 12.14% <= target 27.37% (margen_plataforma).",
+    "Donante campana 150 (auto_discovery): utilizacion 30d 0.0381 (30/30 dias <= 0.70) y 7d 0.0113 (7/7 dias subutilizada).",
+    "Capacidad medida por movimiento: 30.00 MXN (acotada por 10%, tope absoluto 50.00 MXN y pisos/techos por campana) conservando el total 1117.26 MXN.",
+    "Nota estacional al corte 2026-12-04: en los ultimos 7 dias maduros la receptora 145 marco 1/5 dias topados (<5); la politica diaria se abstendra en shadow/live hasta volver a >=5/7."
+  ],
+  "receptora_candidata": {
+    "acos_maduro_pct": "12.14",
+    "campana_id": 145,
+    "dias_topados_30d": 16,
+    "dias_topados_7d_corte": 1,
+    "max_dias_topados_7d_30d": 7,
+    "nombre": "AC - Category Exact - MX",
+    "pedidos_30d": 66,
+    "presupuesto_diario": {
+      "moneda": "MXN",
+      "valor": "300.00"
+    },
+    "rol": "category_exact",
+    "target_procedencia": "margen_plataforma",
+    "target_vigente_pct": "27.37",
+    "ultima_ventana_topada_30d": "2026-11-19",
+    "utilizacion_30d": "0.8691",
+    "ventanas_topadas_30d": 9
+  },
+  "requiere_aprobacion_david": true,
+  "ventana_madura": {
+    "desde": "2026-11-05",
+    "hasta": "2026-12-04"
+  }
+}

@@ -1,0 +1,2395 @@
+{
+  "abstenciones": [
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-15",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-16",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-17",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-18",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-19",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-20",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-21",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-22",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-23",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-24",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-25",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-26",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-27",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-28",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-29",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-09-30",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-01",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-02",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-03",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-04",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-05",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-06",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-07",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-08",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-09",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+      "dia": "2026-10-10",
+      "motivo": "total_desconocido",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-11",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-12",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-13",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-14",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-15",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-16",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-17",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-24",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-25",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-26",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-10-27",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-29",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-30",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-31",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-01",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-02",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-03",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-04",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-05",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-06",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-07",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-08",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-09",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-10",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-11",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-12",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-13",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-14",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-15",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-16",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-17",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-18",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-19",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-20",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-21",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-22",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-23",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-24",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-25",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-26",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-27",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-28",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-29",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-11-30",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-12-01",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-12-02",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-12-03",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+      "dia": "2026-12-04",
+      "motivo": "sin_receptora",
+      "regla": "subutilizacion"
+    }
+  ],
+  "desde": "2026-09-15",
+  "dias_evaluados": 81,
+  "grupo_id": 2,
+  "hasta": "2026-12-04",
+  "limitaciones_conocidas": [
+    "ad_entity_state.status (ENABLED) y ads_optimizer_goal no guardan historial en la base; el replay usa su estado vigente.",
+    "ads_metric_observation, ads_campana_config_observation, optimizer_cycle y config_version se filtran bitemporalmente con timestamp <= fin_utc(dia).",
+    "Cada regla arrastra su delta simulado acumulado sobre el presupuesto observado para ejercitar pisos, techos y total, pero el gasto diario observado en Amazon corresponde al presupuesto real historico."
+  ],
+  "moneda": "MXN",
+  "motivo": "ok",
+  "movimientos": [
+    {
+      "dia": "2026-10-18",
+      "donante_acos_pct": "47.29",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "317.26"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "287.26"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0207",
+      "evidencia_sha256": "7a591824301b86ec26d12d8c62c3455220ac968d0f5338be8329fdac7ad787ce",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "30.00"
+      },
+      "receptora_acos_pct": "11.02",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "300.00"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "330.00"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.77",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-19",
+      "donante_acos_pct": "48.40",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "287.26"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "258.53"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0207",
+      "evidencia_sha256": "631b2ed3e596fdccaca5ca326221b682ef3355544c6d0d1aa5694a4b6f3afaf5",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "28.73"
+      },
+      "receptora_acos_pct": "11.01",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "330.00"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "358.73"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.66",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-20",
+      "donante_acos_pct": "47.75",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "258.53"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "232.68"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0207",
+      "evidencia_sha256": "bea1590cb230f6115a0fbeff0b535dd17dadb6d5922d1ca5478f3f950afa2a37",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "25.85"
+      },
+      "receptora_acos_pct": "10.82",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "358.73"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "384.58"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.66",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-21",
+      "donante_acos_pct": "47.18",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "232.68"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "209.41"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0207",
+      "evidencia_sha256": "39c5d3b75d06e7ce88446838c684da45ece0d7acaef6f9121334209bc13c76be",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "23.27"
+      },
+      "receptora_acos_pct": "10.75",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "384.58"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "407.85"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.55",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-22",
+      "donante_acos_pct": "45.63",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "209.41"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "188.47"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0178",
+      "evidencia_sha256": "ff3671f3e5cce30814d67c9e7bf3bb8a8e8b26414c403fd2c3d2954b31364e5e",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "20.94"
+      },
+      "receptora_acos_pct": "10.26",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "407.85"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "428.79"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.53",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-23",
+      "donante_acos_pct": "46.09",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "188.47"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "169.62"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0189",
+      "evidencia_sha256": "713d804888d96e383b5044952d657d15ba2adbbdbba56560b83437e57419e306",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "18.85"
+      },
+      "receptora_acos_pct": "10.45",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "428.79"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "447.64"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.55",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    },
+    {
+      "dia": "2026-10-28",
+      "donante_acos_pct": "17.16",
+      "donante_antes": {
+        "moneda": "MXN",
+        "valor": "169.62"
+      },
+      "donante_despues": {
+        "moneda": "MXN",
+        "valor": "167.26"
+      },
+      "donante_id": 150,
+      "donante_utilizacion_7d": "0.0182",
+      "evidencia_sha256": "69c35abb56fd6cb8b24631e5da192e0d01e1e1342445871d51ecb6879d8b8fd2",
+      "moneda": "MXN",
+      "monto": {
+        "moneda": "MXN",
+        "valor": "2.36"
+      },
+      "receptora_acos_pct": "9.47",
+      "receptora_antes": {
+        "moneda": "MXN",
+        "valor": "447.64"
+      },
+      "receptora_despues": {
+        "moneda": "MXN",
+        "valor": "450.00"
+      },
+      "receptora_dias_topados_7d": 5,
+      "receptora_id": 145,
+      "receptora_target_pct": "20.09",
+      "regla": "subutilizacion",
+      "total_antes": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      },
+      "total_despues": {
+        "moneda": "MXN",
+        "valor": "1117.26"
+      }
+    }
+  ],
+  "nombre_base": "AC",
+  "nota_regla_mal_acos": "La regla inicial para AUTO-05 es subutilizacion. mal_acos se reporta solo como comparacion historica y no pasa a live sin evidencia favorable y revision explicita.",
+  "plataforma": "amazon_mx",
+  "politica": {
+    "dias_subutilizacion_min": 5,
+    "max_cambio_abs_por_moneda": {
+      "MXN": {
+        "moneda": "MXN",
+        "valor": "50.00"
+      },
+      "USD": {
+        "moneda": "USD",
+        "valor": "5.00"
+      }
+    },
+    "max_cambio_pct": "0.10",
+    "max_movimiento_grupo": {
+      "moneda": "MXN",
+      "valor": "50.00"
+    },
+    "max_total_grupo": {
+      "moneda": "MXN",
+      "valor": "1117.26"
+    },
+    "max_utilizacion_donante": "0.70",
+    "min_pedidos_maduros": 5,
+    "topada": {
+      "dias": 5,
+      "pct": "0.90"
+    },
+    "ventana_utilizacion_dias": 7
+  },
+  "por_regla": {
+    "mal_acos": {
+      "abstenciones": [
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-15",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-16",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-17",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-18",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-19",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-20",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-21",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-22",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-23",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-24",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-25",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-26",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-27",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-28",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-29",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-30",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-01",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-02",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-03",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-04",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-05",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-06",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-07",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-08",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-09",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-10",
+          "motivo": "total_desconocido",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-11",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-12",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-13",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-14",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-15",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-16",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-17",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-18",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-19",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-20",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-21",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-22",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-23",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-24",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-25",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-26",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-27",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-28",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-29",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-10-31",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-11-01",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-11-05",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-11-06",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-10",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-11",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-12",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-13",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-14",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-15",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-16",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-17",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-18",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna donante elegible bajo regla mal_acos",
+          "dia": "2026-11-19",
+          "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-20",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-21",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-22",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-23",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-24",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-25",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-26",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-27",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-28",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-29",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-30",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-01",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-02",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-03",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-04",
+          "motivo": "sin_receptora",
+          "regla": "mal_acos"
+        }
+      ],
+      "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 10,
+        "sin_donante": 13,
+        "sin_receptora": 25,
+        "total_desconocido": 26
+      },
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
+      "monto_acumulado_simulado": {
+        "moneda": "MXN",
+        "valor": "100.00"
+      },
+      "movimientos": [
+        {
+          "dia": "2026-10-30",
+          "donante_acos_pct": "20.49",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "200.00"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "180.00"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.3145",
+          "evidencia_sha256": "9a58625cc5a3e8312474572fe85da6efcab9df24cf84956e6c8fae0077b1a2d0",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "20.00"
+          },
+          "receptora_acos_pct": "9.39",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "300.00"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "320.00"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.18",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-02",
+          "donante_acos_pct": "20.65",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "180.00"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "162.00"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.2844",
+          "evidencia_sha256": "9b78368df72066de7e19fcc5e41210d5b073522b7a9e5d47e5089c25b033bee8",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "18.00"
+          },
+          "receptora_acos_pct": "9.50",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "320.00"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "338.00"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.19",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-03",
+          "donante_acos_pct": "22.42",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "162.00"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "145.80"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.2920",
+          "evidencia_sha256": "e8673cf30c88dc555c61f68626816008dc9ed02a02b012789b0cac84c2c7b789",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "16.20"
+          },
+          "receptora_acos_pct": "9.53",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "338.00"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "354.20"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.01",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-04",
+          "donante_acos_pct": "22.33",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "145.80"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "131.22"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.3662",
+          "evidencia_sha256": "11bf74e94d0d85d0887e5b31e2663a0cd0b8e1c2be391ca2867d7a87dd85c43f",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "14.58"
+          },
+          "receptora_acos_pct": "9.52",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "354.20"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "368.78"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.10",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-07",
+          "donante_acos_pct": "23.54",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "131.22"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "118.10"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.3234",
+          "evidencia_sha256": "0b0a110554dd901af642e56bd5a70b704895bd9da76ccc4d8640e724aa5657a4",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "13.12"
+          },
+          "receptora_acos_pct": "8.94",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "368.78"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "381.90"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "19.97",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-08",
+          "donante_acos_pct": "25.28",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "118.10"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "106.29"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.3525",
+          "evidencia_sha256": "531860b4ceb572be828b3c211a19be38192cc26f5f6595690a7d8facbabb8c5f",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "11.81"
+          },
+          "receptora_acos_pct": "9.34",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "381.90"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "393.71"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.02",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-11-09",
+          "donante_acos_pct": "25.08",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "106.29"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "100.00"
+          },
+          "donante_id": 143,
+          "donante_utilizacion_7d": "0.3521",
+          "evidencia_sha256": "cfc69641e139abc705eefb22e159340d5bf03e3cd07c7c1fffe7ef65fd70e3b9",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "6.29"
+          },
+          "receptora_acos_pct": "9.43",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "393.71"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "400.00"
+          },
+          "receptora_dias_topados_7d": 6,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.02",
+          "regla": "mal_acos",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        }
+      ],
+      "pares_elegidos": {
+        "143->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "100.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "400.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "317.26"
+        }
+      },
+      "regla": "mal_acos"
+    },
+    "subutilizacion": {
+      "abstenciones": [
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-15",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-16",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-17",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-18",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-19",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-20",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-21",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-22",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-23",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-24",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-25",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-26",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-27",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-28",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-29",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-09-30",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-01",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-02",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-03",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-04",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-05",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-06",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-07",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-08",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-09",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "al menos una campana activa carece de presupuesto observado a este corte",
+          "dia": "2026-10-10",
+          "motivo": "total_desconocido",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-11",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-12",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-13",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-14",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-15",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-16",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-17",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-24",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-25",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-26",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-10-27",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-29",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-30",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-31",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-01",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-02",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-03",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-04",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-05",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-06",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-07",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-08",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-09",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-10",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-11",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-12",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-13",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-14",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-15",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-16",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-17",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-18",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-19",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-20",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-21",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-22",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-23",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-24",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-25",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-26",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-27",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-28",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-29",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-11-30",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-01",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-02",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-03",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
+          "dia": "2026-12-04",
+          "motivo": "sin_receptora",
+          "regla": "subutilizacion"
+        }
+      ],
+      "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 23,
+        "sin_receptora": 25,
+        "total_desconocido": 26
+      },
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
+      "monto_acumulado_simulado": {
+        "moneda": "MXN",
+        "valor": "150.00"
+      },
+      "movimientos": [
+        {
+          "dia": "2026-10-18",
+          "donante_acos_pct": "47.29",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "317.26"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "287.26"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0207",
+          "evidencia_sha256": "7a591824301b86ec26d12d8c62c3455220ac968d0f5338be8329fdac7ad787ce",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "30.00"
+          },
+          "receptora_acos_pct": "11.02",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "300.00"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "330.00"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.77",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-19",
+          "donante_acos_pct": "48.40",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "287.26"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "258.53"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0207",
+          "evidencia_sha256": "631b2ed3e596fdccaca5ca326221b682ef3355544c6d0d1aa5694a4b6f3afaf5",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "28.73"
+          },
+          "receptora_acos_pct": "11.01",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "330.00"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "358.73"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.66",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-20",
+          "donante_acos_pct": "47.75",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "258.53"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "232.68"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0207",
+          "evidencia_sha256": "bea1590cb230f6115a0fbeff0b535dd17dadb6d5922d1ca5478f3f950afa2a37",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "25.85"
+          },
+          "receptora_acos_pct": "10.82",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "358.73"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "384.58"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.66",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-21",
+          "donante_acos_pct": "47.18",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "232.68"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "209.41"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0207",
+          "evidencia_sha256": "39c5d3b75d06e7ce88446838c684da45ece0d7acaef6f9121334209bc13c76be",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "23.27"
+          },
+          "receptora_acos_pct": "10.75",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "384.58"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "407.85"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.55",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-22",
+          "donante_acos_pct": "45.63",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "209.41"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "188.47"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0178",
+          "evidencia_sha256": "ff3671f3e5cce30814d67c9e7bf3bb8a8e8b26414c403fd2c3d2954b31364e5e",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "20.94"
+          },
+          "receptora_acos_pct": "10.26",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "407.85"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "428.79"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.53",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-23",
+          "donante_acos_pct": "46.09",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "188.47"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "169.62"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0189",
+          "evidencia_sha256": "713d804888d96e383b5044952d657d15ba2adbbdbba56560b83437e57419e306",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "18.85"
+          },
+          "receptora_acos_pct": "10.45",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "428.79"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "447.64"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.55",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        },
+        {
+          "dia": "2026-10-28",
+          "donante_acos_pct": "17.16",
+          "donante_antes": {
+            "moneda": "MXN",
+            "valor": "169.62"
+          },
+          "donante_despues": {
+            "moneda": "MXN",
+            "valor": "167.26"
+          },
+          "donante_id": 150,
+          "donante_utilizacion_7d": "0.0182",
+          "evidencia_sha256": "69c35abb56fd6cb8b24631e5da192e0d01e1e1342445871d51ecb6879d8b8fd2",
+          "moneda": "MXN",
+          "monto": {
+            "moneda": "MXN",
+            "valor": "2.36"
+          },
+          "receptora_acos_pct": "9.47",
+          "receptora_antes": {
+            "moneda": "MXN",
+            "valor": "447.64"
+          },
+          "receptora_despues": {
+            "moneda": "MXN",
+            "valor": "450.00"
+          },
+          "receptora_dias_topados_7d": 5,
+          "receptora_id": 145,
+          "receptora_target_pct": "20.09",
+          "regla": "subutilizacion",
+          "total_antes": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          },
+          "total_despues": {
+            "moneda": "MXN",
+            "valor": "1117.26"
+          }
+        }
+      ],
+      "pares_elegidos": {
+        "150->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "200.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "167.26"
+        }
+      },
+      "regla": "subutilizacion"
+    }
+  },
+  "regla_inicial": "subutilizacion",
+  "resumen_comparativo": {
+    "mal_acos": {
+      "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 10,
+        "sin_donante": 13,
+        "sin_receptora": 25,
+        "total_desconocido": 26
+      },
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
+      "monto_acumulado_simulado": {
+        "moneda": "MXN",
+        "valor": "100.00"
+      },
+      "pares_elegidos": {
+        "143->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "100.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "400.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "317.26"
+        }
+      }
+    },
+    "subutilizacion": {
+      "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 23,
+        "sin_receptora": 25,
+        "total_desconocido": 26
+      },
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
+      "monto_acumulado_simulado": {
+        "moneda": "MXN",
+        "valor": "150.00"
+      },
+      "pares_elegidos": {
+        "150->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "200.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "167.26"
+        }
+      }
+    }
+  }
+}
