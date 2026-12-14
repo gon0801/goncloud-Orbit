@@ -742,6 +742,50 @@ solo deja a `app_decide` insertar filas `AUTO_UBICACION` de una evaluacion
 `apply_cap_de_config` mapea `ads_optimizer:<platform>:ubicacion` a
 `ads_apply_cap_<platform>_ubicacion` (sin clave, cuota en cero).
 
+### Presupuestos automaticos (AUTO-05, 0112)
+
+**`presupuesto_autorizacion_total`** — Append-only. Autorizacion explicita de
+cambio del total de presupuesto diario para un grupo y moneda (`NUMERIC(14,4)`,
+destinos y revisiones JSONB, `vence_el TIMESTAMPTZ`, `actor`, `go_literal = 'AUTORIZAR TOTAL'`).
+Solo `app_admin` inserta; `app_decide` lee con `SELECT` y serializa por advisory
+locks (`presupuesto:<grupo_id>` -> `presupuesto_auth:<id>`, nunca `FOR UPDATE`).
+
+**`presupuesto_lote`** — Append-only. Lote inmutable de decisiones `kind='budget'`
+(`redistribucion`, `cambio_total`, `pacing`, `reversa`), `modo_origen` (`shadow` |
+`live`), `huella` unica, totales `total_antes`/`total_despues` y enlaces 1:1
+unicos (`autorizacion_total_id` live, `reversa_de_lote_id`,
+`reversa_autorizacion_id`). Sin columna mutable de estado.
+
+**`presupuesto_reversa_autorizacion`** — Append-only sin columnas mutables.
+Autorizacion admin (`app_admin`) con `lote_id UNIQUE`, `actor` y
+`go_literal = 'REVERTIR LOTE'`. El enlace 1:1 con la ejecucion vive unicamente en
+`presupuesto_lote.reversa_autorizacion_id UNIQUE`.
+
+**`presupuesto_evaluacion`** — Append-only por `(cycle_id, grupo_id, COALESCE(campana_id, 0))`
+con modo, motivo, evidencia, frescura y ventana congeladas para leer abstenciones
+historicas sin recomputarlas.
+
+**`decision.presupuesto_lote_id` y triggers (0112)** — Obligatoria para
+`kind='budget'` y prohibida para los demas kinds. `decision_unica_entidad_ciclo`
+se acota a `('bid', 'pause', 'resume')` y `decision_unica_budget_lote` exige
+unicidad por `(presupuesto_lote_id, ad_entity_id)`. `presupuesto_decision_coherente`
+valida campana, grupo, plataforma, moneda, ciclo y config;
+`presupuesto_apply_attempt_guard` prohibe intentos sobre lotes `shadow` y exige
+`tipo='reversa'` exactamente para lotes `tipo='reversa'`. `decision_sin_aplicar`
+amplia su CHECK con `base_invalida`, `cambio_externo`, `orden_posterior` y
+`autorizacion_vencida`.
+
+**`v_presupuesto_lote_estado`** — Vista derivada sin estado mutable con 9 estados
+(`shadow`, `revertido`, `incierto`, `confirmado`, `invalidado`, `sin_intentos`,
+`compensacion_pendiente`, `rechazado`, `reconciliado`), `es_terminal`,
+`bloquea_grupo` y `evidencia_consumida`.
+
+**Privilegios y reversa `0112`** — `0112` otorga `INSERT` sobre
+`ads_campana_config_observation` y `USAGE, SELECT` en su secuencia a `app_decide`
+para el sello post-readback; `0112_reversa_auto05_presupuesto.sql` solo revoca ese
+grant si `ubicacion_evaluacion` (AUTO-04) no existe, preservando intactos los
+permisos y triggers de AUTO-04.
+
 ## Vistas y funciones (lo que la app consume; nadie lee tablas crudas)
 
 Regímenes de lectura, explícitos (reemplazan al "todo lee lo maduro"):

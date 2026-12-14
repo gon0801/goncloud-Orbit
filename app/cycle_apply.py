@@ -489,6 +489,13 @@ def _fase_reconciliacion(
     )
 
 
+def _dsn_de_conn(conn: psycopg.Connection) -> str:
+    dsn = conn.info.dsn
+    if conn.info.password:
+        dsn = make_conninfo(dsn, password=conn.info.password)
+    return dsn
+
+
 def _aplica_ubicaciones_en_fase(
     conn: psycopg.Connection,
     *,
@@ -504,9 +511,7 @@ def _aplica_ubicaciones_en_fase(
     """Aplica evaluaciones live de ubicacion (AUTO-04) y devuelve True si fallo."""
     if settings is None or not hay_evaluaciones_a_aplicar(conn, origen, platform):
         return False
-    dsn_ubic = conn.info.dsn
-    if conn.info.password:
-        dsn_ubic = make_conninfo(dsn_ubic, password=conn.info.password)
+    dsn_ubic = _dsn_de_conn(conn)
     if not dsn_ubic:
         return False
     try:
@@ -739,6 +744,8 @@ def _fase_apply(
             lotes_live_nuevos=lotes_live_presupuesto,
             ahora=decided_at,
             grupo_id=grupo_presupuesto_id,
+            dsn=_dsn_de_conn(conn),
+            auth_bloqueado=bool(reconciliacion.notas.get("presupuesto_auth_bloqueado")),
         )
         if notas_presup_a:
             notas["presupuesto"] = notas_presup_a

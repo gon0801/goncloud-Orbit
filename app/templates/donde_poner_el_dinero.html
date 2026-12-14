@@ -192,6 +192,47 @@
         </table>
       </div>
     </section>
+
+    {% if lotes_presupuesto | default([], true) %}
+    <section class="analisis-seccion analisis-panel superficie" aria-label="Lotes de presupuesto">
+      <div class="analisis-panel-cab">
+        <h3>Lotes de presupuesto</h3>
+        <span class="mutado">Redistribución, cambio de total y reversa autorizada</span>
+      </div>
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Lotes de presupuesto">
+        <table class="analisis-tabla tabla-lotes-presupuesto">
+          <thead>
+            <tr><th>Lote</th><th>Grupo</th><th>Tipo</th><th>Modo</th><th>Total antes</th><th>Total después</th><th>Estado</th><th>Acción</th></tr>
+          </thead>
+          <tbody>
+            {% for lote in lotes_presupuesto %}
+            <tr>
+              <td class="num">#{{ lote.lote_id }}</td>
+              <td class="num">{{ lote.grupo_id }}</td>
+              <td>{{ lote.tipo }}</td>
+              <td>{{ lote.modo_origen }}</td>
+              <td class="num">{{ lote.total_antes }}</td>
+              <td class="num">{{ lote.total_despues }}</td>
+              <td>{{ lote.estado }}</td>
+              <td>
+                {% if lote.modo_origen == "live" and lote.tipo != "reversa" and lote.estado in ("confirmado", "compensacion_pendiente") %}
+                <button type="button" data-revertir-lote="{{ lote.lote_id }}">Revertir lote</button>
+                <form hidden id="revertir-lote-{{ lote.lote_id }}" data-revertir-lote-form data-lote-id="{{ lote.lote_id }}">
+                  <label>Actor <input name="actor"></label>
+                  <label>Token <input name="token" type="password"></label>
+                  <label>Escribe REVERTIR LOTE <input name="confirmacion"></label>
+                  <button type="submit">Autorizar reversa</button>
+                  <p data-estado></p>
+                </form>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

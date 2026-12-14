@@ -574,7 +574,8 @@ def _construye_parser() -> argparse.ArgumentParser:
             "Operacion de Orbit: `ingest` corre los pipelines de app/ads "
             "(estructura o metricas+search terms), `cycle` corre UN ciclo del "
             "optimizador por el MISMO camino que el cron (mismo claim/job_key/"
-            "envelope) y `goals set` edita un goal del optimizador por el unico "
+            "envelope), `presupuesto-modo|ciclo|recupera` gestiona AUTO-05 "
+            "y `goals set` edita un goal del optimizador por el unico "
             "camino de escritura (app/goals_write)."
         ),
     )

@@ -31,7 +31,9 @@ from pydantic import BaseModel, Field
 from app import (
     apply,
     apply_ajustes,
+    apply_presupuestos,
     apply_regreso_dueno,
+    apply_reversa,
     apply_veto,
     bloqueo_dueno_efecto,
     config_write,
@@ -139,11 +141,7 @@ class CuerpoVeto(BaseModel):
 
 
 class CuerpoDescartePropuesta(BaseModel):
-    """Descarte manual de una propuesta de campana (ADS PROTECCION C.5):
-    solo el actor humano que la reviso (el strip/vacio lo valida la
-    funcion: "   " pasa el min_length de pydantic). Sin dias ni
-    vencimiento: el descarte cierra el episodio (dismissed) y solo una
-    ventana sin riesgo observada habilita uno nuevo (reiniciar/abrir)."""
+    """Descarte manual de una propuesta de campana (ADS PROTECCION C.5)."""
 
     actor: str = Field(min_length=1, max_length=200)
 
@@ -157,35 +155,27 @@ class CuerpoReversaPause(BaseModel):
 
 
 class CuerpoDescarteMeliAds(BaseModel):
-    """Descarte de una propuesta de Mercado Libre Ads (MELI ADS 01, M4):
-    actor humano no vacio y dias de cooldown en [1, 365] (default 30). El
-    `strip`/vacio del actor lo valida `descarte.descartar_propuesta`, que es
-    la unica implementacion (CLI y endpoint comparten camino)."""
+    """Descarte de una propuesta de Mercado Libre Ads (MELI ADS 01, M4)."""
 
     actor: str = Field(min_length=1, max_length=200)
     dias: int = Field(default=30, ge=1, le=365)
 
 
 class CuerpoReversaNegative(BaseModel):
-    """ADV-2: el body JAMAS acepta negative_id — el id del DELETE sale del
-    ack del ledger de ESA fila (regla 1, una fuente); borrar el negativo de
-    OTRO con un id a mano es imposible. Pydantic ignora extras: un
-    negative_id en el body no viaja a ningun lado."""
+    """ADV-2: el body jamas acepta negative_id; el id sale del ack del ledger."""
 
     queue_id: int = Field(ge=1)
 
 
 class CuerpoRegresarBid(BaseModel):
-    """Regreso del dueno de UNA hoja (BIDS 02, M.5): vuelve al bid anterior
-    a su racha vigente de recortes."""
+    """Regreso del dueno de UNA hoja (BIDS 02, M.5)."""
 
     hoja_id: int = Field(ge=1)
     actor: str = Field(min_length=1, max_length=200)
 
 
 class CuerpoRegresarTodas(BaseModel):
-    """Boton "Regresar todas" (BIDS 02, M.5, decision D6): la confirmacion es
-    el literal `REGRESAR <N> KEYWORDS` con el N vigente de pendientes."""
+    """Boton Regresar todas (BIDS 02, M.5, decision D6)."""
 
     plataforma: Literal["amazon_mx", "amazon_us"]
     confirmacion: str = Field(min_length=1, max_length=100)
@@ -193,12 +183,7 @@ class CuerpoRegresarTodas(BaseModel):
 
 
 class CuerpoGoal(BaseModel):
-    """Edicion de goals (3.2, sellado 26): TODOS los campos opcionales — None
-    = no cambiar. Montos gt=0 y strings no vacios (min_length=1) validados
-    aqui (el resto de la pre-validacion, que combina con los valores
-    EXISTENTES de la fila y caza whitespace-only, vive en
-    goals_write.edita_goal: una sola implementacion CLI/endpoint). Extras
-    ignorados (pydantic default)."""
+    """Edicion de goals (3.2, sellado 26): None = no cambiar."""
 
     target_acos_pct: Decimal | None = Field(default=None, gt=0)
     enabled: bool | None = None
@@ -211,8 +196,7 @@ class CuerpoGoal(BaseModel):
 
 
 class CuerpoMargen(BaseModel):
-    """Interruptor del peldano margen (E3): encendido lleva fraccion en
-    (0, 1]; apagado la omite (la clave desaparece de la config nueva)."""
+    """Interruptor del peldano margen (E3)."""
 
     habilitado: bool
     fraccion: Decimal | None = Field(default=None, gt=0, le=1)
@@ -224,58 +208,34 @@ class CuerpoGastoPausa(BaseModel):
 
 
 class CuerpoLimitesPausa(BaseModel):
-    """Limites de la pausa por producto (AUTO-03 S8). Pisos y moneda los
-    valida config_write con el mensaje que ve el operador (422)."""
+    """Limites de la pausa por producto (AUTO-03 S8)."""
 
     clics: int
     gasto: CuerpoGastoPausa
 
 
 class CuerpoSettings(BaseModel):
-    """Edicion de settings de UNA plataforma (DASHBOARD 01 3.1, E1-E6):
-    campos opcionales, None = no tocar. `base_config_version_id` es la config
-    sobre la que el operador edito (409 si ya no es la vigente);
-    `ack_respaldo` confirma la advertencia E2 al editar el manual con el
-    margen encendido. Caps por kind (KINDS_QUOTA) como enteros >= 0.
-    `ads_optimizer_mode` NO se acepta (E6): un extra se ignora."""
+    """Edicion de settings de UNA plataforma (DASHBOARD 01 3.1, E1-E6).
+    None = no tocar; `ads_optimizer_mode` no se acepta."""
 
     base_config_version_id: int = Field(ge=1)
     target_manual_pct: Decimal | None = Field(default=None, gt=0)
     margen: CuerpoMargen | None = None
-    # Cuotas por kind (KINDS_QUOTA). El valor va CRUDO a proposito: el unico
-    # que decide si una cuota se puede guardar es
-    # `config_write.proxima_config` con `apply_cuota.cap_desde_settings`.
-    # Pydantic no debe convertir `true` en 1 ni `null` en omision; una llave
-    # ausente conserva el valor y una llave con null es invalida.
+    # Cuotas crudas: las valida config_write.proxima_config (sin coercion booleana).
     caps: dict[str, Any] | None = None
     ack_respaldo: bool = False
-    # A3: confianzas del motor, opcionales (None = no tocar), en [0.50, 0.99].
     confianza_recorte: Decimal | None = Field(default=None, ge=0.5, le=0.99)
     confianza_subida: Decimal | None = Field(default=None, ge=0.5, le=0.99)
-    # M.3: interruptor del motor de bids (None = no tocar; solo los dos
-    # valores sellados: "niveles_v3" enciende, "apagado" quita la clave).
-    # Literal pineado contra goals.POLITICA_BID_VIGENTE en tests.
     motor_bid: Literal["niveles_v3", "apagado"] | None = None
-    # S.2: apagador de precios, global (None = no tocar).
     precio_modo_global: Literal["off", "shadow", "live"] | None = None
-    # S.2: objeto parcial plataforma/canal -> modo (None = no tocar); se
-    # fusiona por llave y el universo se valida contra el registro (422).
     precio_modo_universo: dict[str, str] | None = None
-    # ACoS objetivo opcional del Resumen por canal (None en valor = quitar meta).
     resumen_acos_objetivo: dict[str, Decimal | str | None] | None = None
-    # AUTO-03 C.7: limites de la pausa por producto (None = no tocar).
     limites_pausa: CuerpoLimitesPausa | None = None
-    # TEMPORADA 01 A: tarjeta «Temporadas de venta» (global; se guarda igual
-    # desde cualquier plataforma, como precio_modo_global). Los objetos van
-    # a proposito con tipo Any: Pydantic NO convierte y temporada.valida
-    # revisa el tipo crudo antes que nada, asi un booleano en un campo de
-    # numero se rechaza con el mensaje de la tabla y nunca llega como 0 o 1.
+    # Objetos de temporada en tipo Any: temporada.valida revisa el tipo crudo.
     temporada: Any = None
     campana_topada: Any = None
     temporada_modo: Any = None
     meta_alta: Any = None
-    # Subida rapida de bids, bajo «Motor de bids» de la tarjeta de la
-    # plataforma (el motor que la lee llega con el bloque C).
     recuperacion_modo: Literal["off", "shadow", "live"] | None = None
     recuperacion_memoria_dias: Any = None
 
@@ -910,3 +870,36 @@ def regresar_ajuste(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return hecho.como_dict()
+
+
+class CuerpoRevertirLote(BaseModel):
+    """Autorizacion admin de reversa de un lote de presupuesto (AUTO-05)."""
+
+    actor: str = Field(min_length=1, max_length=200)
+    confirmacion: str = Field(min_length=1, max_length=100)
+
+
+_ERRORES_REVERSA_LOTE: dict[type[Exception], int] = {
+    apply_reversa.ConfirmacionReversaInvalida: 422,
+    apply_reversa.ReversaLoteInexistente: 404,
+    apply_reversa.ReversaLoteInvalida: 409,
+    apply_reversa.ReversaLoteYaAutorizada: 409,
+}
+
+
+@router.post("/presupuesto-lote/{lote_id}/revertir")
+def revertir_lote_presupuesto(
+    _token: Annotated[str, Depends(exige_token)],
+    conn: ConexionEscritura,
+    cuerpo: CuerpoRevertirLote,
+    lote_id: int = RutaPath(ge=1),
+) -> dict:
+    """Autoriza la reversa de un lote live de presupuesto (solo app_admin, cero HTTP)."""
+    try:
+        return apply_presupuestos.autoriza_reversa_lote(
+            conn, lote_id=lote_id, actor=cuerpo.actor, confirmacion=cuerpo.confirmacion
+        )
+    except tuple(_ERRORES_REVERSA_LOTE) as exc:
+        raise HTTPException(status_code=_ERRORES_REVERSA_LOTE[type(exc)], detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None

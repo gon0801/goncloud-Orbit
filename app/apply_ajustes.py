@@ -245,17 +245,40 @@ def _confirmada_equivalente(
     return None
 
 
-def _superada(
-    conn,
-    ajuste_id: int,
-    *,
-    campana_id: int,
-    clase: str,
-    ajuste,
-    incluir_pendientes: bool = False,
+def llave_candado_campana(campana_id: int, campo: str) -> str:
+    """Llave canonica del advisory lock por campana y campo (manual, AUTO-04 y AUTO-05)."""
+    return f"campana:{campana_id}:{campo}"
+
+
+def envia_put_presupuesto(cliente, destino: ConfigCampana):
+    """Nucleo unico de envio PUT /sp/campaigns para clase presupuesto (manual y AUTO-05)."""
+    cuerpo = cuerpo_put_clase("presupuesto", destino)
+    return cliente.ajustar_campana(
+        destino.campana_externa,
+        {k: v for k, v in cuerpo.items() if k != "campaignId"},
+    )
+
+
+def _orden_automatica_posterior(
+    conn, ajuste_id: int, *, campana_id: int, clase: str, incluir_pendientes: bool, valor=None
 ) -> bool:
-    """True si una orden posterior toco el mismo campo: con `incluir_pendientes=False`
-    solo revisa ordenes confirmadas; con `True` bloquea tambien ante pendientes."""
+    if clase != "presupuesto":
+        return False
+    from app import apply_presupuestos
+
+    return apply_presupuestos.hay_decision_budget_posterior_a_ajuste(
+        conn,
+        ajuste_id=ajuste_id,
+        campana_id=campana_id,
+        incluir_pendientes=incluir_pendientes,
+        valor_excluido=valor,
+    )
+
+
+def _superada(
+    conn, ajuste_id: int, *, campana_id: int, clase: str, ajuste, incluir_pendientes: bool = False
+) -> bool:
+    """True si una orden posterior (manual o budget live) toco el mismo campo."""
     campo = campo_del_ajuste(ajuste)
     filtro = "id > %s" if incluir_pendientes else "id > %s AND confirmado_el IS NOT NULL"
     sql = _SQL_AJUSTES_CAMPO.format(filtro=filtro, excluye=_excluye_abortadas(conn))
@@ -264,17 +287,15 @@ def _superada(
     ).fetchall():
         if _toca_campo(conn, antes_id, despues, campo, regresa_a=regresa_a):
             return True
-    return False
+    return _orden_automatica_posterior(
+        conn, ajuste_id, campana_id=campana_id, clase=clase, incluir_pendientes=incluir_pendientes
+    )
 
 
 def _pendiente_posterior_con_otro_destino(
     conn, ajuste_id: int, *, campana_id: int, clase: str, ajuste
 ) -> bool:
-    """True si otra orden PENDIENTE posterior (aun no superada por una
-    confirmada en el mismo campo) cambia el mismo campo hacia un valor distinto.
-    Esas ordenes mandan sobre `ajuste_id`: su PUT pudo llegar a Amazon sin
-    readback ni sync. Las pendientes ya superadas por una confirmada posterior
-    (p. ej. una reversion confirmada) ya no bloquean."""
+    """True si otra orden pendiente posterior viva cambia el mismo campo a otro destino."""
     campo = campo_del_ajuste(ajuste)
     fila = conn.execute(_SQL_DESPUES_POR_ID, (ajuste_id,)).fetchone()
     if fila is None:
@@ -292,7 +313,9 @@ def _pendiente_posterior_con_otro_destino(
             continue
         if getattr(ConfigCampana.desde_json(despues), campo) != valor:
             return True
-    return False
+    return _orden_automatica_posterior(
+        conn, ajuste_id, campana_id=campana_id, clase=clase, incluir_pendientes=True, valor=valor
+    )
 
 
 def _hay_pendiente_anterior(conn, ajuste_id: int, *, campana_id: int, clase: str, ajuste) -> bool:
@@ -326,28 +349,11 @@ def _aplica_y_confirma(
     recuperando: bool = False,
     actual_previa: ConfigCampana | None = None,
 ) -> None:
-    """PUT del campo + readback + sello, serializado por acto (B9). El
-    PUT lleva SOLO el campo que el ajuste cambia (B11: un placement
-    solo, con la estrategia leida ANTES del PUT; las otras clases
-    llevan su llave, B1); quien llama ya commiteo la intencion; aqui
-    se INTENTA un candado advisory de transaccion por `llave` (try, no
-    espera) y se re-lee la fila: si otro intento ya confirmo, se
-    vuelve sin PUT (un solo PUT por acto); si otro trabaja, 409
-    AjusteEnCurso. El sello final commitea (durable + libera el
-    candado). El readback manda: si lo leido no coincide en el campo,
-    la fila queda sin confirmar (reintentable: el reintento reusa la
-    pendiente). Lo que se guarda es la leida mezclada sobre `previa`
-    (B1: el PUT no mueve campos ajenos). `recuperando=True` habilita el
-    sello sin PUT (`_ya_en_destino`) solo para ordenes pendientes de un
-    intento anterior; `actual_previa` evita una segunda lectura HTTP
-    pre-PUT en ordenes nuevas automaticas."""
-    # TEMPORADA 01 G: el candado es por campaña y campo, tambien al regresar.
+    """PUT del campo + readback + sello, serializado por campana y campo (B9/B11)."""
     campo = campo_del_ajuste(ajuste)
-    llave = f"campana:{campana_id}:{campo}"
+    llave = llave_candado_campana(campana_id, campo)
     candado = conn.execute("SELECT pg_try_advisory_xact_lock(hashtext(%s))", (llave,)).fetchone()[0]
     if not candado:
-        # Otro intento trabaja este acto (try, no espera: un reintento
-        # anidado dentro del PUT del primero se interbloquearia, L).
         conn.rollback()
         raise AjusteEnCurso(f"ajuste {ajuste_id} en curso: reintenta en un momento")
     try:
@@ -363,8 +369,6 @@ def _aplica_y_confirma(
             ajuste=ajuste,
             incluir_pendientes=True,
         ):
-            # La orden quedo vieja: hay otra (confirmada o pendiente) DESPUES
-            # para el mismo campo. Sin PUT; el endpoint responde 409.
             raise AjusteEnCurso(
                 "Ya mandaste otra orden para esta campaña después de esta. Recarga."
             )
@@ -383,19 +387,22 @@ def _aplica_y_confirma(
             else:
                 actual = _config_leida(cliente, plataforma, destino.campana_externa)
                 if recuperando and _ya_en_destino(ajuste, actual, previa, destino):
-                    # El PUT de un intento anterior ya llego (readback fallido).
                     _sella(conn, plataforma, ajuste_id, previa, actual)
                     return
             strategy = _exige_previa(ajuste, actual, previa)
             cuerpo = cuerpo_put_ubicacion(
                 PLACEMENT_POR_CAMPO[campo], ajuste.porcentaje, destino, strategy
             )
+            cliente.ajustar_campana(
+                destino.campana_externa, {k: v for k, v in cuerpo.items() if k != "campaignId"}
+            )
+        elif isinstance(ajuste, CambiarPresupuesto):
+            envia_put_presupuesto(cliente, destino)
         else:
             cuerpo = cuerpo_put_clase(clase, destino)
-        cliente.ajustar_campana(
-            destino.campana_externa,
-            {k: v for k, v in cuerpo.items() if k != "campaignId"},
-        )
+            cliente.ajustar_campana(
+                destino.campana_externa, {k: v for k, v in cuerpo.items() if k != "campaignId"}
+            )
         leida = _config_leida(cliente, plataforma, destino.campana_externa)
         if leida is None or not coincide_campo(ajuste, leida, destino):
             raise AjusteNoConfirmado(
