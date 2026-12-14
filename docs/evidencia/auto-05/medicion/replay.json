@@ -223,6 +223,144 @@
       "regla": "subutilizacion"
     },
     {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-29",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-30",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-10-31",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-01",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-02",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-03",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-04",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-05",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-06",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-07",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-08",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-09",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-10",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-11",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-12",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-13",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-14",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-15",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-16",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-17",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-18",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-19",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
+      "detalle": "piso/techo o tope por movimiento impiden transferir",
+      "dia": "2026-11-20",
+      "motivo": "limites_sin_capacidad",
+      "regla": "subutilizacion"
+    },
+    {
       "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
       "dia": "2026-11-21",
       "motivo": "sin_receptora",
@@ -311,6 +449,11 @@
   "dias_evaluados": 81,
   "grupo_id": 2,
   "hasta": "2026-12-04",
+  "limitaciones_conocidas": [
+    "ad_entity_state.status (ENABLED) y ads_optimizer_goal no guardan historial en la base; el replay usa su estado vigente.",
+    "ads_metric_observation, ads_campana_config_observation, optimizer_cycle y config_version se filtran bitemporalmente con timestamp <= fin_utc(dia).",
+    "Cada regla arrastra su delta simulado acumulado sobre el presupuesto observado para ejercitar pisos, techos y total, pero el gasto diario observado en Amazon corresponde al presupuesto real historico."
+  ],
   "moneda": "MXN",
   "motivo": "ok",
   "movimientos": [
@@ -360,11 +503,11 @@
       "donante_acos_pct": "48.40",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "287.26"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "258.53"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0207",
@@ -372,16 +515,16 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "28.73"
       },
       "receptora_acos_pct": "11.01",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "330.00"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "358.73"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
@@ -401,11 +544,11 @@
       "donante_acos_pct": "47.75",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "258.53"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "232.68"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0207",
@@ -413,16 +556,16 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "25.85"
       },
       "receptora_acos_pct": "10.82",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "358.73"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "384.58"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
@@ -442,11 +585,11 @@
       "donante_acos_pct": "47.18",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "232.68"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "209.41"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0207",
@@ -454,16 +597,16 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "23.27"
       },
       "receptora_acos_pct": "10.75",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "384.58"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "407.85"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
@@ -483,11 +626,11 @@
       "donante_acos_pct": "45.63",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "209.41"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "188.47"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0178",
@@ -495,16 +638,16 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "20.94"
       },
       "receptora_acos_pct": "10.26",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "407.85"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "428.79"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
@@ -524,11 +667,11 @@
       "donante_acos_pct": "46.09",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "188.47"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "169.62"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0189",
@@ -536,16 +679,16 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "18.85"
       },
       "receptora_acos_pct": "10.45",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "428.79"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "447.64"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
@@ -565,11 +708,11 @@
       "donante_acos_pct": "17.16",
       "donante_antes": {
         "moneda": "MXN",
-        "valor": "317.26"
+        "valor": "169.62"
       },
       "donante_despues": {
         "moneda": "MXN",
-        "valor": "287.26"
+        "valor": "167.26"
       },
       "donante_id": 150,
       "donante_utilizacion_7d": "0.0182",
@@ -577,963 +720,20 @@
       "moneda": "MXN",
       "monto": {
         "moneda": "MXN",
-        "valor": "30.00"
+        "valor": "2.36"
       },
       "receptora_acos_pct": "9.47",
       "receptora_antes": {
         "moneda": "MXN",
-        "valor": "300.00"
+        "valor": "447.64"
       },
       "receptora_despues": {
         "moneda": "MXN",
-        "valor": "330.00"
+        "valor": "450.00"
       },
       "receptora_dias_topados_7d": 5,
       "receptora_id": 145,
       "receptora_target_pct": "20.09",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-10-29",
-      "donante_acos_pct": "17.03",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0161",
-      "evidencia_sha256": "aaf8ffc6191c6f43abe5cf14e2a095e99f9a3091e859a6f942652d2012017d12",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.68",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.16",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-10-30",
-      "donante_acos_pct": "14.45",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0233",
-      "evidencia_sha256": "466434f06e13f80090ee5cb9f5e951a1acd54eb8d7b37a07d2ad58a123f0541b",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.39",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.18",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-10-31",
-      "donante_acos_pct": "14.71",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0172",
-      "evidencia_sha256": "70ff267dfc01ee68002eb648d8e089563c757e689c6614b639882f876caedf79",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.37",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 7,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.16",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-01",
-      "donante_acos_pct": "14.28",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0162",
-      "evidencia_sha256": "47a99336af8461afcad29a3451149781e2672042c6369f0f422fbdd188eda29e",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.22",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.19",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-02",
-      "donante_acos_pct": "8.22",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0160",
-      "evidencia_sha256": "43be05df60eaa2e5dc144a6489be0718e4520dfb1b7c8fe0954b8f8261b822a7",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.50",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.19",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-03",
-      "donante_acos_pct": "8.37",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0147",
-      "evidencia_sha256": "e9be7961faa63af0a00061b5a8e0b3542ff7dd45f0eadf62fd480b5b67f541e8",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.53",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.01",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-04",
-      "donante_acos_pct": "8.32",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0158",
-      "evidencia_sha256": "be68dd2fd30d6bc427ec0e1cf865816a8a9b3bbe8a2b607750aed5f72514df4a",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.52",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.10",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-05",
-      "donante_acos_pct": "8.51",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0262",
-      "evidencia_sha256": "4a825f1c1e8553b2b4c11abe60aad07a8f75b57588ccd2193f238fbbb8f4d2dd",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.07",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.14",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-06",
-      "donante_acos_pct": "8.63",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0227",
-      "evidencia_sha256": "8d3c9c9a125318becb2d0f7ce6af1c0450ed84efc28a18536b59ac5c8e8b7893",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "8.96",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "19.96",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-07",
-      "donante_acos_pct": "8.63",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0247",
-      "evidencia_sha256": "0aa5268d13c32e205c81250c6e53d1ed5839ca728499a327f2c0fba0dde3a1e4",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "8.94",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "19.97",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-08",
-      "donante_acos_pct": "8.49",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0413",
-      "evidencia_sha256": "b04b559846aedc388652d9907a50b33ae31844ebdff47081ff5e84c70eb9376d",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.34",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.02",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-09",
-      "donante_acos_pct": "8.52",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0478",
-      "evidencia_sha256": "63165657ff2a8562f418fba0efffd9cd50825952d949a48f75749e5e11a40cbf",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.43",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.02",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-10",
-      "donante_acos_pct": "8.59",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0504",
-      "evidencia_sha256": "c4427ba38e366f5ce1f123b4628bfdef9cff2fa34d162d47b1945d749062c65a",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.29",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.04",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-11",
-      "donante_acos_pct": "8.43",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0522",
-      "evidencia_sha256": "37a346f9933413015a911aedd737a1a7a7da55c7a9db1aa588d43c2b5ae3ddd0",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.22",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.08",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-12",
-      "donante_acos_pct": "11.50",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0419",
-      "evidencia_sha256": "1af38b626a5f7168aceb17b636421a55470a8fb0a58aef60d7c9df96efd72de3",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.37",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.13",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-13",
-      "donante_acos_pct": "11.64",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0477",
-      "evidencia_sha256": "bf992659d4cef513c912f41f9ddcc5bcf35f504c09c1ce06be701475b23e60a5",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "8.81",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "20.16",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-14",
-      "donante_acos_pct": "12.04",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0536",
-      "evidencia_sha256": "1a014ee0752b8c8b2af101349b99cc8143735c063fc75d5b5e4ded55df67cbe0",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "8.70",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.79",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-15",
-      "donante_acos_pct": "10.15",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0607",
-      "evidencia_sha256": "727be13c80ed491bfc031a46b93f9c4564f1f01ae2495cb42a22b95040008d9c",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "8.98",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.79",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-16",
-      "donante_acos_pct": "9.72",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0772",
-      "evidencia_sha256": "7150bbd61165d5a8d3780ca398a0a5f09c2710835299165d45dacd94173802ae",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.07",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.86",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-17",
-      "donante_acos_pct": "11.58",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0829",
-      "evidencia_sha256": "90f8c1a5f59b5b0c1828ed8f5b7fcee0a4e0991a320758bff7d1ce0eab1eef2c",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.10",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.86",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-18",
-      "donante_acos_pct": "8.59",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0805",
-      "evidencia_sha256": "327e96d18596ca2140eee7d49248ddc3a638dec93e51292b4336d4998f1a7b03",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.15",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 7,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.93",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-19",
-      "donante_acos_pct": "8.66",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0802",
-      "evidencia_sha256": "d2e70cf5c69bacf9f31b794d5cef68439dde9eb4fb26c5ce67b96a73a91618b6",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.35",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 6,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.96",
-      "regla": "subutilizacion",
-      "total_antes": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      },
-      "total_despues": {
-        "moneda": "MXN",
-        "valor": "1117.26"
-      }
-    },
-    {
-      "dia": "2026-11-20",
-      "donante_acos_pct": "6.87",
-      "donante_antes": {
-        "moneda": "MXN",
-        "valor": "317.26"
-      },
-      "donante_despues": {
-        "moneda": "MXN",
-        "valor": "287.26"
-      },
-      "donante_id": 150,
-      "donante_utilizacion_7d": "0.0696",
-      "evidencia_sha256": "f1ee60f1b1df98bb9c515eea7824e71e3b35cbbaaf2257564b449e2f7d41916a",
-      "moneda": "MXN",
-      "monto": {
-        "moneda": "MXN",
-        "valor": "30.00"
-      },
-      "receptora_acos_pct": "9.39",
-      "receptora_antes": {
-        "moneda": "MXN",
-        "valor": "300.00"
-      },
-      "receptora_despues": {
-        "moneda": "MXN",
-        "valor": "330.00"
-      },
-      "receptora_dias_topados_7d": 5,
-      "receptora_id": 145,
-      "receptora_target_pct": "22.97",
       "regla": "subutilizacion",
       "total_antes": {
         "moneda": "MXN",
@@ -1875,9 +1075,69 @@
           "regla": "mal_acos"
         },
         {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-10",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-11",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-12",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-13",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-14",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-15",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-16",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-17",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-18",
+          "motivo": "limites_sin_capacidad",
+          "regla": "mal_acos"
+        },
+        {
           "detalle": "ninguna donante elegible bajo regla mal_acos",
           "dia": "2026-11-19",
           "motivo": "sin_donante",
+          "regla": "mal_acos"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-20",
+          "motivo": "limites_sin_capacidad",
           "regla": "mal_acos"
         },
         {
@@ -1966,15 +1226,16 @@
         }
       ],
       "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 10,
         "sin_donante": 13,
         "sin_receptora": 25,
         "total_desconocido": 26
       },
-      "dias_abstenidos": 64,
-      "dias_con_movimiento": 17,
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
       "monto_acumulado_simulado": {
         "moneda": "MXN",
-        "valor": "340.00"
+        "valor": "100.00"
       },
       "movimientos": [
         {
@@ -2023,11 +1284,11 @@
           "donante_acos_pct": "20.65",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "180.00"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "162.00"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.2844",
@@ -2035,16 +1296,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "18.00"
           },
           "receptora_acos_pct": "9.50",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "320.00"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "338.00"
           },
           "receptora_dias_topados_7d": 6,
           "receptora_id": 145,
@@ -2064,11 +1325,11 @@
           "donante_acos_pct": "22.42",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "162.00"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "145.80"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.2920",
@@ -2076,16 +1337,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "16.20"
           },
           "receptora_acos_pct": "9.53",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "338.00"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "354.20"
           },
           "receptora_dias_topados_7d": 6,
           "receptora_id": 145,
@@ -2105,11 +1366,11 @@
           "donante_acos_pct": "22.33",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "145.80"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "131.22"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.3662",
@@ -2117,16 +1378,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "14.58"
           },
           "receptora_acos_pct": "9.52",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "354.20"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "368.78"
           },
           "receptora_dias_topados_7d": 6,
           "receptora_id": 145,
@@ -2146,11 +1407,11 @@
           "donante_acos_pct": "23.54",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "131.22"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "118.10"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.3234",
@@ -2158,16 +1419,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "13.12"
           },
           "receptora_acos_pct": "8.94",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "368.78"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "381.90"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -2187,11 +1448,11 @@
           "donante_acos_pct": "25.28",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "118.10"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "106.29"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.3525",
@@ -2199,16 +1460,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "11.81"
           },
           "receptora_acos_pct": "9.34",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "381.90"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "393.71"
           },
           "receptora_dias_topados_7d": 6,
           "receptora_id": 145,
@@ -2228,11 +1489,11 @@
           "donante_acos_pct": "25.08",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "200.00"
+            "valor": "106.29"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "180.00"
+            "valor": "100.00"
           },
           "donante_id": 143,
           "donante_utilizacion_7d": "0.3521",
@@ -2240,16 +1501,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "20.00"
+            "valor": "6.29"
           },
           "receptora_acos_pct": "9.43",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "393.71"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "320.00"
+            "valor": "400.00"
           },
           "receptora_dias_topados_7d": 6,
           "receptora_id": 145,
@@ -2263,420 +1524,28 @@
             "moneda": "MXN",
             "valor": "1117.26"
           }
-        },
-        {
-          "dia": "2026-11-10",
-          "donante_acos_pct": "25.10",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.3737",
-          "evidencia_sha256": "d3b6bfcbbff9e3cad882b8cbf4724b3ed4a881e29eb60bf58103e30e86fa3028",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.29",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.04",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-11",
-          "donante_acos_pct": "26.20",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.3190",
-          "evidencia_sha256": "f99cdd709cd4b0dd0b9fab0b026fca63a275a6ff899656c66765b30e57597061",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.22",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.08",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-12",
-          "donante_acos_pct": "23.62",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.3111",
-          "evidencia_sha256": "a76ce31733f77345a5e2137d1f5ea78d21070da011d89686e58efd1d2b748d63",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.37",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.13",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-13",
-          "donante_acos_pct": "26.24",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.3070",
-          "evidencia_sha256": "2cc02857334341a697d51df461337f036b869e4f0e68742db5142fe273007adb",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "8.81",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.16",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-14",
-          "donante_acos_pct": "30.76",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.2958",
-          "evidencia_sha256": "3dc0d49256481dc817694c570ab0893f1e2290e5945b8c1ab95fe8307b8fb5ae",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "8.70",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.79",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-15",
-          "donante_acos_pct": "30.29",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.2629",
-          "evidencia_sha256": "7146e7312335ca501b38f3db151ad078c6a6e8ea5cf7a1ec31777738dccf2a3d",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "8.98",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.79",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-16",
-          "donante_acos_pct": "30.02",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.2870",
-          "evidencia_sha256": "5c4f90062321aaeba0824991fe1cd027be48dbfef3789ae3b2d6c7aff6281084",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.07",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.86",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-17",
-          "donante_acos_pct": "31.06",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.2881",
-          "evidencia_sha256": "b8cf2d2b5beb6a6d276abd1dfbdb4d3238e0846976991b8e7ae39a2e36050012",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.10",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.86",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-18",
-          "donante_acos_pct": "26.88",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.2750",
-          "evidencia_sha256": "59e2d3cfcad823002d2e15e5f208d50b586b2cf577bb264303819174da04f76d",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.15",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 7,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.93",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-20",
-          "donante_acos_pct": "25.82",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "200.00"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "180.00"
-          },
-          "donante_id": 143,
-          "donante_utilizacion_7d": "0.3216",
-          "evidencia_sha256": "6af8faf1875ff2e81e7b19ca8a7ccd0e90214d077d1646089f3d159feca33436",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "20.00"
-          },
-          "receptora_acos_pct": "9.39",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "320.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.97",
-          "regla": "mal_acos",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
         }
       ],
       "pares_elegidos": {
-        "143->145": 17
+        "143->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "100.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "400.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "317.26"
+        }
       },
       "regla": "mal_acos"
     },
@@ -2905,6 +1774,144 @@
           "regla": "subutilizacion"
         },
         {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-29",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-30",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-10-31",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-01",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-02",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-03",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-04",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-05",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-06",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-07",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-08",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-09",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-10",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-11",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-12",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-13",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-14",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-15",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-16",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-17",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-18",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-19",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
+          "detalle": "piso/techo o tope por movimiento impiden transferir",
+          "dia": "2026-11-20",
+          "motivo": "limites_sin_capacidad",
+          "regla": "subutilizacion"
+        },
+        {
           "detalle": "ninguna campana cumple topada + volumen maduro + ACoS <= target",
           "dia": "2026-11-21",
           "motivo": "sin_receptora",
@@ -2990,14 +1997,15 @@
         }
       ],
       "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 23,
         "sin_receptora": 25,
         "total_desconocido": 26
       },
-      "dias_abstenidos": 51,
-      "dias_con_movimiento": 30,
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
       "monto_acumulado_simulado": {
         "moneda": "MXN",
-        "valor": "900.00"
+        "valor": "150.00"
       },
       "movimientos": [
         {
@@ -3046,11 +2054,11 @@
           "donante_acos_pct": "48.40",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "287.26"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "258.53"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0207",
@@ -3058,16 +2066,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "28.73"
           },
           "receptora_acos_pct": "11.01",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "330.00"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "358.73"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3087,11 +2095,11 @@
           "donante_acos_pct": "47.75",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "258.53"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "232.68"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0207",
@@ -3099,16 +2107,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "25.85"
           },
           "receptora_acos_pct": "10.82",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "358.73"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "384.58"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3128,11 +2136,11 @@
           "donante_acos_pct": "47.18",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "232.68"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "209.41"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0207",
@@ -3140,16 +2148,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "23.27"
           },
           "receptora_acos_pct": "10.75",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "384.58"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "407.85"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3169,11 +2177,11 @@
           "donante_acos_pct": "45.63",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "209.41"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "188.47"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0178",
@@ -3181,16 +2189,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "20.94"
           },
           "receptora_acos_pct": "10.26",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "407.85"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "428.79"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3210,11 +2218,11 @@
           "donante_acos_pct": "46.09",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "188.47"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "169.62"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0189",
@@ -3222,16 +2230,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "18.85"
           },
           "receptora_acos_pct": "10.45",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "428.79"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "447.64"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3251,11 +2259,11 @@
           "donante_acos_pct": "17.16",
           "donante_antes": {
             "moneda": "MXN",
-            "valor": "317.26"
+            "valor": "169.62"
           },
           "donante_despues": {
             "moneda": "MXN",
-            "valor": "287.26"
+            "valor": "167.26"
           },
           "donante_id": 150,
           "donante_utilizacion_7d": "0.0182",
@@ -3263,16 +2271,16 @@
           "moneda": "MXN",
           "monto": {
             "moneda": "MXN",
-            "valor": "30.00"
+            "valor": "2.36"
           },
           "receptora_acos_pct": "9.47",
           "receptora_antes": {
             "moneda": "MXN",
-            "valor": "300.00"
+            "valor": "447.64"
           },
           "receptora_despues": {
             "moneda": "MXN",
-            "valor": "330.00"
+            "valor": "450.00"
           },
           "receptora_dias_topados_7d": 5,
           "receptora_id": 145,
@@ -3286,953 +2294,28 @@
             "moneda": "MXN",
             "valor": "1117.26"
           }
-        },
-        {
-          "dia": "2026-10-29",
-          "donante_acos_pct": "17.03",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0161",
-          "evidencia_sha256": "aaf8ffc6191c6f43abe5cf14e2a095e99f9a3091e859a6f942652d2012017d12",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.68",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.16",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-10-30",
-          "donante_acos_pct": "14.45",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0233",
-          "evidencia_sha256": "466434f06e13f80090ee5cb9f5e951a1acd54eb8d7b37a07d2ad58a123f0541b",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.39",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.18",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-10-31",
-          "donante_acos_pct": "14.71",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0172",
-          "evidencia_sha256": "70ff267dfc01ee68002eb648d8e089563c757e689c6614b639882f876caedf79",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.37",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 7,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.16",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-01",
-          "donante_acos_pct": "14.28",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0162",
-          "evidencia_sha256": "47a99336af8461afcad29a3451149781e2672042c6369f0f422fbdd188eda29e",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.22",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.19",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-02",
-          "donante_acos_pct": "8.22",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0160",
-          "evidencia_sha256": "43be05df60eaa2e5dc144a6489be0718e4520dfb1b7c8fe0954b8f8261b822a7",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.50",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.19",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-03",
-          "donante_acos_pct": "8.37",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0147",
-          "evidencia_sha256": "e9be7961faa63af0a00061b5a8e0b3542ff7dd45f0eadf62fd480b5b67f541e8",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.53",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.01",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-04",
-          "donante_acos_pct": "8.32",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0158",
-          "evidencia_sha256": "be68dd2fd30d6bc427ec0e1cf865816a8a9b3bbe8a2b607750aed5f72514df4a",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.52",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.10",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-05",
-          "donante_acos_pct": "8.51",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0262",
-          "evidencia_sha256": "4a825f1c1e8553b2b4c11abe60aad07a8f75b57588ccd2193f238fbbb8f4d2dd",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.07",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.14",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-06",
-          "donante_acos_pct": "8.63",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0227",
-          "evidencia_sha256": "8d3c9c9a125318becb2d0f7ce6af1c0450ed84efc28a18536b59ac5c8e8b7893",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "8.96",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "19.96",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-07",
-          "donante_acos_pct": "8.63",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0247",
-          "evidencia_sha256": "0aa5268d13c32e205c81250c6e53d1ed5839ca728499a327f2c0fba0dde3a1e4",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "8.94",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "19.97",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-08",
-          "donante_acos_pct": "8.49",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0413",
-          "evidencia_sha256": "b04b559846aedc388652d9907a50b33ae31844ebdff47081ff5e84c70eb9376d",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.34",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.02",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-09",
-          "donante_acos_pct": "8.52",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0478",
-          "evidencia_sha256": "63165657ff2a8562f418fba0efffd9cd50825952d949a48f75749e5e11a40cbf",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.43",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.02",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-10",
-          "donante_acos_pct": "8.59",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0504",
-          "evidencia_sha256": "c4427ba38e366f5ce1f123b4628bfdef9cff2fa34d162d47b1945d749062c65a",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.29",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.04",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-11",
-          "donante_acos_pct": "8.43",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0522",
-          "evidencia_sha256": "37a346f9933413015a911aedd737a1a7a7da55c7a9db1aa588d43c2b5ae3ddd0",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.22",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.08",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-12",
-          "donante_acos_pct": "11.50",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0419",
-          "evidencia_sha256": "1af38b626a5f7168aceb17b636421a55470a8fb0a58aef60d7c9df96efd72de3",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.37",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.13",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-13",
-          "donante_acos_pct": "11.64",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0477",
-          "evidencia_sha256": "bf992659d4cef513c912f41f9ddcc5bcf35f504c09c1ce06be701475b23e60a5",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "8.81",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "20.16",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-14",
-          "donante_acos_pct": "12.04",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0536",
-          "evidencia_sha256": "1a014ee0752b8c8b2af101349b99cc8143735c063fc75d5b5e4ded55df67cbe0",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "8.70",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.79",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-15",
-          "donante_acos_pct": "10.15",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0607",
-          "evidencia_sha256": "727be13c80ed491bfc031a46b93f9c4564f1f01ae2495cb42a22b95040008d9c",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "8.98",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.79",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-16",
-          "donante_acos_pct": "9.72",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0772",
-          "evidencia_sha256": "7150bbd61165d5a8d3780ca398a0a5f09c2710835299165d45dacd94173802ae",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.07",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.86",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-17",
-          "donante_acos_pct": "11.58",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0829",
-          "evidencia_sha256": "90f8c1a5f59b5b0c1828ed8f5b7fcee0a4e0991a320758bff7d1ce0eab1eef2c",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.10",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.86",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-18",
-          "donante_acos_pct": "8.59",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0805",
-          "evidencia_sha256": "327e96d18596ca2140eee7d49248ddc3a638dec93e51292b4336d4998f1a7b03",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.15",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 7,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.93",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-19",
-          "donante_acos_pct": "8.66",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0802",
-          "evidencia_sha256": "d2e70cf5c69bacf9f31b794d5cef68439dde9eb4fb26c5ce67b96a73a91618b6",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.35",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 6,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.96",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
-        },
-        {
-          "dia": "2026-11-20",
-          "donante_acos_pct": "6.87",
-          "donante_antes": {
-            "moneda": "MXN",
-            "valor": "317.26"
-          },
-          "donante_despues": {
-            "moneda": "MXN",
-            "valor": "287.26"
-          },
-          "donante_id": 150,
-          "donante_utilizacion_7d": "0.0696",
-          "evidencia_sha256": "f1ee60f1b1df98bb9c515eea7824e71e3b35cbbaaf2257564b449e2f7d41916a",
-          "moneda": "MXN",
-          "monto": {
-            "moneda": "MXN",
-            "valor": "30.00"
-          },
-          "receptora_acos_pct": "9.39",
-          "receptora_antes": {
-            "moneda": "MXN",
-            "valor": "300.00"
-          },
-          "receptora_despues": {
-            "moneda": "MXN",
-            "valor": "330.00"
-          },
-          "receptora_dias_topados_7d": 5,
-          "receptora_id": 145,
-          "receptora_target_pct": "22.97",
-          "regla": "subutilizacion",
-          "total_antes": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          },
-          "total_despues": {
-            "moneda": "MXN",
-            "valor": "1117.26"
-          }
         }
       ],
       "pares_elegidos": {
-        "150->145": 30
+        "150->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "200.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "167.26"
+        }
       },
       "regla": "subutilizacion"
     }
@@ -4241,33 +2324,71 @@
   "resumen_comparativo": {
     "mal_acos": {
       "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 10,
         "sin_donante": 13,
         "sin_receptora": 25,
         "total_desconocido": 26
       },
-      "dias_abstenidos": 64,
-      "dias_con_movimiento": 17,
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
       "monto_acumulado_simulado": {
         "moneda": "MXN",
-        "valor": "340.00"
+        "valor": "100.00"
       },
       "pares_elegidos": {
-        "143->145": 17
+        "143->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "100.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "400.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "317.26"
+        }
       }
     },
     "subutilizacion": {
       "conteo_motivos_abstencion": {
+        "limites_sin_capacidad": 23,
         "sin_receptora": 25,
         "total_desconocido": 26
       },
-      "dias_abstenidos": 51,
-      "dias_con_movimiento": 30,
+      "dias_abstenidos": 74,
+      "dias_con_movimiento": 7,
       "monto_acumulado_simulado": {
         "moneda": "MXN",
-        "valor": "900.00"
+        "valor": "150.00"
       },
       "pares_elegidos": {
-        "150->145": 30
+        "150->145": 7
+      },
+      "presupuestos_finales_simulados": {
+        "143": {
+          "moneda": "MXN",
+          "valor": "200.00"
+        },
+        "145": {
+          "moneda": "MXN",
+          "valor": "450.00"
+        },
+        "147": {
+          "moneda": "MXN",
+          "valor": "300.00"
+        },
+        "150": {
+          "moneda": "MXN",
+          "valor": "167.26"
+        }
       }
     }
   }

@@ -1,10 +1,19 @@
 """Replay historico bitemporal read-only para AUTO-05 (AUTO05-01).
 
 Lee `piloto.json`, calcula `hasta = D-10` y `desde = D-90` en UTC, reconstruye
-dia por dia el estado visible a `fin_utc(dia)` (sin lectura futura en metricas,
-presupuestos ni metas) y compara dos reglas de donante por separado:
+dia por dia el estado visible a `fin_utc(dia)` y compara dos reglas de donante
+por separado arrastrando el delta simulado acumulado por campana y regla
+(`presupuesto_simulado = presupuesto_observado + delta`):
 - `subutilizacion` (regla inicial)
 - `mal_acos` (comparacion experimental; no pasa a live sin evidencia y revision)
+
+Filtrado bitemporal y limitaciones conocidas del esquema:
+- `ads_metric_observation`, `ads_campana_config_observation`, `optimizer_cycle`
+  y `config_version` se filtran estrictamente con timestamp `<= fin_utc(dia)`.
+- `ad_entity_state.status` (`ENABLED`) y `ads_optimizer_goal` no guardan
+  historial en la base, por lo que el replay usa su estado vigente.
+- El gasto historico observado corresponde al presupuesto real de Amazon, no al
+  presupuesto simulado (que nunca se envio a Amazon).
 
     python -m tools.auto05_replay
 """
@@ -19,7 +28,7 @@ import json
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -45,6 +54,7 @@ from tools.auto05_mide import (
     MIN_PEDIDOS_MADUROS_PILOTO,
     PISO_MIN_POR_MONEDA,
     PLATAFORMAS_SP,
+    _parse_notas_target,
     conecta_solo_lectura,
     fin_utc,
     q_centavos,
@@ -292,12 +302,21 @@ class ResultadoRegla:
     regla: ReglaDonante
     movimientos: tuple[MovimientoReplay, ...]
     abstenciones: tuple[AbstencionReplay, ...]
+    presupuestos_finales: Mapping[int, Decimal] | None = None
 
     def conteo_motivos(self) -> dict[str, int]:
         return dict(sorted(Counter(a.motivo for a in self.abstenciones).items()))
 
     def monto_acumulado(self) -> Decimal:
         return q_centavos(sum((m.monto for m in self.movimientos), Decimal("0")))
+
+    def _presupuestos_finales_json(self, moneda: str | None) -> dict[str, dict[str, str]]:
+        if not self.presupuestos_finales or moneda is None:
+            return {}
+        return {
+            str(cid): _dinero_json(val, moneda)
+            for cid, val in sorted(self.presupuestos_finales.items())
+        }
 
     def como_dict(self, moneda: str | None) -> dict[str, Any]:
         return {
@@ -307,6 +326,7 @@ class ResultadoRegla:
             "monto_acumulado_simulado": (
                 None if moneda is None else _dinero_json(self.monto_acumulado(), moneda)
             ),
+            "presupuestos_finales_simulados": self._presupuestos_finales_json(moneda),
             "pares_elegidos": dict(
                 sorted(
                     Counter(f"{m.donante_id}->{m.receptora_id}" for m in self.movimientos).items()
@@ -358,6 +378,22 @@ class ResumenReplay:
                 "reporta solo como comparacion historica y no pasa a live sin "
                 "evidencia favorable y revision explicita."
             ),
+            "limitaciones_conocidas": [
+                (
+                    "ad_entity_state.status (ENABLED) y ads_optimizer_goal no guardan "
+                    "historial en la base; el replay usa su estado vigente."
+                ),
+                (
+                    "ads_metric_observation, ads_campana_config_observation, "
+                    "optimizer_cycle y config_version se filtran bitemporalmente con "
+                    "timestamp <= fin_utc(dia)."
+                ),
+                (
+                    "Cada regla arrastra su delta simulado acumulado sobre el presupuesto "
+                    "observado para ejercitar pisos, techos y total, pero el gasto diario "
+                    "observado en Amazon corresponde al presupuesto real historico."
+                ),
+            ],
             "politica": self.politica.como_dict(self.moneda),
             "movimientos": [m.como_dict() for m in self.movimientos],
             "abstenciones": [a.como_dict() for a in self.abstenciones],
@@ -370,6 +406,7 @@ class ResumenReplay:
                         if self.moneda is None
                         else _dinero_json(sub.monto_acumulado(), self.moneda)
                     ),
+                    "presupuestos_finales_simulados": sub._presupuestos_finales_json(self.moneda),
                     "pares_elegidos": dict(
                         sorted(
                             Counter(
@@ -387,6 +424,7 @@ class ResumenReplay:
                         if self.moneda is None
                         else _dinero_json(mal.monto_acumulado(), self.moneda)
                     ),
+                    "presupuestos_finales_simulados": mal._presupuestos_finales_json(self.moneda),
                     "pares_elegidos": dict(
                         sorted(
                             Counter(
@@ -425,22 +463,15 @@ class _EstadoCampanaDia:
     pedidos_30d: int | None
     acos_30d_pct: Decimal | None
     target_pct: Decimal | None
+    presupuesto_base: Decimal | None = None
 
 
 def _parse_target_ciclo(notes: Any) -> Decimal | None:
-    if not isinstance(notes, str):
+    """Extrae target_aplicado solo cuando la procedencia es margen_plataforma."""
+    valor, procedencia = _parse_notas_target(notes)
+    if procedencia != "margen_plataforma":
         return None
-    try:
-        doc = json.loads(notes)
-    except (json.JSONDecodeError, ValueError):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    tgt = doc.get("target")
-    if not isinstance(tgt, dict):
-        return None
-    val = tgt.get("target_aplicado")
-    return None if val is None else Decimal(str(val))
+    return valor
 
 
 def _ultimo_obs_as_of(
@@ -597,8 +628,10 @@ def _evalua_regla_dia(
 
     rec = receptoras[0]
     don = donantes[0]
-    lim_rec = politica.limites_campana(rec.campana_id, rec.presupuesto, moneda)
-    lim_don = politica.limites_campana(don.campana_id, don.presupuesto, moneda)
+    rec_base = rec.presupuesto_base if rec.presupuesto_base is not None else rec.presupuesto
+    don_base = don.presupuesto_base if don.presupuesto_base is not None else don.presupuesto
+    lim_rec = politica.limites_campana(rec.campana_id, rec_base, moneda)
+    lim_don = politica.limites_campana(don.campana_id, don_base, moneda)
     max_abs = politica.max_abs(moneda)
     max_grp = (
         politica.max_movimiento_grupo if politica.max_movimiento_grupo is not None else max_abs
@@ -966,6 +999,22 @@ def _construye_estados_dia(
     return estados, ultimos_7, None, None
 
 
+def _aplica_deltas_simulados(
+    estados: Sequence[_EstadoCampanaDia],
+    deltas: Mapping[int, Decimal],
+) -> tuple[list[_EstadoCampanaDia] | None, dict[int, Decimal]]:
+    """Aplica el delta simulado acumulado de la regla al presupuesto observado."""
+    ajustados: list[_EstadoCampanaDia] = []
+    mapa_actual: dict[int, Decimal] = {}
+    for e in estados:
+        presup_sim = q_centavos(e.presupuesto + deltas.get(e.campana_id, Decimal("0.00")))
+        if presup_sim <= 0:
+            return None, mapa_actual
+        mapa_actual[e.campana_id] = presup_sim
+        ajustados.append(replace(e, presupuesto=presup_sim, presupuesto_base=e.presupuesto))
+    return ajustados, mapa_actual
+
+
 def replay(
     conn: Any,
     *,
@@ -1056,6 +1105,8 @@ def replay(
     movs_por_regla: dict[ReglaDonante, list[MovimientoReplay]] = {r: [] for r in REGLAS_REPLAY}
     absts_por_regla: dict[ReglaDonante, list[AbstencionReplay]] = {r: [] for r in REGLAS_REPLAY}
     ev_consumida: dict[ReglaDonante, set[str]] = {r: set() for r in REGLAS_REPLAY}
+    deltas_por_regla: dict[ReglaDonante, dict[int, Decimal]] = {r: {} for r in REGLAS_REPLAY}
+    finales_por_regla: dict[ReglaDonante, dict[int, Decimal]] = {r: {} for r in REGLAS_REPLAY}
 
     dia = desde
     while dia <= hasta:
@@ -1072,6 +1123,17 @@ def replay(
             mad_hasta = dia - dt.timedelta(days=DIAS_MADUREZ)
             mad_desde = mad_hasta - dt.timedelta(days=DIAS_VENTANA_MADURA - 1)
             for r in REGLAS_REPLAY:
+                estados_sim, mapa_sim = _aplica_deltas_simulados(estados, deltas_por_regla[r])
+                if estados_sim is None:
+                    absts_por_regla[r].append(
+                        AbstencionReplay(
+                            dia=dia,
+                            regla=r,
+                            motivo="limites_sin_capacidad",
+                            detalle="presupuesto simulado no positivo tras delta acumulado",
+                        )
+                    )
+                    continue
                 res_dia = _evalua_regla_dia(
                     dia=dia,
                     regla=r,
@@ -1079,14 +1141,24 @@ def replay(
                     ventana_madura_desde=mad_desde,
                     ventana_madura_hasta=mad_hasta,
                     ultimos_7=ultimos_7,
-                    estados=estados,
+                    estados=estados_sim,
                     politica=pol,
                     evidencia_consumida=ev_consumida[r],
                 )
                 if isinstance(res_dia, MovimientoReplay):
                     movs_por_regla[r].append(res_dia)
+                    deltas = deltas_por_regla[r]
+                    deltas[res_dia.donante_id] = q_centavos(
+                        deltas.get(res_dia.donante_id, Decimal("0.00")) - res_dia.monto
+                    )
+                    deltas[res_dia.receptora_id] = q_centavos(
+                        deltas.get(res_dia.receptora_id, Decimal("0.00")) + res_dia.monto
+                    )
+                    mapa_sim[res_dia.donante_id] = res_dia.donante_despues
+                    mapa_sim[res_dia.receptora_id] = res_dia.receptora_despues
                 else:
                     absts_por_regla[r].append(res_dia)
+                finales_por_regla[r] = mapa_sim
         dia += dt.timedelta(days=1)
 
     return ResumenReplay(
@@ -1104,6 +1176,7 @@ def replay(
                 regla=r,
                 movimientos=tuple(movs_por_regla[r]),
                 abstenciones=tuple(absts_por_regla[r]),
+                presupuestos_finales=finales_por_regla[r] or None,
             )
             for r in REGLAS_REPLAY
         },

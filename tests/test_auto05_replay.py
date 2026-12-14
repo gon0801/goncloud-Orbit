@@ -1309,3 +1309,195 @@ def test_cli_auto05_mide_y_replay_escriben_artefactos_json(monkeypatch, tmp_path
     assert replay_doc["hasta"] == "2026-12-04"
     assert replay_doc["regla_inicial"] == "subutilizacion"
     assert len(replay_doc["por_regla"]["subutilizacion"]["movimientos"]) > 0
+
+
+def test_replay_arrastra_presupuesto_simulado_y_ejercita_piso_y_techo():
+    """El dia 2 parte del presupuesto simulado del dia 1 y respeta techo, piso y aislamiento."""
+    from tools.auto05_replay import LimiteCampana, PoliticaReplay
+
+    inicio = dt.date(2026, 9, 20)
+    desde = dt.date(2026, 11, 5)
+    hasta = dt.date(2026, 11, 7)
+    cfg_el = dt.datetime(2026, 10, 1, 6, 0, tzinfo=dt.UTC)
+
+    # Caso A: techo de receptora (300 -> 330 -> 340 y dia 3 limites_sin_capacidad).
+    g_a, c_a, cfg_a, m_a = _siembra_par(
+        grupo_id=11,
+        plataforma="amazon_mx",
+        moneda="MXN",
+        rec_id=145,
+        don_id=150,
+        rec_presup=D("300.00"),
+        don_presup=D("317.26"),
+        desde=inicio,
+        hasta=hasta,
+        rec_gasto_dia=D("290.00"),
+        rec_venta_dia=D("2500.00"),
+        rec_pedidos_dia=2,
+        don_gasto_dia=D("15.00"),
+        don_venta_dia=D("150.00"),
+        don_pedidos_dia=1,
+        config_el=cfg_el,
+    )
+    conn_a = ConexionBitemporalFalsa(grupos=[g_a], campanas=c_a, configs=cfg_a, metricas=m_a)
+    pol_techo = PoliticaReplay(
+        max_cambio_pct=D("0.10"),
+        max_cambio_abs_por_moneda={"MXN": D("50.00")},
+        max_movimiento_grupo=D("50.00"),
+        max_total_grupo=D("617.26"),
+        piso_y_techo_por_campana={
+            145: LimiteCampana(piso=D("150.00"), techo=D("340.00")),
+            150: LimiteCampana(piso=D("158.63"), techo=D("475.89")),
+        },
+    )
+    res_a = replay(conn_a, grupo_id=11, desde=desde, hasta=hasta, politica=pol_techo)
+    sub_a = res_a.por_regla["subutilizacion"]
+    assert len(sub_a.movimientos) == 2
+    assert sub_a.movimientos[0].donante_antes == D("317.26")
+    assert sub_a.movimientos[0].donante_despues == D("287.26")
+    assert sub_a.movimientos[0].receptora_antes == D("300.00")
+    assert sub_a.movimientos[0].receptora_despues == D("330.00")
+    assert sub_a.movimientos[0].monto == D("30.00")
+    # Dia 2 parte de 287.26 / 330.00 y queda acotado por el techo 340.00 (solo 10.00).
+    assert sub_a.movimientos[1].donante_antes == D("287.26")
+    assert sub_a.movimientos[1].donante_despues == D("277.26")
+    assert sub_a.movimientos[1].receptora_antes == D("330.00")
+    assert sub_a.movimientos[1].receptora_despues == D("340.00")
+    assert sub_a.movimientos[1].monto == D("10.00")
+    assert all(
+        m.total_antes == D("617.26") and m.total_despues == D("617.26") for m in sub_a.movimientos
+    )
+    # Dia 3 con receptora en techo 340.00 abstiene por limites_sin_capacidad.
+    assert len(sub_a.abstenciones) == 1
+    assert sub_a.abstenciones[0].dia == hasta
+    assert sub_a.abstenciones[0].motivo == "limites_sin_capacidad"
+
+    # Caso B: piso de donante e independencia de deltas entre subutilizacion y mal_acos.
+    grupo_b = {
+        "grupo_id": 12,
+        "plataforma": "amazon_mx",
+        "tipo_producto": "kit_arras",
+        "nombre_base": "Pisos",
+        "target_acos_pct": D("20.00"),
+    }
+    campanas_b = [
+        {
+            "grupo_id": 12,
+            "plataforma": "amazon_mx",
+            "rol": "category_exact",
+            "campana_id": 501,
+            "external_id": "e-501",
+            "nombre": "REC",
+            "estado": "ENABLED",
+        },
+        {
+            "grupo_id": 12,
+            "plataforma": "amazon_mx",
+            "rol": "auto_discovery",
+            "campana_id": 502,
+            "external_id": "e-502",
+            "nombre": "DON-SUB",
+            "estado": "ENABLED",
+        },
+        {
+            "grupo_id": 12,
+            "plataforma": "amazon_mx",
+            "rol": "category_phrase",
+            "campana_id": 503,
+            "external_id": "e-503",
+            "nombre": "DON-ACOS",
+            "estado": "ENABLED",
+        },
+    ]
+    configs_b = [
+        {
+            "id": cid,
+            "ad_entity_id": cid,
+            "observed_at": cfg_el,
+            "presupuesto_diario": D("300.00") if cid == 501 else D("200.00"),
+            "presupuesto_moneda": "MXN",
+        }
+        for cid in (501, 502, 503)
+    ]
+    metricas_b: list[dict[str, Any]] = []
+    dia = inicio
+    while dia <= hasta:
+        obs = _ts(dia + dt.timedelta(days=1), 8)
+        metricas_b.extend(
+            [
+                {
+                    "ad_entity_id": 501,
+                    "metric_date": dia,
+                    "observed_at": obs,
+                    "metric_currency": "MXN",
+                    "cost": D("290.00"),
+                    "ad_revenue": D("2900.00"),
+                    "orders": 2,
+                },
+                {
+                    "ad_entity_id": 502,
+                    "metric_date": dia,
+                    "observed_at": obs,
+                    "metric_currency": "MXN",
+                    "cost": D("20.00"),
+                    "ad_revenue": D("200.00"),
+                    "orders": 1,
+                },
+                {
+                    "ad_entity_id": 503,
+                    "metric_date": dia,
+                    "observed_at": obs,
+                    "metric_currency": "MXN",
+                    "cost": D("160.00"),
+                    "ad_revenue": D("320.00"),
+                    "orders": 1,
+                },
+            ]
+        )
+        dia += dt.timedelta(days=1)
+
+    conn_b = ConexionBitemporalFalsa(
+        grupos=[grupo_b], campanas=campanas_b, configs=configs_b, metricas=metricas_b
+    )
+    pol_piso = PoliticaReplay(
+        max_cambio_pct=D("0.10"),
+        max_cambio_abs_por_moneda={"MXN": D("50.00")},
+        max_movimiento_grupo=D("50.00"),
+        max_total_grupo=D("700.00"),
+        piso_y_techo_por_campana={
+            501: LimiteCampana(piso=D("150.00"), techo=D("450.00")),
+            502: LimiteCampana(piso=D("170.00"), techo=D("300.00")),
+            503: LimiteCampana(piso=D("165.00"), techo=D("300.00")),
+        },
+    )
+    res_b = replay(conn_b, grupo_id=12, desde=desde, hasta=hasta, politica=pol_piso)
+    sub_b = res_b.por_regla["subutilizacion"]
+    mal_b = res_b.por_regla["mal_acos"]
+
+    assert [m.monto for m in sub_b.movimientos] == [D("20.00"), D("10.00")]
+    assert sub_b.movimientos[1].donante_antes == D("180.00")
+    assert sub_b.movimientos[1].donante_despues == D("170.00")
+    assert sub_b.abstenciones[0].motivo == "limites_sin_capacidad"
+
+    assert [m.monto for m in mal_b.movimientos] == [D("20.00"), D("15.00")]
+    assert mal_b.movimientos[1].donante_antes == D("180.00")
+    assert mal_b.movimientos[1].donante_despues == D("165.00")
+    assert mal_b.movimientos[1].receptora_antes == D("320.00")
+    assert mal_b.movimientos[1].receptora_despues == D("335.00")
+    assert mal_b.abstenciones[0].motivo == "limites_sin_capacidad"
+
+
+def test_parse_target_ciclo_solo_acepta_procedencia_margen_plataforma():
+    """Una nota de ciclo sin procedencia margen_plataforma no entra como target_margen."""
+    from tools.auto05_replay import _parse_target_ciclo
+
+    nota_valida = json.dumps(
+        {"target": {"target_aplicado": "24.50", "procedencia": "margen_plataforma"}}
+    )
+    nota_sin_proc = json.dumps({"target": {"target_aplicado": "18.00", "procedencia": None}})
+    nota_otra_proc = json.dumps(
+        {"target": {"target_aplicado": "18.00", "procedencia": "setting_plataforma"}}
+    )
+    assert _parse_target_ciclo(nota_valida) == D("24.50")
+    assert _parse_target_ciclo(nota_sin_proc) is None
+    assert _parse_target_ciclo(nota_otra_proc) is None
