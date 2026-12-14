@@ -73,7 +73,7 @@
     {
       "name": "bids-01",
       "path": "plans/bids-01.md",
-      "description": "BIDS 01 — CERRADO 2026-09-15 y seguimiento P07 CERRADO 2026-11-27 UTC: primer lote manual inertes-2026-11-27 (10/10 keywords MX peso_muerto ARCHIVED, ledger keyword_archivo_manual 1..10 applied). Acta en docs/evidencia/bids-01/cierre-p07-2026-11-27.md. Politica de bids posterior en BIDS 02."
+      "description": "BIDS 01 — CERRADO 2026-09-15 y seguimiento P07 CERRADO 2026-11-27 UTC: lote manual inertes-2026-11-27: piloto de 10 keywords MX peso_muerto ARCHIVED y, el mismo dia, 189 en total (188 MX + 1 US, ledger keyword_archivo_manual 1..189 applied). Acta en docs/evidencia/bids-01/cierre-p07-2026-11-27.md. Politica de bids posterior en BIDS 02."
     },
     {
       "name": "estructura-01",
@@ -168,7 +168,7 @@
     {
       "name": "bids-02",
       "path": "plans/bids-02.md",
-      "description": "BIDS 02 — construido y encendido documentadamente; remate cerrado 13-oct. AUTO-03 entregado despues en DECISIONES PRODUCTO 01/ORBIT 07; AUTO-04 a AUTO-06 son futuros sin plan ejecutable, fuera de la cola autorizada."
+      "description": "BIDS 02 — construido y encendido documentadamente; remate cerrado 13-oct. AUTO-03 entregado despues en DECISIONES PRODUCTO 01/ORBIT 07; AUTO-04 implementado en practica; AUTO-05 con plan propio; AUTO-06 evaluado y cerrado el 2026-12-14 sin automatismo (solo queda el arreglo de la gracia de reactivacion manual)."
     },
     {
       "name": "bids-02-construccion",
