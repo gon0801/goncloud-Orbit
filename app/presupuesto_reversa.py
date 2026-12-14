@@ -824,6 +824,8 @@ def revierte_lote(
                 sin_aplicar.append(
                     (dec.decision_id, res.motivo or apply_cuota.MOTIVO_BASE_INVALIDA)
                 )
+                if res.motivo == apply_cuota.MOTIVO_SIN_RESPUESTA:
+                    break
 
     return ResumenAplica(
         candidatas=len(pendientes),

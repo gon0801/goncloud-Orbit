@@ -464,7 +464,9 @@ def _valida_en_candado(
     if verifica_total_reversa is not None:
         ok_tot, det_tot = verifica_total_reversa()
         if not ok_tot:
-            return None, _descarta(conn, dec, cyc_ef, apply_cuota.MOTIVO_BASE_INVALIDA, det_tot)
+            if det_tot.get("razon") == "total_proyectado_supera_limite":
+                return None, _descarta(conn, dec, cyc_ef, apply_cuota.MOTIVO_BASE_INVALIDA, det_tot)
+            return None, _res(dec, "sin_aplicar", apply_cuota.MOTIVO_SIN_RESPUESTA)
     if tick is not None:
         tick()
     try:

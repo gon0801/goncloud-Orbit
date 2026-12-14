@@ -2191,3 +2191,223 @@ def test_reversa_con_dos_receptoras_y_una_superada_cierra_terminal_sin_restaurar
         assert estados[lote_rev_id].bloquea_grupo is False
         assert presupuesto_io.lote_abierto(conn, env["grupo_id"], "MXN") is False
         assert presupuesto_reversa.reversas_pendientes_o_en_curso(conn, "amazon_mx", ()) == ()
+
+
+@_skip_db
+def test_reversa_timeout_y_vacio_en_lectura_total_grupo_son_transitorios_y_reintentan():
+    """PR #898 P1: timeout o lectura vacia del total del grupo no descarta restauracion."""
+    # Caso 1: solo donante confirmada + receptora 400 (compensacion_pendiente).
+    # Timeout y luego respuesta vacia en lectura del grupo NO deben persistir decision_sin_aplicar
+    # ni invalidar la reversa; el siguiente intento debe restaurar al donante.
+    with db_desde_template("orbit_ap_rev_trans1") as (conn, dsn):
+        env = _siembra_escenario(conn)
+        cycle_id, lote_orig, _d_don, _d_rec = _crea_lote_live_manual(conn, env)
+        settings = conn.execute(
+            "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+
+        def _rec_400(ext, cuerpo, cli):
+            if ext == env["ext_receptora"]:
+                raise _api_error("400 receptora", 400)
+            return None
+
+        cli = ClienteSimuladoAmazon(
+            {env["ext_donante"]: Decimal("200.03"), env["ext_receptora"]: Decimal("100.05")},
+            on_put=_rec_400,
+        )
+        apply_presupuestos.aplica_presupuestos(
+            conn, dsn=dsn, cliente=cli, platform="amazon_mx", cycle_id=cycle_id, settings=settings
+        )
+        assert {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}[
+            lote_orig
+        ] == "compensacion_pendiente"
+        ra_id = conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE') RETURNING id",
+            (lote_orig,),
+        ).fetchone()[0]
+        conn.commit()
+        cli.on_put = None
+        cli.puts.clear()
+
+        # 1) Timeout al leer las campanas activas del grupo para calcular el total proyectado.
+        cli.on_list = lambda ids, _c: (
+            (_ for _ in ()).throw(httpx.ReadTimeout("timeout lectura grupo"))
+            if len(ids) > 1
+            else None
+        )
+        res_to = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        lote_rev = res_to.lotes_procesados[0]
+        assert res_to.aplicadas == 0
+        assert cli.puts == []
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM decision_sin_aplicar sa"
+                " JOIN decision d ON d.id = sa.decision_id WHERE d.presupuesto_lote_id = %s",
+                (lote_rev,),
+            ).fetchone()[0]
+            == 0
+        )
+        est1 = {e.lote_id: e for e in estado_lotes(conn, plataforma="amazon_mx")}
+        assert est1[lote_rev].estado == "sin_intentos"
+        assert est1[lote_rev].es_terminal is False
+
+        # 2) Respuesta vacia/incompleta en lectura del grupo (presupuesto_activo_desconocido).
+        cli.on_list = lambda ids, _c: (
+            httpx.Response(200, json={"campaigns": []}) if len(ids) > 1 else None
+        )
+        res_vac = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        assert res_vac.aplicadas == 0
+        assert cli.puts == []
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM decision_sin_aplicar sa"
+                " JOIN decision d ON d.id = sa.decision_id WHERE d.presupuesto_lote_id = %s",
+                (lote_rev,),
+            ).fetchone()[0]
+            == 0
+        )
+
+        # 3) Amazon responde normal -> el reintento restaura al donante y cierra revertido.
+        cli.on_list = None
+        res_ok = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        assert res_ok.aplicadas == 1
+        assert [ext for ext, _ in cli.puts] == [env["ext_donante"]]
+        assert cli.remoto[env["ext_donante"]] == Decimal("200.03")
+        est_fin = {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}
+        assert est_fin[lote_orig] == "revertido"
+        assert est_fin[lote_rev] == "confirmado"
+
+    # Caso 2: lote completo (donante + receptora confirmadas); receptora reduce OK pero lectura
+    # del total del grupo da timeout al restaurar donante -> NO marca revertido sin restaurar.
+    with db_desde_template("orbit_ap_rev_trans2") as (conn, dsn):
+        env = _siembra_escenario(conn)
+        cycle_id, lote_orig, _d_don, _d_rec = _crea_lote_live_manual(conn, env)
+        settings = conn.execute(
+            "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        cli = ClienteSimuladoAmazon(
+            {env["ext_donante"]: Decimal("200.03"), env["ext_receptora"]: Decimal("100.05")}
+        )
+        apply_presupuestos.aplica_presupuestos(
+            conn, dsn=dsn, cliente=cli, platform="amazon_mx", cycle_id=cycle_id, settings=settings
+        )
+        ra_id = conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE') RETURNING id",
+            (lote_orig,),
+        ).fetchone()[0]
+        conn.commit()
+        cli.puts.clear()
+
+        cli.on_list = lambda ids, _c: (
+            (_ for _ in ()).throw(httpx.ReadTimeout("timeout grupo")) if len(ids) > 1 else None
+        )
+        res_p1 = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        lote_rev = res_p1.lotes_procesados[0]
+        assert res_p1.aplicadas == 1
+        assert [ext for ext, _ in cli.puts] == [env["ext_receptora"]]
+        est_mid = {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}
+        assert est_mid[lote_orig] != "revertido"
+        assert est_mid[lote_rev] == "compensacion_pendiente"
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM decision_sin_aplicar sa"
+                " JOIN decision d ON d.id = sa.decision_id WHERE d.presupuesto_lote_id = %s",
+                (lote_rev,),
+            ).fetchone()[0]
+            == 0
+        )
+
+        # Siguiente ciclo: restaura donante sin repetir PUT a receptora.
+        cli.on_list = None
+        res_p2 = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli
+        )
+        assert res_p2.aplicadas == 1
+        assert [ext for ext, _ in cli.puts] == [env["ext_receptora"], env["ext_donante"]]
+        assert cli.remoto[env["ext_donante"]] == Decimal("200.03")
+        assert cli.remoto[env["ext_receptora"]] == Decimal("100.05")
+        est_fin2 = {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}
+        assert est_fin2[lote_orig] == "revertido"
+        assert est_fin2[lote_rev] == "confirmado"
+
+    # Caso 3: dos donantes en restauracion; timeout en la primera hace break (solo 1 sin_aplicar).
+    with db_desde_template("orbit_ap_rev_trans3") as (conn, dsn):
+        env = _siembra_escenario(conn, tercera_campana=Decimal("50.00"))
+        cycle_id = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        lote_orig = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-2don', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-2don', 350.08, 350.08) RETURNING id",
+            (cycle_id, env["cv"], env["grupo_id"]),
+        ).fetchone()[0]
+        for cid, old_v, new_v in (
+            (env["donante"], Decimal("200.03"), Decimal("190.03")),
+            (env["tercera"], Decimal("50.00"), Decimal("40.00")),
+        ):
+            did = conn.execute(
+                "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at,"
+                " config_version_id, data_observed_at, window_start, window_end, old_value,"
+                " new_value, value_currency, inputs, presupuesto_lote_id)"
+                " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, %s, %s, 'MXN', '{}'::jsonb, %s)"
+                " RETURNING id",
+                (
+                    cycle_id,
+                    cid,
+                    _ANCLA,
+                    env["cv"],
+                    _OBS_MET,
+                    _W_INI,
+                    _W_FIN,
+                    old_v,
+                    new_v,
+                    lote_orig,
+                ),
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload,"
+                " quota_cobrada, resultado, finished_at)"
+                " VALUES (%s, 1, 'normal', '{}'::jsonb, false, 'ok', now())",
+                (did,),
+            )
+            conn.execute(
+                "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok,"
+                " platform_ack) VALUES (%s, now(), true, '{\"ok\": true}'::jsonb)",
+                (did,),
+            )
+        ra_id = conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE') RETURNING id",
+            (lote_orig,),
+        ).fetchone()[0]
+        conn.commit()
+        cli3 = ClienteSimuladoAmazon(
+            {
+                env["ext_donante"]: Decimal("190.03"),
+                env["ext_receptora"]: Decimal("100.05"),
+                env["ext_tercera"]: Decimal("40.00"),
+            },
+            on_list=lambda ids, _c: (
+                (_ for _ in ()).throw(httpx.ReadTimeout("timeout 2don")) if len(ids) > 1 else None
+            ),
+        )
+        res3 = apply_presupuestos.revierte_lote(
+            conn, reversa_autorizacion_id=ra_id, dsn=dsn, cliente=cli3
+        )
+        # El break detiene tras la primera donante sin intentar la segunda (exactamente 1 list).
+        assert len(res3.sin_aplicar) == 1
+        assert res3.sin_aplicar[0][1] == "sin_respuesta"
+        assert len(cli3.lists) == 1
+        assert cli3.puts == []
