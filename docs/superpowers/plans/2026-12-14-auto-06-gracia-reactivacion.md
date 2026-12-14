@@ -127,6 +127,10 @@ cada descarte, y temporada (`lecturas_historia`, `temporada_hoja`,
    `SELECT ad_entity_id FROM reactivacion_manual GROUP BY 1 HAVING count(*) > 1`.
    Si aun así se corrió, `rollback_incompleto` bloquea todo `desplegar.sh`
    hasta destrabar `ultimo.env` según `docs/DEPLOY.md`.
+   `rollback.sh` solo revierte 0113 mientras el despliegue de AUTO-06 sea el
+   último del diario; después de cualquier otro despliegue ya no la toca. La
+   receta revierte código antes que migraciones (P2 general, también para
+   0111): seguimiento en el issue #903.
 
 ### Escritores (dos, una sola regla)
 

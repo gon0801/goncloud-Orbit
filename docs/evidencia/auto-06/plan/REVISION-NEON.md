@@ -53,3 +53,10 @@ F1 (max sin filas) y F2 (llamadores) coinciden con la ronda 1 de Neon y están
 corregidos. F3: `plans/manifest.json`, `plans/bids-01.md` y una nota en el
 acta de P07 ahora dicen 189. F4: los documentos del PR de código quedaron en
 el plan.
+
+F5 (ronda 2 de ai-review, Medium): `comun.sh` revierte código antes que
+migraciones, así que una reversa de 0113 que se niega deja el código viejo
+sobre la PK compuesta. Se clasifica P2: exige desplegar AUTO-06, que una
+entidad acumule dos detecciones (siete días o más) y correr `rollback.sh` de
+ese mismo SHA contra el contrato del plan, antes de otro despliegue. La base
+ya tiene el mismo orden con 0111. Seguimiento: issue #903.
