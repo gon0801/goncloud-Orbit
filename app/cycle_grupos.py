@@ -116,6 +116,9 @@ class _Contadores:
     pausa_economica_error: str | None = None
     pausa_economica_anomalia_tope: bool = False
     pausa_economica_sin_cortes: int = 0
+    # AUTO-05: evaluaciones de grupos presupuestarios y autorizaciones cambio_total en TX2.
+    presupuestos: list = field(default_factory=list)
+    presupuestos_auth_pendientes: list = field(default_factory=list)
 
 
 def lee_goals(

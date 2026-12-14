@@ -1,29 +1,9 @@
-"""CLI de operacion de Orbit (ORBIT 03, task 3.3): `python -m app.cli`.
+"""CLI de operacion de Orbit (`python -m app.cli`).
 
-Envoltorio DELGADO: cada subcomando invoca EXACTAMENTE el mismo camino que ya
-existe — `cycle` llama a `atender_plataforma` en `app.cycle.py` (con su MISMO
-claim/job_key/envelope; el job_key del lock es COMPARTIDO entre cron y CLI
-via `app.cycle.job_key_de`, una sola fuente; si hoy ya hubo decision y no
-queda nada por completar, no abre ciclo), `ingest` delega a los mains
-de los pipelines de `app/ads/` (structure/diario, con su ORBIT_DSN_INGEST y
-su contabilidad de ingest_run), de `app/costs.py` / `app/listings.py` /
-`app/fx.py` / `app/ledger.py` (ORBIT 06: costos, listings, FX y ledger
-desde snapshot SQLite), y
-`goals set` despacha a `app.goals_write.edita_goal` (ORBIT 04 3.2: el UNICO
-camino de escritura de ads_optimizer_goal, con su ORBIT_DSN_ADMIN).
-PROHIBIDO duplicar logica: aqui no vive NINGUNA regla de decision ni de
-ingesta, solo el despacho a los caminos existentes. El disparo manual del
-ciclo en PR1 ES este CLI via ssh (no hay `/run` en la API; hallazgo
-Security del plan).
-
-Exit codes: 0 exito — `cycle` con CicloOcupado TAMBIEN sale 0: el claim del
-lock lo garantiza, el trabajo ya esta en curso (cron + manual coincidiendo),
-no es un fallo de esta corrida; 1 fallo (el error va scrubbado: jamas un
-secreto en la salida; para `goals set`, goal inexistente); 2 config ausente o
-uso invalido (patron de los mains de app.ads: DSN sin definir -> mensaje
-claro y fail-closed; edicion de goal invalida). 75 espera: las metricas de
-ayer aun pueden llegar (el cron no lo cuenta como fallo); desde el fin de
-intentos la guarda sale 1 para que el cron avise.
+Envoltorio delgado: cada subcomando despacha al camino unico correspondiente
+(`cycle`, `presupuesto-*`, `ingest`, `goals set`, `productos-modo`, etc.) sin
+duplicar reglas de negocio. Exit codes: 0 exito (incluyendo CicloOcupado),
+1 fallo scrubeado, 2 configuracion ausente o uso invalido, 75 espera de metricas.
 """
 
 from __future__ import annotations
@@ -784,12 +764,13 @@ def _construye_parser() -> argparse.ArgumentParser:
         "bloqueo-reconcilia",
         help="cierra intenciones huerfanas del bloqueo del dueno (ORBIT_DSN_ADMIN)",
     )
-    from app import cli_precio
+    from app import cli_precio, cycle_presupuesto
 
     cli_precio.registra(sub)
     cli_bids.registra(sub)
     cli_productos.registra(sub)
     cli_envios.registra(sub)
+    cycle_presupuesto.registra_cli(sub)
 
     # MELI ADS 01 (M4): evaluacion diaria y cambio de modo. Top-level como
     # `spapi_vigilante`: la linea de crontab no contiene `app.cli ingest`.
@@ -878,11 +859,14 @@ def main(argv: list[str] | None = None) -> int:
         from app import bloqueo_dueno_efecto
 
         return bloqueo_dueno_efecto.main(rest)
+    from app import cycle_presupuesto
+
     escritores = {
         "precio": _precio,
         "productos-modo": cli_productos.corre,
         "envios-ventana": cli_envios.corre,
         "meli-campanas-mapa": _meli_campanas_mapa,
+        **cycle_presupuesto.DESPACHO_CLI,
     }
     if args.comando in escritores:
         # Escriben decisiones, cambios o config: tokens extra SIEMPRE error

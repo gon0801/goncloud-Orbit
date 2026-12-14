@@ -24,7 +24,7 @@ import psycopg
 from psycopg import pq
 from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_cola, apply_harvest, notifica
+from app import apply, apply_cola, apply_harvest, cycle_presupuesto, notifica
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError, AdsCredentials
 from app.apply import Aplicador, DuenoDelClaimCambio
@@ -97,6 +97,8 @@ class _Reconciliacion:
     reversas_confirmadas: int = 0
     reversas_pendientes_de_lectura: int = 0
     reversas_por_queue_id: dict = field(default_factory=dict)
+    cliente_presupuesto: object | None = None
+    aplicador_presupuesto: Aplicador | None = None
 
 
 def _guard_apply(
@@ -215,8 +217,11 @@ def sella_notas_post_apply(
 
 
 def cierra_aplicador(reconciliacion: _Reconciliacion | None) -> None:
-    """Cierra el cliente HTTP del aplicador de la reconciliacion (best-effort)."""
-    _cierra_instancia(reconciliacion.aplicador if reconciliacion is not None else None)
+    """Cierra los clientes HTTP de reconciliacion (bids y presupuesto, best-effort)."""
+    if reconciliacion is None:
+        return
+    _cierra_instancia(reconciliacion.aplicador)
+    _cierra_instancia(reconciliacion.aplicador_presupuesto)
 
 
 def _cierra_instancia(aplicador: Aplicador | None) -> None:
@@ -275,6 +280,10 @@ def _fase_reconciliacion(
     guard: Callable[[], None],
     aplicador_factory: Callable[..., Aplicador] | None,
     origen: int | None = None,
+    settings: dict | None = None,
+    ahora: dt.datetime | None = None,
+    solo_presupuestos: bool = False,
+    grupo_presupuesto_id: int | None = None,
 ) -> _Reconciliacion:
     """Concilia el ledger y la cola contra Amazon VIVO antes de decidir (ARREGLOS
     05 A.2; CONTEXTO: «al inicio de cada ciclo»). La decision parte de lo que
@@ -296,12 +305,41 @@ def _fase_reconciliacion(
     (`ApplyAbortado`), la base indisponible o cualquier error que no venga de
     la API, que abortan antes de comprometer decisiones en vez de decidir a
     ciegas."""
+    cliente_presup = None
+    ap_presup = None
+    notas_presup: dict = {}
+    if settings is not None:
+        cliente_presup, ap_presup, notas_presup = cycle_presupuesto.fase_reconcilia_presupuestos(
+            conn,
+            platform=platform,
+            cycle_id_ejecutor=cycle_id_ejecutor,
+            owner=owner,
+            job_key=job_key,
+            guard=guard,
+            aplicador_factory=aplicador_factory,
+            fabrica_defecto=_aplicador_real,
+            settings=settings,
+            ahora=ahora if ahora is not None else dt.datetime.now(dt.UTC),
+            grupo_id=grupo_presupuesto_id,
+        )
+    if solo_presupuestos:
+        return _Reconciliacion(
+            aplicador=None,
+            notas=notas_presup,
+            cliente_presupuesto=cliente_presup,
+            aplicador_presupuesto=ap_presup,
+        )
     if modo.modo != "live":
         tiene_reversas = apply_cola.hay_reversas_pause_abiertas(conn, platform)
         tiene_ubicaciones = hay_pendientes_automaticos(conn, platform)
         if not tiene_reversas and not tiene_ubicaciones:
             conn.commit()
-            return _Reconciliacion(aplicador=None, notas={})
+            return _Reconciliacion(
+                aplicador=None,
+                notas=dict(notas_presup),
+                cliente_presupuesto=cliente_presup,
+                aplicador_presupuesto=ap_presup,
+            )
         fabrica = aplicador_factory if aplicador_factory is not None else _aplicador_real
         try:
             aplicador_lectura = fabrica(
@@ -320,9 +358,12 @@ def _fase_reconciliacion(
                 else "ubicaciones_reconcilia_error"
             )
             return _Reconciliacion(
-                aplicador=None, notas={clave: scrub(str(exc)) or type(exc).__name__}
+                aplicador=None,
+                notas={**notas_presup, clave: scrub(str(exc)) or type(exc).__name__},
+                cliente_presupuesto=cliente_presup,
+                aplicador_presupuesto=ap_presup,
             )
-        notas_no_live: dict = {}
+        notas_no_live: dict = dict(notas_presup)
         reversas_confirmadas = 0
         reversas_pendientes = 0
         reversas_por_qid: dict = {}
@@ -341,7 +382,12 @@ def _fase_reconciliacion(
                     conn.rollback()
                     notas_no_live["apply_error"] = scrub(str(exc)) or type(exc).__name__
                     if es_identidad_rechazada(exc):
-                        return _Reconciliacion(aplicador=None, notas=notas_no_live)
+                        return _Reconciliacion(
+                            aplicador=None,
+                            notas=notas_no_live,
+                            cliente_presupuesto=cliente_presup,
+                            aplicador_presupuesto=ap_presup,
+                        )
                 else:
                     conn.commit()
                     res_rev = rec_rev.resumen
@@ -366,6 +412,8 @@ def _fase_reconciliacion(
             reversas_confirmadas=reversas_confirmadas,
             reversas_pendientes_de_lectura=reversas_pendientes,
             reversas_por_queue_id=reversas_por_qid,
+            cliente_presupuesto=cliente_presup,
+            aplicador_presupuesto=ap_presup,
         )
     aplicador: Aplicador | None = None
     try:
@@ -388,14 +436,19 @@ def _fase_reconciliacion(
         conn.rollback()
         _cierra_instancia(aplicador)
         return _Reconciliacion(
-            aplicador=None, notas={"apply_error": scrub(str(exc)) or type(exc).__name__}
+            aplicador=None,
+            notas={**notas_presup, "apply_error": scrub(str(exc)) or type(exc).__name__},
+            cliente_presupuesto=cliente_presup,
+            aplicador_presupuesto=ap_presup,
         )
     except BaseException:
         _cierra_instancia(aplicador)
+        _cierra_instancia(ap_presup)
         raise
     conn.commit()
     res_rev = rec_rev.resumen
     notas_rec: dict = {
+        **notas_presup,
         "bids_reconciliados": {"confirmados": confirmados, "fallidos": fallidos},
         "pausas_reconciliadas": {
             "confirmadas": reconciliacion.pausas_confirmadas,
@@ -413,6 +466,7 @@ def _fase_reconciliacion(
         auth_fallida = _reconcilia_ubicaciones_aislado(conn, aplicador, platform, guard, notas_rec)
     except BaseException:
         _cierra_instancia(aplicador)
+        _cierra_instancia(ap_presup)
         raise
     aplicador_salida: Aplicador | None = aplicador
     if auth_fallida:
@@ -430,7 +484,52 @@ def _fase_reconciliacion(
         reversas_confirmadas=res_rev.confirmadas,
         reversas_pendientes_de_lectura=res_rev.pendientes_de_lectura,
         reversas_por_queue_id=dict(rec_rev.por_queue_id),
+        cliente_presupuesto=cliente_presup,
+        aplicador_presupuesto=ap_presup,
     )
+
+
+def _aplica_ubicaciones_en_fase(
+    conn: psycopg.Connection,
+    *,
+    aplicador: Aplicador,
+    platform: str,
+    origen: int,
+    settings: dict | None,
+    pujas_completas: bool,
+    guard: Callable[[], None],
+    notas: dict,
+    caps_saturados: list,
+) -> bool:
+    """Aplica evaluaciones live de ubicacion (AUTO-04) y devuelve True si fallo."""
+    if settings is None or not hay_evaluaciones_a_aplicar(conn, origen, platform):
+        return False
+    dsn_ubic = conn.info.dsn
+    if conn.info.password:
+        dsn_ubic = make_conninfo(dsn_ubic, password=conn.info.password)
+    if not dsn_ubic:
+        return False
+    try:
+        res_ubic_a = aplica_automaticos(
+            conn,
+            dsn=dsn_ubic,
+            cliente=aplicador._cliente(),
+            platform=platform,
+            cycle_id=origen,
+            settings=settings,
+            pujas_completas=pujas_completas,
+            tick=guard,
+        )
+        notas["ubicaciones"] = {
+            "candidatas": res_ubic_a.candidatas,
+            "aplicadas": res_ubic_a.aplicadas,
+            "sin_aplicar": len(res_ubic_a.sin_aplicar),
+        }
+        caps_saturados += res_ubic_a.caps_saturados
+        return False
+    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+        notas["ubicaciones_error"] = scrub(str(exc)) or type(exc).__name__
+        return True
 
 
 def _fase_apply(
@@ -449,6 +548,9 @@ def _fase_apply(
     origen: int | None = None,
     reconciliacion: _Reconciliacion | None = None,
     settings: dict | None = None,
+    lotes_live_presupuesto: tuple[int, ...] = (),
+    solo_presupuestos: bool = False,
+    grupo_presupuesto_id: int | None = None,
 ) -> _FaseApply:
     """Cortes a la cola y, en live, pujas, liberacion de cortes y reactivaciones.
 
@@ -490,32 +592,37 @@ def _fase_apply(
                 guard=guard,
                 aplicador_factory=aplicador_factory,
                 origen=origen if origen != cycle_id else None,
+                settings=settings,
+                ahora=decided_at,
+                solo_presupuestos=solo_presupuestos,
+                grupo_presupuesto_id=grupo_presupuesto_id,
             )
-        fallo = modo.modo == "live" and reconciliacion.aplicador is None
+        fallo = (not solo_presupuestos) and modo.modo == "live" and reconciliacion.aplicador is None
         notas.update(reconciliacion.notas)
         alertas_harvest = list(reconciliacion.alertas)
         caps_saturados = list(reconciliacion.caps_saturados)
         aplicador = reconciliacion.aplicador
-        if aplicador is None:
-            aplicador = Aplicador(
-                conn,
-                platform=platform,
-                cycle_id_ejecutor=cycle_id,
-                owner=owner,
-                job_key=job_key,
-                tick=guard,
-            )
-        with conn.transaction():
-            resumen = apply_cola.encola_cortes(
-                conn, aplicador, origen, modo_envelope=modo.modo, ahora=decided_at
-            )
-        avisos = resumen.avisos
-        notas["cortes_encolados"] = {
-            "live": resumen.encoladas_live,
-            "shadow": resumen.encoladas_shadow,
-            "choques": len(resumen.choques),
-        }
-        if modo.modo == "live" and reconciliacion.aplicador is not None:
+        if not solo_presupuestos:
+            if aplicador is None:
+                aplicador = Aplicador(
+                    conn,
+                    platform=platform,
+                    cycle_id_ejecutor=cycle_id,
+                    owner=owner,
+                    job_key=job_key,
+                    tick=guard,
+                )
+            with conn.transaction():
+                resumen = apply_cola.encola_cortes(
+                    conn, aplicador, origen, modo_envelope=modo.modo, ahora=decided_at
+                )
+            avisos = resumen.avisos
+            notas["cortes_encolados"] = {
+                "live": resumen.encoladas_live,
+                "shadow": resumen.encoladas_shadow,
+                "choques": len(resumen.choques),
+            }
+        if not solo_presupuestos and modo.modo == "live" and reconciliacion.aplicador is not None:
             res_bids = aplicador.aplica_bids(
                 apply.bids_recuperables(conn, origen), escalera_global=modo.modo
             )
@@ -583,37 +690,19 @@ def _fase_apply(
                 "omitidas": res_react.omitidas,
                 "pendientes_de_lectura": res_react.pendientes_de_lectura + extras_pendientes,
             }
-            if settings is not None and hay_evaluaciones_a_aplicar(conn, origen, platform):
-                dsn_ubic = conn.info.dsn
-                if conn.info.password:
-                    dsn_ubic = make_conninfo(dsn_ubic, password=conn.info.password)
-                if dsn_ubic:
-                    try:
-                        res_ubic_a = aplica_automaticos(
-                            conn,
-                            dsn=dsn_ubic,
-                            cliente=aplicador._cliente(),
-                            platform=platform,
-                            cycle_id=origen,
-                            settings=settings,
-                            pujas_completas=not res_bids.inciertos
-                            and not apply.bids_recuperables(conn, origen),
-                            tick=guard,
-                        )
-                        notas["ubicaciones"] = {
-                            "candidatas": res_ubic_a.candidatas,
-                            "aplicadas": res_ubic_a.aplicadas,
-                            "sin_aplicar": len(res_ubic_a.sin_aplicar),
-                        }
-                        caps_saturados += res_ubic_a.caps_saturados
-                    except (
-                        AdsClientError,
-                        SinPerfilAplicar,
-                        apply.SinPerfilAjuste,
-                        AdsConfigError,
-                    ) as exc:
-                        notas["ubicaciones_error"] = scrub(str(exc)) or type(exc).__name__
-                        fallo = True
+            if _aplica_ubicaciones_en_fase(
+                conn,
+                aplicador=aplicador,
+                platform=platform,
+                origen=origen,
+                settings=settings,
+                pujas_completas=not res_bids.inciertos
+                and not apply.bids_recuperables(conn, origen),
+                guard=guard,
+                notas=notas,
+                caps_saturados=caps_saturados,
+            ):
+                fallo = True
             total = (
                 res_bids.aplicadas
                 + res_cola.aplicadas
@@ -626,7 +715,7 @@ def _fase_apply(
             )
             with conn.transaction():
                 conn.execute(_SQL_APPLIED_COUNT_CICLO, (total, cycle_id))
-        elif modo.modo == "live":
+        elif not solo_presupuestos and modo.modo == "live":
             total_rec = (
                 reconciliacion.jobs_done
                 + reconciliacion.negativas_confirmadas
@@ -637,6 +726,24 @@ def _fase_apply(
             if total_rec > 0:
                 with conn.transaction():
                     conn.execute(_SQL_APPLIED_COUNT_CICLO, (total_rec, cycle_id))
+        notas_presup_a, fallo_presup = cycle_presupuesto.fase_apply_presupuestos(
+            conn,
+            platform=platform,
+            cycle_id=cycle_id,
+            owner=owner,
+            job_key=job_key,
+            guard=guard,
+            cliente_presupuesto=reconciliacion.cliente_presupuesto,
+            aplicador_factory=aplicador_factory,
+            fabrica_defecto=_aplicador_real,
+            lotes_live_nuevos=lotes_live_presupuesto,
+            ahora=decided_at,
+            grupo_id=grupo_presupuesto_id,
+        )
+        if notas_presup_a:
+            notas["presupuesto"] = notas_presup_a
+        if fallo_presup:
+            fallo = True
         conn.commit()
     except (ApplyAbortado, DuenoDelClaimCambio) as exc:
         conn.rollback()
@@ -650,6 +757,7 @@ def _fase_apply(
         logger.warning("fase de apply abortada por error: %s", scrub(str(exc)))
     finally:
         _cierra_instancia(aplicador)
+        _cierra_instancia(reconciliacion.aplicador_presupuesto)
     return _FaseApply(
         notas=notas,
         fallo=fallo,
