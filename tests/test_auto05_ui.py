@@ -987,6 +987,157 @@ def test_resumen_notas_detecta_incertidumbre_persistente_y_reversa_incompleta():
 
 
 @_skip_db
+def test_resumen_notas_no_repite_alertas_de_terminales_viejos():
+    """Un 401/403 o una reversa rechazada en un ciclo anterior no quedan alertando para siempre."""
+    from app.presupuesto_io import resumen_notas_presupuesto
+
+    with db_desde_template("a05_term") as (conn, _dsn):
+        g = _siembra_grupo(
+            conn,
+            platform="amazon_mx",
+            nombre_base="GrupoTerm",
+            lote_fab="fab-tm-1",
+            campanas=(
+                ("category_exact", "mx-tm-1", "Term Exact", Decimal("100.00")),
+                ("auto_discovery", "mx-tm-2", "Term Auto", Decimal("200.00")),
+            ),
+        )
+        cv_id, ciclo1 = _inserta_config_y_ciclo(
+            conn,
+            "amazon_mx",
+            {
+                "ads_presupuesto_amazon_mx": "live",
+                f"ads_presupuesto_grupo_{g['grupo_id']}": "live",
+            },
+            modo="live",
+        )
+        ciclo2 = conn.execute(
+            "INSERT INTO optimizer_cycle (motor, mode, platform, status, finished_at,"
+            " decisions_count) VALUES ('ads_optimizer', 'live', 'amazon_mx', 'done', %s, 0)"
+            " RETURNING id",
+            (_ANCLA + dt.timedelta(hours=1),),
+        ).fetchone()[0]
+
+        # 1) Lote live en ciclo1 con fallo:401 -> estado terminal 'rechazado'
+        lid_401 = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id, platform,"
+            " moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-tm-401', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'evtm401', 300.00, 300.00) RETURNING id",
+            (ciclo1, cv_id, g["grupo_id"]),
+        ).fetchone()[0]
+        d_401 = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 200.00, 190.00, 'MXN',"
+            ' \'{"rol":"donante"}\'::jsonb, %s) RETURNING id',
+            (ciclo1, g["campanas"][1]["id"], _ANCLA, cv_id, _OBS_MET, _W_INI, _W_FIN, lid_401),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload, quota_cobrada,"
+            " resultado, finished_at)"
+            " VALUES (%s, 1, 'normal', '{}'::jsonb, false, 'fallo:401', %s)",
+            (d_401, _ANCLA),
+        )
+
+        # 2) Reversa live en ciclo1 que quedo terminal 'rechazado' (sin efectos confirmados)
+        ra_id = conn.execute(
+            "INSERT INTO presupuesto_reversa_autorizacion (lote_id, actor, go_literal)"
+            " VALUES (%s, 'david', 'REVERTIR LOTE') RETURNING id",
+            (lid_401,),
+        ).fetchone()[0]
+        lid_rev_rej = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id, platform,"
+            " moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues,"
+            " reversa_de_lote_id, reversa_autorizacion_id)"
+            " VALUES ('h-tm-rev', %s, %s, %s, 'amazon_mx', 'MXN', 'reversa', 'live',"
+            " 'evtmrev', 300.00, 300.00, %s, %s) RETURNING id",
+            (ciclo1, cv_id, g["grupo_id"], lid_401, ra_id),
+        ).fetchone()[0]
+        d_rev = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 190.00, 200.00, 'MXN',"
+            ' \'{"rol":"receptora"}\'::jsonb, %s) RETURNING id',
+            (ciclo1, g["campanas"][1]["id"], _ANCLA, cv_id, _OBS_MET, _W_INI, _W_FIN, lid_rev_rej),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload, quota_cobrada,"
+            " resultado, finished_at)"
+            " VALUES (%s, 1, 'reversa', '{}'::jsonb, false, 'fallo:400', %s)",
+            (d_rev, _ANCLA),
+        )
+
+        # 3) En ciclo2 las credenciales ya funcionan y un lote nuevo se confirma
+        lid_ok = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id, platform,"
+            " moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-tm-ok', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'evtmok', 300.00, 300.00) RETURNING id",
+            (ciclo2, cv_id, g["grupo_id"]),
+        ).fetchone()[0]
+        d_ok = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 200.00, 190.00, 'MXN',"
+            ' \'{"rol":"donante"}\'::jsonb, %s) RETURNING id',
+            (ciclo2, g["campanas"][1]["id"], _ANCLA, cv_id, _OBS_MET, _W_INI, _W_FIN, lid_ok),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO apply_attempt (decision_id, seq, tipo, request_payload, quota_cobrada,"
+            " resultado, finished_at) VALUES (%s, 1, 'normal', '{}'::jsonb, false, 'ok', %s)",
+            (d_ok, _ANCLA + dt.timedelta(hours=1)),
+        )
+        conn.execute(
+            "INSERT INTO decision_application (decision_id, confirmed_at, verify_ok, platform_ack)"
+            " VALUES (%s, %s, true, '{}'::jsonb)",
+            (d_ok, _ANCLA + dt.timedelta(hours=1)),
+        )
+        conn.commit()
+
+        # En el propio ciclo1 si alerta el 401 y la reversa rechazada
+        res_c1 = resumen_notas_presupuesto(
+            conn,
+            "amazon_mx",
+            cycle_id=ciclo1,
+            evals=(),
+            abstenciones=0,
+            lotes_live=(),
+            lotes_shadow=(),
+        )
+        assert res_c1["auth_bloqueado"] is True
+        assert lid_rev_rej in res_c1["reversa_incompleta"]
+
+        # En ciclo2 los terminales de ciclo1 ya NO disparan alertas permanentes
+        res_c2 = resumen_notas_presupuesto(
+            conn,
+            "amazon_mx",
+            cycle_id=ciclo2,
+            evals=(),
+            abstenciones=0,
+            lotes_live=(lid_ok,),
+            lotes_shadow=(),
+        )
+        assert res_c2["auth_bloqueado"] is False
+        assert lid_rev_rej not in res_c2["reversa_incompleta"]
+        digest_c2 = notifica.digest_ciclo(
+            {
+                "cycle_id": ciclo2,
+                "plataforma": "amazon_mx",
+                "modo": "live",
+                "status": "done",
+                "decisions_count": 1,
+                "presupuesto": res_c2,
+            }
+        )
+        assert "401/403" not in digest_c2
+        assert "reversa incompleta" not in digest_c2.lower()
+
+
+@_skip_db
 def test_ciclo_normal_envia_alertas_presupuesto_por_canal_digest_existente(monkeypatch, tmp_path):
     """Un ciclo normal envia alertas de presupuesto por el digest Telegram sin canal nuevo."""
     sec_dir = tmp_path / "sec_tg"

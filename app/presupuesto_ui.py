@@ -830,7 +830,7 @@ def registra_autorizacion_total(
 
 _SQL_NOTAS_ESTADO = (
     "WITH st AS ("
-    " SELECT lote_id, cycle_id, tipo, modo_origen, estado, es_terminal"
+    " SELECT lote_id, cycle_id, tipo, modo_origen, estado, es_terminal, reversa_de_lote_id"
     " FROM v_presupuesto_lote_estado WHERE platform = %s::platform"
     ") SELECT"
     " COALESCE((SELECT array_agg(lote_id ORDER BY lote_id) FROM st WHERE NOT es_terminal),"
@@ -839,13 +839,16 @@ _SQL_NOTAS_ESTADO = (
     "  WHERE estado = 'compensacion_pendiente'), ARRAY[]::bigint[]),"
     " COALESCE((SELECT array_agg(lote_id ORDER BY lote_id) FROM st"
     "  WHERE estado = 'incierto' AND cycle_id < %s), ARRAY[]::bigint[]),"
-    " COALESCE((SELECT array_agg(lote_id ORDER BY lote_id) FROM st"
-    "  WHERE tipo = 'reversa' AND modo_origen = 'live'"
-    "  AND estado NOT IN ('revertido', 'confirmado')), ARRAY[]::bigint[]),"
+    " COALESCE((SELECT array_agg(r.lote_id ORDER BY r.lote_id) FROM st r"
+    "  WHERE r.tipo = 'reversa' AND r.modo_origen = 'live'"
+    "  AND (NOT r.es_terminal OR (r.estado IN ('rechazado', 'invalidado') AND r.cycle_id = %s))"
+    "  AND NOT EXISTS (SELECT 1 FROM st o"
+    "   WHERE o.lote_id = r.reversa_de_lote_id AND o.estado = 'revertido')), ARRAY[]::bigint[]),"
     " EXISTS (SELECT 1 FROM st l"
     "  JOIN decision d ON d.presupuesto_lote_id = l.lote_id AND d.kind = 'budget'"
     "  JOIN apply_attempt a ON a.decision_id = d.id"
-    "  WHERE l.modo_origen = 'live' AND (NOT l.es_terminal OR l.estado = 'rechazado')"
+    "  WHERE l.modo_origen = 'live'"
+    "  AND (NOT l.es_terminal OR (l.estado = 'rechazado' AND l.cycle_id = %s))"
     "  AND (a.resultado IN ('fallo:401', 'fallo:403', 'fallo:auth')"
     "   OR a.resultado ~ 'fallo:.*(401|403)' OR a.ack->>'status_code' IN ('401', '403')))"
 )
@@ -869,14 +872,12 @@ def resumen_notas_presupuesto(
     rev_inc: list[int] = []
     auth_db = False
     if esquema_presupuestos_disponible(conn):
-        row = conn.execute(_SQL_NOTAS_ESTADO, (platform, int(cycle_id))).fetchone()
+        cid_i = int(cycle_id)
+        row = conn.execute(_SQL_NOTAS_ESTADO, (platform, cid_i, cid_i, cid_i)).fetchone()
         if row is not None:
             lotes_ab, comps = [int(x) for x in row[0]], [int(x) for x in row[1]]
-            inc_pers, rev_inc, auth_db = (
-                [int(x) for x in row[2]],
-                [int(x) for x in row[3]],
-                bool(row[4]),
-            )
+            inc_pers, rev_inc = [int(x) for x in row[2]], [int(x) for x in row[3]]
+            auth_db = bool(row[4])
 
     fuente_stale = sorted(
         {int(e.grupo_id) for e in evals if categoria_abstencion(e.motivo) == "stale"}
