@@ -39,6 +39,7 @@ from app import (
     config_write,
     familias,
     goals_write,
+    presupuesto_io,
     propuestas_campana,
 )
 from app.api import ConexionLectura
@@ -46,6 +47,7 @@ from app.campana_ajustes import _ajuste_de
 from app.db import OrbitDbError, connect
 from app.optimizer import goals as g
 from app.optimizer import productos
+from app.presupuesto_ui import AutorizacionTotalInvalida, CuerpoAutorizarTotal
 from app.redaction import install_scrub_filter, register_secret
 
 logger = logging.getLogger(__name__)
@@ -132,6 +134,7 @@ def _conexion_escritura():
 
 
 ConexionEscritura = Annotated[psycopg.Connection, Depends(_conexion_escritura)]
+TokenEscritura = Annotated[str, Depends(exige_token)]
 
 
 class CuerpoVeto(BaseModel):
@@ -283,20 +286,8 @@ def descartar_propuesta_meli_ads(
 
 
 @router.post("/veto")
-def veto(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoVeto,
-) -> dict:
-    """Veta el EFECTO de un corte de la cola: `vetoed` con actor, rastro y
-    vence_el editable en TODAS las filas vetables de la misma clave.
-
-    Corre con el DSN admin (el trigger de 0002 exige pg_has_role(current_user,
-    'app_admin')). Vetar una practica vencida detiene el corte real equivalente
-    que 0098 deja convivir; si el equivalente ya esta `applying` (punto de no
-    retorno) el veto es 409 y no toca nada. Los terminales son inmutables (409)
-    e inexistente 404. La transaccion y el vocabulario viven en
-    `app/apply_veto.py`."""
+def veto(_token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoVeto) -> dict:
+    """Veta el efecto de un corte de la cola: `vetoed` con actor y `vence_el` (app_admin)."""
     try:
         resultado = apply_veto.veta_efecto(conn, cuerpo.queue_id, cuerpo.dias, cuerpo.actor)
     except apply_veto.VetoNoEncontrado:
@@ -358,45 +349,33 @@ def _error_reversa(exc: Exception) -> HTTPException:
     return HTTPException(status_code=_ERRORES_REVERSA[type(exc)], detail=str(exc))
 
 
-@router.post("/reversa/bid")
-def reversa_bid(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoReversaBid,
-) -> dict:
-    """Reversa manual del bid de una decision confirmada (PUT con old_value)."""
+def _reversa_o_http(conn: psycopg.Connection, tipo: str, **kwargs: int) -> dict:
     try:
-        return apply.reversa_manual(conn, tipo="bid", decision_id=cuerpo.decision_id)
+        return apply.reversa_manual(conn, tipo=tipo, **kwargs)
     except tuple(_ERRORES_REVERSA) as exc:
         raise _error_reversa(exc) from None
+
+
+@router.post("/reversa/bid")
+def reversa_bid(_token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoReversaBid) -> dict:
+    """Reversa manual del bid de una decision confirmada (PUT con old_value)."""
+    return _reversa_o_http(conn, "bid", decision_id=cuerpo.decision_id)
 
 
 @router.post("/reversa/pause")
 def reversa_pause(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoReversaPause,
+    _token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoReversaPause
 ) -> dict:
     """Reversa manual del pause aplicado de una fila de la cola (resume)."""
-    try:
-        return apply.reversa_manual(conn, tipo="pause", queue_id=cuerpo.queue_id)
-    except tuple(_ERRORES_REVERSA) as exc:
-        raise _error_reversa(exc) from None
+    return _reversa_o_http(conn, "pause", queue_id=cuerpo.queue_id)
 
 
 @router.post("/reversa/negative")
 def reversa_negative(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoReversaNegative,
+    _token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoReversaNegative
 ) -> dict:
-    """Reversa manual del negative aplicado (DELETE del id creado). El id sale
-    SIEMPRE del ack del ledger de ESA fila (ADV-2: el body no lo acepta; 422 si
-    el ledger no lo resuelve)."""
-    try:
-        return apply.reversa_manual(conn, tipo="negative", queue_id=cuerpo.queue_id)
-    except tuple(_ERRORES_REVERSA) as exc:
-        raise _error_reversa(exc) from None
+    """Reversa manual del negative aplicado (DELETE del id del ledger, ADV-2)."""
+    return _reversa_o_http(conn, "negative", queue_id=cuerpo.queue_id)
 
 
 # Mapeo sellado de errores del regreso del dueno -> HTTP (BIDS 02, M.5):
@@ -617,13 +596,8 @@ _ERRORES_FAMILIA: dict[type[Exception], int] = {
 
 
 @router_familias.post("")
-def crear_familia(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoFamilia,
-) -> dict:
-    """Crea una familia (padre NULL) o subfamilia. 404 padre inexistente;
-    409 nombre/slug ya usado; 422 tercer nivel o plataforma ajena."""
+def crear_familia(_token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoFamilia) -> dict:
+    """Crea una familia (padre NULL) o subfamilia (404/409/422)."""
     try:
         salida = familias.crea(conn, cuerpo.platform, cuerpo.nombre, cuerpo.padre_id)
     except tuple(_ERRORES_FAMILIA) as exc:
@@ -633,13 +607,8 @@ def crear_familia(
 
 
 @router_familias.post("/asignar")
-def asignar_familia(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoAsignar,
-) -> dict:
-    """Etiqueta productos con una familia (idempotente: repetir deja las
-    mismas filas). 404 familia o producto inexistente."""
+def asignar_familia(_token: TokenEscritura, conn: ConexionEscritura, cuerpo: CuerpoAsignar) -> dict:
+    """Etiqueta productos con una familia (idempotente; 404 si no existe)."""
     try:
         salida = familias.asigna(conn, cuerpo.product_ids, cuerpo.familia_id)
     except tuple(_ERRORES_FAMILIA) as exc:
@@ -818,39 +787,23 @@ def _publica_efecto(conn, resultado) -> dict:
 
 
 @router_jev_bloqueo.post("/aprobar")
-def aprobar_bloqueo(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoSenalBloqueo,
-) -> dict:
-    return _publica_efecto(conn, bloqueo_dueno_efecto.aprobar(conn, cuerpo.senal_id))
+def aprobar_bloqueo(_t: TokenEscritura, conn: ConexionEscritura, c: CuerpoSenalBloqueo) -> dict:
+    return _publica_efecto(conn, bloqueo_dueno_efecto.aprobar(conn, c.senal_id))
 
 
 @router_jev_bloqueo.post("/rechazar")
-def rechazar_bloqueo(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoSenalBloqueo,
-) -> dict:
-    return _publica_efecto(conn, bloqueo_dueno_efecto.rechazar(conn, cuerpo.senal_id))
+def rechazar_bloqueo(_t: TokenEscritura, conn: ConexionEscritura, c: CuerpoSenalBloqueo) -> dict:
+    return _publica_efecto(conn, bloqueo_dueno_efecto.rechazar(conn, c.senal_id))
 
 
 @router_jev_bloqueo.post("/quitar")
-def quitar_bloqueo(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoQuitarBloqueo,
-) -> dict:
-    return _publica_efecto(conn, bloqueo_dueno_efecto.quitar(conn, cuerpo.veredicto_id))
+def quitar_bloqueo(_t: TokenEscritura, conn: ConexionEscritura, c: CuerpoQuitarBloqueo) -> dict:
+    return _publica_efecto(conn, bloqueo_dueno_efecto.quitar(conn, c.veredicto_id))
 
 
 @router_jev_bloqueo.post("/reanudar")
-def reanudar_bloqueo(
-    _token: Annotated[str, Depends(exige_token)],
-    conn: ConexionEscritura,
-    cuerpo: CuerpoReanudarBloqueo,
-) -> dict:
-    return _publica_efecto(conn, bloqueo_dueno_efecto.reanudar(conn, cuerpo.plataforma))
+def reanudar_bloqueo(_t: TokenEscritura, conn: ConexionEscritura, c: CuerpoReanudarBloqueo) -> dict:
+    return _publica_efecto(conn, bloqueo_dueno_efecto.reanudar(conn, c.plataforma))
 
 
 @router.post("/campana-ajuste/{ajuste_id}/regresar")
@@ -860,9 +813,7 @@ def regresar_ajuste(
     cuerpo: CuerpoRegresaAjuste,
     ajuste_id: int = RutaPath(ge=1),
 ) -> dict:
-    """Regreso del ajuste: restaura los campos de la clase a su valor de
-    antes (B2). Un solo regreso por ajuste; fuera_de_amazon no tiene
-    regreso (422)."""
+    """Regreso del ajuste: restaura los campos de la clase a su valor de antes (B2)."""
     try:
         hecho = apply_ajustes.regresa_ajuste_campana(conn, ajuste_id=ajuste_id, actor=cuerpo.actor)
     except tuple(_ERRORES_AJUSTE) as exc:
@@ -894,7 +845,11 @@ def revertir_lote_presupuesto(
     cuerpo: CuerpoRevertirLote,
     lote_id: int = RutaPath(ge=1),
 ) -> dict:
-    """Autoriza la reversa de un lote live de presupuesto (solo app_admin, cero HTTP)."""
+    """Autoriza la reversa de un lote live de presupuesto (AUTO-05, solo app_admin).
+
+    Registra la autorizacion en `presupuesto_reversa_autorizacion` y devuelve
+    `reversa_autorizacion_id`; no crea decisiones ni realiza llamadas HTTP externas.
+    """
     try:
         return apply_presupuestos.autoriza_reversa_lote(
             conn, lote_id=lote_id, actor=cuerpo.actor, confirmacion=cuerpo.confirmacion
@@ -903,3 +858,44 @@ def revertir_lote_presupuesto(
         raise HTTPException(status_code=_ERRORES_REVERSA_LOTE[type(exc)], detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.get("/presupuesto-lote/plan")
+def plan_presupuesto_lote(
+    conn: ConexionLectura, plataforma: str | None = None, grupo_id: int | None = None
+) -> dict:
+    """Plan y estado visible de propuestas de presupuesto por grupo (sin token, solo lectura)."""
+    try:
+        return presupuesto_io.plan_presupuesto_lote(conn, plataforma=plataforma, grupo_id=grupo_id)
+    except (AutorizacionTotalInvalida, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/presupuesto-lote/autorizar-total")
+def autorizar_total_presupuesto(
+    _token: Annotated[str, Depends(exige_token)],
+    conn: ConexionEscritura,
+    cuerpo: CuerpoAutorizarTotal,
+) -> dict:
+    """Registra una autorizacion de cambio del total en `presupuesto_autorizacion_total`.
+
+    Solo `app_admin` escribe autorizaciones; no crea lotes, decisiones ni intentos
+    y no realiza llamadas HTTP externas. Devuelve `autorizacion_total_id`.
+    """
+    try:
+        salida = presupuesto_io.registra_autorizacion_total(
+            conn,
+            grupo_id=cuerpo.grupo_id,
+            moneda=cuerpo.moneda,
+            total_nuevo=cuerpo.total_nuevo,
+            destinos=cuerpo.destinos,
+            revisiones=cuerpo.revisiones,
+            vence_el=cuerpo.vence_el,
+            actor=cuerpo.actor,
+            confirmacion=cuerpo.confirmacion,
+        )
+    except (AutorizacionTotalInvalida, ValueError) as exc:
+        conn.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    conn.commit()
+    return salida

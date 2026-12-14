@@ -193,6 +193,121 @@
       </div>
     </section>
 
+    <section class="analisis-seccion analisis-panel superficie" id="presupuesto-grupos" data-presupuesto-grupos data-plataforma="{{ plataforma }}" data-moneda="{{ moneda }}" aria-label="Propuestas de presupuesto por grupo">
+      <div class="analisis-panel-cab">
+        <h3>Presupuesto por grupo ({{ moneda }})</h3>
+        <span class="mutado">Solo este mercado ({{ moneda }}): sin mezcla MX/US ni reparto automático</span>
+      </div>
+      <div class="analisis-panel-cuerpo">
+        {% set grupos_p = propuestas_presupuesto | default([], true) %}
+        {% if not grupos_p %}
+        <p class="mutado" data-presupuesto-vacio>Sin grupos de presupuesto en este mercado.</p>
+        {% else %}
+        {% for g in grupos_p %}
+        <article class="analisis-fila presupuesto-grupo" data-presupuesto-grupo="{{ g.grupo_id }}" data-moneda="{{ g.moneda }}">
+          <header class="presupuesto-grupo-cab">
+            <div>
+              <strong data-dato-libre>{{ g.nombre_base }}</strong>
+              <span class="mutado">Grupo #{{ g.grupo_id }} · {{ g.moneda }}</span>
+              <p class="mutado" data-grupo-total-actual>
+                Presupuesto diario actual: {% if g.total_actual is not none %}{{ g.total_actual | dinero }} {{ g.moneda }}{% else %}desconocido{% endif %}
+              </p>
+            </div>
+            <span class="presupuesto-modo">{% if g.modo_efectivo == "shadow" %}Práctica{% elif g.modo_efectivo == "live" %}Automático{% else %}Apagado{% endif %}</span>
+          </header>
+
+          {% if g.fuente_stale %}
+          <p class="alerta presupuesto-alerta" role="alert" data-alerta-stale>Fuente desactualizada: no se hará ningún cambio. Orbit esperará datos recientes antes de proponer movimientos.</p>
+          {% endif %}
+
+          {% if g.propuesta %}
+          {% set p = g.propuesta %}
+          <div class="presupuesto-propuesta" data-presupuesto-propuesta data-lote-id="{{ p.lote_id }}" data-estado="{{ p.estado }}">
+            <p class="presupuesto-propuesta-titulo">
+              <strong>Propuesta #{{ p.lote_id }}</strong>
+              <span data-propuesta-estado>{% if p.modo_origen == "shadow" %}Práctica: no se aplica a Amazon{% else %}{{ p.estado_texto }}{% endif %}</span>
+            </p>
+            <p data-propuesta-totales>
+              {% if p.monto_movido %}<strong>Mover {{ p.monto_movido | dinero }} {{ p.moneda }} diarios</strong> sin cambiar el total de {{ p.total_antes | dinero }} {{ p.moneda }}.{% else %}Cambiar el total diario de {{ p.total_antes | dinero }} a {{ p.total_despues | dinero }} {{ p.moneda }}.{% endif %}
+            </p>
+            {% if p.donante %}
+            <p data-propuesta-donante>
+              <strong>De</strong> <span data-dato-libre>{{ p.donante.nombre or ("Campaña #" ~ p.donante.campana_id) }}</span>:
+              {{ p.donante.antes | dinero }} → {{ p.donante.despues | dinero }} {{ p.moneda }} diarios.
+            </p>
+            {% endif %}
+            {% if p.receptora %}
+            <p data-propuesta-receptora>
+              <strong>Para</strong> <span data-dato-libre>{{ p.receptora.nombre or ("Campaña #" ~ p.receptora.campana_id) }}</span>:
+              {{ p.receptora.antes | dinero }} → {{ p.receptora.despues | dinero }} {{ p.moneda }} diarios.
+            </p>
+            {% endif %}
+            <p class="mutado" data-propuesta-evidencia>
+              Datos usados: {{ p.evidencia.window_start }} a {{ p.evidencia.window_end }}.
+            </p>
+            <details data-detalle-tecnico>
+              <summary>Detalle técnico</summary>
+              <p>
+                Estado {{ p.estado }} · tipo {{ p.tipo }} · origen {{ p.modo_origen }} ·
+                evidencia <code>{{ p.evidencia.sha256_corto }}</code>
+                {% if p.evidencia.data_observed_at %} · observado {{ p.evidencia.data_observed_at }}{% endif %}
+              </p>
+            </details>
+          </div>
+          {% endif %}
+
+          {% if g.abstenciones %}
+          <div data-presupuesto-abstenciones>
+            <p><strong>Por qué no hay propuesta</strong></p>
+            <ul>
+              {% for ab in g.abstenciones %}
+              <li data-abstencion-categoria="{{ ab.categoria }}" data-abstencion-motivo="{{ ab.motivo }}"{% if ab.campana_id is not none %} data-campana-id="{{ ab.campana_id }}"{% endif %}>
+                {% if ab.campana_id is not none %}<span data-dato-libre>{{ ab.campana_nombre or ("Campaña #" ~ ab.campana_id) }}</span>: {% else %}Grupo: {% endif %}
+                {{ ab.texto }}.
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+
+          {% if g.autorizacion_total_vigente %}
+          {% set auth = g.autorizacion_total_vigente %}
+          <p class="mutado" data-autorizacion-vigente="{{ auth.autorizacion_total_id }}">
+            Autorización de total vigente #{{ auth.autorizacion_total_id }}: {{ auth.total_nuevo | dinero }} {{ auth.moneda }} (actor <span data-dato-libre>{{ auth.actor }}</span>, vence {{ auth.vence_el }}).
+          </p>
+          {% endif %}
+
+          {% if g.puede_autorizar_total %}
+          <button type="button" data-abrir-autorizar-total="{{ g.grupo_id }}">Autorizar cambio de total ({{ g.moneda }})</button>
+          <form hidden id="autorizar-total-{{ g.grupo_id }}" data-autorizar-total-form data-grupo-id="{{ g.grupo_id }}" data-moneda="{{ g.moneda }}" data-plataforma="{{ g.plataforma }}">
+            <p class="mutado">Solo registra la autorización en Orbit para este grupo en {{ g.moneda }}. No crea lote ni envía cambios a Amazon.</p>
+            <p class="mutado">Indica el monto exacto por campaña y el total exacto (sin reparto proporcional automático).</p>
+            <label>Moneda <input name="moneda" value="{{ g.moneda }}" readonly></label>
+            <label>Total exacto ({{ g.moneda }}) <input name="total_nuevo" inputmode="decimal" required></label>
+            <div data-destinos-grupo>
+              {% for c in g.campanas_activas %}
+              <label>
+                <span data-dato-libre>{{ c.nombre or ("Campaña #" ~ c.campana_id) }}</span>
+                <span data-hoy-campana="{{ c.campana_id }}">(hoy {{ c.presupuesto_diario | dinero }} {{ g.moneda }})</span>
+                <input name="destino_{{ c.campana_id }}" data-destino-campana="{{ c.campana_id }}" data-revision-campana="{{ c.revision }}" value="{{ c.presupuesto_diario }}" inputmode="decimal" required>
+              </label>
+              {% endfor %}
+            </div>
+            <label>Vencimiento (UTC ISO, ej. 2026-12-20T23:59:00Z) <input name="vence_el" placeholder="2026-12-20T23:59:00Z" required></label>
+            <label>Actor <input name="actor" required></label>
+            <label>Token <input name="token" type="password" required></label>
+            <label>Escribe AUTORIZAR TOTAL <input name="confirmacion" required></label>
+            <button type="button" data-refrescar-plan-grupo>Actualizar revisiones</button>
+            <button type="submit">Autorizar total</button>
+            <p data-estado-autorizar></p>
+          </form>
+          {% endif %}
+        </article>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </section>
+
     {% if lotes_presupuesto | default([], true) %}
     <section class="analisis-seccion analisis-panel superficie" aria-label="Lotes de presupuesto">
       <div class="analisis-panel-cab">

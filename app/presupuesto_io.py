@@ -464,25 +464,9 @@ def lee_casos(
         d_top = cuenta_dias_topados(ult_top, g_dia, hist, politica.topada) if hay_t else None
         util, v_u, d_sub = _util_y_sub(ult_n, g_dia, hist, politica.max_utilizacion_donante)
         canon = f"g{gid}:c{cid}:{desde.isoformat()}:{hasta.isoformat()}"
-        ev_t = (
-            cid,
-            mon_ev,
-            desde,
-            hasta,
-            obs_max,
-            eval_el,
-            d_top,
-            util,
-            g_tot,
-            v_tot,
-            p_tot,
-            acos_p,
-            tgt_p,
-            v_u,
-            d_sub,
-            canon,
-        )
-        casos.append(CasoPresupuesto(base, EvidenciaMadura(*ev_t)))  # type: ignore[arg-type]
+        ev_a = (cid, mon_ev, desde, hasta, obs_max, eval_el, d_top, util)
+        ev_b = (g_tot, v_tot, p_tot, acos_p, tgt_p, v_u, d_sub, canon)
+        casos.append(CasoPresupuesto(base, EvidenciaMadura(*(ev_a + ev_b))))  # type: ignore[arg-type]
     return tuple(casos)
 
 
@@ -620,21 +604,9 @@ def guarda_lote(
             lote.evidencia_sha256,
             lote.huella,
         )
-        decs.append(
-            (
-                cycle_id,
-                int(c.campana_id),
-                marca,
-                config_version_id,
-                c.data_observed_at,
-                c.window_start,
-                c.window_end,
-                c.antes.valor,
-                c.despues.valor,
-                c.antes.moneda,
-                inp,
-            )
-        )
+        t1 = (cycle_id, int(c.campana_id), marca, config_version_id, c.data_observed_at)
+        t2 = (c.window_start, c.window_end, c.antes.valor, c.despues.valor, c.antes.moneda, inp)
+        decs.append(t1 + t2)
     ta, td = lote.total_antes.valor, lote.total_despues.valor
     p1 = (lote.huella, cycle_id, config_version_id, gid, lote.plataforma, lote.moneda)
     p2 = (lote.tipo, lote.modo_origen, lote.evidencia_sha256, ta, td, lote.autorizacion_total_id)
@@ -894,3 +866,16 @@ def reconcilia_intento_presupuesto(
             conn, int(decision_id), int(cycle_id_ejecutor), mot, detalle=ev_ack
         )
     return tr
+
+
+def __getattr__(nombre: str) -> Any:
+    if nombre in {
+        "lee_propuestas_presupuesto",
+        "plan_presupuesto_lote",
+        "registra_autorizacion_total",
+        "resumen_notas_presupuesto",
+    }:
+        from app import presupuesto_ui
+
+        return getattr(presupuesto_ui, nombre)
+    raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
