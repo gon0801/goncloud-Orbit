@@ -825,13 +825,21 @@ def test_0113_varias_detecciones_por_entidad_y_reversa_que_no_borra_historia():
         kw2 = _entidad(conn, "campaign", "7002")
         assert conn.execute(SONDA113).fetchone()[0] is False
         conn.execute(SQL113)
-        assert conn.execute(SONDA113).fetchone()[0] is True
+        conn.execute("SET ROLE app_read")  # el rol con que el despliegue corre la sonda
+        try:
+            assert conn.execute(SONDA113).fetchone()[0] is True
+        finally:
+            conn.execute("SET ROLE NONE")
 
-        conn.execute(
-            "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en)"
-            " VALUES (%s, now() - interval '20 days'), (%s, now()), (%s, now())",
-            (kw, kw, kw2),
-        )
+        conn.execute("SET ROLE app_decide")  # el unico escritor sigue pudiendo insertar
+        try:
+            conn.execute(
+                "INSERT INTO reactivacion_manual (ad_entity_id, detectada_en)"
+                " VALUES (%s, now() - interval '20 days'), (%s, now()), (%s, now())",
+                (kw, kw, kw2),
+            )
+        finally:
+            conn.execute("SET ROLE NONE")
         with pytest.raises(psycopg.errors.RestrictViolation):
             conn.execute("UPDATE reactivacion_manual SET detectada_en = now()")
         with pytest.raises(psycopg.errors.RestrictViolation, match="reversa 0113"):
