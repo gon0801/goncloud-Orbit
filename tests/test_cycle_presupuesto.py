@@ -221,14 +221,14 @@ def _fabrica_espiada(
         def __init__(self) -> None:
             self.llamadas = llamadas
 
-        def list_sellado(self, path: str, payload: dict):
+        def list_sellado(self, path: str, payload: dict) -> httpx.Response:
             llamadas.append({"method": "POST_LIST", "path": path, "payload": payload})
             ids = (payload.get("campaignIdFilter") or {}).get("include") or []
             campanas = []
             for ext in ids:
                 if ext in vivos and vivos[ext] is not None:
                     campanas.append({"campaignId": ext, "budget": {"budget": float(vivos[ext])}})
-            return {"campaigns": campanas}
+            return httpx.Response(200, json={"campaigns": campanas})
 
         def close(self) -> None:
             pass
@@ -960,4 +960,111 @@ def test_estados_de_lectura_y_crash_tienen_desenlace():
                 (d1_don, d1_rec),
             ).fetchone()[0]
             == 3
+        )
+
+
+@_skip_db
+def test_reconcilia_presupuesto_parsea_httpx_response_y_aisla_errores_5xx():
+    """list_sellado devuelve httpx.Response; JSON invalido = incierto y 5xx en apply se aisla."""
+    from app import cycle_presupuesto
+    from app.ads.client import AdsApiError
+    from app.presupuesto_io import estado_lotes, registra_intento_presupuesto
+
+    class _ClienteResp:
+        def __init__(self, resultado):
+            self._resultado = resultado
+
+        def list_sellado(self, path: str, payload: dict) -> httpx.Response:
+            if isinstance(self._resultado, Exception):
+                raise self._resultado
+            return self._resultado
+
+    with db_desde_template("orbit_cy_resp") as (conn, _dsn):
+        env = _siembra_entorno_ciclo(
+            conn, bids_mode="live", presup_plat_mode="live", presup_grupo_mode="live"
+        )
+        c_id = conn.execute(
+            "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_mx') RETURNING id"
+        ).fetchone()[0]
+        lid = conn.execute(
+            "INSERT INTO presupuesto_lote (huella, cycle_id, config_version_id, grupo_id,"
+            " platform, moneda, tipo, modo_origen, evidencia_sha256, total_antes, total_despues)"
+            " VALUES ('h-resp', %s, %s, %s, 'amazon_mx', 'MXN', 'redistribucion', 'live',"
+            " 'ev-resp', 300.08, 300.08) RETURNING id",
+            (c_id, env["cv"], env["grupo_id"]),
+        ).fetchone()[0]
+        d_don = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, old_value, new_value, value_currency,"
+            " inputs, presupuesto_lote_id)"
+            " VALUES (%s, %s, 'budget', %s, %s, %s, %s, %s, 200.03, 190.03, 'MXN',"
+            " '{}'::jsonb, %s) RETURNING id",
+            (c_id, env["donante"], _ANCLA, env["cv"], _OBS_MET, _W_INI, _W_FIN, lid),
+        ).fetchone()[0]
+        with conn.transaction():
+            registra_intento_presupuesto(
+                conn,
+                decision_id=d_don,
+                grupo_id=env["grupo_id"],
+                request_payload={"budget": "190.03"},
+            )
+        conn.commit()
+
+        # 1) JSON ilegible, lista o campaigns no-lista -> lectura ambigua (incierto).
+        for resp_mala in (
+            httpx.Response(200, content=b"<html>502</html>"),
+            httpx.Response(200, json=["no-objeto"]),
+            httpx.Response(200, json={"campaigns": "invalido"}),
+        ):
+            with conn.transaction():
+                res = cycle_presupuesto.reconcilia_lotes_presupuesto(
+                    conn, _ClienteResp(resp_mala), "amazon_mx", cycle_id_ejecutor=c_id
+                )
+            assert res == {
+                "revisados": 1,
+                "confirmados": 0,
+                "reconciliados": 0,
+                "inciertos": 1,
+                "externos": 0,
+            }
+            assert {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}[
+                lid
+            ] == "incierto"
+
+        # 2) En fase_apply_presupuestos, un 5xx de list_sellado se atrapa sin degradar bids.
+        err_503 = AdsApiError("POST /sp/campaigns/list 503")
+        err_503.status = 503
+        notas, fallo = cycle_presupuesto.fase_apply_presupuestos(
+            conn,
+            platform="amazon_mx",
+            cycle_id=c_id,
+            owner="test:5xx",
+            job_key="ads_optimizer:amazon_mx",
+            guard=lambda: None,
+            cliente_presupuesto=_ClienteResp(err_503),
+            aplicador_factory=None,
+            fabrica_defecto=lambda *a, **kw: None,
+            lotes_live_nuevos=(),
+            ahora=_ANCLA,
+        )
+        assert fallo is False
+        assert "presupuesto_reconcilia_error" in notas
+        assert {e.lote_id: e.estado for e in estado_lotes(conn, plataforma="amazon_mx")}[
+            lid
+        ] == "incierto"
+
+        # 3) httpx.Response valido con el destino confirma verify_ok=True.
+        resp_ok = httpx.Response(
+            200, json={"campaigns": [{"campaignId": "cy-don", "budget": {"budget": 190.03}}]}
+        )
+        with conn.transaction():
+            res_ok = cycle_presupuesto.reconcilia_lotes_presupuesto(
+                conn, _ClienteResp(resp_ok), "amazon_mx", cycle_id_ejecutor=c_id
+            )
+        assert res_ok["confirmados"] == 1
+        assert (
+            conn.execute(
+                "SELECT verify_ok FROM decision_application WHERE decision_id = %s", (d_don,)
+            ).fetchone()[0]
+            is True
         )

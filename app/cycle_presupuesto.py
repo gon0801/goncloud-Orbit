@@ -201,6 +201,18 @@ def _presupuesto_de_item(item: Mapping[str, Any]) -> Decimal | None:
     return redondea_centavos(dec) if dec.is_finite() and dec > 0 else None
 
 
+def _campaigns_de_respuesta(resp: Any) -> list[Any]:
+    """Extrae `campaigns` de `httpx.Response.json()`; JSON ilegible o forma invalida -> vacio."""
+    try:
+        cuerpo = resp.json()
+    except (ValueError, AttributeError):
+        return []
+    if not isinstance(cuerpo, Mapping):
+        return []
+    items = cuerpo.get("campaigns")
+    return items if isinstance(items, list) else []
+
+
 def reconcilia_lotes_presupuesto(
     conn: psycopg.Connection, cliente: Any, platform: str, *, cycle_id_ejecutor: int, tick=None
 ) -> dict[str, int]:
@@ -226,7 +238,7 @@ def reconcilia_lotes_presupuesto(
     )
     por_ext = {
         str(it["campaignId"]): _presupuesto_de_item(it)
-        for it in (resp or {}).get("campaigns") or ()
+        for it in _campaigns_de_respuesta(resp)
         if isinstance(it, Mapping) and it.get("campaignId") is not None
     }
     cont = dict(vacio, revisados=len(filas))
@@ -596,10 +608,14 @@ def fase_apply_presupuestos(
             "reversas_pendientes": list(trabajo.reversas_autorizadas_pendientes),
         }
         if cliente is not None and trabajo.lotes_abiertos:
-            notas["reconciliacion"] = reconcilia_lotes_presupuesto(
-                conn, cliente, platform, cycle_id_ejecutor=cycle_id, tick=guard
-            )
-            conn.commit()
+            try:
+                with conn.transaction():
+                    notas["reconciliacion"] = reconcilia_lotes_presupuesto(
+                        conn, cliente, platform, cycle_id_ejecutor=cycle_id, tick=guard
+                    )
+                conn.commit()
+            except (AdsClientError, AdsConfigError) as exc:
+                notas["presupuesto_reconcilia_error"] = scrub(str(exc)) or type(exc).__name__
         return notas, False
     finally:
         if dueno_local is not None and callable(getattr(dueno_local, "close", None)):
