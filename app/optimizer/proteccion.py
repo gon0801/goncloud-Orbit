@@ -15,12 +15,15 @@ Reglas selladas por la entrega M1:
 - Al vencer se reevalua: si el ancla ya esta dentro de la ventana madura, la
   pausa procede. Un pedido nuevo solo abre otro episodio si el ancla anterior
   ya salio de esa ventana (no renueva una gracia vigente).
-- Fuente incompleta o metrica venenosa = desconocido: se espera y no se abre
-  gracia nueva. Nunca se convierte en cero.
+- Fuente incompleta o metrica venenosa = desconocido: v1 espera y no abre
+  gracia nueva; v2 deja el resultado indeterminado y no pausa por umbral,
+  aunque el episodio haya vencido. Nunca se convierte en cero.
 - La pausa economica conserva precedencia: la evalua `_decide_pause` antes de
   consultar esta subpolitica.
 - Sin marcador en los insumos (decision historica) no hay proteccion: la
   semantica antigua se conserva por construccion.
+
+Cada resultado propaga la version evaluada; una version desconocida falla.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ import datetime as dt
 from app.optimizer.caso import (
     DIAS_PROTECCION_VENTA,
     VERSION_PROTECCION_VENTA,
+    VERSION_PROTECCION_VENTA_V2,
     InsumosProteccion,
     ResultadoProteccion,
 )
@@ -62,9 +66,15 @@ def activa_desde_settings(settings) -> bool:
 
 
 def evalua(insumos: InsumosProteccion) -> ResultadoProteccion:
-    """Aplica, espera o se abstiene. Pura: sin IO, reloj ni float."""
-    if insumos.version != VERSION_PROTECCION_VENTA:
-        raise ValueError(f"version de proteccion desconocida: {insumos.version!r}")
+    """Valida la version y despacha a su politica. Pura: sin IO, reloj ni float."""
+    if insumos.version == VERSION_PROTECCION_VENTA:
+        return _evalua_v1(insumos)
+    if insumos.version == VERSION_PROTECCION_VENTA_V2:
+        return _evalua_v2(insumos)
+    raise ValueError(f"version de proteccion desconocida: {insumos.version!r}")
+
+
+def _evalua_v1(insumos: InsumosProteccion) -> ResultadoProteccion:
     lectura = insumos.reciente
     episodio = insumos.episodio
 
@@ -97,6 +107,65 @@ def evalua(insumos: InsumosProteccion) -> ResultadoProteccion:
     return _indeterminada(None, None)
 
 
+def _evalua_v2(insumos: InsumosProteccion) -> ResultadoProteccion:
+    """V2 no pausa por umbral mientras la venta reciente sea desconocida."""
+    lectura = insumos.reciente
+    episodio = insumos.episodio
+
+    if episodio is not None:
+        if insumos.evaluado_el < episodio.vence_el:
+            return _espera(
+                episodio.ancla,
+                episodio.vence_el,
+                MOTIVO_PROTEGIDA,
+                version=VERSION_PROTECCION_VENTA_V2,
+            )
+        if lectura.ancla is None and (not lectura.cubierta or lectura.pedidos is None):
+            return _indeterminada(
+                episodio.ancla,
+                episodio.vence_el,
+                version=VERSION_PROTECCION_VENTA_V2,
+            )
+        # Vencido: el ancla debe estar ya en la ventana madura. Sin esa
+        # madurez la fuente es desconocida y no se libera la pausa.
+        if insumos.ventana_hasta is None or insumos.ventana_hasta < episodio.ancla:
+            return _indeterminada(
+                episodio.ancla,
+                episodio.vence_el,
+                version=VERSION_PROTECCION_VENTA_V2,
+            )
+        if _abre_otro(insumos, episodio):
+            assert lectura.ancla is not None
+            nuevo = _vence(lectura.ancla)
+            return _espera(
+                lectura.ancla,
+                nuevo,
+                MOTIVO_PROTEGIDA,
+                abre=True,
+                version=VERSION_PROTECCION_VENTA_V2,
+            )
+        return _aplica(
+            MOTIVO_CONSUMIDA,
+            episodio.ancla,
+            episodio.vence_el,
+            version=VERSION_PROTECCION_VENTA_V2,
+        )
+
+    if lectura.ancla is not None:
+        return _espera(
+            lectura.ancla,
+            _vence(lectura.ancla),
+            MOTIVO_PROTEGIDA,
+            abre=True,
+            version=VERSION_PROTECCION_VENTA_V2,
+        )
+    if not lectura.cubierta or lectura.pedidos is None:
+        return _indeterminada(None, None, version=VERSION_PROTECCION_VENTA_V2)
+    if lectura.pedidos == 0:
+        return _aplica(MOTIVO_SIN_VENTA, None, None, version=VERSION_PROTECCION_VENTA_V2)
+    return _indeterminada(None, None, version=VERSION_PROTECCION_VENTA_V2)
+
+
 def _abre_otro(insumos: InsumosProteccion, episodio) -> bool:
     """Un pedido posterior abre otro episodio solo cuando el ancla vieja ya
     salio de la ventana madura. Evita renovar la gracia con pedidos sucesivos.
@@ -114,10 +183,15 @@ def _vence(ancla: dt.date) -> dt.date:
 
 
 def _espera(
-    ancla: dt.date, vence_el: dt.date, motivo: str, *, abre: bool = False
+    ancla: dt.date,
+    vence_el: dt.date,
+    motivo: str,
+    *,
+    abre: bool = False,
+    version: str = VERSION_PROTECCION_VENTA,
 ) -> ResultadoProteccion:
     return ResultadoProteccion(
-        version=VERSION_PROTECCION_VENTA,
+        version=version,
         accion="esperar",
         motivo=motivo,
         ancla=ancla,
@@ -126,9 +200,14 @@ def _espera(
     )
 
 
-def _indeterminada(ancla: dt.date | None, vence_el: dt.date | None) -> ResultadoProteccion:
+def _indeterminada(
+    ancla: dt.date | None,
+    vence_el: dt.date | None,
+    *,
+    version: str = VERSION_PROTECCION_VENTA,
+) -> ResultadoProteccion:
     return ResultadoProteccion(
-        version=VERSION_PROTECCION_VENTA,
+        version=version,
         accion="indeterminada",
         motivo=MOTIVO_INDETERMINADA,
         ancla=ancla,
@@ -137,9 +216,15 @@ def _indeterminada(ancla: dt.date | None, vence_el: dt.date | None) -> Resultado
     )
 
 
-def _aplica(motivo: str, ancla: dt.date | None, vence_el: dt.date | None) -> ResultadoProteccion:
+def _aplica(
+    motivo: str,
+    ancla: dt.date | None,
+    vence_el: dt.date | None,
+    *,
+    version: str = VERSION_PROTECCION_VENTA,
+) -> ResultadoProteccion:
     return ResultadoProteccion(
-        version=VERSION_PROTECCION_VENTA,
+        version=version,
         accion="aplicar",
         motivo=motivo,
         ancla=ancla,

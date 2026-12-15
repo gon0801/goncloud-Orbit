@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
+import pytest
 from test_optimizer_caso import cortes, economia_mx, fabrica_caso, nivel, tramo
 
 from app.optimizer import proteccion as subproteccion
@@ -25,11 +26,13 @@ from app.optimizer.caso import (
     PrecioVentana,
 )
 from app.optimizer.politica import Mantener, Mover, Pausar, decide
+from app.optimizer.replay import reproduce
 from app.proteccion_venta import CacheProteccion
 
 HOY = dt.date(2026, 10, 9)
 ANCLA = dt.date(2026, 10, 5)
 VENCE = ANCLA + dt.timedelta(days=DIAS_PROTECCION_VENTA)
+V2 = "proteccion_venta_v2"
 
 
 def _reciente(pedidos=1, ancla=ANCLA, cubierta=True):
@@ -49,9 +52,10 @@ def _proteccion(
     ventana_desde=dt.date(2026, 9, 20),
     ventana_hasta=dt.date(2026, 9, 29),
     frena_subidas=False,
+    version=VERSION_PROTECCION_VENTA,
 ):
     return InsumosProteccion(
-        version=VERSION_PROTECCION_VENTA,
+        version=version,
         evaluado_el=hoy,
         reciente=reciente if reciente is not None else _reciente(),
         ventana_desde=ventana_desde,
@@ -306,3 +310,183 @@ def test_arreglos01_p_el_cableado_de_la_cache_frena_la_subida():
         pausa=pausa,
     )
     assert decide(caso) == Mantener("subida_en_espera_de_venta")
+
+
+def _recientes_desconocidas():
+    return (
+        _reciente(pedidos=None, ancla=None, cubierta=False),
+        _reciente(pedidos=None, ancla=None, cubierta=True),
+    )
+
+
+def test_proteccion_v2_fuente_incompleta_y_venenosa_no_pausa():
+    """V1 aplica la pausa historica con fuente desconocida; V2 la deja
+    indeterminada y no pausa por umbral."""
+    for lectura in _recientes_desconocidas():
+        insumos_v1 = _proteccion(reciente=lectura)
+        resultado_v1 = subproteccion.evalua(insumos_v1)
+        assert resultado_v1.version == VERSION_PROTECCION_VENTA
+        assert resultado_v1.accion == "aplicar"
+        assert resultado_v1.motivo == subproteccion.MOTIVO_INDETERMINADA
+        assert decide(_caso(proteccion=insumos_v1)) == Pausar("pause_umbral")
+
+        insumos_v2 = _proteccion(reciente=lectura, version=V2)
+        resultado_v2 = subproteccion.evalua(insumos_v2)
+        assert resultado_v2.version == V2
+        assert resultado_v2.accion == "indeterminada"
+        assert resultado_v2.motivo == subproteccion.MOTIVO_INDETERMINADA
+        assert resultado_v2.ancla is None
+        assert resultado_v2.vence_el is None
+        assert resultado_v2.abre_episodio is False
+        assert decide(_caso(proteccion=insumos_v2)) == Mantener("venta_reciente")
+
+
+def test_proteccion_v2_cero_completo_aplica_pausa():
+    lectura = _reciente(pedidos=0, ancla=None, cubierta=True)
+    for version in (VERSION_PROTECCION_VENTA, V2):
+        insumos = _proteccion(reciente=lectura, version=version)
+        resultado = subproteccion.evalua(insumos)
+        assert resultado.version == version
+        assert resultado.accion == "aplicar"
+        assert resultado.motivo == subproteccion.MOTIVO_SIN_VENTA
+        assert resultado.abre_episodio is False
+        assert decide(_caso(proteccion=insumos)) == Pausar("pause_umbral")
+
+
+def test_proteccion_v2_ancla_conocida_espera_y_abre():
+    for lectura in (
+        _reciente(pedidos=1, ancla=ANCLA, cubierta=True),
+        _reciente(pedidos=None, ancla=ANCLA, cubierta=False),
+    ):
+        insumos = _proteccion(reciente=lectura, version=V2)
+        resultado = subproteccion.evalua(insumos)
+        assert resultado.version == V2
+        assert resultado.accion == "esperar"
+        assert resultado.motivo == subproteccion.MOTIVO_PROTEGIDA
+        assert resultado.ancla == ANCLA
+        assert resultado.vence_el == VENCE
+        assert resultado.abre_episodio is True
+
+
+def test_proteccion_v2_episodio_activo_conserva_espera():
+    episodio = EpisodioProteccion(ancla=ANCLA, vence_el=VENCE)
+    for lectura in _recientes_desconocidas():
+        insumos = _proteccion(reciente=lectura, episodio=episodio, version=V2)
+        resultado = subproteccion.evalua(insumos)
+        assert resultado.version == V2
+        assert resultado.accion == "esperar"
+        assert resultado.motivo == subproteccion.MOTIVO_PROTEGIDA
+        assert resultado.ancla == ANCLA
+        assert resultado.vence_el == VENCE
+        assert resultado.abre_episodio is False
+
+
+def test_proteccion_v2_episodio_vencido_con_fuente_desconocida_sigue_indeterminado():
+    episodio = EpisodioProteccion(ancla=ANCLA, vence_el=VENCE)
+    for lectura in _recientes_desconocidas():
+        insumos = _proteccion(
+            hoy=VENCE,
+            episodio=episodio,
+            reciente=lectura,
+            ventana_desde=ANCLA,
+            ventana_hasta=VENCE - dt.timedelta(days=1),
+            version=V2,
+        )
+        resultado = subproteccion.evalua(insumos)
+        assert resultado.version == V2
+        assert resultado.accion == "indeterminada"
+        assert resultado.motivo == subproteccion.MOTIVO_INDETERMINADA
+        assert resultado.ancla == ANCLA
+        assert resultado.vence_el == VENCE
+        assert resultado.abre_episodio is False
+        assert decide(_caso(proteccion=insumos)) == Mantener("venta_reciente")
+
+
+def test_proteccion_v2_episodio_vencido_con_ancla_conocida_abre_otro():
+    episodio = EpisodioProteccion(ancla=ANCLA, vence_el=VENCE)
+    nueva = dt.date(2026, 10, 16)
+    insumos = _proteccion(
+        hoy=dt.date(2026, 10, 20),
+        episodio=episodio,
+        reciente=_reciente(pedidos=1, ancla=nueva, cubierta=True),
+        ventana_desde=dt.date(2026, 10, 6),
+        ventana_hasta=dt.date(2026, 10, 19),
+        version=V2,
+    )
+    resultado = subproteccion.evalua(insumos)
+    assert resultado.version == V2
+    assert resultado.accion == "esperar"
+    assert resultado.ancla == nueva
+    assert resultado.vence_el == nueva + dt.timedelta(days=DIAS_PROTECCION_VENTA)
+    assert resultado.abre_episodio is True
+
+
+def test_proteccion_v2_frena_subidas_conserva_la_regla():
+    propia = nivel(tramo(clics=50, pedidos=5, venta="5000", gasto="200", impresiones=2000))
+    cuenta = nivel(
+        tramo(clics=10000, pedidos=100, venta="100000", gasto="9000", impresiones=400000)
+    )
+    pausa = InsumosPausa(
+        cortes(clicks=120, cost="500", orders=0),
+        100,
+        Decimal("500"),
+        None,
+        None,
+        proteccion=_proteccion(
+            episodio=EpisodioProteccion(ANCLA, VENCE), frena_subidas=True, version=V2
+        ),
+    )
+    caso = fabrica_caso(
+        propia=propia,
+        grupo=propia,
+        cuenta=cuenta,
+        precio=PrecioVentana(Decimal("100"), 50),
+        pausa=pausa,
+    )
+    assert decide(caso) == Mantener("subida_en_espera_de_venta")
+
+
+def test_pausa_economica_conserva_precedencia_sobre_proteccion_v2():
+    insumos = _proteccion(reciente=_reciente(pedidos=None, ancla=None, cubierta=False), version=V2)
+    pausa = InsumosPausa(
+        cortes(clicks=120, cost="5000", revenue="10000", orders=0),
+        100,
+        Decimal("500"),
+        None,
+        "economic_pause_v1",
+        proteccion=insumos,
+    )
+    caso = fabrica_caso(
+        economia=economia_mx(target="4"),
+        pausa=pausa,
+        propia=nivel(tramo(clics=120, pedidos=0, venta="0", gasto="5000")),
+        pedidos_inmaduros=1,
+    )
+    assert decide(caso) == Pausar("pause_economica")
+
+
+def test_proteccion_version_desconocida_falla():
+    with pytest.raises(ValueError):
+        subproteccion.evalua(_proteccion(version="proteccion_venta_v9"))
+
+
+def test_replay_reproduce_igual_v1_y_v2():
+    lectura = _reciente(pedidos=None, ancla=None, cubierta=False)
+    for version, esperado in (
+        (VERSION_PROTECCION_VENTA, ("pause", None, None)),
+        (V2, (None, None, None)),
+    ):
+        caso = _caso(proteccion=_proteccion(reciente=lectura, version=version))
+        congelado = CasoHoja.desde_json(caso.como_json())
+        assert congelado.pausa.proteccion is not None
+        assert congelado.pausa.proteccion.version == version
+        inputs = {"politica": "niveles_v3", "caso": caso.como_json()}
+        assert reproduce(inputs) == esperado
+
+    cero = _reciente(pedidos=0, ancla=None, cubierta=True)
+    caso_cero = _caso(proteccion=_proteccion(reciente=cero, version=V2))
+    assert reproduce({"politica": "niveles_v3", "caso": caso_cero.como_json()}) == (
+        "pause",
+        None,
+        None,
+    )

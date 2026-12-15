@@ -23,6 +23,8 @@ from app.optimizer.caso import (
     EfectoCambio,
     EvidenciaNivel,
     InsumosPausa,
+    InsumosProteccion,
+    LecturaReciente,
     OrigenCambio,
     PrecioVentana,
     Tramo,
@@ -268,6 +270,51 @@ def test_roundtrip_caso_raro():
         observado_al=dt.datetime(2026, 10, 1, 8, 40),
     )
     assert CasoHoja.desde_json(caso.como_json()) == caso
+
+
+def _caso_con_proteccion(version):
+    proteccion = InsumosProteccion(
+        version=version,
+        evaluado_el=dt.date(2026, 10, 9),
+        reciente=LecturaReciente(pedidos=0, ancla=None, cubierta=True, observado_al=None),
+        ventana_desde=dt.date(2026, 9, 20),
+        ventana_hasta=dt.date(2026, 9, 29),
+        episodio=None,
+        frena_subidas=True,
+    )
+    return fabrica_caso(
+        pausa=InsumosPausa(cortes(), 100, Decimal("350"), None, None, proteccion=proteccion)
+    )
+
+
+def test_versiones_proteccion_venta_declaradas():
+    from app.optimizer import caso as modulo_caso
+
+    assert modulo_caso.VERSION_PROTECCION_VENTA == "proteccion_venta_v1"
+    assert modulo_caso.VERSION_PROTECCION_VENTA_V2 == "proteccion_venta_v2"
+    assert modulo_caso.VERSIONES_PROTECCION_VENTA == (
+        "proteccion_venta_v1",
+        "proteccion_venta_v2",
+    )
+    assert typing.get_args(modulo_caso.VersionProteccion) == (
+        "proteccion_venta_v1",
+        "proteccion_venta_v2",
+    )
+
+
+def test_roundtrip_proteccion_v1_y_v2():
+    for version in ("proteccion_venta_v1", "proteccion_venta_v2"):
+        caso = _caso_con_proteccion(version)
+        bruto = caso.como_json()
+        assert bruto["pausa"]["proteccion"]["version"] == version
+        assert CasoHoja.desde_json(bruto) == caso
+
+
+def test_desde_json_rechaza_version_proteccion_desconocida():
+    bruto = _caso_con_proteccion("proteccion_venta_v1").como_json()
+    bruto["pausa"]["proteccion"]["version"] = "proteccion_venta_v9"
+    with pytest.raises(ValueError):
+        CasoHoja.desde_json(bruto)
 
 
 def test_roundtrip_fixtures():

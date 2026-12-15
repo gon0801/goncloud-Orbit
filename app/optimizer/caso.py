@@ -38,6 +38,9 @@ PRECISION = 28  # espejo de evidencia._PRECISION: el unico contexto de las divis
 # ORBIT 07 M1: la proteccion de venta reciente vence a los diez dias del dato
 # mas antiguo que la motivo. La fecha la fija la lectura; jamas la corrida.
 VERSION_PROTECCION_VENTA = "proteccion_venta_v1"
+VERSION_PROTECCION_VENTA_V2 = "proteccion_venta_v2"
+VersionProteccion = Literal["proteccion_venta_v1", "proteccion_venta_v2"]
+VERSIONES_PROTECCION_VENTA = (VERSION_PROTECCION_VENTA, VERSION_PROTECCION_VENTA_V2)
 DIAS_PROTECCION_VENTA = 10
 # ORBIT 07 M5/M6: episodio economico del ultimo cambio de bid. Las ventanas
 # son de siete dias completos a cada lado, SIN el dia del cambio. La ventana
@@ -410,7 +413,7 @@ class InsumosProteccion:
     espera por venta reciente; ausente en las decisiones historicas.
     """
 
-    version: str
+    version: VersionProteccion
     evaluado_el: dt.date
     reciente: LecturaReciente
     ventana_desde: dt.date | None
@@ -576,7 +579,7 @@ _CASO_OMITIR_SI_DEFAULT: frozenset[str] = _OPCIONALES_POR_TIPO[CasoHoja]
 _LITERALES_CAMPO: dict[tuple[type, str], tuple[str, ...]] = {
     (EvidenciaNivel, "esquema"): (ESQUEMA_PESOS,),
     (EpisodioEconomico, "version"): VERSIONES_ECONOMIA_CAMBIO,
-    (InsumosProteccion, "version"): (VERSION_PROTECCION_VENTA,),
+    (InsumosProteccion, "version"): VERSIONES_PROTECCION_VENTA,
 }
 
 
