@@ -1303,6 +1303,49 @@ def test_matriz_negative_created_keyword_ya_en_destino_done_sin_mutaciones():
 
 
 @_skip_db
+def test_apply_harvest_adopta_keyword_preexistente_sin_mutaciones():
+    """Control PR 04: la reserva en memoria de TX2 no sustituye la defensa
+    externa. Un job con negative_id y una keyword preexistente unica en el
+    destino (mismo ad group y texto, match EXACT) se adopta con
+    ok:reconciliado y cierra done sin ningun POST."""
+    with _db_temporal("orbit_har_adopta") as conn:
+        ids = _semilla(conn)
+        dec = _decision_harvest(conn, ids["ciclo_dec"], ids["config"], ids["ag"])
+        q = _encola_fila(conn, dec, ids["ag"], term=TERMINO)
+        _libera_fila(conn, q)
+        _claim_fila(conn, q)
+        _job_en(conn, dec, ids["ag"], "negative_created", external_ids={"negative_id": "n-9"})
+        handler, vistos = _handler_harvest(
+            keywords=[
+                {
+                    "adGroupId": DESTINO_GRUPO,
+                    "campaignId": DESTINO_CAMPANA,
+                    "keywordId": "k-7",
+                    "keywordText": TERMINO,
+                    "matchType": "EXACT",
+                    "state": "ENABLED",
+                    "bid": "1.00",
+                }
+            ]
+        )
+
+        resumen = _reconcilia(conn, handler, ids["ciclo_ejec"])
+
+        assert resumen.jobs_done == 1 and resumen.jobs_failed == 0
+        assert _mutaciones(vistos) == [], "keyword preexistente: se adopta sin POST"
+        fase, external_ids = conn.execute(
+            "SELECT fase, external_ids FROM harvest_job WHERE decision_id = %s", (dec,)
+        ).fetchone()
+        assert fase == "done"
+        assert external_ids["keyword_id"] == "k-7"
+        assert external_ids["keyword_creada"] is False
+        assert conn.execute(
+            "SELECT verify_ok, applied_cycle_id FROM decision_application WHERE decision_id = %s",
+            (dec,),
+        ).fetchone() == (True, ids["ciclo_ejec"])
+
+
+@_skip_db
 def test_matriz_keyword_archivada_en_vuelo_cero_post_y_cierre_declarado():
     """BIDS 01 2.2 (b), H2 acotado: job negative_created cuya keyword YA fue
     archivada (ARCHIVED en Amazon + fila applied sin repuesto en el ledger)

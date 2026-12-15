@@ -720,7 +720,89 @@ def _siembra_maestra(conn, *, escalera: str = "shadow", settings: dict | None = 
     _siembra_kw_bid(conn, run_id, kw_bid)
     _siembra_kw_pause(conn, run_id, kw_pause)
     _siembra_terminos(conn, run_id, ag)
-    return {"config_id": config_id, "camp": camp, "ag": ag, "kw_bid": kw_bid, "kw_pause": kw_pause}
+    return {
+        "config_id": config_id,
+        "camp": camp,
+        "ag": ag,
+        "kw_bid": kw_bid,
+        "kw_pause": kw_pause,
+        "run_id": run_id,
+    }
+
+
+def _siembra_ag_harvest(conn, run_id, campaign_id, external_ag: str, term: str) -> int:
+    """Ad group ENABLED con un termino harvestable en su ventana madura: las
+    10 fechas dejan 7 dentro de la ventana de cortes (completa y con venta)."""
+    ag = _entidad(conn, "amazon_us", "ad_group", external_ag, parent=campaign_id)
+    _estado(conn, ag, synced_at=DECIDED_AT - dt.timedelta(hours=4))
+    for fecha in _rango(dt.date(2026, 7, 1), dt.date(2026, 7, 10)):
+        _termino(
+            conn,
+            run_id,
+            ag,
+            term,
+            fecha,
+            _obs(fecha),
+            cost="1.00",
+            ad_revenue="10.00",
+            clicks=1,
+            orders=1,
+        )
+    return ag
+
+
+def _siembra_termino_harvest(conn, run_id, ag, term: str) -> None:
+    """Termino harvestable en la ventana madura de la maestra (06-19..07-18)."""
+    for fecha, cost, ad_revenue in (
+        (dt.date(2026, 7, 13), "3.34", "30.00"),
+        (dt.date(2026, 7, 14), "3.33", "30.00"),
+        (dt.date(2026, 7, 15), "3.33", "40.00"),
+    ):
+        _termino(
+            conn,
+            run_id,
+            ag,
+            term,
+            fecha,
+            _obs(fecha),
+            cost=cost,
+            ad_revenue=ad_revenue,
+            clicks=2,
+            orders=1,
+        )
+
+
+def _siembra_termino_negativo(conn, run_id, ag, term: str) -> None:
+    """Termino negative elegible tambien con el fallback de grupo sin hojas
+    (orders 0, clicks 75, cost 60)."""
+    for fecha, clicks, cost in (
+        (dt.date(2026, 7, 1), 25, "20.00"),
+        (dt.date(2026, 7, 2), 25, "20.00"),
+        (dt.date(2026, 7, 3), 25, "20.00"),
+    ):
+        _termino(
+            conn,
+            run_id,
+            ag,
+            term,
+            fecha,
+            _obs(fecha),
+            cost=cost,
+            ad_revenue="1.00",
+            clicks=clicks,
+            orders=0,
+        )
+
+
+def _siembra_dos_grupos_harvest(conn, **kwargs) -> dict:
+    """Maestra + dos ad groups que cosechan el mismo texto normalizado
+    (' Yoga Mat ' y 'yoga mat') hacia el mismo destino (terna del goal). El
+    grupo de menor id es el de la maestra."""
+    ids = _siembra_maestra(conn, **kwargs)
+    run_id = ids["run_id"]
+    _siembra_termino_harvest(conn, run_id, ids["ag"], " Yoga Mat ")
+    ids["ag2"] = _siembra_ag_harvest(conn, run_id, ids["camp"], "9104", "yoga mat")
+    return ids
 
 
 def _corre(conn, *, owner=OWNER, platform="amazon_us"):
@@ -893,6 +975,318 @@ def test_ciclo_harvest_no_duplica_texto_archivado_en_destino():
             ).fetchone()[0]
             == 0
         )
+
+
+def test_reservas_harvest_textos_por_destino_y_postcondicion():
+    """Contrato puro de la reserva TX2 (PR 04): clave ordenable e inmutable,
+    textos acotados al destino y `reserva` como postcondicion ruidosa."""
+    from dataclasses import FrozenInstanceError
+
+    from app.cycle_grupos import ClaveHarvest, ReservasHarvest
+
+    clave = ClaveHarvest(campaign_destino="9002", texto_normalizado="yoga mat")
+    assert clave == ClaveHarvest("9002", "yoga mat")
+    assert ClaveHarvest("9001", "z") < ClaveHarvest("9002", "a")
+    with pytest.raises(FrozenInstanceError):
+        clave.texto_normalizado = "otro"
+
+    reservas = ReservasHarvest()
+    assert reservas.textos("9002") == frozenset()
+    reservas.reserva(clave)
+    assert reservas.textos("9002") == frozenset({"yoga mat"})
+    assert reservas.textos("9003") == frozenset()
+    with pytest.raises(ValueError, match="duplicado"):
+        reservas.reserva(ClaveHarvest("9002", "yoga mat"))
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_dos_grupos_mismo_destino_una_sola_decision():
+    """PR 04: dos ad groups que normalizan al mismo texto (' Yoga Mat ' /
+    'yoga mat') con el mismo destino producen UNA decision harvest; el segundo
+    es skip harvest_duplicado y gana el ad_group de menor id. Antes: dos
+    decisiones y cero skips."""
+    with _db_temporal("orbit_ciclo_harv_dos") as (conn, _c):
+        ids = _siembra_dos_grupos_harvest(conn)
+
+        res = _corre(conn)
+
+        assert res.status == "done"
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1, f"un solo harvest del texto normalizado: {harvest_yoga}"
+        assert harvest_yoga[0][0] == ids["ag"], "gana el menor ad_group_id"
+        notes = json.loads(res.notes)
+        assert notes["skips"]["termino"]["harvest_duplicado"] == 1
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_mismo_texto_dos_destinos_permitido():
+    """PR 04: la reserva es por campana destino. El mismo texto hacia dos
+    destinos distintos conserva las dos decisiones harvest."""
+    with _db_temporal("orbit_ciclo_harv_dos_dest") as (conn, _c):
+        ids = _siembra_maestra(conn)
+        run_id = ids["run_id"]
+        _siembra_termino_harvest(conn, run_id, ids["ag"], " Yoga Mat ")
+        camp2 = _entidad(conn, "amazon_us", "campaign", "9005")
+        _estado(conn, camp2, synced_at=DECIDED_AT - dt.timedelta(hours=4))
+        conn.execute(
+            "INSERT INTO ads_optimizer_goal (scope, ad_entity_id, target_acos_pct,"
+            " bid_floor, bid_ceiling, bid_currency, harvest_campaign_id,"
+            " harvest_ad_group_id, harvest_default_bid, enabled, mode)"
+            " VALUES ('campaign', %s, 25, 0.40, 2.50, 'USD', '9003', '9103',"
+            " 0.75, true, 'live')",
+            (camp2,),
+        )
+        ag_destino_b = _siembra_ag_harvest(conn, run_id, camp2, "9105", "yoga mat")
+
+        res = _corre(conn)
+
+        assert res.status == "done"
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = {
+            f[0]
+            for f in filas
+            if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        }
+        assert harvest_yoga == {ids["ag"], ag_destino_b}
+        notes = json.loads(res.notes)
+        assert "harvest_duplicado" not in notes["skips"]["termino"]
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_negative_no_consume_reserva():
+    """PR 04: un negative no reserva. Texto X negativo en el primer grupo y
+    harvestable en el segundo se cosecha; texto Y harvesteable en el primero y
+    negative en el segundo se negativiza (ninguno se frena por el otro)."""
+    with _db_temporal("orbit_ciclo_harv_neg") as (conn, _c):
+        ids = _siembra_maestra(conn)
+        run_id = ids["run_id"]
+        _siembra_termino_negativo(conn, run_id, ids["ag"], "zapato")
+        _siembra_termino_harvest(conn, run_id, ids["ag"], "tenis")
+        ag2 = _siembra_ag_harvest(conn, run_id, ids["camp"], "9104", "zapato")
+        _siembra_termino_negativo(conn, run_id, ag2, "tenis")
+
+        res = _corre(conn)
+
+        assert res.status == "done"
+        filas = _decisions_de(conn, res.cycle_id)
+        por = {(f[0], f[1], (f[2] or "").strip().casefold()) for f in filas}
+        assert (ids["ag"], "negative", "zapato") in por
+        assert (ag2, "harvest", "zapato") in por
+        assert (ids["ag"], "harvest", "tenis") in por
+        assert (ag2, "negative", "tenis") in por
+        notes = json.loads(res.notes)
+        assert "harvest_duplicado" not in notes["skips"]["termino"]
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_keyword_existente_en_destino_cero_decisiones():
+    """PR 04: si la keyword EXACT ya existe en el destino (normalizada), los
+    dos grupos son skip harvest_duplicado y no nace ninguna decision harvest."""
+    with _db_temporal("orbit_ciclo_harv_kw_exist") as (conn, _c):
+        _siembra_dos_grupos_harvest(conn)
+        camp_dest = _entidad(conn, "amazon_us", "campaign", "9002")
+        ag_dest = _entidad(conn, "amazon_us", "ad_group", "9102", parent=camp_dest)
+        _entidad(
+            conn,
+            "amazon_us",
+            "keyword",
+            "9209",
+            parent=ag_dest,
+            match_type="EXACT",
+            keyword_text=" Yoga Mat ",
+        )
+
+        res = _corre(conn)
+
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert harvest_yoga == []
+        notes = json.loads(res.notes)
+        assert notes["skips"]["termino"]["harvest_duplicado"] == 2
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_duplicado_intra_llamada_conserva_comportamiento():
+    """PR 04: dos terminos del MISMO ad group que normalizan igual siguen
+    deduplicandose dentro de decide_hygiene: una decision y un skip, y la
+    reserva solo ve el harvest emitido."""
+    with _db_temporal("orbit_ciclo_harv_intra") as (conn, _c):
+        ids = _siembra_maestra(conn)
+        run_id = ids["run_id"]
+        _siembra_termino_harvest(conn, run_id, ids["ag"], " Yoga Mat ")
+        _siembra_termino_harvest(conn, run_id, ids["ag"], "yoga mat")
+
+        res = _corre(conn)
+
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1
+        notes = json.loads(res.notes)
+        assert notes["skips"]["termino"]["harvest_duplicado"] == 1
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_fallo_antes_tx3_rollback_y_reintento(monkeypatch):
+    """PR 04 (matriz, lectura TX2): un fallo en TX2 despues de que el primer
+    grupo reservo revierte la transaccion, no deja decisiones ni una reserva
+    durable; el reintento vuelve a producir un solo ganador."""
+    from app.optimizer import hygiene as higiene
+
+    with _db_temporal("orbit_ciclo_harv_rollback") as (conn, _c):
+        ids = _siembra_dos_grupos_harvest(conn)
+        original = higiene.decide_hygiene
+        llamadas = {"n": 0}
+
+        def falla_en_segundo(**kwargs):
+            llamadas["n"] += 1
+            if llamadas["n"] == 2:
+                raise RuntimeError("fallo inyectado antes de TX3")
+            return original(**kwargs)
+
+        monkeypatch.setattr(higiene, "decide_hygiene", falla_en_segundo)
+        with pytest.raises(RuntimeError, match="fallo inyectado antes de TX3"):
+            _corre(conn)
+        monkeypatch.setattr(higiene, "decide_hygiene", original)
+
+        assert conn.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM apply_queue").fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT status FROM optimizer_cycle ORDER BY id DESC LIMIT 1"
+        ).fetchone() == ("failed",)
+
+        res = _corre(conn)
+
+        assert res.status == "done"
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1
+        assert harvest_yoga[0][0] == ids["ag"]
+        notes = json.loads(res.notes)
+        assert notes["skips"]["termino"]["harvest_duplicado"] == 1
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_dos_origenes_claim_un_ganador_sin_otro_lock():
+    """PR 04 (matriz, claim): dos origenes rivales compiten por el claim; solo
+    el ganador decide (un harvest del texto, un skip), el otro queda ocupado y
+    no nace otro lock ni otra reserva durable."""
+    with _db_temporal("orbit_ciclo_harv_claim") as (conn, conectar):
+        ids = _siembra_dos_grupos_harvest(conn)
+        ganadores: list[int] = []
+        ocupados: list[bool] = []
+        barrera = threading.Barrier(2)
+        hilos = [
+            threading.Thread(
+                target=_trabajador_race,
+                args=(f"harv-{i}", conectar, barrera, ganadores, ocupados),
+            )
+            for i in range(2)
+        ]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join(timeout=60)
+        assert not any(h.is_alive() for h in hilos)
+        assert len(ganadores) == 1 and len(ocupados) == 1
+
+        res = conn.execute(
+            "SELECT status, notes, decisions_count FROM optimizer_cycle WHERE id = %s",
+            (ganadores[0],),
+        ).fetchone()
+        assert res[0] == "done"
+        filas = _decisions_de(conn, ganadores[0])
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1 and harvest_yoga[0][0] == ids["ag"]
+        assert json.loads(res[1])["skips"]["termino"]["harvest_duplicado"] == 1
+        assert conn.execute("SELECT count(*) FROM optimizer_cycle").fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM ads_optimizer_lock").fetchone()[0] == 0
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+def test_ciclo_harvest_restart_despues_tx3_abre_resume_of_sin_rededecidir(monkeypatch):
+    """PR 04 (matriz, restart tras TX3): el proceso muere despues de comprometer
+    TX3; `atender_plataforma` abre un ejecutor con resume_of, no repite la
+    decision ni crea otra reserva."""
+    from app.cycle_apply import _FaseApply
+    from tests.helpers.pg import db_desde_template
+
+    class _Muerte(BaseException):
+        pass
+
+    with db_desde_template("orbit_ciclo_harv_resume", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        ids = _siembra_dos_grupos_harvest(conn, escalera="live")
+        llamadas: list[int] = []
+
+        def fase_apply(*_args, **_kwargs):
+            llamadas.append(len(llamadas) + 1)
+            if len(llamadas) == 1:
+                raise _Muerte("caida simulada despues de TX3")
+            return _FaseApply(notas={}, fallo=False)
+
+        monkeypatch.setattr(ciclo, "_fase_apply", fase_apply)
+        with pytest.raises(_Muerte):
+            _corre(conn)
+
+        origen = conn.execute("SELECT max(id) FROM optimizer_cycle").fetchone()[0]
+        assert _envelope(conn, origen)[0] == "done"
+        assert (
+            conn.execute(
+                "SELECT decision_committed_at FROM optimizer_cycle WHERE id = %s", (origen,)
+            ).fetchone()[0]
+            is not None
+        )
+        decididas = conn.execute("SELECT count(*) FROM decision").fetchone()[0]
+        assert decididas == 3
+
+        res = ciclo.atender_plataforma(
+            conn, "amazon_us", owner=OWNER, ahora=DECIDED_AT, heartbeat_cada=1
+        )
+
+        assert res.ciclo is not None and res.ciclo.resume_of == origen
+        assert len(llamadas) == 2
+        assert json.loads(res.ciclo.notes)["resume_of"] == origen
+        assert conn.execute("SELECT count(*) FROM decision").fetchone()[0] == decididas
+        filas = _decisions_de(conn, origen)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1 and harvest_yoga[0][0] == ids["ag"]
 
 
 # ---------------------------------------------------------------------------
