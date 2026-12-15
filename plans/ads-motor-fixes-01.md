@@ -262,7 +262,9 @@ En v2, toda pausa `released` se reevalúa con su ventana completa. Si hay cero m
 
 ### 2.5 Calendario del test de temporada
 
-Solo `tests/test_temporada01_a.py`:
+**Ya integrado en la base** (`tests/test_temporada01_a.py:374-378`, commit `5e6c974c`): el test ya parte de doce meses `"normal"`, marca `hoy.month - 1` como `"baja"` y usa `dt.datetime.now(dt.UTC)`. No queda defecto que corregir ni rojo reproducible por esta causa; no se toca el test, no se congela reloj, no se agrega dependencia y no se toca producto.
+
+El test queda como control verde del invariante de doce meses (sin exigir un rojo imposible):
 
 ```python
 hoy = dt.datetime.now(dt.UTC)
@@ -271,8 +273,6 @@ meses_baja_hoy[hoy.month - 1] = "baja"
 assert meses_baja_hoy.count("baja") == 1
 assert meses_baja_hoy[hoy.month - 1] == "baja"
 ```
-
-No se congela reloj, no se agrega dependencia y no se toca producto. La prueba debe fallar antes fuera de noviembre y pasar después con todas las demás aserciones intactas.
 
 ## 3. Simplificación estructural posterior
 
@@ -342,22 +342,22 @@ def _concreta_hoja(conn, evaluacion, contexto, salida) -> None: ...
 
 ## 4. Secuencia de PRs y aceptación
 
-Todos los PRs de código empiezan con pruebas rojas en base y terminan verdes. Independiente significa que no necesita otro comportamiento; el orden evita conflictos y mantiene reversas pequeñas.
+Todos los PRs de código nuevo empiezan con pruebas rojas en base y terminan verdes. El PR 01 es la excepción: su corrección ya está integrada en la base (`5e6c974c`), no aporta código y se verifica como control verde sin rojo exigible. Independiente significa que no necesita otro comportamiento; el orden evita conflictos y mantiene reversas pequeñas.
 
 | PR | Contenido | Depende de | Acepta |
 |---|---|---|---|
 | 00 | Este plan y prototipos | Aprobación de David | Revisión independiente del plan sin P0/P1 abierto; no código |
-| 01 | Calendario dinámico | 00 | `pytest tests/test_temporada01_a.py::test_temporada01_a_estado_de_baja_con_mantener_pausada` rojo antes, verde después |
+| 01 | Calendario dinámico — ya integrado en la base (`5e6c974c`); sin código | — | Control verde: `pytest tests/test_temporada01_a.py::test_temporada01_a_estado_de_baja_con_mantener_pausada`; invariante de 12 meses y `hoy.month - 1`; no exige rojo |
 | 02 | R16 + `REVISION_POLITICA=2` | 00 | `pytest tests/test_optimizer_politica.py tests/test_orbit07_m5m6.py tests/test_optimizer_caso.py`; replay 0/1 y R16b |
 | 03 | Sellos por hoja/cerca | 00 | `pytest tests/test_lecturas_caso.py tests/test_temporada01_d.py tests/test_cycle.py`; sello persistido y NOT NULL fail-closed |
 | 04 | Reserva TX2 harvest | 00 | `pytest tests/test_cycle.py tests/test_optimizer_hygiene.py tests/test_apply_harvest.py`; dos grupos, claim, rollback y resume |
 | 05 | Protección v2 pura + codec | 00 | `pytest tests/test_optimizer_proteccion.py tests/test_optimizer_caso.py`; v1/v2, económica y replay |
 | 06 | Selección/cache/episodios/cola/CLI v2 | 05 | `pytest tests/test_orbit07_m1.py tests/test_apply_cola.py tests/test_settings_escritura.py tests/test_despliegue_motor.py`; `released`, dos barridos, off e idempotencia |
-| 07 | E1 persistencia | 01–06 integrados | Goldens idénticos + `pytest tests/test_architecture.py tests/test_cycle.py tests/test_arreglos05_a_ciclo.py` |
+| 07 | E1 persistencia | 02–06 integrados (01 ya en base) | Goldens idénticos + `pytest tests/test_architecture.py tests/test_cycle.py tests/test_arreglos05_a_ciclo.py` |
 | 08 | E2 contexto | 07 | Mismos goldens; llamadores migrados sin doble firma |
 | 09 | E3 etapas | 08 | Mismos goldens, replay, resume y allowlist solo retirada si el candado lo confirma |
 
-PRs 01–05 pueden prepararse en paralelo después de 00, pero se integran de a uno y se vuelve a comprobar cada objetivo sobre la base actualizada. Ninguno incluye refactor.
+PRs 02–05 pueden prepararse en paralelo después de 00 (el PR 01 ya está en base y solo se controla en verde), pero se integran de a uno y se vuelve a comprobar cada objetivo sobre la base actualizada. Ninguno incluye refactor.
 
 ## 5. Protocolo común rojo-verde
 

@@ -49,7 +49,7 @@ def evalua_v2(insumos):
     ):
         ancla = episodio.ancla if episodio is not None else None
         vence_el = episodio.vence_el if episodio is not None else None
-        return subproteccion._indeterminada(ancla, vence_el)
+        return replace(subproteccion._indeterminada(ancla, vence_el), version=V2)
     historica = replace(insumos, version=VERSION_PROTECCION_VENTA)
     resultado = evalua_v1(historica)
     return replace(resultado, version=insumos.version)
@@ -132,6 +132,8 @@ def main():
         frena_subidas=True,
     )
     insumos_v2 = replace(insumos_v1, version=V2)
+    resultado_v2 = evalua_v2(insumos_v2)
+    assert resultado_v2.version == V2 and resultado_v2.accion == "indeterminada"
     base = fabrica_caso(pausa=InsumosPausa(cortes(), 100, Decimal("350"), None, None))
     for version, insumos in ((VERSION_PROTECCION_VENTA, insumos_v1), (V2, insumos_v2)):
         caso = replace(base, pausa=replace(base.pausa, proteccion=insumos))
