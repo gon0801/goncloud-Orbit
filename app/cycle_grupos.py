@@ -200,6 +200,20 @@ def _porta_goal_campana(
     return (resuelto, None)
 
 
+def _orden_grupos_por_modo_efectivo(filas, goals, modo: str) -> list:
+    """Ordena los grupos de TX2 para que la reserva de harvest priorice el modo
+    efectivo live (escalera del ciclo meet goal resuelto) sobre shadow. Entre
+    grupos del mismo modo conserva el desempate por `ag.id`."""
+    goal_plataforma, por_campana = goals
+
+    def clave(fila):
+        goal, motivo = _porta_goal_campana(por_campana, goal_plataforma, fila[1])
+        es_live = motivo is None and goal is not None and g.modo_efectivo(modo, goal.mode) == "live"
+        return (0 if es_live else 1, fila[0])
+
+    return sorted(filas, key=clave)
+
+
 def _gates_entidad(
     conn: psycopg.Connection,
     goals: tuple[g.Goal | None, dict[int, g.Goal]],

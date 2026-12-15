@@ -1028,6 +1028,63 @@ def test_ciclo_harvest_dos_grupos_mismo_destino_una_sola_decision():
     _postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
 )
+def test_ciclo_harvest_prioridad_modo_live_sobre_shadow_menor_id():
+    """Hallazgo P1 auditoria Astra (PR #915, cycle_grupos.py reserva TX2): el
+    grupo de MENOR ad_group_id tiene goal shadow y el de MAYOR id goal live,
+    ambos con el mismo destino y termino en un ciclo live. La reserva debe dar
+    prioridad al modo efectivo live: UNA cosecha live del texto en la cola, del
+    grupo live, y el grupo shadow cae a harvest_duplicado. Antes: el shadow
+    reservaba primero y el live se perdia como duplicado."""
+    with _db_temporal("orbit_ciclo_harv_prio_live") as (conn, _c):
+        ids = _siembra_maestra(conn, escalera="live")
+        _siembra_termino_harvest(conn, ids["run_id"], ids["ag"], " Yoga Mat ")
+        conn.execute(
+            "INSERT INTO ads_optimizer_goal (scope, ad_entity_id, target_acos_pct,"
+            " bid_floor, bid_ceiling, bid_currency, harvest_campaign_id,"
+            " harvest_ad_group_id, harvest_default_bid, enabled, mode)"
+            " VALUES ('campaign', %s, 25, 0.40, 2.50, 'USD', '9002', '9102',"
+            " 0.75, true, 'shadow')",
+            (ids["camp"],),
+        )
+        camp_live = _entidad(conn, "amazon_us", "campaign", "9006")
+        _estado(conn, camp_live, synced_at=DECIDED_AT - dt.timedelta(hours=4))
+        ag_live = _siembra_ag_harvest(conn, ids["run_id"], camp_live, "9106", "yoga mat")
+        assert ids["ag"] < ag_live, "el grupo shadow conserva el menor ad_group_id"
+
+        def sin_aplicador(*_args, **_kwargs):
+            raise ciclo.SinPerfilAplicar("sin perfil en la prueba")
+
+        res = ciclo.corre_ciclo(
+            conn,
+            platform="amazon_us",
+            owner=OWNER,
+            decided_at=DECIDED_AT,
+            heartbeat_cada=1,
+            aplicador_factory=sin_aplicador,
+        )
+
+        filas = _decisions_de(conn, res.cycle_id)
+        harvest_yoga = [
+            f for f in filas if f[1] == "harvest" and (f[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert len(harvest_yoga) == 1, f"un solo harvest del texto normalizado: {harvest_yoga}"
+        assert harvest_yoga[0][0] == ag_live, "gana el grupo live aunque tenga mayor id"
+        notes = json.loads(res.notes)
+        assert notes["skips"]["termino"]["harvest_duplicado"] == 1
+        cola = [
+            fila
+            for fila in conn.execute(
+                "SELECT ad_entity_id, kind, search_term, modo FROM apply_queue ORDER BY id"
+            ).fetchall()
+            if fila[1] == "harvest" and (fila[2] or "").strip().casefold() == "yoga mat"
+        ]
+        assert cola == [(ag_live, "harvest", "yoga mat", "live")], f"cosecha live unica: {cola}"
+
+
+@pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
 def test_ciclo_harvest_mismo_texto_dos_destinos_permitido():
     """PR 04: la reserva es por campana destino. El mismo texto hacia dos
     destinos distintos conserva las dos decisiones harvest."""

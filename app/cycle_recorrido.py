@@ -26,6 +26,7 @@ from app.cycle_grupos import (
     _SQL_GRUPOS,
     ReservasHarvest,
     _Contadores,
+    _orden_grupos_por_modo_efectivo,
     _procesa_grupo,
     _saltos_previos,
     lee_goals,
@@ -330,7 +331,9 @@ def _recorre_plataforma(
         )
         if contadores.pausa_economica_error is not None:
             contadores.pausa_economica_resumen["error"] = contadores.pausa_economica_error
-    for fila in conn.execute(_SQL_GRUPOS, (platform,)).fetchall():
+    for fila in _orden_grupos_por_modo_efectivo(
+        conn.execute(_SQL_GRUPOS, (platform,)).fetchall(), goals, modo
+    ):
         contadores.ad_groups += 1
         _procesa_grupo(
             conn,
