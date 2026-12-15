@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import cycle, cycle_recorrido, cycle_target
+from app import cycle, cycle_hoja, cycle_target
 from app.optimizer import bid, goals, windows
 from app.optimizer.caso import (
     BidVigente,
@@ -148,9 +148,11 @@ def _corre_hoja(
         enabled=True,
         mode="shadow",
     )
+    from app.cycle_grupos import ReservasHarvest
+
     contadores = cycle._Contadores()
     pendientes = []
-    cycle_recorrido._procesa_decisora(
+    cycle_hoja._procesa_decisora(
         object(),
         fila=(
             4925,
@@ -164,29 +166,34 @@ def _corre_hoja(
             "ENABLED",
             None,
         ),
-        platform="amazon_us",
-        setting_target=None,
-        goals=(goal, {}),
-        modo="shadow",
-        decided_at=AHORA,
-        contadores=contadores,
-        pendientes=pendientes,
-        tick=lambda: None,
-        evidencia_ad_groups={},
-        corte_pause_por_grupo={},
-        bloqueadas={(4925, "entity_cut", None)} if bloqueada else set(),
-        inertes={4925} if inerte else set(),
-        margen_plataforma=None,
-        snapshot_margen={},
-        familias_ciclo=cycle_target._FamiliasCiclo(
-            {}, {}, {}, {}, {}, None, AHORA.date(), None, {}
+        contexto=cycle_hoja.ContextoHoja(
+            platform="amazon_us",
+            setting_target=None,
+            goals=(goal, {}),
+            modo="shadow",
+            decided_at=AHORA,
+            evidencia_ad_groups={},
+            bloqueadas={(4925, "entity_cut", None)} if bloqueada else set(),
+            inertes={4925} if inerte else set(),
+            margen_plataforma=None,
+            snapshot_margen={},
+            familias_ciclo=cycle_target._FamiliasCiclo(
+                {}, {}, {}, {}, {}, None, AHORA.date(), None, {}
+            ),
+            modo_economica="live" if econ else "off",
+            politica="niveles_v3",
+            politica_economica=bid.POLITICA_PAUSE_ECONOMICA_V2 if econ else None,
+            economia_live=False,
+            lecturas=lecturas,
+            reciente_cache=_cache_ceros() if econ else None,
         ),
-        modo_economica="live" if econ else "off",
-        politica_economica=bid.POLITICA_PAUSE_ECONOMICA_V2 if econ else None,
-        economia_live=False,
-        reciente_cache=_cache_ceros() if econ else None,
-        politica="niveles_v3",
-        lecturas=lecturas,
+        salida=cycle_hoja.SalidaRecorrido(
+            contadores=contadores,
+            pendientes=pendientes,
+            reservas_harvest=ReservasHarvest(),
+            corte_pause_por_grupo={},
+            tick=lambda: None,
+        ),
     )
     return pendientes, contadores, consultas
 

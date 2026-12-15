@@ -2470,6 +2470,7 @@ def test_ciclo_no_importa_eras():
         "cycle.py",
         "cycle_apply.py",
         "cycle_grupos.py",
+        "cycle_hoja.py",
         "cycle_notifica.py",
         "cycle_persistencia.py",
         "cycle_recorrido.py",

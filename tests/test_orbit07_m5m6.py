@@ -34,7 +34,7 @@ from test_cycle import (
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
-from app import cycle_recorrido, cycle_target
+from app import cycle_hoja, cycle_target
 from app.lecturas_caso import lee_plataforma
 from app.optimizer.caso import (
     VERSION_ECONOMIA_CAMBIO,
@@ -277,6 +277,7 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
     """_procesa_decisora con lecturas fijas: decide() corre de verdad."""
     from types import SimpleNamespace
 
+    from app.cycle_grupos import ReservasHarvest
     from app.optimizer import goals as g
 
     monkeypatch.setattr(ciclo.windows, "ventana_cortes", lambda *_, **__: None)
@@ -305,7 +306,7 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
     )
     contadores = ciclo._Contadores()
     pendientes: list = []
-    cycle_recorrido._procesa_decisora(
+    cycle_hoja._procesa_decisora(
         object(),
         fila=(
             4925,
@@ -319,28 +320,33 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
             "ENABLED",
             None,
         ),
-        platform="amazon_us",
-        setting_target=None,
-        goals=(goal, {}),
-        modo="shadow",
-        decided_at=DECIDED_AT,
-        contadores=contadores,
-        pendientes=pendientes,
-        tick=lambda: None,
-        evidencia_ad_groups={},
-        corte_pause_por_grupo={},
-        bloqueadas=set(),
-        inertes=set(),
-        margen_plataforma=None,
-        snapshot_margen={},
-        familias_ciclo=cycle_target._FamiliasCiclo(
-            {}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}
+        contexto=cycle_hoja.ContextoHoja(
+            platform="amazon_us",
+            setting_target=None,
+            goals=(goal, {}),
+            modo="shadow",
+            decided_at=DECIDED_AT,
+            evidencia_ad_groups={},
+            bloqueadas=set(),
+            inertes=set(),
+            margen_plataforma=None,
+            snapshot_margen={},
+            familias_ciclo=cycle_target._FamiliasCiclo(
+                {}, {}, {}, {}, {}, None, DECIDED_AT.date(), None, {}
+            ),
+            modo_economica="off",
+            politica="niveles_v3",
+            politica_economica=None,
+            economia_live=False,
+            lecturas=lecturas,
         ),
-        modo_economica="off",
-        politica_economica=None,
-        economia_live=False,
-        politica="niveles_v3",
-        lecturas=lecturas,
+        salida=cycle_hoja.SalidaRecorrido(
+            contadores=contadores,
+            pendientes=pendientes,
+            reservas_harvest=ReservasHarvest(),
+            corte_pause_por_grupo={},
+            tick=lambda: None,
+        ),
     )
     return pendientes, contadores
 
