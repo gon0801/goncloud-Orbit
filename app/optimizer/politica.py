@@ -203,6 +203,8 @@ def decide(caso: CasoHoja) -> Veredicto:
         R15 misma direccion y clics_post < CLICS_NUEVOS -> Mantener(sin_clics_nuevos)
         R16 otro recorte y razon_trafico < RAZON_RETIENE -> Mantener(recorte_costo_trafico)
             otra subida y razon_trafico < RAZON_CREECE -> Mantener(subida_sin_trafico)
+            con revision >= 2 y razon_trafico None -> Mantener(dato_faltante)
+            (R16/R18); revisiones 0/1 conservan el fall-through historico
         R16b (ORBIT 07 M6) con episodio economico maduro, comparable y aplicable:
             recorte con ventas conservadas y ACoS mejor -> permite repetir aunque
             R16 frenara por trafico; recorte sin ventas conservadas o sin mejora ->
@@ -515,11 +517,15 @@ def _freno_trayectoria(caso, ultimo, efecto, factor: Decimal) -> Mantener | None
             if efecto.impresiones_pre7 is None or efecto.impresiones_post is None:
                 return Mantener(MOTIVO_DATO_FALTANTE)
             razon = efecto.razon_trafico()
-            if razon is not None:
-                if factor < 0 and razon < RAZON_RETIENE:
-                    return Mantener(MOTIVO_RECORTE_COSTO_TRAFICO)
-                if factor > 0 and razon < RAZON_CRECE:
-                    return Mantener(MOTIVO_SUBIDA_SIN_TRAFICO)
+            if razon is None:
+                # R16/R18 (revision 2): sin razon de trafico no se autoriza
+                # repetir; las revisiones 0/1 conservan el fall-through.
+                if caso.revision >= 2:
+                    return Mantener(MOTIVO_DATO_FALTANTE)
+            elif factor < 0 and razon < RAZON_RETIENE:
+                return Mantener(MOTIVO_RECORTE_COSTO_TRAFICO)
+            elif factor > 0 and razon < RAZON_CRECE:
+                return Mantener(MOTIVO_SUBIDA_SIN_TRAFICO)
     return None
 
 
