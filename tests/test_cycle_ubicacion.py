@@ -23,13 +23,13 @@ from psycopg import sql as pgsql
 from psycopg.conninfo import make_conninfo
 from test_schema import _postgres_obligatorio_ausente
 
-from app import config_write, productos_io
+from app import config_write, cycle_persistencia, productos_io
 from app import cycle as ciclo_mod
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 from app.apply_ubicacion import aplica_automaticos
 from app.cycle_grupos import _Contadores
-from app.cycle_sombra import tx3_ubicaciones
+from app.cycle_persistencia import tx3_ubicaciones
 from app.optimizer.caso import EconomiaPlataforma
 from app.optimizer.temporada_config import CampanaTopada
 from app.optimizer.ubicacion import (
@@ -1565,7 +1565,7 @@ def test_e2e_claim_perdido_en_tx3_no_deja_ubicacion_evaluacion(monkeypatch):
         c1 = _crea_campana_e2e(conn, ext="99003", top=0)
         _siembra_subida_lista(conn, c1, ingest)
 
-        real_compromete = ciclo_mod._compromete_tx3
+        real_compromete = cycle_persistencia._compromete_tx3
 
         def roba_antes_de_sellar(*args, **kwargs):
             with psycopg.connect(dsn, autocommit=True) as otra:
@@ -1575,7 +1575,7 @@ def test_e2e_claim_perdido_en_tx3_no_deja_ubicacion_evaluacion(monkeypatch):
                 )
             return real_compromete(*args, **kwargs)
 
-        monkeypatch.setattr(ciclo_mod, "_compromete_tx3", roba_antes_de_sellar)
+        monkeypatch.setattr(cycle_persistencia, "_compromete_tx3", roba_antes_de_sellar)
         with _como_decide(conn, dsn) as c_dec, pytest.raises(ciclo_mod.CicloOcupado):
             ciclo_mod.corre_ciclo(
                 c_dec, platform="amazon_mx", owner=_OWNER, decided_at=_AHORA, heartbeat_cada=1

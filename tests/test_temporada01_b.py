@@ -2205,8 +2205,10 @@ def test_estampa_no_contamina_decision_normal_con_episodio():
     decisiones con motivo de temporada o pausas con fase_hoja == 'baja'."""
     ahora = _medianoche(D_E1)
 
-    def _pend(kind: str, inputs: dict) -> ciclo._Pendiente:
-        return ciclo._Pendiente(
+    from app.cycle_serializacion import _Pendiente
+
+    def _pend(kind: str, inputs: dict) -> _Pendiente:
+        return _Pendiente(
             ad_entity_id=1,
             kind=kind,
             data_observed_at=ahora,

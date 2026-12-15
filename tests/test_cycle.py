@@ -1906,6 +1906,7 @@ def test_sql_del_modulo_parsea_como_postgres():
     from app import (
         cycle_apply,
         cycle_grupos,
+        cycle_persistencia,
         cycle_recorrido,
         cycle_sombra,
         cycle_target,
@@ -1919,6 +1920,7 @@ def test_sql_del_modulo_parsea_como_postgres():
         cycle_recorrido,
         cycle_grupos,
         cycle_apply,
+        cycle_persistencia,
         cycle_sombra,
         cycle_temporada,
     ):

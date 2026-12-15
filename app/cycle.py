@@ -11,7 +11,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -19,10 +18,10 @@ import psycopg
 from psycopg import pq
 from psycopg.conninfo import make_conninfo
 from psycopg.errors import LockNotAvailable
-from psycopg.types.json import Json
 
 from app import (
     apply,
+    cycle_persistencia,
     cycle_presupuesto,
     lock,
     pantalla_dinero,
@@ -59,19 +58,16 @@ from app.cycle_grupos import (  # noqa: F401 - re-export publico
     _harvest_destino_notes,
 )
 from app.cycle_notifica import _fase_notifica, actualiza_notas_presupuesto_post_apply
+from app.cycle_persistencia import CicloOcupado
 from app.cycle_recorrido import _fase_lecturas
 from app.cycle_serializacion import (  # noqa: F401 - re-export publico
     _notas_cuerpo,
     _notas_json,
-    _Pendiente,
     pendiente_bid,
 )
 from app.cycle_sombra import (  # noqa: F401 - re-export publico
     MOTIVO_PRODUCTO_SIN_EVIDENCIA,
     _descarta_sin_evidencia,
-    _inserta_targets,
-    _notas_productos,
-    tx3_ubicaciones,
 )
 from app.db import tx_durable
 from app.lock import (
@@ -90,7 +86,6 @@ from app.optimizer import bid, cortes, temporada, windows  # noqa: F401 - re-exp
 from app.optimizer import goals as g
 from app.optimizer import proteccion as subproteccion
 from app.optimizer.bid import PLATAFORMAS_MONEDA
-from app.optimizer.caso import _a_json as _caso_json
 from app.optimizer.politica import MOTIVO_REGRESO_ESPERA_PRESUPUESTO, decide
 from app.optimizer.replay import reproduce as reproduce
 from app.pausa_economica_io import tx3_pausa_economica
@@ -108,81 +103,6 @@ def job_key_de(platform: str) -> str:
     return f"{MOTOR}:{platform}"
 
 
-# Origen de hoy: el ultimo ciclo dueno de sus decisiones (`resume_of` NULL) con
-# la TX3 comprometida hoy. El dia lo mide el reloj de la base porque el sello
-# lleva ese reloj. `pendientes` pregunta a la vista de auditoria si alguna de
-# sus decisiones sigue sin desenlace y sin fila en la cola: es lo que un
-# ejecutor puede completar. Un ciclo muerto antes de TX3 no tiene sello y no
-# cuenta: hoy se puede decidir de nuevo.
-_SQL_ORIGEN_HOY = """
-SELECT c.id, c.mode, c.status,
-       EXISTS (SELECT 1 FROM v_decision_huerfana h
-                WHERE h.cycle_id = c.id AND h.origen = 'huerfana') AS pendientes,
-       CASE WHEN c.notes IS NOT NULL AND left(ltrim(c.notes), 1) = '{'
-            THEN coalesce(c.notes::jsonb #> '{apply,completo}', 'false'::jsonb)
-            ELSE 'false'::jsonb END = 'true'::jsonb AS completo
-  FROM optimizer_cycle c
- WHERE c.motor = 'ads_optimizer' AND c.platform = %s::platform
-   AND c.resume_of IS NULL
-   AND (c.decision_committed_at AT TIME ZONE 'UTC')::date = %s::date
- ORDER BY c.id DESC
- LIMIT 1
-"""
-
-
-@dataclass(frozen=True)
-class _PlanHoy:
-    """Lo que le toca a un horario para una plataforma. Nunca los dos a la vez:
-    `origen` es el ciclo de hoy con decisiones live sin completar o con fases
-    sin terminar (el horario abre un ejecutor ligado a el); `motivo` es la
-    razon por la que hoy no se abre nada."""
-
-    origen: int | None = None
-    motivo: str | None = None
-
-
-# El ejecutor que termina sin fallo marca el origen: sus fases ya corrieron.
-# `apply` puede no existir en las notas del origen (murio antes de la fase),
-# asi que el objeto se arma completo en vez de jsonb_set sobre un camino corto.
-_SQL_MARCA_APLICADO = """
-UPDATE optimizer_cycle
-   SET notes = jsonb_set(
-           coalesce(notes::jsonb, '{}'::jsonb), '{apply}',
-           coalesce(notes::jsonb #> '{apply}', '{}'::jsonb) || '{"completo": true}'::jsonb
-       )::text
- WHERE id = %s
-"""
-
-
-def _plan_de_hoy(
-    conn: psycopg.Connection, platform: str, *, hoy: dt.date | None = None
-) -> _PlanHoy:
-    """El plan del dia para `platform` (ARREGLOS 05 A.2).
-
-    Manda el claim, no la edad de 3 h: un `running` huerfano no bloquea nada
-    porque su lock vence y el siguiente horario lo reclama. Un ciclo cerrado
-    hoy sin decisiones pendientes significa que ya se decidio. Un ciclo cuyo
-    apply no termino deja decisiones sin desenlace o fases incompletas, y eso
-    (no su estado) es lo que abre un ejecutor en el horario siguiente.
-
-    `hoy` es el dia (UTC) del reloj de la corrida. Sin el, el de la base: es
-    el que usa el cron y el de las consultas sueltas."""
-    dia = (
-        hoy
-        if hoy is not None
-        else conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
-    )
-    fila = conn.execute(_SQL_ORIGEN_HOY, (platform, dia)).fetchone()
-    if fila is None:
-        return _PlanHoy()
-    id_origen, mode, status, pendientes, completo = fila
-    if mode == "live" and (pendientes or not completo):
-        return _PlanHoy(origen=id_origen)
-    return _PlanHoy(
-        motivo=f"cycle {platform}: ya hay un ciclo {status} hoy; espera al siguiente horario"
-    )
-
-
 def motivo_de_salto(
     conn: psycopg.Connection, platform: str, *, hoy: dt.date | None = None
 ) -> str | None:
@@ -190,15 +110,7 @@ def motivo_de_salto(
 
     None tambien cuando queda trabajo por completar: entonces lo que se abre
     es un ejecutor, y eso lo decide `atender_plataforma` bajo el claim."""
-    return _plan_de_hoy(conn, platform, hoy=hoy).motivo
-
-
-def _dumps(obj) -> str:
-    return json.dumps(obj, ensure_ascii=False, default=str)
-
-
-class CicloOcupado(Exception):
-    """El claim del lock se perdio: hay un ciclo vigente de OTRO owner."""
+    return cycle_persistencia._plan_de_hoy(conn, platform, hoy=hoy).motivo
 
 
 @dataclass(frozen=True)
@@ -220,63 +132,6 @@ class ResultadoAtencion:
 
     ciclo: ResultadoCiclo | None
     motivo: str | None
-
-
-_SQL_RASTRO = """
-UPDATE optimizer_cycle
-   SET status = 'failed', finished_at = now(),
-       notes = coalesce(notes || E'\n', '')
-            || 'rastro: ciclo muerto (lock expirado, reclamado por ' || %s || ')'
- WHERE motor = 'ads_optimizer' AND platform = %s::platform
-   AND status = 'running' AND id <> %s
-RETURNING id
-"""
-
-_SQL_ABRIR_ENVELOPE = """
-INSERT INTO optimizer_cycle (motor, mode, platform, resume_of)
-VALUES ('ads_optimizer', %s, %s::platform, %s)
-RETURNING id
-"""
-
-# Cierre de la TX3: la MISMA sentencia cierra el envelope y sella que sus
-# decisiones quedaron comprometidas (ARREGLOS 05 A.2), aunque sean cero. El
-# sello lleva el RELOJ DE LA DECISION de esa corrida, acotado al ahora de la
-# base: es el mismo reloj que fecha las decisiones y el que rige su vigencia.
-# Con la hora de la base, un ciclo corrido con `--decided-at` de ayer pero
-# terminado hoy pasaria por la decision de hoy y suprimiria el origen de hoy.
-# Si el envelope ya no es `running`, otro owner lo reclamo y dejo el rastro:
-# ninguna fila vuelve y la transaccion entera se deshace, decisiones incluidas.
-_SQL_CERRAR_TX3 = """
-UPDATE optimizer_cycle
-   SET status = %s, finished_at = now(), decisions_count = %s, notes = %s,
-       decision_committed_at = least(%s::timestamptz, now())
- WHERE id = %s AND status = 'running'
-RETURNING id
-"""
-
-# Cierre sin sello: la escalera off, o el cierre final de un ejecutor (que no
-# decide, asi que no compromete decisiones).
-_SQL_CERRAR_ENVELOPE = """
-UPDATE optimizer_cycle
-   SET status = %s, finished_at = now(), decisions_count = %s, notes = %s
- WHERE id = %s AND status = 'running'
-"""
-
-_SQL_SELLAR_FALLIDO = """
-UPDATE optimizer_cycle
-   SET status = 'failed', finished_at = now(), notes = %s
- WHERE id = %s AND status = 'running'
-"""
-
-_SQL_CONFIG_RECIENTE = "SELECT id, settings FROM config_version ORDER BY id DESC LIMIT 1"
-
-_SQL_INSERT_DECISION = """
-INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,
-                      data_observed_at, window_start, window_end, search_term,
-                      old_value, new_value, value_currency, inputs,
-                      evaluacion_producto_id)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-"""
 
 
 def _abre_heartbeat(conn: psycopg.Connection) -> psycopg.Connection | None:
@@ -313,180 +168,8 @@ def _tick_heartbeat(hb, job_key: str, owner: str, cada: int):
     return tick
 
 
-def _config_reciente(conn: psycopg.Connection) -> tuple[int | None, dict]:
-    fila = conn.execute(_SQL_CONFIG_RECIENTE).fetchone()
-    if fila is None:
-        return (None, {})
-    return (fila[0], fila[1])
-
-
 def _toma_claim(conn: psycopg.Connection, job_key: str, owner: str) -> bool:
     return conn.execute(_SQL_CLAIM, (job_key, owner)).fetchone() is not None
-
-
-def _abre_envelope(
-    conn: psycopg.Connection, modo: str, platform: str, *, resume_of: int | None = None
-) -> int:
-    """Abre el envelope de esta corrida: origen nuevo, o ejecutor de `resume_of`."""
-    return conn.execute(_SQL_ABRIR_ENVELOPE, (modo, platform, resume_of)).fetchone()[0]
-
-
-# Dentro de la TX3, antes de sellar: la fila del claim BLOQUEADA. El cierre se
-# serializa con la toma del claim del sucesor (ARREGLOS 05 A, revision): quien
-# claima actualiza esa misma fila y espera a que la TX3 comprometa, asi que su
-# plan ya ve el sello; y una TX3 cuyo claim cambio de dueno no se compromete.
-_SQL_CLAIM_EN_TX3 = "SELECT owner FROM ads_optimizer_lock WHERE job_key = %s FOR UPDATE"
-
-
-def _compromete_tx3(
-    conn: psycopg.Connection,
-    cycle_id: int,
-    status: str,
-    decisions_count: int,
-    notas: str,
-    *,
-    decided_at: dt.datetime,
-    job_key: str,
-    owner: str,
-) -> None:
-    """Cierra el envelope en la TX3 que inserto sus decisiones y lo sella con
-    el reloj de la decision de la corrida.
-
-    Corre DENTRO de esa transaccion. Antes de sellar comprueba y bloquea la
-    fila del claim: si ya no nombra a este owner (un sucesor lo tomo al vencer
-    el TTL, o el claim se solto) levanta `CicloOcupado`. Lo mismo si el
-    envelope ya no es `running` (el sucesor lo marco con el rastro). En ambos
-    casos la transaccion se deshace y ese proceso no deja decisiones
-    comprometidas: nunca dos origenes el mismo dia."""
-    lock.acota_espera_de_cerrojos(conn)
-    try:
-        dueno = conn.execute(_SQL_CLAIM_EN_TX3, (job_key,)).fetchone()
-    except LockNotAvailable as exc:
-        raise CicloOcupado(
-            f"claim {job_key} retenido por otra transaccion:"
-            f" su TX3 del ciclo {cycle_id} no se compromete"
-        ) from exc
-    if dueno is None or dueno[0] != owner:
-        raise CicloOcupado(
-            f"el claim {job_key} ya no es de este owner ({owner}):"
-            f" su TX3 del ciclo {cycle_id} no se compromete"
-        )
-    fila = conn.execute(
-        _SQL_CERRAR_TX3, (status, decisions_count, notas, decided_at, cycle_id)
-    ).fetchone()
-    if fila is None:
-        raise CicloOcupado(
-            f"el ciclo {cycle_id} ya no esta running (otro owner lo reclamo):"
-            " su TX3 no se compromete"
-        )
-
-
-def _cierra_rastro(
-    conn: psycopg.Connection, owner: str, platform: str, ciclo_nuevo: int
-) -> list[int]:
-    filas = conn.execute(_SQL_RASTRO, (owner, platform, ciclo_nuevo)).fetchall()
-    return [fila[0] for fila in filas]
-
-
-def _inserta_decisiones(
-    conn: psycopg.Connection,
-    cycle_id: int,
-    config_version_id: int,
-    decided_at: dt.datetime,
-    pendientes: list[_Pendiente],
-    ids_evaluacion: dict[int, int] | None = None,
-) -> list[int]:
-    """Inserta las decisiones y devuelve sus ids en el mismo orden de `pendientes`."""
-    if not pendientes:
-        return []
-    ids_evaluacion = ids_evaluacion or {}
-    filas = [
-        (
-            cycle_id,
-            p.ad_entity_id,
-            p.kind,
-            decided_at,
-            config_version_id,
-            p.data_observed_at,
-            p.window_start,
-            p.window_end,
-            p.search_term,
-            p.old_value,
-            p.new_value,
-            p.value_currency,
-            Json(p.inputs, dumps=_dumps),
-            ids_evaluacion[p.evaluacion_producto] if p.evaluacion_producto is not None else None,
-        )
-        for p in pendientes
-    ]
-    conn.cursor().executemany(_SQL_INSERT_DECISION, filas)
-    return [
-        fila[0]
-        for fila in conn.execute(
-            "SELECT id FROM decision WHERE cycle_id = %s ORDER BY id", (cycle_id,)
-        ).fetchall()
-    ]
-
-
-_SQL_TEMPORADA_CICLO = """
-SELECT count(*) FILTER (
-           WHERE d.inputs->>'motivo' = 'entra_temporada_baja'
-             AND EXISTS (SELECT 1 FROM decision_application da
-                          WHERE da.decision_id = d.id AND da.verify_ok IS TRUE)
-       ) AS entradas,
-       count(*) FILTER (
-           WHERE d.inputs->>'motivo' = 'sale_temporada_baja'
-             AND EXISTS (SELECT 1 FROM decision_application da
-                          WHERE da.decision_id = d.id AND da.verify_ok IS TRUE)
-       ) AS regresos,
-       count(*) FILTER (
-           WHERE NOT EXISTS (SELECT 1 FROM decision_application da
-                              WHERE da.decision_id = d.id)
-             AND NOT EXISTS (SELECT 1 FROM decision_sin_aplicar sa
-                              WHERE sa.decision_id = d.id)
-       ) AS pendientes
-  FROM decision d
- WHERE d.cycle_id = %s AND d.kind = 'bid'
-   AND d.inputs->>'motivo' IN ('entra_temporada_baja', 'ajusta_temporada_baja',
-                               'sale_temporada_baja')
-"""
-
-
-_SQL_EXCLUSIONES_APLICADAS = """
-SELECT DISTINCT x.ad_entity_id
-  FROM temporada_exclusion x
-  JOIN decision d ON d.id = x.decision_id
- WHERE d.cycle_id = %s
-   AND d.inputs->>'motivo' = 'entra_temporada_baja'
-   AND x.motivo = 'mano_del_dueno'
-"""
-
-
-def pendiente_reactivacion(
-    r: temporada_io.Reactivacion, estacion: temporada.Estacion, *, decidido_el: dt.datetime
-) -> _Pendiente:
-    """Decision kind 'resume' (sin dinero): reactiva la pausa que Orbit hizo en
-    una baja ya cerrada. `inputs` lleva la pausa, su fila de cola y el episodio
-    que la origino, con la estacion congelada para el replay."""
-    return _Pendiente(
-        ad_entity_id=r.ad_entity_id,
-        kind="resume",
-        data_observed_at=decidido_el,
-        window_start=decidido_el.date(),
-        window_end=decidido_el.date(),
-        search_term=None,
-        old_value=None,
-        new_value=None,
-        value_currency=None,
-        inputs={
-            "motor": "temporada",
-            "version": "temporada_v1",
-            "pausa_decision_id": r.pausa_decision_id,
-            "queue_id": r.queue_id,
-            "temporada_episodio_id": r.episodio_id,
-            "estacion": _caso_json(estacion),
-        },
-    )
 
 
 def _notas_temporada(contadores: _Contadores) -> dict | None:
@@ -511,52 +194,6 @@ def _notas_temporada(contadores: _Contadores) -> dict | None:
     return notas
 
 
-def _conteo_temporada(
-    conn: psycopg.Connection,
-    cycle_id: int,
-    *,
-    reactivaciones: int,
-    retenidos: int,
-    excluidas: dict[int, str],
-) -> temporada.ConteoTemporada:
-    """Lo que conto el ciclo para el aviso del dia: confirmaciones del ciclo,
-    pendientes, exclusiones reales y reactivaciones confirmadas.
-
-    Las exclusiones se juntan de dos fuentes y cada hoja cuenta UNA vez: las
-    que vio el recorrido (mano registrada, bid heredado, sin centavo) y las que
-    descubrio la lectura fresca del aplicador (mano del dueno en Amazon), que
-    se registran despues del recorrido."""
-    entradas, regresos, pendientes = conn.execute(_SQL_TEMPORADA_CICLO, (cycle_id,)).fetchone()
-    aplicadas = {f[0] for f in conn.execute(_SQL_EXCLUSIONES_APLICADAS, (cycle_id,)).fetchall()}
-    hojas = dict(excluidas)
-    for hoja in aplicadas:
-        hojas.setdefault(hoja, "dueno_decidio")
-    conteo = Counter(hojas.values())
-    return temporada.ConteoTemporada(
-        entradas_confirmadas=int(entradas or 0),
-        regresos_confirmados=int(regresos or 0),
-        pendientes=int(pendientes or 0),
-        retenidos_por_presupuesto=retenidos,
-        excluidas={motivo: cantidad for motivo, cantidad in conteo.items() if cantidad},
-        reactivaciones=reactivaciones,
-    )
-
-
-def _cierra_envelope(
-    conn: psycopg.Connection, cycle_id: int, status: str, decisions_count: int, notes: str
-) -> bool:
-    """Cierra el envelope SOLO si sigue 'running' (guard 2.4)."""
-    filas = conn.execute(_SQL_CERRAR_ENVELOPE, (status, decisions_count, notes, cycle_id)).rowcount
-    if filas == 0:
-        logger.warning(
-            "cierre del envelope %s ignorado: ya no esta 'running' (rastro de un "
-            "sucesor o cierre previo) — no se pisa",
-            cycle_id,
-        )
-        return False
-    return True
-
-
 def _sello_fallido(
     conn: psycopg.Connection,
     cycle_id: int,
@@ -571,9 +208,9 @@ def _sello_fallido(
         if not conn.autocommit and conn.info.transaction_status != pq.TransactionStatus.IDLE:
             conn.rollback()
         with tx_durable(conn):
-            filas = conn.execute(
-                _SQL_SELLAR_FALLIDO, (json.dumps(cuerpo, ensure_ascii=False, default=str), cycle_id)
-            ).rowcount
+            filas = cycle_persistencia._sella_fallido(
+                conn, cycle_id, json.dumps(cuerpo, ensure_ascii=False, default=str)
+            )
         if filas == 0:
             logger.warning(
                 "sello del ciclo fallido %s ignorado: ya no esta 'running' (rastro del"
@@ -642,7 +279,7 @@ def _corre_fases(
             aplicador_factory=aplicador_factory,
             solo_recup=bool(plan_presupuesto and plan_presupuesto.solo_recuperacion),
             grupo_presupuesto_id=grupo_presupuesto_id,
-            cierra_envelope=_cierra_envelope,
+            cierra_envelope=cycle_persistencia._cierra_envelope,
             sella_post_apply=sella_notas_post_apply,
             fase_apply_fn=_fase_apply,
         )
@@ -652,7 +289,7 @@ def _corre_fases(
             contadores, ciclos_muertos, modo.nota, MOTIVO_ESCALERA_OFF, "escalera global off"
         )
         with conn.transaction():
-            _cierra_envelope(conn, cycle_id, "skipped", 0, notas)
+            cycle_persistencia._cierra_envelope(conn, cycle_id, "skipped", 0, notas)
         return ResultadoCiclo(cycle_id, "skipped", 0, notas)
     apply.expira_no_intentadas(
         conn, platform, hoy=decided_at.astimezone(dt.UTC).date(), cycle_id_ejecutor=cycle_id
@@ -723,17 +360,19 @@ def _corre_fases(
                 if cuerpo.get("temporada") is not None:
                     cuerpo["temporada"]["reactivaciones"] = len(contadores.reactivaciones)
                 pendientes.extend(
-                    pendiente_reactivacion(r, plat_t.estacion, decidido_el=decided_at)
+                    cycle_persistencia.pendiente_reactivacion(
+                        r, plat_t.estacion, decidido_el=decided_at
+                    )
                     for r in contadores.reactivaciones
                 )
                 pendientes = [temporada_io.estampa(p, ep_abierto) for p in pendientes]
             ids_evaluacion: dict[int, int] = {}
             if contadores.productos is not None:
-                cuerpo["productos"], ids_evaluacion = _notas_productos(
+                cuerpo["productos"], ids_evaluacion = cycle_persistencia._notas_productos(
                     conn, cycle_id, config_id, contadores.productos
                 )
                 _descarta_sin_evidencia(contadores, pendientes, ids_evaluacion, cuerpo)
-            tx3_ubicaciones(
+            cycle_persistencia.tx3_ubicaciones(
                 conn,
                 cycle_id,
                 config_id,
@@ -743,13 +382,13 @@ def _corre_fases(
                 ids_evaluacion,
                 cuerpo,
             )
-            ids = _inserta_decisiones(
+            ids = cycle_persistencia._inserta_decisiones(
                 conn, cycle_id, config_id, decided_at, pendientes, ids_evaluacion
             )
             tx3_pausa_economica(conn, cycle_id, config_id, contadores, pendientes, ids, cuerpo)
             if temporada_live:
                 temporada_io.abre_efectos(conn, ep_abierto, pendientes, ids)
-            _inserta_targets(conn, cycle_id, decided_at, contadores)
+            cycle_persistencia._inserta_targets(conn, cycle_id, decided_at, contadores)
             proteccion_venta.inserta_transiciones(conn, contadores.protecciones)
             if target_ciclo is not None and g.propuestas_campana_desde_settings(settings):
                 cuerpo["propuestas_campana"] = propuestas_campana.guarda_evaluaciones(
@@ -766,7 +405,7 @@ def _corre_fases(
                 cuerpo=cuerpo,
             )
             notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
-            _compromete_tx3(
+            cycle_persistencia._compromete_tx3(
                 conn,
                 cycle_id,
                 status,
@@ -818,7 +457,7 @@ def _corre_fases(
         notas_apply["completo"] = True
         if origen is not None:
             with tx_durable(conn):
-                conn.execute(_SQL_MARCA_APLICADO, (origen,))
+                cycle_persistencia._marca_aplicado(conn, origen)
     aviso_temporada = _aviso_temporada_del_dia(
         conn,
         origen=origen,
@@ -863,7 +502,7 @@ def _corre_fases(
             cuerpo["telegram"] = telegram
         notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
         with tx_durable(conn):
-            _cierra_envelope(conn, cycle_id, status, 0, notas)
+            cycle_persistencia._cierra_envelope(conn, cycle_id, status, 0, notas)
         return ResultadoCiclo(cycle_id, status, 0, notas, resume_of=origen)
     if notas_apply or telegram or ancla_avanzo:
         if telegram:
@@ -937,7 +576,7 @@ def _aviso_temporada_del_dia(
     aviso = temporada.aviso_del_dia(
         plat_t.config,
         plat_t.estacion,
-        conteo=_conteo_temporada(
+        conteo=cycle_persistencia._conteo_temporada(
             conn,
             cycle_id,
             reactivaciones=reactivaciones,
@@ -987,7 +626,7 @@ def _atiende(
     try:
         with conn.transaction():
             lock.acota_espera_de_cerrojos(conn)
-            config_id, settings = _config_reciente(conn)
+            config_id, settings = cycle_persistencia._config_reciente(conn)
             modo = g.resuelve_modo(g.modo_desde_settings(settings), _MODO_TOPE_ENVELOPE)
             try:
                 tomado = _toma_claim(conn, job_key, owner)
@@ -996,9 +635,11 @@ def _atiende(
             if not tomado:
                 raise CicloOcupado(f"lock vigente de otro owner para {job_key}")
             plan = (
-                _plan_de_hoy(conn, platform, hoy=decided_at.astimezone(dt.UTC).date())
+                cycle_persistencia._plan_de_hoy(
+                    conn, platform, hoy=decided_at.astimezone(dt.UTC).date()
+                )
                 if (plan_del_dia and not solo_presupuestos)
-                else _PlanHoy()
+                else cycle_persistencia._PlanHoy()
             )
             origen, motivo = plan.origen, plan.motivo
             if origen is not None and modo.modo != "live":
@@ -1023,11 +664,15 @@ def _atiende(
                 motivo = plan_p.motivo_sin_trabajo
                 if plan_p.abrir_envelope:
                     modo_env = cycle_presupuesto.modo_envelope_presupuesto(plan_p.trabajo)
-                    ciclo_id = _abre_envelope(conn, modo_env, platform, resume_of=None)
-                    muertos = _cierra_rastro(conn, owner, platform, ciclo_id)
+                    ciclo_id = cycle_persistencia._abre_envelope(
+                        conn, modo_env, platform, resume_of=None
+                    )
+                    muertos = cycle_persistencia._cierra_rastro(conn, owner, platform, ciclo_id)
             elif motivo is None:
-                ciclo_id = _abre_envelope(conn, modo.modo, platform, resume_of=origen)
-                muertos = _cierra_rastro(conn, owner, platform, ciclo_id)
+                ciclo_id = cycle_persistencia._abre_envelope(
+                    conn, modo.modo, platform, resume_of=origen
+                )
+                muertos = cycle_persistencia._cierra_rastro(conn, owner, platform, ciclo_id)
         tick = _tick_heartbeat(hb, job_key, owner, heartbeat_cada)
         guard = _guard_apply(conn, job_key, owner, tick, hb=hb)
         modo_rec = (

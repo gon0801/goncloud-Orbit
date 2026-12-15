@@ -85,7 +85,7 @@ from test_cycle import (
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
-from app import cycle_apply
+from app import cycle_apply, cycle_persistencia
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 
@@ -474,7 +474,7 @@ def test_zombie_y_sucesor_concurrentes_solo_uno_muta(secrets_falsos, monkeypatch
         _config_live_caps(conn)
         handler, vistos = _handler({"9201": "1.00", "9203": "1.00"})
 
-        tx3_original = ciclo._compromete_tx3
+        tx3_original = cycle_persistencia._compromete_tx3
 
         def tx3_y_pierde_el_lease(conn, *args, **kwargs):
             # El zombie pierde el lease MIENTRAS corre (el sucesor reclamo el
@@ -486,7 +486,7 @@ def test_zombie_y_sucesor_concurrentes_solo_uno_muta(secrets_falsos, monkeypatch
                 "UPDATE ads_optimizer_lock SET owner = 'sucesor' WHERE job_key = %s", (JOB_KEY,)
             )
 
-        monkeypatch.setattr(ciclo, "_compromete_tx3", tx3_y_pierde_el_lease)
+        monkeypatch.setattr(cycle_persistencia, "_compromete_tx3", tx3_y_pierde_el_lease)
 
         res_z = _corre(conn, factory=_fabrica_real_mock(handler), owner="zombie:1")
 
@@ -512,7 +512,7 @@ def test_zombie_y_sucesor_concurrentes_solo_uno_muta(secrets_falsos, monkeypatch
         assert _mutaciones(vistos) == []
         assert [r.url.path for r in vistos] == ["/v2/profiles"]
 
-        monkeypatch.setattr(ciclo, "_compromete_tx3", tx3_original)
+        monkeypatch.setattr(cycle_persistencia, "_compromete_tx3", tx3_original)
         # El sucesor reclama (TTL vencido) y aplica NORMAL
         conn.execute(
             "UPDATE ads_optimizer_lock SET heartbeat_at = now() - interval '31 minutes'"
@@ -701,8 +701,8 @@ def test_guard_running_segundo_cierre_no_pisa(caplog):
         ).fetchone()[0]
 
         with caplog.at_level(logging.WARNING, logger="app.cycle"):
-            ok1 = ciclo._cierra_envelope(conn, ciclo_id, "done", 0, '{"a": 1}')
-            ok2 = ciclo._cierra_envelope(conn, ciclo_id, "failed", 0, '{"a": 2}')
+            ok1 = cycle_persistencia._cierra_envelope(conn, ciclo_id, "done", 0, '{"a": 1}')
+            ok2 = cycle_persistencia._cierra_envelope(conn, ciclo_id, "failed", 0, '{"a": 2}')
 
         assert ok1 is True
         assert ok2 is False, "0 filas: alguien ya cerro — warning y NO pisar"
