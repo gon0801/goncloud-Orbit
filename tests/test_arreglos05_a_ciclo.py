@@ -42,6 +42,7 @@ from test_cycle_apply import (
 from test_schema import _postgres_obligatorio_ausente
 
 from app import cycle as ciclo
+from app import cycle_persistencia
 from tests.helpers.pg import db_desde_template
 
 _skip_db = pytest.mark.skipif(
@@ -1528,7 +1529,9 @@ def test_arreglos05_a_reversa_incierta_se_resuelve_por_lectura_antes_de_reenviar
             "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us') RETURNING id"
         ).fetchone()[0]
         for pendiente in (primera, segunda, tercera, cuarta):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -1833,7 +1836,9 @@ def test_arreglos05_a_el_barrido_de_reactivaciones_lee_antes_de_reenviar():
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         for pendiente in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -1899,7 +1904,7 @@ def test_arreglos05_a_tx3_no_se_compromete_si_el_claim_cambio_de_dueno(monkeypat
     with _db("orbit_a05_tx3_claim") as (conn, extra):
         _semilla_live(conn)
         dentro_tx3, seguir = threading.Event(), threading.Event()
-        original = ciclo._inserta_decisiones
+        original = cycle_persistencia._inserta_decisiones
         anterior: dict = {}
 
         def inserta_y_espera(*args, **kwargs):
@@ -1909,7 +1914,7 @@ def test_arreglos05_a_tx3_no_se_compromete_si_el_claim_cambio_de_dueno(monkeypat
             assert seguir.wait(timeout=30), "el test nunca libero la TX3"
             return ids
 
-        monkeypatch.setattr(ciclo, "_inserta_decisiones", inserta_y_espera)
+        monkeypatch.setattr(cycle_persistencia, "_inserta_decisiones", inserta_y_espera)
 
         def correr() -> None:
             conexion = extra()
@@ -1936,7 +1941,7 @@ def test_arreglos05_a_tx3_no_se_compromete_si_el_claim_cambio_de_dueno(monkeypat
         )
         with conn.transaction():
             assert ciclo._toma_claim(conn, JOB_KEY, "sucesor:1")
-            plan = ciclo._plan_de_hoy(conn, "amazon_us", hoy=DECIDED_AT.date())
+            plan = cycle_persistencia._plan_de_hoy(conn, "amazon_us", hoy=DECIDED_AT.date())
             assert plan.origen is None, "el sucesor no ve el sello: abrira su propio origen"
             seguir.set()
             hilo.join(timeout=3)
@@ -2017,7 +2022,7 @@ def test_arreglos05_a_ninguna_espera_del_claim_es_infinita():
 
                 def tx3() -> None:
                     with conn.transaction():
-                        ciclo._compromete_tx3(
+                        cycle_persistencia._compromete_tx3(
                             conn,
                             1,
                             "done",
@@ -2665,7 +2670,9 @@ def test_arreglos05_a_unico_resume_con_put_500_abre_ejecutor_y_lee_antes_de_reen
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         pendientes = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
         assert len(pendientes) == 1
-        propuesta = ciclo.pendiente_reactivacion(pendientes[0], estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendientes[0], estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -2811,7 +2818,9 @@ def test_arreglos05_a_reversa_abierta_se_sella_aunque_cache_ya_este_enabled():
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         pendientes = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
         assert len(pendientes) == 1
-        propuesta = ciclo.pendiente_reactivacion(pendientes[0], estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendientes[0], estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -2941,7 +2950,9 @@ def test_arreglos05_a_reversa_pause_desplazada_durante_el_list_no_sella_ni_toca_
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -3148,7 +3159,9 @@ def test_arreglos05_a_reversa_incierta_no_deshace_pausa_manual_posterior():
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -3287,7 +3300,9 @@ def test_arreglos05_a_reversa_manual_concurrente_no_cierra_put_automatico_en_vue
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -3447,7 +3462,9 @@ def test_arreglos05_a_tercer_horario_preserva_pausa_manual_cuando_otra_hoja_sigu
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         for pendiente in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -3602,7 +3619,9 @@ def test_arreglos05_a_reversa_respeta_tope_de_tres_y_cuarto_horario_lee_sin_reen
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -4001,7 +4020,9 @@ def test_arreglos05_a_segundo_ejecutor_solo_cuenta_confirmadas_de_esa_corrida():
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         for pendiente in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -4132,7 +4153,9 @@ def test_arreglos05_a_tercer_put_incierto_al_cambio_de_dia_se_concilia_sin_cuart
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         for pendiente in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -4281,7 +4304,9 @@ def test_arreglos05_a_reversa_abierta_se_concilia_aunque_temporada_pase_a_shadow
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         for pendiente in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+            propuesta = cycle_persistencia.pendiente_reactivacion(
+                pendiente, estacion, decidido_el=ahora
+            )
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
                 " data_observed_at, window_start, window_end, inputs)"
@@ -4417,7 +4442,9 @@ def test_arreglos05_a_reversa_abierta_se_concilia_aunque_global_pase_a_shadow():
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -4532,7 +4559,9 @@ def test_arreglos05_a_reversa_abierta_en_shadow_el_mismo_dia_concilia_sin_comple
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"
@@ -4652,7 +4681,9 @@ def test_arreglos05_a_reversa_abierta_en_off_tras_cambio_de_dia_concilia_sin_put
         )
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
         [pendiente] = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
-        propuesta = ciclo.pendiente_reactivacion(pendiente, estacion, decidido_el=ahora)
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
         conn.execute(
             "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
             " data_observed_at, window_start, window_end, inputs)"

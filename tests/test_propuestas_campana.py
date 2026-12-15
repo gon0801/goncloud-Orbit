@@ -304,7 +304,6 @@ def test_una_propuesta_por_episodio_con_venta_tardia_y_reaparicion():
 
 @pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres de prueba")
 def test_ciclo_congela_propuesta_en_tx2_aunque_target_cambie_en_tx3(monkeypatch):
-    from app import cycle as ciclo
 
     with _db_temporal("orbit_propuesta_tx") as (conn, _extra):
         ids = _siembra_maestra(conn)
@@ -332,7 +331,9 @@ def test_ciclo_congela_propuesta_en_tx2_aunque_target_cambie_en_tx3(monkeypatch)
             cost="1",
             ad_revenue="0",
         )
-        original = ciclo._inserta_decisiones
+        from app import cycle_persistencia
+
+        original = cycle_persistencia._inserta_decisiones
 
         def cambia_target_tras_lectura(conn_tx, *args):
             original(conn_tx, *args)
@@ -340,7 +341,7 @@ def test_ciclo_congela_propuesta_en_tx2_aunque_target_cambie_en_tx3(monkeypatch)
                 "UPDATE ads_optimizer_goal SET target_acos_pct = 60 WHERE scope = 'platform'"
             )
 
-        monkeypatch.setattr(ciclo, "_inserta_decisiones", cambia_target_tras_lectura)
+        monkeypatch.setattr(cycle_persistencia, "_inserta_decisiones", cambia_target_tras_lectura)
         _corre(conn)
         fila = conn.execute(
             "SELECT target_pct, target_source, cost, revenue FROM ads_campaign_proposal"

@@ -55,14 +55,6 @@ ALLOWLIST_TAMANO = {
         "el registro entero. Partirlo por dominio volveria a los diccionarios "
         "sueltos que H borro — no se parte por partir"
     ),
-    "app/cycle.py": (
-        "ARREGLOS 05 A: orquestador unico de un horario (`atender_plataforma`, "
-        "plan del dia, TX1/TX2/TX3 con cerca de claim, recuperacion con "
-        "`resume_of` y `corre_ciclo`). La ejecucion y reconciliacion ya viven "
-        "en `app/cycle_apply.py` y el modelo de estados en `app/apply_estados.py`; "
-        "partir TX3 o el plan del dia en pedazos artificiales romperia la "
-        "cohesion del unico dueno del ciclo (regla anti-Goodhart)"
-    ),
     "app/meli_ads/politica.py": (
         "MELI ADS 01 M3: el motor PURO del modulo (una regla por tipo de "
         "propuesta con su motivo de abstencion, cierres por dependencia y "
@@ -120,8 +112,6 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
     # registro y la entrada del dominio): +14 exacto sobre 1166.
     "app/etiquetas.py": 1180,
-    # ARREGLOS 05 A: techo congelado del orquestador unico del ciclo.
-    "app/cycle.py": 1148,
     # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
     # quito la inclusion (mudo a `app/meli_ads/campanas.py`). MELI CAMPANAS 02:
     # `MOTIVOS_INDETERMINADOS` se mudo a `campanas.py` y la logica de prueba a
@@ -2481,6 +2471,7 @@ def test_ciclo_no_importa_eras():
         "cycle_apply.py",
         "cycle_grupos.py",
         "cycle_notifica.py",
+        "cycle_persistencia.py",
         "cycle_recorrido.py",
         "cycle_serializacion.py",
         "cycle_sombra.py",

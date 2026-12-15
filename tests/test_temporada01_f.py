@@ -41,7 +41,7 @@ from test_temporada01_b import (
     _siembra_metricas,
 )
 
-from app import apply_cola, temporada_io
+from app import apply_cola, cycle_persistencia, temporada_io
 from app import cycle as ciclo
 from app.optimizer import temporada
 
@@ -251,7 +251,9 @@ def test_temporada01_f_reactiva_solo_pausas_de_baja():
 
         # La decision resume nace sin dinero y con la pausa y la estacion.
         estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
-        pendiente = ciclo.pendiente_reactivacion(pendientes[0], estacion, decidido_el=ahora)
+        pendiente = cycle_persistencia.pendiente_reactivacion(
+            pendientes[0], estacion, decidido_el=ahora
+        )
         assert pendiente.kind == "resume"
         assert pendiente.old_value is None and pendiente.new_value is None
         assert pendiente.value_currency is None
@@ -489,7 +491,7 @@ def test_temporada01_f_conteo_confirmado_pendiente_y_divergencia():
         _sin_desenlace = _decision("entra_temporada_baja", hojas[3])
         assert _sin_desenlace is not None
 
-        conteo = ciclo._conteo_temporada(
+        conteo = cycle_persistencia._conteo_temporada(
             conn,
             ciclo_id,
             reactivaciones=2,
@@ -538,7 +540,7 @@ def test_temporada01_f_sello_de_reactivacion_sobrevive_al_aborto():
         pendientes = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
         decision_ids = []
         for r in pendientes:
-            p = ciclo.pendiente_reactivacion(r, estacion, decidido_el=ahora)
+            p = cycle_persistencia.pendiente_reactivacion(r, estacion, decidido_el=ahora)
             decision_ids.append(
                 conn.execute(
                     "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at,"
@@ -757,7 +759,7 @@ def test_temporada01_ola2_reactivaciones_un_escaneo_y_cap_saturado(monkeypatch):
         ).fetchone()[0]
         estacion = temporada.resuelve(temporada.desde_settings(settings_f), estacion_dia())
         for r in temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()):
-            p = ciclo.pendiente_reactivacion(r, estacion, decidido_el=ahora)
+            p = cycle_persistencia.pendiente_reactivacion(r, estacion, decidido_el=ahora)
             conn.execute(
                 "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at,"
                 " config_version_id, data_observed_at, window_start, window_end, inputs)"
