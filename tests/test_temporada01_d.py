@@ -1630,6 +1630,7 @@ def test_proteccion_activa_respeta_exceso_minimo_de_baja():
     )
     corte_pause = cortes.UmbralResuelto(umbral=200, elegible=True, expected_clicks=None)
     cache = proteccion_venta.CacheProteccion(
+        version=proteccion.VERSION_PROTECCION_VENTA,
         plataforma="amazon_mx",
         evaluado_el=evaluado_el,
         _lee_desde=evaluado_el - dt.timedelta(days=100),

@@ -943,6 +943,16 @@ def test_apagado_manual_se_respeta(s):
     assert s.config() == {"ads_producto_meta_amazon_us": "live"}
 
 
+def test_despliegue_no_activa_ni_pisa_la_seleccion_de_proteccion(s):
+    """La seleccion de proteccion no viaja en interruptores.env: un despliegue
+    no enciende v2 ni borra la seleccion explicita del operador."""
+    assert s.motor("Fm") == "ok"
+    assert "ads_proteccion_venta" not in s.config()
+    s.pon_config({**LIVE, "ads_proteccion_venta": "proteccion_venta_v2"})
+    assert s.motor("F2") == "ok"
+    assert s.config().get("ads_proteccion_venta") == "proteccion_venta_v2"
+
+
 def test_interruptores_del_repo_son_los_del_lector():
     """D.5: cada clave del estado deseado es un interruptor que lee
     productos.modos_desde_settings, con un valor que acepta."""

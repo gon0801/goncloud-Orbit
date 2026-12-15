@@ -56,7 +56,7 @@ def registra(sub) -> None:
     )
     p.add_argument(
         "--proteccion",
-        choices=("proteccion_venta_v1", "off"),
+        choices=("proteccion_venta_v1", "proteccion_venta_v2", "off"),
         default=None,
         help="seleccion ORBIT 07 M1, global (off = ausente)",
     )

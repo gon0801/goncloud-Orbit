@@ -623,6 +623,7 @@ def _corre_fases(
     grupo_presupuesto_id: int | None = None,
 ) -> ResultadoCiclo:
     """Conduce un envelope ya abierto bajo el claim: decide, aplica y cierra."""
+    proteccion_version = subproteccion.version_desde_settings(settings)
     omitir_bids = solo_presupuestos or bool(plan_presupuesto and plan_presupuesto.omitir_bids)
     if omitir_bids:
         status, n_fin, notas = cycle_presupuesto.corre_solo_presupuestos(
@@ -668,6 +669,7 @@ def _corre_fases(
             pendientes=pendientes,
             tick=tick,
             cycle_id=cycle_id,
+            proteccion_version=proteccion_version,
             decisor=decide,
         )
         avisos_destino = tuple(
@@ -790,7 +792,7 @@ def _corre_fases(
         guard=guard,
         aplicador_factory=aplicador_factory,
         reconciliacion=reconciliacion,
-        proteccion_activa=subproteccion.activa_desde_settings(settings),
+        proteccion_version=proteccion_version,
         avisos_destino=avisos_destino,
         settings=settings,
         lotes_live_presupuesto=lotes_live_presup,

@@ -41,6 +41,7 @@ from app.db import tx_durable
 from app.lock import SQL_OWNER as _SQL_OWNER_LOCK
 from app.optimizer import goals as g
 from app.optimizer import pausa_economica as regla_pausa
+from app.optimizer.caso import VersionProteccion
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -548,7 +549,7 @@ def _fase_apply(
     owner: str,
     guard: Callable[[], None],
     aplicador_factory: Callable[..., Aplicador] | None = None,
-    proteccion_activa: bool = False,
+    proteccion_version: VersionProteccion | None = None,
     avisos_destino: tuple[notifica.SaltoDestinoGrupo, ...] = (),
     origen: int | None = None,
     reconciliacion: _Reconciliacion | None = None,
@@ -644,7 +645,7 @@ def _fase_apply(
                 ahora=decided_at,
                 aplicador=aplicador,
                 cycle_id=cycle_id,
-                proteccion_activa=proteccion_activa,
+                proteccion_version=proteccion_version,
                 modo_economica=regla_pausa.modo_pausa_economica_desde_settings(
                     settings or {}, platform
                 ),

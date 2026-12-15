@@ -769,7 +769,7 @@ def _valida_resultante_config(nuevo: dict, platform: str) -> None:
             productos.modos_desde_settings(nuevo, platform)
             productos.economia_desde_settings(nuevo, platform)
             productos.limites_pausa_desde_settings(nuevo, platform)
-        subproteccion.activa_desde_settings(nuevo)
+        subproteccion.version_desde_settings(nuevo)
         exige_limites_guardados(nuevo, platform)
         for kind in KINDS_QUOTA:
             cap_desde_settings(nuevo, platform, kind)

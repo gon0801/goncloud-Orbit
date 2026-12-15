@@ -28,11 +28,13 @@ import psycopg
 from app.lecturas_caso import _completo
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.caso import (
-    VERSION_PROTECCION_VENTA,
+    VERSION_PROTECCION_VENTA_V2,
+    VERSIONES_PROTECCION_VENTA,
     EpisodioProteccion,
     InsumosProteccion,
     LecturaReciente,
     ResultadoProteccion,
+    VersionProteccion,
 )
 from app.optimizer.windows import DIAS_MADUREZ_CORTES, DIAS_VENTANA
 
@@ -75,6 +77,7 @@ class TransicionProteccion:
 
     platform: str
     ad_entity_id: int
+    version: VersionProteccion
     ancla: dt.date
     vence_el: dt.date
     abierta_el: dt.datetime
@@ -94,6 +97,7 @@ class _HistoriaReciente:
 class CacheProteccion:
     """Lectura por lote del barrido o del ciclo. Sin consultas por hoja."""
 
+    version: VersionProteccion
     plataforma: str
     evaluado_el: dt.date
     _lee_desde: dt.date
@@ -119,6 +123,17 @@ class CacheProteccion:
         desde = self.evaluado_el - dt.timedelta(days=DIAS_RECIENTES)
         return self._lectura(hoja_id, desde, hasta).ancla is not None
 
+    def permite_reevaluacion_released(self, hoja_id: int) -> bool:
+        """Puerta de reevaluacion de una pausa `released`.
+
+        V2 siempre reevalua con la ventana completa: una fuente desconocida no
+        tiene episodio ni ancla y no puede congelar la hoja. V1 conserva
+        exactamente la puerta historica de episodio o pedido conocido.
+        """
+        if self.version == VERSION_PROTECCION_VENTA_V2:
+            return True
+        return self.tiene_proteccion(hoja_id)
+
     def insumos(
         self,
         hoja_id: int,
@@ -135,7 +150,7 @@ class CacheProteccion:
             desde = min(desde, ventana_hasta + dt.timedelta(days=1))
         hasta = self.evaluado_el - dt.timedelta(days=1)
         return InsumosProteccion(
-            version=VERSION_PROTECCION_VENTA,
+            version=self.version,
             evaluado_el=self.evaluado_el,
             reciente=self._lectura(hoja_id, desde, hasta),
             ventana_desde=ventana_desde,
@@ -177,6 +192,7 @@ class CacheProteccion:
         return TransicionProteccion(
             platform=self.plataforma,
             ad_entity_id=hoja_id,
+            version=self.version,
             ancla=resultado.ancla,
             vence_el=resultado.vence_el,
             abierta_el=abierta_el,
@@ -184,10 +200,14 @@ class CacheProteccion:
         )
 
 
-def lee_cache(conn: psycopg.Connection, platform: str, ahora: dt.datetime) -> CacheProteccion:
+def lee_cache(
+    conn: psycopg.Connection, platform: str, ahora: dt.datetime, *, version: VersionProteccion
+) -> CacheProteccion:
     """DOS SELECT por plataforma. `ahora` es el reloj del intento (tz-aware)."""
     if ahora.tzinfo is None:
         raise ValueError("ahora debe ser tz-aware: un naive evaluaria segun la TZ local")
+    if version not in VERSIONES_PROTECCION_VENTA:
+        raise ValueError(f"version de proteccion desconocida: {version!r}")
     evaluado_el = ahora.astimezone(dt.UTC).date()
     lee_desde = evaluado_el - dt.timedelta(days=DIAS_VENTANA + DIAS_MADUREZ_CORTES)
     hasta = evaluado_el - dt.timedelta(days=1)
@@ -206,11 +226,10 @@ def lee_cache(conn: psycopg.Connection, platform: str, ahora: dt.datetime) -> Ca
         )
         dias.update(fechas_plataforma or ())
     episodios: dict[int, EpisodioProteccion] = {}
-    for hoja, ancla, vence_el in conn.execute(
-        _SQL_EPISODIOS, (platform, VERSION_PROTECCION_VENTA)
-    ).fetchall():
+    for hoja, ancla, vence_el in conn.execute(_SQL_EPISODIOS, (platform, version)).fetchall():
         episodios.setdefault(hoja, EpisodioProteccion(ancla=ancla, vence_el=vence_el))
     return CacheProteccion(
+        version=version,
         plataforma=platform,
         evaluado_el=evaluado_el,
         _lee_desde=lee_desde,
@@ -226,13 +245,16 @@ def inserta_transiciones(
     """Append-only e idempotente por (platform, entidad, version, ancla)."""
     if not transiciones:
         return
+    for t in transiciones:
+        if t.version not in VERSIONES_PROTECCION_VENTA:
+            raise ValueError(f"version de proteccion desconocida: {t.version!r}")
     conn.cursor().executemany(
         _SQL_INSERT,
         [
             (
                 t.platform,
                 t.ad_entity_id,
-                VERSION_PROTECCION_VENTA,
+                t.version,
                 t.ancla,
                 t.vence_el,
                 t.abierta_el,

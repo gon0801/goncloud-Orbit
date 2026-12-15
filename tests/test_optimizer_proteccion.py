@@ -276,6 +276,7 @@ def test_arreglos01_p_el_cableado_de_la_cache_frena_la_subida():
     """F1 de DeepSeek: el cableado de produccion no se salta. La cache que arma
     el ciclo nace con `frena_subidas=True` y su hoja espera la subida."""
     cache = CacheProteccion(
+        version=VERSION_PROTECCION_VENTA,
         plataforma="amazon_mx",
         evaluado_el=HOY,
         _lee_desde=HOY - dt.timedelta(days=9),

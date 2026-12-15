@@ -73,9 +73,13 @@ from app.lecturas_caso import LecturasPlataforma, lee_plataforma
 from app.optimizer import cortes, hygiene, productos, temporada, windows
 from app.optimizer import goals as g
 from app.optimizer import pausa_economica as regla_pausa
-from app.optimizer import proteccion as subproteccion
 from app.optimizer.bid import PLATAFORMAS_MONEDA
-from app.optimizer.caso import BidVigente, EconomiaPlataforma, InsumosRecuperacion
+from app.optimizer.caso import (
+    BidVigente,
+    EconomiaPlataforma,
+    InsumosRecuperacion,
+    VersionProteccion,
+)
 from app.optimizer.pausa_economica import (
     MOTIVO_PAUSE_ECONOMICA,
     POLITICA_PAUSE_ECONOMICA_V2,
@@ -222,8 +226,10 @@ def _procesa_decisora(  # noqa: PLR0915 - recorrido unico de una hoja
     clave_pausa = (entidad_id, "entity_cut", None)
     bloqueada = clave_pausa in bloqueadas
     espera_released = clave_pausa in claves_released
-    protegible = proteccion_cache is not None and proteccion_cache.tiene_proteccion(entidad_id)
-    if bloqueada and not (espera_released and protegible):
+    reevaluable = proteccion_cache is not None and proteccion_cache.permite_reevaluacion_released(
+        entidad_id
+    )
+    if bloqueada and not (espera_released and reevaluable):
         contadores.skips_entidad[MOTIVO_VETO_PENDIENTE] += 1
         tick()
         return
@@ -612,6 +618,7 @@ def _recorre_plataforma(
     tick,
     bloqueadas: set[tuple[int, str, str | None]],
     cycle_id: int,
+    proteccion_version: VersionProteccion | None,
     decisor=decide,
 ) -> _TargetCiclo:
     reservas_harvest = ReservasHarvest()
@@ -666,8 +673,10 @@ def _recorre_plataforma(
         )
     evidencia_ad_groups = windows.ventanas_evidencia_ad_group(conn, platform, decided_at)
     keywords_propias = hygiene.keywords_exactas_por_grupo(conn, platform)
-    if subproteccion.activa_desde_settings(settings):
-        proteccion_cache = proteccion_venta.lee_cache(conn, platform, decided_at)
+    if proteccion_version is not None:
+        proteccion_cache = proteccion_venta.lee_cache(
+            conn, platform, decided_at, version=proteccion_version
+        )
         claves_released = apply_cola.claves_released(conn, platform)
     else:
         proteccion_cache = None
@@ -853,6 +862,7 @@ def _fase_lecturas(
     pendientes: list[_Pendiente],
     tick,
     cycle_id: int,
+    proteccion_version: VersionProteccion | None,
     decisor=decide,
 ) -> tuple[windows.MotivoSkip | None, _TargetCiclo | None, dict[str, str] | None]:
     """TX2: guarda de plataforma + claves bloqueadas + recorrido en REPEATABLE READ."""
@@ -873,6 +883,7 @@ def _fase_lecturas(
             tick=tick,
             bloqueadas=bloqueadas,
             cycle_id=cycle_id,
+            proteccion_version=proteccion_version,
             decisor=decisor,
         )
         return (None, target_ciclo, _saltos_previos(conn, platform, cycle_id))

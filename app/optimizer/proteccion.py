@@ -29,13 +29,16 @@ Cada resultado propaga la version evaluada; una version desconocida falla.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
 
 from app.optimizer.caso import (
     DIAS_PROTECCION_VENTA,
     VERSION_PROTECCION_VENTA,
     VERSION_PROTECCION_VENTA_V2,
+    VERSIONES_PROTECCION_VENTA,
     InsumosProteccion,
     ResultadoProteccion,
+    VersionProteccion,
 )
 
 MOTIVO_PROTEGIDA = "venta_reciente_protegida"
@@ -46,22 +49,24 @@ MOTIVO_SIN_VENTA = "sin_venta_reciente"
 CLAVE_ACTIVA = "ads_proteccion_venta"
 
 
-def activa_desde_settings(settings) -> bool:
-    """Interruptor fail-closed de la regla M1 (reversa de seleccion de politica).
+def version_desde_settings(settings: Mapping) -> VersionProteccion | None:
+    """Unico lector de la seleccion de politica de proteccion (fail-closed).
 
-    Ausente -> False: el ciclo y la cola conservan la semantica historica y no
-    leen la tabla de episodios. `proteccion_venta_v1` -> True. Cualquier otro
-    valor -> ValueError (config corrupta, ciclo failed), como el resto de los
-    settings del motor. Apagar la regla no borra episodios ni reescribe
-    decisiones: el codigo nuevo sigue leyendo ambos historiales.
+    Ausente -> None: apagada, semantica historica. v1 y v2 devuelven su
+    literal. Cualquier otro valor levanta ValueError antes de decidir o
+    aplicar (config corrupta, ciclo failed), como el resto de settings del
+    motor. Apagar la regla no borra episodios ni reescribe decisiones: los
+    historiales de cada version se conservan separados.
     """
     valor = settings.get(CLAVE_ACTIVA)
     if valor is None:
-        return False
+        return None
     if valor == VERSION_PROTECCION_VENTA:
-        return True
+        return VERSION_PROTECCION_VENTA
+    if valor == VERSION_PROTECCION_VENTA_V2:
+        return VERSION_PROTECCION_VENTA_V2
     raise ValueError(
-        f"setting {CLAVE_ACTIVA}: debe ser {VERSION_PROTECCION_VENTA!r}, llego {valor!r}"
+        f"setting {CLAVE_ACTIVA}: debe ser uno de {VERSIONES_PROTECCION_VENTA!r}, llego {valor!r}"
     )
 
 
