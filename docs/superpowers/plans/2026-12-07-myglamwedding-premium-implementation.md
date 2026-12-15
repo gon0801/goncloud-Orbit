@@ -149,14 +149,42 @@ Si una ruta difiere del mapa, actualizar solo ese mapa y commitear `docs: confir
 Única lectura de solo lectura sobre el dominio público `https://myglamwedding.com` previa a crear el tema de trabajo (a partir del Paso 7 todas las pruebas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292`). Con `agent-browser` en el tema activo, a 390 × 844:
 
 ```bash
+agent-browser --session tgw-base set viewport 390 844
 agent-browser --session tgw-base open https://myglamwedding.com/collections
 agent-browser --session tgw-base snapshot -c
-agent-browser --session tgw-base a11y --json > artifacts/baseline/axe-collections-390.json
 agent-browser --session tgw-base open https://myglamwedding.com/
 agent-browser --session tgw-base eval 'JSON.stringify([...document.querySelectorAll("a")].filter(a=>["VER CATÁLOGO","Arras","Lazos","Cojines"].includes(a.innerText.trim())).map(a=>({text:a.innerText.trim(),href:a.getAttribute("href")})))'
 ```
 
-Guardar la salida completa de `a11y --json` de la línea base por ruta y viewport (`360 800`, `390 844`, `1440 1000`) en `artifacts/baseline/axe-<ruta>-<viewport>.json` (p. ej. `axe-home-390.json`, `axe-collections-390.json`, `axe-collection-all-390.json`, `axe-product-caoba-390.json`, `axe-cart-390.json`, y el equivalente para `360` y `1440`). Las tareas 1 a 6 comparan los IDs de regla y los `target`/nodos afectados contra esos JSON y exigen **cero violaciones nuevas por regla+nodo**, nunca solo un conteo numérico total menor o igual:
+Capturar la salida completa de `a11y --json` de la línea base para todas las rutas que comparan las Tareas 1 a 6 (`home`, `collections`, `collection-all`, `collection-arras`, `product-caoba`, `placa-directa`, `cart` y, si la Tarea 0 confirma un producto con dos opciones para la Tarea 6, `TWO_OPT_PATH`) en los tres viewports (`360 800`, `390 844`, `1440 1000`), guardándolas en `artifacts/baseline/axe-<ruta>-<viewport>.json`:
+
+```bash
+BASE_ROUTES=(
+  "home:/"
+  "collections:/collections"
+  "collection-all:/collections/all"
+  "collection-arras:/collections/arras"
+  "product-caoba:/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins"
+  "placa-directa:/products/personalizacion-placa"
+  "cart:/cart"
+)
+# Si el Paso 3 identifica un producto con dos opciones para la Tarea 6, exportar TWO_OPT_PATH="/products/<handle>":
+if [[ -n "${TWO_OPT_PATH:-}" ]]; then
+  BASE_ROUTES+=("product-dos-opciones:${TWO_OPT_PATH}")
+fi
+
+for entry in "${BASE_ROUTES[@]}"; do
+  IFS=':' read -r ruta path <<< "$entry"
+  agent-browser --session tgw-base open "https://myglamwedding.com${path}"
+  for vp in "360 800" "390 844" "1440 1000"; do
+    IFS=' ' read -r w h <<< "$vp"
+    agent-browser --session tgw-base set viewport "$w" "$h"
+    agent-browser --session tgw-base a11y --json > "artifacts/baseline/axe-${ruta}-${w}.json"
+  done
+done
+```
+
+Las tareas 1 a 6 comparan los IDs de regla y los `target`/nodos afectados contra esos JSON y exigen **cero violaciones nuevas por regla+nodo**, nunca solo un conteo numérico total menor o igual:
 
 ```bash
 python3 - "$BASE_AXE_JSON" "$CANDIDATE_AXE_JSON" <<'PY'
@@ -691,11 +719,11 @@ Las acciones de carrito se ejecutan solo si WebMCP soporta las propiedades reque
 ```bash
 shopify theme check --path . --fail-level error
 # 1) Verificación de HTML crudo del servidor (sin ejecutar JavaScript) para variante agotada:
-curl -sS "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins?variant=<ID_CENTENARIO_AGOTADO>" | python3 - <<'PY'
+curl -sS "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins?variant=<ID_CENTENARIO_AGOTADO>" -o artifacts/task4-soldout.html && python3 - artifacts/task4-soldout.html <<'PY'
 import re
 import sys
 
-html = sys.stdin.read()
+html = open(sys.argv[1], encoding="utf-8").read()
 assert re.search(r'role=["\']status["\']', html) and "Esta opción está agotada" in html, (
     "falta mensaje de variante agotada o role=status en el HTML del servidor"
 )
@@ -837,10 +865,13 @@ Como carrito y subtotal ya están en MXN dentro de la condición, el total puede
 
 - [ ] **Step 6: Verificar página, drawer, moneda y vaciado**
 
+Antes de abrir `/cart`, poblar un carrito temporal en esta misma sesión `tgw-work` mediante WebMCP con una variante disponible (p. ej. Caoba — Virgen Busto) para que `/cart` y el drawer muestren el input de cantidad, su `label` y el desglose de envío MX/MXN:
+
 ```bash
 shopify theme check --path . --fail-level error
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+# Poblar carrito temporal mediante WebMCP en la sesión tgw-work con una variante disponible antes de abrir /cart
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/cart"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 360 800
@@ -852,7 +883,7 @@ agent-browser --session tgw-work a11y --json > artifacts/task5-cart-1440.json
 agent-browser --session tgw-work set offline on
 ```
 
-Con la red cortada (`set offline on`), cambiar una cantidad en el drawer y comprobar el mensaje de error; después `set offline off`.
+Con el carrito temporal aún poblado y la red cortada (`set offline on`), cambiar una cantidad en el drawer y comprobar el mensaje de error (`No pudimos actualizar tu carrito. Intenta de nuevo.`), cantidades conservadas y checkout bloqueado; después ejecutar `agent-browser --session tgw-work set offline off`. Al terminar, vaciar el carrito temporal mediante WebMCP en esa misma sesión, confirmar con `get_cart` que quedan `0` artículos y comprobar en `/cart` vacío que no aparece texto de envío ni `shipping-promise.liquid`.
 
 Expected: cero violaciones `label` ni IDs duplicados; MX/MXN muestra subtotal + envío + total estimado; el mercado no-MX seleccionado con el mecanismo nativo no muestra cifra inventada; un ajuste de envío vacío no imprime `$0` ni error Liquid; carrito vacío no muestra texto de envío (tampoco `shipping-promise.liquid`); quitar el estuche recalcula drawer y marca la placa huérfana, bloqueando checkout normal y acelerado; la placa vinculada conserva `_placa_pair_id`; con la red cortada el drawer muestra `No pudimos actualizar tu carrito`, conserva las cantidades y bloquea el checkout; el mismo mensaje aparece si el repintado de la sección falla; cero violaciones axe nuevas por regla+nodo a 360, 390 y 1440 px al comparar IDs de regla y targets/nodos contra `artifacts/baseline/axe-cart-<viewport>.json`; carrito vaciado mediante `get_cart`/WebMCP en la misma sesión y confirmado en 0.
 
