@@ -134,7 +134,7 @@ La memoria desaparece con TX2. No hay tabla, lock ni migración. Claim, TX3 y `r
 
 ### 2.3 Auditoría: `observed_at` de la hoja y de la consulta realmente usada
 
-**Dueño:** `app/lecturas_caso.py`. Se reemplaza `_observado_al` global por un mapa privado:
+**Dueño:** `app/lecturas_caso.py` (mapa y resolución del sello) y `app/cycle_recorrido.py` (`_SQL_DECISORAS` expone el `s.synced_at` propio de la hoja para la entrada estacional). Se reemplaza `_observado_al` global por un mapa privado:
 
 ```python
 def _observado_por_hoja(
@@ -156,9 +156,12 @@ Reglas:
 - Ignorar `None`, otras hojas, roll-ups y eventos de campaña. Sin sello métrico propio, `.get(hoja_id)` devuelve `None`.
 - `CasoHoja.observado_al` usa el mapa. `pendiente_bid` y `_sello_bitemporal` conservan `min(decided_at, observado)`.
 - Pausa, negative y harvest conservan sus sellos específicos.
-- Excepción sellada para el movimiento planeado `sale_temporada_baja`: cuando una hoja con `RestauracionPendiente` sale de la baja sin filas métricas propias en la ventana (puede estar inerte y `_procesa_decisora` la admite por `tiene_pendiente_t`; `decide` devuelve `Regresar` antes de consultar sus métricas si el presupuesto no está topado), el mapa no aporta sello y no se toma el máximo global. Su procedencia es la observación propia que sustenta la restauración: el último cambio de temporada confirmado de esa hoja que dejó la reducción vigente (`ReduccionVigente.ultimo_el`, el `confirmado_el` de `v_cambio_bid`, ya congelado en `CasoHoja.historia`). `LecturasPlataforma.caso` lo usa como `observado_al` solo si `evalua_temporada` devuelve `RestauracionPendiente` con presupuesto no topado y el mapa no tiene sello para la hoja; `pendiente_bid` lo clampa con `min(decided_at, observado)`. Si no hay reducción vigente, no se inventa sello y se conserva el `None` fail-closed.
+- Excepción sellada para todo movimiento estacional emitible sin filas métricas propias en la ventana (la hoja puede estar inerte y `_procesa_decisora` la admite por `tiene_pendiente_t`; `accion_rte_pendiente` o el regreso de `decide` lo calculan con el bid y el destino sin exigir métricas). El mapa no aporta sello y nunca se toma el máximo global. La fuente propia es una por movimiento:
+  - `EntradaPendiente` (`entra_temporada_baja`): `ad_entity_state.synced_at` de la propia hoja (`s.synced_at`), la observación de su `current_bid` y su `status` que sustenta la entrada; `_SQL_DECISORAS` la expone y `LecturasPlataforma.caso` la usa si el mapa no trae sello. Es NOT NULL en cuanto existe fila de estado con bid; si llegara `None`, no se inventa sello.
+  - `AjustePendiente` (`ajusta_temporada_baja`, tanto el recorte por `Mover` como el `Regresar` por reducción editada) y `RestauracionPendiente` (`sale_temporada_baja`, con presupuesto no topado): `ReduccionVigente.ultimo_el` de la propia hoja, el último cambio de temporada confirmado que dejó la reducción vigente (`confirmado_el` de `v_cambio_bid`, ya congelado en `CasoHoja.historia`). Ambos pendientes solo nacen cuando `reduccion` existe; si faltara, no se inventa sello y se conserva `None` fail-closed.
+  - `pendiente_bid` y `_sello_bitemporal` aplican `min(decided_at, observado)` a esa fuente propia. La procedencia nunca se toma de otra hoja ni de un roll-up.
 
-`decision.data_observed_at` es `NOT NULL` (`migrations/0001_initial.sql:855`). No se relaja ni se rellena con un máximo global. Las reglas actuales abstienen una hoja sin evidencia para bid; una esquina inesperada que intente insertar un bid sin sello aborta TX3 atómicamente. El movimiento planeado de temporada no es esa esquina: tiene su sello propio de la historia congelada y no arrastra las decisiones de las demás hojas.
+`decision.data_observed_at` es `NOT NULL` (`migrations/0001_initial.sql:855`). No se relaja ni se rellena con un máximo global. Las reglas actuales abstienen una hoja sin evidencia para bid; una esquina inesperada que intente insertar un bid sin sello aborta TX3 atómicamente. Los movimientos estacionales planeados no son esa esquina: tienen sello propio por la observación indicada y no arrastran las decisiones de las demás hojas.
 
 **Pruebas de aceptación:**
 
@@ -166,7 +169,7 @@ Reglas:
 - Una hoja sin sello propio queda `None` y `Mantener`, nunca toma el de su vecina.
 - Temporada con fila base más reciente que la cercana: solo se usa la cercana más precio; roll-ups intactos.
 - `corre_ciclo` persiste el sello correcto y conserva el clamp futuro.
-- `corre_ciclo` live con dos hojas: A inerte con `RestauracionPendiente` y sin filas propias en tramos ni precio, y B con métricas propias y una decisión válida. Ambas se persisten en la misma TX3 (`status='done'`): A emite `Regresar` de `sale_temporada_baja` con `data_observed_at = min(decided_at, ReduccionVigente.ultimo_el)` y B conserva su sello propio; A no toma el sello de B y nada revierte por `NOT NULL`. Replay de A reproduce `inputs.caso.observado_al` y el mismo veredicto.
+- `corre_ciclo` live en tres escenarios de temporada (uno por movimiento, porque la fase de la estación los separa): apertura de baja con hoja inerte en `EntradaPendiente`, cambio de reducción en baja con hoja inerte en `AjustePendiente`, y salida de baja con hoja inerte en `RestauracionPendiente`. En cada escenario la hoja estacional no tiene filas propias en tramos ni precio y comparte la TX3 con otra hoja B con métricas propias y una decisión válida (`status='done'`, ambas decisiones persistidas). La entrada emite `entra_temporada_baja` con `data_observed_at = min(decided_at, s.synced_at)`; ajuste emite `ajusta_temporada_baja` y restauración `sale_temporada_baja`, ambos con `data_observed_at = min(decided_at, ReduccionVigente.ultimo_el)`; B conserva su sello propio, la estacional no toma el de B y nada revierte por `NOT NULL`. Replay de cada hoja estacional reproduce `inputs.caso.observado_al` y el mismo veredicto.
 - Un intento inesperado de materializar bid sin sello falla TX3 completa, sin fallback.
 - `reproduce` histórico no consulta el mapa.
 
@@ -381,8 +384,8 @@ PRs 02–05 pueden prepararse en paralelo después de 00 (el PR 01 ya está en b
 | Episodio vencido, hoja/cola | Fuente reciente desconocida y sin ancla reciente | V2 conserva indeterminada con ancla/vencimiento originales; ninguna pausa nueva, PUT, cuota ni otro episodio; no es un timeout de corte | Regresión en `evalua`, ciclo y dos barridos de cola |
 | Lectura TX2, plataforma | Timeout/conexión/error SQL o vacío inesperado | TX2 revierte, ciclo failed, cero TX3/apply; reserva desaparece; nada se convierte en cero | Fallo inyectado en `lee_plataforma` |
 | Permisos DB, ciclo/barrido | SELECT/INSERT denegado | Propagar y detener; no consumir episodios ni marcar datos perdidos | Rol restringido; estado sin cambios |
-| Sellos, hoja/consulta | Otra hoja tiene sello mayor; hoja cercada sin fila cercana; hoja con `RestauracionPendiente` sin métricas propias | `None` o sello propio; nunca máximo global ni fila base excluida; la restauración planeada usa `ReduccionVigente.ultimo_el` y no revierte TX3 de otras hojas | Dos hojas y dos variantes de cerca; `corre_ciclo` con restauración inerte y otra hoja válida |
-| Sello faltante/futuro | Sin sello métrico propio u observación posterior | Sin fallback métrico; futuro se clampea; la restauración planeada usa su sello de historia; intento de bid sin sello aborta TX3 | `caso`, `pendiente_bid`, `corre_ciclo` |
+| Sellos, hoja/consulta | Otra hoja tiene sello mayor; hoja cercada sin fila cercana; hoja con pendiente estacional (`Entrada`, `Ajuste`, `Restauracion`) sin métricas propias | `None` o sello propio; nunca máximo global ni fila base excluida; entrada usa `ad_entity_state.synced_at` y ajuste/restauración `ReduccionVigente.ultimo_el`; no revierte TX3 de otras hojas | Dos hojas y dos variantes de cerca; `corre_ciclo` con entrada, ajuste y restauración inertes junto a otra hoja válida |
+| Sello faltante/futuro | Sin sello métrico propio u observación posterior | Sin fallback métrico; futuro se clampea; los movimientos estacionales planeados usan su sello propio; intento de bid sin sello aborta TX3 | `caso`, `pendiente_bid`, `corre_ciclo` |
 | Reserva harvest, TX2/campaña/texto | Dos grupos califican al mismo destino | Primero por `ag.id`; segundo skip; negative no bloquea; destino distinto no colisiona | `corre_ciclo` con dos grupos |
 | Claim, plataforma | Dos procesos deciden | Un solo origen; el otro ocupado; no otro lock | Dos threads/orígenes |
 | TX3, origen | Error insert, lock, claim perdido o restart antes de commit | Rollback atómico de decisiones, targets, reactivaciones y episodios; no apply; siguiente origen reconstruye | Fallo inyectado y `atender_plataforma` |
