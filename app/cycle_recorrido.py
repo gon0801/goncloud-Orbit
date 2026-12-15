@@ -33,6 +33,7 @@ from app.cycle_grupos import (
     MOTIVO_POLITICA_APAGADA,
     MOTIVO_SIN_TARGET,
     MOTIVO_VETO_PENDIENTE,
+    ReservasHarvest,
     _Contadores,
     _gates_entidad,
     _procesa_grupo,
@@ -613,6 +614,7 @@ def _recorre_plataforma(
     cycle_id: int,
     decisor=decide,
 ) -> _TargetCiclo:
+    reservas_harvest = ReservasHarvest()
     setting_target = g.target_desde_settings(settings, platform)
     target_ciclo = _resuelve_target_ciclo(
         conn,
@@ -795,6 +797,7 @@ def _recorre_plataforma(
             fila=fila,
             keywords_propias=keywords_propias,
             tiene_grupos_fabrica=tiene_grupos_fabrica,
+            reservas_harvest=reservas_harvest,
             **comunes,
         )
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":

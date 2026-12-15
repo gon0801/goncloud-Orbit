@@ -83,6 +83,44 @@ SELECT notes
 """
 
 
+@dataclass(frozen=True, order=True)
+class ClaveHarvest:
+    """Identidad de una reserva de harvest dentro de TX2: campana destino y
+    texto normalizado (strip + casefold, la misma normalizacion de hygiene)."""
+
+    campaign_destino: str
+    texto_normalizado: str
+
+
+class ReservasHarvest:
+    """Reserva EN MEMORIA de TX2 para serializar harvest del mismo texto hacia
+    la misma campana destino entre ad groups. La memoria vive solo lo que dura
+    TX2: no hay tabla, lock ni migracion. `decide_hygiene` sigue puro: el
+    orquestador le pasa la union de keywords existentes y estas reservas.
+
+    `reserva` es postcondicion: si la clave ya existia falla ruidosamente,
+    porque la union previa debio hacer que `decide_hygiene` devolviera
+    `harvest_duplicado` en lugar de un segundo harvest."""
+
+    def __init__(self) -> None:
+        self._claves: set[ClaveHarvest] = set()
+
+    def textos(self, campaign_destino: str) -> frozenset[str]:
+        return frozenset(
+            clave.texto_normalizado
+            for clave in self._claves
+            if clave.campaign_destino == campaign_destino
+        )
+
+    def reserva(self, clave: ClaveHarvest) -> None:
+        if clave in self._claves:
+            raise ValueError(
+                "harvest duplicado en la reserva TX2: "
+                f"{clave.campaign_destino!r}/{clave.texto_normalizado!r}"
+            )
+        self._claves.add(clave)
+
+
 @dataclass
 class _Contadores:
     """Contadores mutables llenados durante TX2 (parcial honesto si falla el ciclo)."""
@@ -338,8 +376,10 @@ def _procesa_grupo(
     snapshot_margen: dict,
     familias_ciclo: _FamiliasCiclo,
     tiene_grupos_fabrica: bool = True,
+    reservas_harvest: ReservasHarvest | None = None,
 ) -> None:
     grupo_id, campaign_id, status, status_campana, grupo_external = fila
+    reservas = reservas_harvest if reservas_harvest is not None else ReservasHarvest()
     plat_t = contadores.temporada_plat
     en_live = plat_t is not None and plat_t.en_vivo
     cerca_plat = plat_t.estado.cerca_plataforma if en_live else None
@@ -391,6 +431,8 @@ def _procesa_grupo(
         else None
     )
     config_harvest, keywords, motivo_salto = _config_harvest_de(conn, goal, platform, destino)
+    if config_harvest is not None and config_harvest.campaign_id:
+        keywords = keywords | reservas.textos(config_harvest.campaign_id)
     _registra_destino(
         conn,
         platform,
@@ -417,6 +459,14 @@ def _procesa_grupo(
                 motivo = motivo_salto
             contadores.skips_termino[motivo] += 1
             continue
+        if resultado.kind == "harvest":
+            assert config_harvest is not None and config_harvest.campaign_id is not None
+            reservas.reserva(
+                ClaveHarvest(
+                    campaign_destino=config_harvest.campaign_id,
+                    texto_normalizado=hygiene.normaliza_texto(resultado.search_term),
+                )
+            )
         pendientes.append(
             _pendiente_termino(
                 grupo_id,
