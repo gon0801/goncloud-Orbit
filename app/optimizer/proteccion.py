@@ -53,14 +53,15 @@ def version_desde_settings(settings: Mapping) -> VersionProteccion | None:
     """Unico lector de la seleccion de politica de proteccion (fail-closed).
 
     Ausente -> None: apagada, semantica historica. v1 y v2 devuelven su
-    literal. Cualquier otro valor levanta ValueError antes de decidir o
-    aplicar (config corrupta, ciclo failed), como el resto de settings del
-    motor. Apagar la regla no borra episodios ni reescribe decisiones: los
-    historiales de cada version se conservan separados.
+    literal. Cualquier otro valor, incluido un null explicito, levanta
+    ValueError antes de decidir o aplicar (config corrupta, ciclo failed),
+    como el resto de settings del motor. Apagar la regla no borra episodios
+    ni reescribe decisiones: los historiales de cada version se conservan
+    separados.
     """
-    valor = settings.get(CLAVE_ACTIVA)
-    if valor is None:
+    if CLAVE_ACTIVA not in settings:
         return None
+    valor = settings[CLAVE_ACTIVA]
     if valor == VERSION_PROTECCION_VENTA:
         return VERSION_PROTECCION_VENTA
     if valor == VERSION_PROTECCION_VENTA_V2:

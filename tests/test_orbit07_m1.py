@@ -893,6 +893,8 @@ def test_version_desde_settings_ausente_v1_v2_invalido():
     assert subproteccion.version_desde_settings({CLAVE_PROTECCION: V2}) == V2
     with pytest.raises(ValueError, match=CLAVE_PROTECCION):
         subproteccion.version_desde_settings({CLAVE_PROTECCION: "otra"})
+    with pytest.raises(ValueError, match=CLAVE_PROTECCION):
+        subproteccion.version_desde_settings({CLAVE_PROTECCION: None})
     assert not hasattr(subproteccion, "activa_desde_settings")
 
 
