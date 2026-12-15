@@ -16,6 +16,7 @@ import contextlib
 import datetime as dt
 import os
 import socket
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -346,6 +347,52 @@ def test_recorte_con_ventas_conservadas_y_economia_mejor_repite(monkeypatch):
     pendientes, _ = _corre_decisora(monkeypatch, caso)
     assert [(p.kind, p.new_value) for p in pendientes] == [("bid", Decimal("0.748"))]
     assert pendientes[0].inputs["motivo"] == "gasto_sin_venta"
+
+
+def test_recorte_con_economia_mejor_repite_con_razon_trafico_desconocida(monkeypatch):
+    """R16b conserva precedencia en revision 2: el episodio que permite repetir
+    deja pasar el recorte aunque razon_trafico sea None."""
+    efecto = replace(_efecto_corte(), impresiones_pre7=0)
+    assert efecto.razon_trafico() is None
+    caso = replace(
+        _caso(
+            propia=_propia_sin_pedidos(),
+            bid="0.85",
+            cambios=(_cambio_pasado(),),
+            efecto=efecto,
+            episodio=_episodio(pre_gasto="200", post_gasto="150"),
+        ),
+        revision=2,
+    )
+    pendientes, _ = _corre_decisora(monkeypatch, caso)
+    assert [(p.kind, p.new_value) for p in pendientes] == [("bid", Decimal("0.75"))]
+    assert pendientes[0].inputs["motivo"] == "gasto_sin_venta"
+
+
+def test_frena_conserva_su_motivo_con_razon_trafico_desconocida(monkeypatch):
+    """El veredicto frena de R16b conserva su motivo en revision 2 aunque
+    razon_trafico sea None."""
+    efecto = replace(_efecto_subida(), impresiones_pre7=0)
+    assert efecto.razon_trafico() is None
+    caso = replace(
+        _caso(
+            propia=_propia_vendedora(),
+            bid="0.70",
+            cambios=(_cambio_pasado(antes="0.50", despues="0.70"),),
+            efecto=efecto,
+            episodio=_episodio(
+                pre_gasto="40",
+                pre_venta="200",
+                post_gasto="60",
+                post_venta="210",
+                margen=None,
+            ),
+        ),
+        revision=2,
+    )
+    pendientes, contadores = _corre_decisora(monkeypatch, caso)
+    assert pendientes == []
+    assert contadores.skips_entidad == {MOTIVO_SUBIDA_SIN_ECONOMIA: 1}
 
 
 def test_recorte_sin_ventas_conservadas_deja_decidir_a_r16(monkeypatch):

@@ -18,6 +18,7 @@ from test_lecturas_caso import (
     _D,
     _DECIDIDO,
     FALTA_PG,
+    _arma,
     _bid,
     _ciclo,
     _config,
@@ -45,6 +46,8 @@ from app.ads.write import _bid_payload
 from app.lecturas_caso import lee_plataforma
 from app.optimizer import windows
 from app.optimizer.caso import (
+    POLITICA_BID,
+    REVISION_POLITICA,
     BidVigente,
     CasoHoja,
     InsumosPausa,
@@ -604,6 +607,112 @@ def test_r16_subida_sin_trafico():
         ),
     )
     assert decide(caso) == Mantener("subida_sin_trafico")
+
+
+# ---------------------------------------------------------------------------
+# R16/R18 revision 2: razon de trafico desconocida no autoriza repetir
+# ---------------------------------------------------------------------------
+
+
+def _caso_r16_razon_desconocida(direccion, *, revision, pre_impr, dias_trafico):
+    if direccion == "recorte":
+        return fabrica_caso(
+            propia=nivel(tramo(gasto="800")),
+            trayectoria=trayectoria(
+                [cambio(dt.date(2026, 9, 29), "12.00", "10.00", "motor")],
+                efecto(
+                    dias_post=10,
+                    pre_impr=pre_impr,
+                    post_impr=500,
+                    dias_trafico=dias_trafico,
+                    clics_post=25,
+                    vendia=True,
+                ),
+            ),
+            revision=revision,
+        )
+    propia = nivel(tramo(clics=50, pedidos=5, venta="5000", gasto="200", impresiones=2000))
+    return fabrica_caso(
+        propia=propia,
+        grupo=propia,
+        cuenta=_cuenta_llena(),
+        precio=PrecioVentana(Decimal("100"), 50),
+        trayectoria=trayectoria(
+            [cambio(dt.date(2026, 9, 29), "8.00", "10.00", "motor")],
+            efecto(
+                dias_post=10,
+                pre_impr=pre_impr,
+                post_impr=7350,
+                dias_trafico=dias_trafico,
+                clics_post=25,
+                vendia=True,
+            ),
+        ),
+        revision=revision,
+    )
+
+
+@pytest.mark.parametrize("direccion", ["recorte", "subida"])
+@pytest.mark.parametrize(("pre_impr", "dias_trafico"), [(0, 7), (5000, 0)])
+def test_r16_revision_2_razon_trafico_desconocida_no_repite(direccion, pre_impr, dias_trafico):
+    """Caso reproducido de -25 % con revision=2: direccion repetida, clics
+    suficientes e impresiones_pre7=0 (o sin dias post) dejan razon None.
+    Antes repetia Mover; revision 2 frena con dato_faltante."""
+    caso = _caso_r16_razon_desconocida(
+        direccion, revision=2, pre_impr=pre_impr, dias_trafico=dias_trafico
+    )
+    assert decide(caso) == Mantener("dato_faltante")
+
+
+@pytest.mark.parametrize("revision", [0, 1])
+@pytest.mark.parametrize("direccion", ["recorte", "subida"])
+@pytest.mark.parametrize(("pre_impr", "dias_trafico"), [(0, 7), (5000, 0)])
+def test_r16_revisiones_0_1_conservan_el_mover_historico(
+    revision, direccion, pre_impr, dias_trafico
+):
+    """Las revisiones 0 y 1 conservan el fall-through historico: con razon
+    desconocida no aplican umbrales y el movimiento sale."""
+    caso = _caso_r16_razon_desconocida(
+        direccion, revision=revision, pre_impr=pre_impr, dias_trafico=dias_trafico
+    )
+    veredicto = decide(caso)
+    assert isinstance(veredicto, Mover), veredicto
+    esperado = Decimal("-0.25") if direccion == "recorte" else Decimal("0.15")
+    assert veredicto.factor == esperado
+
+
+def test_reproduce_revision_2_conserva_la_forma_congelada():
+    """reproduce conserva (kind, new_value, currency) en revisiones 0/1 y
+    devuelve Mantener en revision 2 con la misma razon desconocida."""
+    esperado = {
+        0: ("bid", Decimal("7.5000"), "MXN"),
+        1: ("bid", Decimal("7.50"), "MXN"),
+        2: (None, None, None),
+    }
+    for revision, salida in esperado.items():
+        caso = _caso_r16_razon_desconocida("recorte", revision=revision, pre_impr=0, dias_trafico=7)
+        inputs = {"politica": POLITICA_BID, "caso": caso.como_json()}
+        assert reproduce(inputs) == salida
+
+
+@FALTA_PG
+def test_lee_plataforma_caso_nace_con_revision_2_y_redecide_igual():
+    """El caso real de lee_plataforma nace con REVISION_POLITICA=2, sobrevive
+    el roundtrip de freeze y redecide el mismo veredicto."""
+    with _db_lecturas() as conn:
+        ingest = _ingest(conn)
+        _, g, h = _triple(conn, tag="rev2", bid=Decimal("6"))
+        _, _, rell = _triple(conn, tag="rell", campana="PAUSED")
+        _relleno(
+            conn, ingest, rell, _D - dt.timedelta(days=180), _D - dt.timedelta(days=1), _DECIDIDO
+        )
+        lecturas = lee_plataforma(conn, "amazon_mx", _DECIDIDO, economia=_economia())
+        caso = _arma(lecturas, conn, h, g)
+        assert REVISION_POLITICA == 2
+        assert caso.revision == 2
+        congelado = CasoHoja.desde_json(caso.como_json())
+        assert congelado == caso
+        assert decide(congelado) == decide(caso)
 
 
 def test_r17_no_baja_del_piso_aprendido():

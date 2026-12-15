@@ -28,7 +28,9 @@ Moneda = Literal["MXN", "USD"]
 POLITICA_BID = "niveles_v3"  # se congela en inputs.politica; el replay despacha por esta clave
 # ARREGLOS 02 B: revision 1 = el motor decide bids en centavos. Ausente en las
 # decisiones viejas: su replay conserva la semantica de su era (4 decimales).
-REVISION_POLITICA = 1
+# ADS MOTOR FIXES 01 (R16/R18): revision 2 = razon de trafico desconocida no
+# autoriza repetir un movimiento; 0/1 conservan el fall-through historico.
+REVISION_POLITICA = 2
 ESQUEMA_PESOS = "dos_tramos_v1"  # reciente D-50..D-10 peso 1; antiguo D-90..D-51 peso 1/2 (A5)
 PESO_ANTIGUO = Decimal("0.5")
 DIAS_MADUREZ = 10  # misma regla 6 que cortes (windows.DIAS_MADUREZ_CORTES): un numero, una fuente
