@@ -100,11 +100,10 @@ No se sustituyen las familias tipográficas ni la paleta actual.
 Cambios limitados; no se rediseña el hero.
 
 1. `Ver catálogo` usa la ruta real de todos los productos.
-2. Las tarjetas son bloques con colección elegible desde el editor. Arras usa Arras Matrimoniales, confirmada en la Tarea 0. Lazos y Cojines son colecciones futuras, confirmado por David el 2026-12-08: una tarjeta sin colección o con colección vacía no se muestra y la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve Arras; las otras se activan al crear sus colecciones, sin tocar código.
-3. Una tarjeta cuya colección esté vacía deja de funcionar como enlace y muestra `Próximamente` sin simular que existe catálogo.
-4. Se conserva el encuadre asimétrico y el mensaje principal.
-5. La franja de envío distingue preparación y transporte con el mismo texto fuente usado en producto y carrito.
-6. El bloque editorial para padrinos se convierte en una guía de elección visible, sin añadir un cuestionario nuevo en esta fase.
+2. Las tarjetas son bloques con colección elegible desde el editor. Arras usa Arras Matrimoniales, confirmada en la Tarea 0. Lazos y Cojines son colecciones futuras, confirmado por David el 2026-12-08: una tarjeta sin colección asignada o con colección vacía no se renderiza (ni hueco, ni enlace, ni `Próximamente`) y la retícula se acomoda a 1, 2 o 3 tarjetas. Al publicar solo se ve Arras; las otras se activan al crear sus colecciones, sin tocar código.
+3. Se conserva el encuadre asimétrico y el mensaje principal.
+4. La franja de envío distingue preparación y transporte con el mismo texto fuente usado en producto y carrito.
+5. El bloque editorial para padrinos se convierte en una guía de elección visible, sin añadir un cuestionario nuevo en esta fase.
 
 ### Índice de colecciones
 

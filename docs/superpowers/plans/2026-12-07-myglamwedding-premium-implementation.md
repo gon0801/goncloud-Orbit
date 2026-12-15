@@ -15,9 +15,9 @@
 - No usar `shopify theme push --live`, `--allow-live` ni `--publish` durante las tareas de construcción.
 - No modificar productos, handles, precios, variantes, inventario, mercados, perfiles de envío, checkout ni apps.
 - No eliminar el tema activo, la copia de reversa ni temas de prueba sin autorización expresa.
-- Toda escritura remota usa `tools/push-preview.sh`, que valida ID no vacío, rol `unpublished`, estructura local y `--path . --nodelete`. Mientras `theme dev` hace hot reload, no ejecutar pushes manuales; el push final ocurre solo después de detenerlo.
+- Toda escritura remota usa `tools/push-preview.sh`, que valida ID no vacío, rol `unpublished`, estructura local y `--path . --nodelete`. La única excepción previa es el `shopify theme push --unpublished` de la Tarea 0, Paso 5, que crea inicialmente el tema de trabajo antes de que existan `WORK_THEME_ID` y `tools/push-preview.sh`. Mientras `theme dev` hace hot reload, no ejecutar pushes manuales; el push final ocurre solo después de detenerlo.
 - No migrar plantillas entre `.liquid` y `.json`: conservar el formato exportado. Crear una plantilla nueva solo si no existe equivalente y sin borrar la anterior.
-- Las pruebas automatizadas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` mientras `tools/push-preview.sh --dev` está corriendo con `--nodelete`, y comprueban `window.Shopify?.theme?.id === Number(WORK_THEME_ID)` en cada página. `WORK_SHARE_URL` se reserva para la revisión de David; nunca se mezclan orígenes ni se navega al dominio vivo antes de publicación.
+- La lectura de línea base de solo lectura en `https://myglamwedding.com` de la Tarea 0, Paso 4 es la única excepción previa a crear el tema de trabajo. A partir de la Tarea 0, Paso 7, todas las pruebas automatizadas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` mientras `tools/push-preview.sh --dev` está corriendo con `--nodelete`, y comprueban `window.Shopify?.theme?.id === Number(WORK_THEME_ID)` en cada página. `WORK_SHARE_URL` se reserva para la revisión de David; nunca se mezclan orígenes ni se vuelve a navegar al dominio vivo antes de publicación.
 - La publicación y la reversa son acciones separadas, aprobadas por David y ejecutadas por el coordinador.
 - Mantener Cormorant Garamond, DM Sans y la paleta verificada en la especificación.
 - Controles principales de al menos 44 × 44 px; solo el CTA de compra (`.cta-buy`) de 48 px; cuerpo de 16 px; botones de 13–14 px.
@@ -51,7 +51,7 @@ Los nombres de secciones y assets siguientes están confirmados por los IDs y UR
 - `sections/cart-drawer.liquid`: consistencia con el carrito lateral confirmado públicamente.
 - `sections/strip.liquid` y `sections/dual.liquid`: franja de envío y guía para padrinos, confirmados por `__strip` y `__dual`.
 - Sección principal y snippet predictivo de búsqueda encontrados en la exportación: exclusión de `addon-placa`.
-- `tools/push-preview.sh`: única entrada de escritura al tema no publicado.
+- `tools/push-preview.sh`: única entrada de escritura al tema no publicado tras su creación inicial en la Tarea 0, Paso 5.
 - `snippets/product-card.liquid` o el snippet de tarjeta encontrado en la exportación: título, imagen y precio de producto.
 - `snippets/shipping-promise.liquid`: única salida de preparación, transporte y devoluciones.
 - `assets/theme.css`: tokens y sistema visual.
@@ -88,16 +88,16 @@ Si la exportación usa otros nombres, la Tarea 0 actualiza este mapa con la ruta
 - Test: evidencia local no versionada bajo `artifacts/baseline/`.
 
 **Interfaces:**
-- Produces: `STORE=myglamwedding.com`, `BASE_THEME_ID`, `BASE_COMMIT`, `WORK_THEME_ID`, `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` y `WORK_SHARE_URL` para David, guardados localmente; nunca en el repo. `BASE_COMMIT` es el hash del commit importado.
-- Produces: commit `chore: importa tema activo sin cambios` como base de todos los diffs y `tools/push-preview.sh` como única entrada de pushes posteriores.
+- Produces: `STORE=0uv3ny-cr.myshopify.com` (dominio permanente requerido por Shopify CLI 4.7.0; el dominio público sigue siendo `myglamwedding.com`), `BASE_THEME_ID`, `BASE_COMMIT`, `WORK_THEME_ID`, `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292` y `WORK_SHARE_URL` para David, guardados localmente; nunca en el repo. `BASE_COMMIT` es el hash del commit importado.
+- Produces: commit `chore: importa tema activo sin cambios` como base de todos los diffs y `tools/push-preview.sh` como única entrada de pushes posteriores a la creación inicial del tema.
 - Los documentos y sus revisiones viven en `goncloud-Orbit`; el tema y sus commits viven en `myglamwedding-theme`. Si el tema no tiene remoto, la entrega usa diff local y preview, sin inventar un PR remoto.
 
 - [ ] **Step 1: Autenticar Shopify CLI y comprobar acceso y cupo**
 
-El coordinador ejecuta `shopify auth login`, completa el acceso en el navegador con la cuenta autorizada y luego:
+El coordinador ejecuta `shopify auth login`, completa el acceso en el navegador con la cuenta autorizada y luego (usando el dominio permanente `0uv3ny-cr.myshopify.com`, ya que Shopify CLI 4.7.0 rechaza el dominio público `myglamwedding.com`):
 
 ```bash
-shopify theme list --store=myglamwedding.com --json
+shopify theme list --store=0uv3ny-cr.myshopify.com --json
 ```
 
 Expected: lista de temas con el activo y su ID, y cupo disponible conforme al límite vigente de Shopify. Si no hay cupo, detener sin borrar temas. Actualmente el CLI está instalado pero no autenticado; si el acceso es insuficiente, detener y solicitar permisos de tema, nunca una contraseña por chat.
@@ -115,7 +115,7 @@ Después:
 
 ```bash
 mkdir -p artifacts/baseline
-shopify theme pull --store=myglamwedding.com --live --path .
+shopify theme pull --store=0uv3ny-cr.myshopify.com --live --path .
 test -f layout/theme.liquid && test -f assets/theme.css && test -f assets/theme.js
 shopify theme check --path . --output text
 git add .gitignore layout assets config locales sections snippets templates
@@ -146,25 +146,48 @@ Si una ruta difiere del mapa, actualizar solo ese mapa y commitear `docs: confir
 
 - [ ] **Step 4: Reproducir los fallos de partida**
 
-Con `agent-browser` en el tema activo, a 390 × 844:
+Única lectura de solo lectura sobre el dominio público `https://myglamwedding.com` previa a crear el tema de trabajo (a partir del Paso 7 todas las pruebas usan exclusivamente `WORK_PREVIEW_ORIGIN=http://127.0.0.1:9292`). Con `agent-browser` en el tema activo, a 390 × 844:
 
 ```bash
 agent-browser --session tgw-base open https://myglamwedding.com/collections
 agent-browser --session tgw-base snapshot -c
-agent-browser --session tgw-base a11y --json
+agent-browser --session tgw-base a11y --json > artifacts/baseline/axe-collections-390.json
 agent-browser --session tgw-base open https://myglamwedding.com/
 agent-browser --session tgw-base eval 'JSON.stringify([...document.querySelectorAll("a")].filter(a=>["VER CATÁLOGO","Arras","Lazos","Cojines"].includes(a.innerText.trim())).map(a=>({text:a.innerText.trim(),href:a.getAttribute("href")})))'
 ```
 
-Guardar el número de violaciones axe de la línea base por viewport en `artifacts/baseline/axe-360.txt`, `axe-390.txt` y `axe-1440.txt` (`agent-browser set viewport 360 800`, `390 844`, `1440 1000`, luego `a11y --json` y contar violaciones); las tareas 2 a 6 comparan contra esos números.
+Guardar la salida completa de `a11y --json` de la línea base por ruta y viewport (`360 800`, `390 844`, `1440 1000`) en `artifacts/baseline/axe-<ruta>-<viewport>.json` (p. ej. `axe-home-390.json`, `axe-collections-390.json`, `axe-collection-all-390.json`, `axe-product-caoba-390.json`, `axe-cart-390.json`, y el equivalente para `360` y `1440`). Las tareas 1 a 6 comparan los IDs de regla y los `target`/nodos afectados contra esos JSON y exigen **cero violaciones nuevas por regla+nodo**, nunca solo un conteo numérico total menor o igual:
+
+```bash
+python3 - "$BASE_AXE_JSON" "$CANDIDATE_AXE_JSON" <<'PY'
+import json
+import sys
+
+def violation_pairs(path):
+    data = json.load(open(path, encoding="utf-8"))
+    violations = data["violations"] if "violations" in data else data["data"]["violations"]
+    return {
+        (v["id"], tuple(n.get("target", [])))
+        for v in violations
+        for n in v.get("nodes", [])
+    }
+
+new_issues = sorted(violation_pairs(sys.argv[2]) - violation_pairs(sys.argv[1]))
+if new_issues:
+    raise SystemExit(f"Violaciones axe nuevas por regla+nodo: {new_issues}")
+print("OK: 0 violaciones axe nuevas por regla+nodo")
+PY
+```
 
 Expected antes: `Product Collections`, falta de H1 y los cuatro enlaces en `/collections`. En Caoba, Centenario tiene `disabled=false`; la placa directa tiene `/cart/add`; el carrito tiene cantidad sin label. Guardar capturas de portada, catálogo, producto y carrito a 390 y 1440 px.
 
 - [ ] **Step 5: Crear una sola vez el tema remoto no publicado**
 
+Única excepción de escritura remota directa (`shopify theme push --unpublished`) previa a que existan `WORK_THEME_ID` y `tools/push-preview.sh` para crear inicialmente el tema de trabajo:
+
 ```bash
-shopify theme push --store=myglamwedding.com --unpublished --theme "TGW Premium 2026-12" --path . --nodelete --json
-shopify theme list --store=myglamwedding.com --json
+shopify theme push --store=0uv3ny-cr.myshopify.com --unpublished --theme "TGW Premium 2026-12" --path . --nodelete --json
+shopify theme list --store=0uv3ny-cr.myshopify.com --json
 ```
 
 Expected: nuevo tema `unpublished`; guardar su ID fuera del repo. Tras timeout, no repetir a ciegas: consultar `theme list`, identificar el tema por nombre y rol, y comparar su contenido con una descarga temporal en `artifacts/recovered/`. Reutilizarlo solo si coincide; si hay ambigüedad, detener. No se pasa `--live`, `--allow-live` o `--publish`.
@@ -185,7 +208,7 @@ import sys
 
 theme_id = int(sys.argv[1])
 raw = subprocess.check_output([
-    "shopify", "theme", "list", "--store=myglamwedding.com", "--json"
+    "shopify", "theme", "list", "--store=0uv3ny-cr.myshopify.com", "--json"
 ], text=True)
 data = json.loads(raw)
 themes = data if isinstance(data, list) else data.get("themes", [])
@@ -194,9 +217,9 @@ if theme is None or theme.get("role") != "unpublished":
     raise SystemExit("Destino ausente o no unpublished; push abortado")
 PY
 if [[ "${1:-}" == "--dev" ]]; then
-  exec shopify theme dev --store=myglamwedding.com --theme "$WORK_THEME_ID" --path . --nodelete --live-reload hot-reload --port 9292
+  exec shopify theme dev --store=0uv3ny-cr.myshopify.com --theme "$WORK_THEME_ID" --path . --nodelete --live-reload hot-reload --port 9292
 fi
-shopify theme push --store=myglamwedding.com --theme "$WORK_THEME_ID" --path . --nodelete --json
+shopify theme push --store=0uv3ny-cr.myshopify.com --theme "$WORK_THEME_ID" --path . --nodelete --json
 ```
 
 Dar permiso de ejecución con `chmod +x tools/push-preview.sh`. Todos los pasos posteriores llaman a este script, nunca a un push/dev manual con otro destino. Commitear el script con `git add tools/push-preview.sh && git commit -m "chore: agrega entrada segura de preview"` para dejar el árbol limpio.
@@ -228,7 +251,7 @@ Expected: `true`. Si pide login, devuelve otro ID o no existe `Shopify.theme`, d
 
 **Interfaces:**
 - Produces: ajustes `shipping_preparation`, `shipping_mx_amount` y `returns_summary`.
-- Produces: snippet `shipping-promise.liquid` usado por portada, producto y carrito.
+- Produces: snippet `shipping-promise.liquid` usado por portada, producto y carrito (en `sections/main-cart.liquid` y `sections/cart-drawer.liquid` únicamente dentro de `{% if cart.item_count > 0 %}`).
 - Produces: snippet `breadcrumbs.liquid` con `nav aria-label="Migas de pan"`, usado por colección y producto.
 - Produces: clases `.button`, `.eyebrow`, `.section-heading` solamente si ya existen equivalentes; no crear una segunda convención paralela.
 
@@ -277,7 +300,7 @@ Crear `snippets/shipping-promise.liquid`:
 {% endif %}
 ```
 
-El importe se imprime literalmente en MXN, nunca con el filtro `money` dependiente de la moneda activa. La Tarea 0 valida cuál de las dos URLs de devolución existe; si ninguna existe, se detiene sin publicar un enlace roto.
+El importe se imprime literalmente en MXN, nunca con el filtro `money` dependiente de la moneda activa. La Tarea 0 valida cuál de las dos URLs de devolución existe; si ninguna existe, se detiene sin publicar un enlace roto. En el carrito (`sections/main-cart.liquid` y `sections/cart-drawer.liquid`), `snippets/shipping-promise.liquid` se renderiza únicamente dentro de `{% if cart.item_count > 0 %}` para respetar la aceptación de que el carrito vacío no muestra texto de envío.
 
 No cambiar perfiles reales de envío; este snippet presenta la política vigente y el checkout conserva su cálculo.
 
@@ -321,7 +344,7 @@ Definir `--error: #A43B35` solo si el tema no tiene un token de error existente.
 En `assets/theme.css`, sin cambiar familias:
 
 ```css
-.hero h1 { font-size: 44px; }              /* móvil; escritorio conserva su escala actual */
+@media (max-width: 989px) { .hero h1 { font-size: 44px; } } /* móvil; escritorio conserva su escala actual */
 .template-title { font-size: clamp(40px, 11vw, 48px); }
 @media (min-width: 990px) { .template-title { font-size: clamp(48px, 5vw, 64px); } }
 h2, .section-heading { font-size: clamp(30px, 4vw, 36px); }
@@ -354,7 +377,6 @@ Crear `snippets/breadcrumbs.liquid` para sustituir el `div.crumb` actual en las 
 ```liquid
 <nav class="crumb" aria-label="Migas de pan">
   <a href="{{ routes.root_url }}">Inicio</a>
-  <span aria-hidden="true">›</span>
   {% if current_collection != blank and current_collection.url != blank %}
     <span aria-hidden="true">›</span>
     <a href="{{ current_collection.url }}">{{ current_collection.title }}</a>
@@ -371,15 +393,19 @@ shopify theme check --path . --fail-level error
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 390 844
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task1-home-390.json
+agent-browser --session tgw-work eval 'JSON.stringify({vp:document.querySelector("meta[name=viewport]")?.content,buttons:[...document.querySelectorAll(".button, .cta")].map(el=>({text:el.innerText.trim(),minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}))})'
 agent-browser --session tgw-work set viewport 360 800
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task1-home-360.json
 agent-browser --session tgw-work set viewport 1440 1000
-agent-browser --session tgw-work a11y --json
-agent-browser --session tgw-work eval 'JSON.stringify({vp:document.querySelector("meta[name=viewport]")?.content,buy:getComputedStyle(document.querySelector(".cta-buy")||document.body).minHeight})'
+agent-browser --session tgw-work a11y --json > artifacts/task1-home-1440.json
+agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins"
+agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work set viewport 390 844
+agent-browser --session tgw-work eval '(() => { const el = document.querySelector(".cta-buy"); if (!el) throw new Error(".cta-buy ausente"); return JSON.stringify({minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}); })()'
 ```
 
-Expected: footer sin enlaces duplicados, `.cta-buy` de 48 px y los demás botones de al menos 44 px, foco visible y el gris `#626262` aplicado. La etiqueta `viewport` no contiene `user-scalable=no` ni `maximum-scale` menor que 5 (zoom permitido). El número de errores axe a 360, 390 y 1440 px es igual o menor que el guardado en `artifacts/baseline/axe-<viewport>.txt` en la Tarea 0.
+Expected: footer sin enlaces duplicados; en `/` los botones `.button`/`.cta` miden al menos 44 px y en la ficha Caoba `.cta-buy` existe (sin fallback a `document.body`) y mide al menos 48 px; foco visible y gris `#626262` aplicado. La etiqueta `viewport` no contiene `user-scalable=no` ni `maximum-scale` menor que 5 (zoom permitido). Al comparar los IDs de regla y targets/nodos de `a11y --json` a 360, 390 y 1440 px contra `artifacts/baseline/axe-home-<viewport>.json` (con el comparador de la Tarea 0, Paso 4), hay cero violaciones nuevas por regla+nodo.
 
 - [ ] **Step 6: Commit**
 
@@ -404,7 +430,7 @@ git commit -m "feat: unifica tokens y contenido comercial"
 
 **Interfaces:**
 - Consumes: tokens de la Tarea 1.
-- Produces: tarjetas de colección con estados `with_products` y `empty`; colecciones vacías no generan enlace.
+- Produces: tarjetas de portada que solo se renderizan cuando la colección asignada existe y tiene productos (`products_count > 0`); las tarjetas sin colección asignada o con colección vacía se omiten. En `/collections`, las colecciones vacías como Accesorios muestran `Próximamente` sin enlace.
 
 - [ ] **Step 1: Mantener la regresión visible antes de editar**
 
@@ -422,19 +448,14 @@ Patrón Liquid para cada tarjeta:
   <a class="category-card" href="{{ selected_collection.url }}">
     <span>{{ block.settings.title }}</span>
   </a>
-{% else %}
-  <div class="category-card category-card--empty">
-    <span>{{ block.settings.title }}</span>
-    <small>Próximamente</small>
-  </div>
 {% endif %}
 ```
 
-Conservar las imágenes actuales y sus dimensiones. En la foto principal de portada (la del hero) usar `loading="eager"` y `fetchpriority="high"`; el resto de imágenes conserva `loading="lazy"` sin prioridad alta. No crear enlaces `aria-disabled` falsos: una colección vacía es contenido, no navegación.
+Conservar las imágenes actuales y sus dimensiones. En la foto principal de portada (la del hero) usar `loading="eager"` y `fetchpriority="high"`; el resto de imágenes conserva `loading="lazy"` sin prioridad alta. En portada no se renderiza tarjeta placeholder, texto `Próximamente` ni enlace `aria-disabled` falso cuando la colección falta o está vacía; `Próximamente` sin enlace se mantiene únicamente en `/collections` para colecciones vacías como Accesorios.
 
 - [ ] **Step 3: Construir el índice dentro del sistema visual**
 
-La sección de lista usa un solo H1 `Colecciones`, tarjetas con imagen, título, descripción y recuento real. Omitir colecciones vacías del grupo enlazable y mostrar Accesorios como `Próximamente`. Ocultar del índice la colección «Página de inicio» (`frontpage`) si está vacía. No imprimir el texto suelto ` products`.
+La sección de lista usa un solo H1 `Colecciones`, tarjetas con imagen, título, descripción y recuento real. Omitir colecciones vacías del grupo enlazable y mostrar Accesorios como `Próximamente` sin enlace. Ocultar del índice la colección «Página de inicio» (`frontpage`) si está vacía. No imprimir el texto suelto ` products`.
 
 - [ ] **Step 4: Conectar franja de envío y guía para padrinos**
 
@@ -449,16 +470,16 @@ agent-browser --session tgw-work eval 'JSON.stringify([...document.querySelector
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/collections"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 360 800
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task2-collections-360.json
 agent-browser --session tgw-work set viewport 390 844
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task2-collections-390.json
 agent-browser --session tgw-work set viewport 1440 1000
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task2-collections-1440.json
 ```
 
 Comprobar además que la imagen del hero lleva `fetchpriority="high"` y que ninguna otra imagen de portada lo lleva.
 
-Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; con solo Arras asignada se ve una tarjeta bien acomodada a 360, 390 y 1440 px y ningún enlace a colección inexistente (0 respuestas 404); Lazos/Cojines no aparecen; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. `/collections` no lista «Página de inicio» si está vacía. Cada cantidad de errores axe a 360, 390 y 1440 px es igual o menor que la línea base de la Tarea 0. Mismo orden de comprobación a 1440 px.
+Expected: `VER CATÁLOGO` apunta a todos los productos; Arras a `/collections/arras`; con solo Arras asignada se ve una tarjeta bien acomodada a 360, 390 y 1440 px y ningún enlace a colección inexistente (0 respuestas 404); Lazos/Cojines no aparecen; `/collections` tiene H1, español y cero violaciones axe confirmadas; la franja usa el mismo texto de envío y la guía para padrinos queda visible. `/collections` no lista «Página de inicio» si está vacía. Al comparar IDs de regla y targets/nodos de `a11y --json` a 360, 390 y 1440 px contra `artifacts/baseline/axe-<ruta>-<viewport>.json`, hay cero violaciones nuevas por regla+nodo. Mismo orden de comprobación a 1440 px.
 
 - [ ] **Step 6: Commit**
 
@@ -503,7 +524,7 @@ Sustituir el `div.crumb` por `{% render 'breadcrumbs', current_title: collection
 
 Reutilizar el formulario nativo. En móvil, mostrar botones `Filtrar` y `Ordenar`; el panel contiene los filtros existentes, `Limpiar` y `Aplicar filtros`. Como el envío es GET estático, no prometer un recuento `Ver N modelos` antes de recargar. Mantener los parámetros actuales en la URL.
 
-Mostrar cada filtro activo como chip removible usando el `remove_url` de su valor nativo; precio y disponibilidad conservan sus parámetros al quitar otros chips. El panel debe usar `<dialog>` si el tema ya lo utiliza; en caso contrario, un contenedor con `role="dialog"`, `aria-modal="true"`, foco atrapado, Escape y retorno de foco al botón. No añadir una librería.
+Mostrar cada filtro activo como chip removible usando `url_to_remove` de su objeto `filter_value` o `filter` nativo; precio y disponibilidad conservan sus parámetros al quitar otros chips. El panel debe usar `<dialog>` si el tema ya lo utiliza; en caso contrario, un contenedor con `role="dialog"`, `aria-modal="true"`, foco atrapado, Escape y retorno de foco al botón. No añadir una librería.
 
 - [ ] **Step 3: Simplificar tarjetas sin cambiar catálogo**
 
@@ -521,9 +542,9 @@ Para los títulos actuales, separar el descriptor de acabado del nombre principa
 
 Mantener el título completo en el nombre accesible del enlace. La Tarea 0 valida que todos los títulos siguen el patrón o que el fallback conserva el original.
 
-Usar `paginate collection.products by 50` para el total actual verificado de 31. Dentro de esa página, omitir `addon-placa` y calcular `visible_count` incrementando solo por tarjetas efectivamente renderizadas. Hacer ese preconteo antes de imprimir el encabezado; usar `visible_count == 0` para el estado vacío y aplicar la misma regla en la lista de resultados de búsqueda (la exclusión de `addon-placa` en búsqueda, predictivo y recomendaciones se implementa únicamente en la Tarea 4, Paso 5). Así el recuento y la retícula no se desincronizan. Si una colección supera 50, detener este patrón y crear/configurar primero una colección nativa sin addons; no ocultar tarjetas de forma parcial por página.
+Usar `paginate collection.products by 50` para el total actual verificado de 31. Dentro de esa página, omitir `addon-placa` y calcular `visible_count` incrementando solo por tarjetas efectivamente renderizadas. Hacer ese preconteo antes de imprimir el encabezado y usar `visible_count == 0` para el estado vacío del catálogo. Así el recuento y la retícula no se desincronizan. Si una colección supera 50, detener este patrón y crear/configurar primero una colección nativa sin addons; no ocultar tarjetas de forma parcial por página. (La exclusión de `addon-placa` y el estado vacío en búsqueda se implementan y verifican únicamente en la Tarea 4, Pasos 5 y 7.)
 
-Estado de carga de filtros: al enviar `Aplicar filtros` o `Limpiar`, marcar el panel con `aria-busy="true"`, deshabilitar los botones y mostrar `Aplicando filtros…` hasta que la página recargue; los chips se quitan con enlace normal y el mismo estado. Búsqueda sin resultados (`search.performed` y 0 resultados visibles, incluido el caso en que solo coincide la placa): mostrar `No encontramos resultados para «{{ search.terms }}»`, sugerir revisar la ortografía y enlazar a `routes.all_products_collection_url`.
+Estado de carga de filtros: al enviar `Aplicar filtros` o `Limpiar`, marcar el panel con `aria-busy="true"`, deshabilitar los botones y mostrar `Aplicando filtros…` hasta que la página recargue; los chips se quitan con enlace normal y el mismo estado.
 
 - [ ] **Step 4: Aplicar retícula y legibilidad**
 
@@ -536,17 +557,14 @@ shopify theme check --path . --fail-level error
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/collections/all"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 360 800
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task3-collection-all-360.json
 agent-browser --session tgw-work set viewport 390 844
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task3-collection-all-390.json
 agent-browser --session tgw-work set viewport 1440 1000
-agent-browser --session tgw-work a11y --json
-agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/search?q=zzzzzz"
-agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
-agent-browser --session tgw-work snapshot -c
+agent-browser --session tgw-work a11y --json > artifacts/task3-collection-all-1440.json
 ```
 
-Expected: primer producto más alto que en la línea base; no aparece `Personalización de placa` ni huecos en la retícula; `visible_count` coincide con las tarjetas; filtros sobreviven recarga y cada chip se quita individualmente; una combinación sin resultados muestra vacío + `Limpiar`; 360/390 px sin overflow; teclado abre/cierra panel y devuelve foco; al aplicar filtros el panel muestra `Aplicando filtros…` con `aria-busy`; `/search?q=zzzzzz` muestra el mensaje de búsqueda sin resultados con enlace al catálogo; errores axe a 360, 390 y 1440 px iguales o menores que la línea base.
+Expected: primer producto más alto que en la línea base; no aparece `Personalización de placa` ni huecos en la retícula; `visible_count` coincide con las tarjetas; filtros sobreviven recarga y cada chip se quita individualmente; una combinación sin resultados muestra vacío + `Limpiar`; 360/390 px sin overflow; teclado abre/cierra panel y devuelve foco; al aplicar filtros el panel muestra `Aplicando filtros…` con `aria-busy`; cero violaciones axe nuevas por regla+nodo a 360, 390 y 1440 px al comparar IDs de regla y targets/nodos contra `artifacts/baseline/axe-collection-all-<viewport>.json`.
 
 - [ ] **Step 6: Commit**
 
@@ -601,7 +619,7 @@ function optionValueAvailable(variants, optionIndex, value) {
 }
 ```
 
-Al sincronizar cada opción, asignar `button.disabled = !available`, clase `vchip--sold-out` y nombre accesible `${value} — agotado` **solo cuando `!available`**; no etiquetar como agotado un valor disponible. La selección de dos valores que no forman una variante disponible muestra `Esta combinación no está disponible` y deshabilita compra, sin cambiar silenciosamente a otra variante. Así `Virgen+Madera` no impide llegar a `Centenario+Vidrio`.
+Al sincronizar cada opción, asignar `button.disabled = !available`, clase `vchip--sold-out` y nombre accesible `${value} — agotado` **solo cuando `!available`**; no etiquetar como agotado un valor disponible. La selección de dos valores que no forman una variante disponible muestra `Esta combinación no está disponible` y deshabilita compra, sin cambiar silenciosamente a otra variante. Así, en un producto con dos opciones donde existan `Virgen+Madera` y `Centenario+Vidrio` disponibles, estar en `Virgen+Madera` no impide navegar a `Centenario+Vidrio` (mientras que en un producto de 1 opción como Caoba, donde `Centenario` no tiene variantes disponibles, `Centenario` sí queda deshabilitado/agotado).
 
 Repetir la misma comprobación en Liquid para el primer render: un valor solo recibe `disabled` si ninguna variante disponible lo contiene. No depender de JS para mostrar el estado inicial ni aceptar un flash de opciones agotadas.
 
@@ -609,7 +627,17 @@ Si la primera carga llega con `?variant=<id>` y esa variante está agotada (`pro
 
 - [ ] **Step 3: Convertir opciones en decisiones visuales y completar el layout**
 
-Sustituir el `div.crumb` por `{% render 'breadcrumbs', current_title: product.title, current_collection: collection %}` (`collection` solo existe cuando se llega desde una colección; si no, el snippet muestra `Inicio › Producto`) y mantener un solo H1. La foto principal de producto lleva `loading="eager"` y `fetchpriority="high"`; las demás imágenes de la galería y las relacionadas no.
+Sustituir el `div.crumb` condicionando `current_collection` para no pasarlo cuando el producto tiene el tag `addon-placa`:
+
+```liquid
+{% assign breadcrumb_collection = nil %}
+{% unless product.tags contains 'addon-placa' %}
+  {% assign breadcrumb_collection = collection %}
+{% endunless %}
+{% render 'breadcrumbs', current_title: product.title, current_collection: breadcrumb_collection %}
+```
+
+(`collection` solo existe cuando se llega desde una colección y el producto no contiene `addon-placa`; si no, el snippet muestra `Inicio › Producto`) y mantener un solo H1. La foto principal de producto lleva `loading="eager"` y `fetchpriority="high"`; las demás imágenes de la galería y las relacionadas no.
 
 Usar la imagen de la variante cuando exista, con nombre y estado. Al elegir una combinación disponible, actualizar foto, precio, variante oculta, URL y disponibilidad usando la lógica actual. Si `matchingVariant == null`, no leer sus campos, no escribir `?variant=undefined` ni conservar el ID anterior: ocultar/deshabilitar también `.shopify-payment-button` hasta que exista una combinación disponible. En escritorio, galería 60% y compra 40% sticky dentro de su columna; `Comprar ahora` queda secundario y `Contenido del set` conserva sus especificaciones. En tarjetas relacionadas mostrar disponibilidad y contenido breve del set.
 
@@ -650,7 +678,7 @@ En la plantilla de producto, antes del formulario:
 {% endif %}
 ```
 
-Esta tarea es el único lugar donde se implementa la exclusión de `addon-placa` en resultados de búsqueda, búsqueda predictiva y recomendaciones identificados en la Tarea 0 (la Tarea 3 solo la aplica en la retícula de catálogo). No renderizar `.stickyM`, compra dinámica ni recomendaciones de compra para el addon. No desactivar el producto en Shopify ni romper su alta desde productos compatibles. La prevención de placa huérfana en carrito se implementa en la Tarea 5.
+Esta tarea es el único lugar donde se implementa la exclusión de `addon-placa` en resultados de búsqueda, búsqueda predictiva y recomendaciones identificados en la Tarea 0 (la Tarea 3 solo la aplica en la retícula de catálogo). En la lista de resultados de búsqueda aplicar el mismo preconteo de resultados visibles excluyendo `addon-placa` antes de imprimir el encabezado. Para búsqueda sin resultados (`search.performed` y 0 resultados visibles, incluido el caso en que solo coincide `addon-placa`), mostrar `No encontramos resultados para «{{ search.terms }}»`, sugerir revisar la ortografía y enlazar a `routes.all_products_collection_url`. No renderizar `.stickyM`, compra dinámica ni recomendaciones de compra para el addon. No desactivar el producto en Shopify ni romper su alta desde productos compatibles. La prevención de placa huérfana en carrito se implementa en la Tarea 5.
 
 - [ ] **Step 6: Integrar envío, devoluciones y personalización sin rodear WebMCP**
 
@@ -662,22 +690,47 @@ Las acciones de carrito se ejecutan solo si WebMCP soporta las propiedades reque
 
 ```bash
 shopify theme check --path . --fail-level error
+# 1) Verificación de HTML crudo del servidor (sin ejecutar JavaScript) para variante agotada:
+curl -sS "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins?variant=<ID_CENTENARIO_AGOTADO>" | python3 - <<'PY'
+import re
+import sys
+
+html = sys.stdin.read()
+assert re.search(r'role=["\']status["\']', html) and "Esta opción está agotada" in html, (
+    "falta mensaje de variante agotada o role=status en el HTML del servidor"
+)
+assert re.search(
+    r'<(?:button|input)[^>]*(?:class=["\'][^"\']*\bcta-buy\b[^"\']*["\'][^>]*\bdisabled\b|\bdisabled\b[^>]*class=["\'][^"\']*\bcta-buy\b)',
+    html,
+), "CTA .cta-buy no viene deshabilitado en el HTML del servidor"
+assert not re.search(r'class=["\'][^"\']*\bstickyM\b', html), (
+    ".stickyM no debe renderizarse en el HTML del servidor para variante agotada"
+)
+print("OK: variante agotada renderizada desde HTML del servidor sin JS")
+PY
+# 2) Verificación interactiva, búsqueda y accesibilidad en navegador:
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 360 800
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task4-product-caoba-360.json
 agent-browser --session tgw-work set viewport 390 844
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task4-product-caoba-390.json
 agent-browser --session tgw-work set viewport 1440 1000
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task4-product-caoba-1440.json
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins?variant=<ID_CENTENARIO_AGOTADO>"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work eval 'JSON.stringify({msg:document.querySelector("[role=status]")?.innerText,cta:document.querySelector(".cta-buy")?.disabled,sticky:!!document.querySelector(".stickyM"),hi:document.querySelector("img[fetchpriority=high]")?.currentSrc})'
+agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/search?q=zzzzzz"
+agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work snapshot -c
+agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/search?q=placa"
+agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
+agent-browser --session tgw-work snapshot -c
 ```
 
-Expected: Centenario aparece agotado; Virgen Busto seleccionable; `Virgen+Madera` permite navegar a `Centenario+Vidrio`; una combinación inexistente explica y bloquea CTA, sticky y `.shopify-payment-button` sin conservar variante anterior; sticky empieza oculto, aparece solo después de superar el CTA y se oculta junto al footer o con variante agotada; `requestSubmit()` ejecuta el flujo auditado de `placa.js`; placa directa sin formulario, sticky ni resultados de búsqueda; con `?variant=<agotada>` en la primera carga el mensaje de agotada ya viene en el HTML (sin ejecutar JavaScript), el CTA y el pago rápido quedan bloqueados y no se cambia de variante; solo la foto principal lleva `fetchpriority=high`; migas `Inicio › Colección › Producto` al llegar desde una colección e `Inicio › Producto` en acceso directo; 360/390/1440 sin overflow y errores axe iguales o menores que la línea base.
+Expected: en Caoba (1 opción), `Centenario` aparece deshabilitado/agotado y `Virgen Busto` seleccionable; aparte, en un producto con dos opciones donde exista una combinación disponible con `Centenario` (p. ej. `Centenario+Vidrio` disponible y `Virgen+Madera` disponible), pasar de `Virgen+Madera` a `Centenario+Vidrio` sigue siendo navegable sin deadlock; una combinación inexistente explica y bloquea CTA, sticky y `.shopify-payment-button` sin conservar variante anterior; sticky empieza oculto, aparece solo después de superar el CTA y se oculta junto al footer o con variante agotada; `requestSubmit()` ejecuta el flujo auditado de `placa.js`; placa directa sin formulario, sticky, miga de colección ni resultados de búsqueda; `/search?q=zzzzzz` y una búsqueda donde solo coincida `addon-placa` muestran el estado vacío `No encontramos resultados para «…»` con sugerencia de ortografía y enlace al catálogo; el `curl` previo al navegador demuestra que con `?variant=<ID_CENTENARIO_AGOTADO>` el mensaje `Esta opción está agotada` con `role="status"`, el CTA deshabilitado y la ausencia de `.stickyM` vienen en el HTML crudo del servidor sin ejecutar JavaScript, y el navegador confirma CTA y pago rápido bloqueados sin cambiar de variante; solo la foto principal lleva `fetchpriority=high`; migas `Inicio › Colección › Producto` al llegar desde una colección (salvo `addon-placa`) e `Inicio › Producto` en acceso directo; 360/390/1440 sin overflow y cero violaciones axe nuevas por regla+nodo al comparar IDs de regla y targets/nodos contra `artifacts/baseline/axe-product-caoba-<viewport>.json`.
 
 - [ ] **Step 8: Commit**
 
@@ -753,11 +806,11 @@ Si la Tarea 0 confirma que `addon-placa` es un segundo item, extraer el identifi
 {% endfor %}
 ```
 
-Si `orphan_addon`, mostrar `La placa necesita un estuche compatible`, deshabilitar el checkout normal y **no renderizar `additional_checkout_buttons`** en página o drawer. Si la personalización vive como propiedades del mismo item, no crear esta validación. Estado de error del drawer: si la petición falla (red caída) o el repintado de la sección devuelve error o respuesta vacía, no tocar el DOM actual; mostrar `No pudimos actualizar tu carrito. Intenta de nuevo.` con `role="alert"` y botón `Reintentar`, restaurar las cantidades previas y dejar el checkout deshabilitado hasta que un repintado correcto confirme el estado. Cada actualización AJAX del drawer vuelve a renderizar esta comprobación y el desglose MX/MXN mediante Section Rendering API o la ruta de secciones ya existente; no basta con actualizar cantidades en el cliente.
+Si `orphan_addon`, mostrar `La placa necesita un estuche compatible`, deshabilitar el checkout normal y **no renderizar `content_for_additional_checkout_buttons`** (omitir el bloque `{% if additional_checkout_buttons %}{{ content_for_additional_checkout_buttons }}{% endif %}`) en página o drawer. Si la personalización vive como propiedades del mismo item, no crear esta validación. Estado de error del drawer: si la petición falla (red caída) o el repintado de la sección devuelve error o respuesta vacía, no tocar el DOM actual; mostrar `No pudimos actualizar tu carrito. Intenta de nuevo.` con `role="alert"` y botón `Reintentar`, restaurar las cantidades previas y dejar el checkout deshabilitado hasta que un repintado correcto confirme el estado. Cada actualización AJAX del drawer vuelve a renderizar esta comprobación y el desglose MX/MXN mediante Section Rendering API o la ruta de secciones ya existente; no basta con actualizar cantidades en el cliente.
 
 - [ ] **Step 4: Mostrar desglose solo con país, moneda y carrito compatibles**
 
-Normalizar primero `shipping_mx` para evitar comparaciones con `nil`. La condición completa es `localization.country.iso_code == 'MX' and cart.currency.iso_code == 'MXN' and cart.item_count > 0 and cart.requires_shipping and shipping_mx > 0`:
+Normalizar primero `shipping_mx` para evitar comparaciones con `nil`. La condición completa es `localization.country.iso_code == 'MX' and cart.currency.iso_code == 'MXN' and cart.item_count > 0 and cart.requires_shipping and shipping_mx > 0`. Tanto este desglose como `{% render 'shipping-promise' %}` en `sections/main-cart.liquid` y `sections/cart-drawer.liquid` se renderizan únicamente dentro de `{% if cart.item_count > 0 %}` para que el carrito vacío nunca muestre texto de envío:
 
 ```liquid
 {% assign shipping_mx = settings.shipping_mx_amount | plus: 0 %}
@@ -772,6 +825,7 @@ Normalizar primero `shipping_mx` para evitar comparaciones con `nil`. La condici
   {% else %}
     <p>El envío se calcula según el destino antes de pagar.</p>
   {% endif %}
+  {% render 'shipping-promise' %}
 {% endif %}
 ```
 
@@ -790,17 +844,17 @@ agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WO
 agent-browser --session tgw-work open "$WORK_PREVIEW_ORIGIN/cart"
 agent-browser --session tgw-work eval "window.Shopify?.theme?.id === Number('$WORK_THEME_ID')"
 agent-browser --session tgw-work set viewport 360 800
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task5-cart-360.json
 agent-browser --session tgw-work set viewport 390 844
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task5-cart-390.json
 agent-browser --session tgw-work set viewport 1440 1000
-agent-browser --session tgw-work a11y --json
+agent-browser --session tgw-work a11y --json > artifacts/task5-cart-1440.json
 agent-browser --session tgw-work set offline on
 ```
 
 Con la red cortada (`set offline on`), cambiar una cantidad en el drawer y comprobar el mensaje de error; después `set offline off`.
 
-Expected: cero violaciones `label` ni IDs duplicados; MX/MXN muestra subtotal + envío + total estimado; el mercado no-MX seleccionado con el mecanismo nativo no muestra cifra inventada; un ajuste de envío vacío no imprime `$0` ni error Liquid; carrito vacío no muestra texto de envío; quitar el estuche recalcula drawer y marca la placa huérfana, bloqueando checkout normal y acelerado; la placa vinculada conserva `_placa_pair_id`; con la red cortada el drawer muestra `No pudimos actualizar tu carrito`, conserva las cantidades y bloquea el checkout; el mismo mensaje aparece si el repintado de la sección falla; errores axe a 360, 390 y 1440 px iguales o menores que la línea base; carrito vaciado mediante `get_cart`/WebMCP en la misma sesión y confirmado en 0.
+Expected: cero violaciones `label` ni IDs duplicados; MX/MXN muestra subtotal + envío + total estimado; el mercado no-MX seleccionado con el mecanismo nativo no muestra cifra inventada; un ajuste de envío vacío no imprime `$0` ni error Liquid; carrito vacío no muestra texto de envío (tampoco `shipping-promise.liquid`); quitar el estuche recalcula drawer y marca la placa huérfana, bloqueando checkout normal y acelerado; la placa vinculada conserva `_placa_pair_id`; con la red cortada el drawer muestra `No pudimos actualizar tu carrito`, conserva las cantidades y bloquea el checkout; el mismo mensaje aparece si el repintado de la sección falla; cero violaciones axe nuevas por regla+nodo a 360, 390 y 1440 px al comparar IDs de regla y targets/nodos contra `artifacts/baseline/axe-cart-<viewport>.json`; carrito vaciado mediante `get_cart`/WebMCP en la misma sesión y confirmado en 0.
 
 Seguimiento de bajo riesgo: los carritos ya existentes con una placa sin `_placa_pair_id` quedarán marcados como incompletos (placa huérfana) al publicar. No se migran; se anota para vigilar tras la publicación.
 
@@ -853,7 +907,7 @@ agent-browser --session tgw-work errors
 agent-browser --session tgw-work console
 ```
 
-Repetir a 360, 390 y 1440 px (`set viewport`), comparando el número de errores axe contra `artifacts/baseline/axe-<viewport>.txt`, en `/`, `/collections`, `/collections/all`, `/collections/arras`, Caoba, producto con dos opciones, placa directa y carrito. Expected: cero violaciones confirmadas nuevas; el carrito corrige `label`; consola sin errores nuevos. Comparar capturas antes/después y revisar que no haya texto tapado por sticky.
+Repetir a 360, 390 y 1440 px (`set viewport`), comparando los IDs de regla y targets/nodos de `a11y --json` contra `artifacts/baseline/axe-<ruta>-<viewport>.json` (con el comparador por `regla + nodo` de la Tarea 0, Paso 4, nunca solo por conteo numérico), en `/`, `/collections`, `/collections/all`, `/collections/arras`, Caoba, producto con dos opciones, placa directa y carrito. Expected: cero violaciones confirmadas nuevas por regla+nodo; el carrito corrige `label`; consola sin errores nuevos. Comparar capturas antes/después y revisar que no haya texto tapado por sticky.
 
 - [ ] **Step 4: Comparar rendimiento bajo las mismas condiciones**
 
@@ -887,21 +941,21 @@ git archive "$BASE_COMMIT" layout assets config locales sections snippets templa
 if git cat-file -e "$BASE_COMMIT:blocks" 2>/dev/null; then
   git archive "$BASE_COMMIT" blocks | tar -x -C "$ARTIFACT_RUN/base"
 fi
-shopify theme pull --store=myglamwedding.com --live --path "$ARTIFACT_RUN/live"
+shopify theme pull --store=0uv3ny-cr.myshopify.com --live --path "$ARTIFACT_RUN/live"
 diff -ru "$ARTIFACT_RUN/base" "$ARTIFACT_RUN/live"
 ```
 
 Expected: el diff recursivo no muestra cambios externos, incluidos archivos nuevos en vivo, secciones, layout, locales, snippets, assets y blocks. Si aparece una diferencia, detener antes de publicar y reconciliarla; no sobrescribirla. Detener el proceso `tools/push-preview.sh --dev`, ejecutar una última vez `tools/push-preview.sh` y después publicar:
 
 ```bash
-shopify theme publish --store=myglamwedding.com --theme "$WORK_THEME_ID" --force
-shopify theme list --store=myglamwedding.com --json
+shopify theme publish --store=0uv3ny-cr.myshopify.com --theme "$WORK_THEME_ID" --force
+shopify theme list --store=0uv3ny-cr.myshopify.com --json
 ```
 
-Expected: `WORK_THEME_ID` queda como tema activo. Inmediatamente verifica portada, producto y carrito publicados. Si una comprobación falla, detiene y ejecuta la reversa autorizada:
+Expected: `WORK_THEME_ID` queda como tema activo. Inmediatamente verifica portada, producto y carrito publicados en `https://myglamwedding.com`. Si una comprobación falla, detiene y ejecuta la reversa autorizada:
 
 ```bash
-shopify theme publish --store=myglamwedding.com --theme "$ROLLBACK_THEME_ID" --force
+shopify theme publish --store=0uv3ny-cr.myshopify.com --theme "$ROLLBACK_THEME_ID" --force
 ```
 
 No esperar horas ni dejar watchers; las comprobaciones posteriores son la compuerta.
