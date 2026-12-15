@@ -1365,23 +1365,23 @@
         "decisions_count": 3,
         "mode": "live",
         "motor": "ads_optimizer",
-        "notes": "{\"skips\": {\"entidad\": {\"politica_apagada\": 2}, \"termino\": {\"asin_like\": 1, \"sin_umbral_negative\": 3, \"orders_desconocido\": 1, \"harvest_duplicado\": 1}}, \"decisiones\": {\"harvest\": 2, \"negative\": 1}, \"entidades\": 2, \"ad_groups\": 2, \"terminos\": 9, \"ciclos_muertos\": [], \"degradacion_live\": null, \"target\": {\"version\": \"target_v2\", \"base\": {\"valor\": null, \"origen\": \"setting\", \"cycle_id\": null}, \"overlay\": {\"version\": \"temporada_v1\", \"modo\": null, \"fase\": null, \"estacion_dia\": null, \"meta_alta_pct\": null, \"aplica\": false}, \"procedencia\": null, \"paso_politica\": \"asimetrico_v1\", \"motivo_abstencion\": \"sin_fraccion\", \"convergiendo_a_setting\": false, \"margen_neto_pct\": null, \"margen_historico_pct\": null, \"fraccion\": null, \"cobertura\": null, \"ventana_desde\": null, \"ventana_hasta\": null, \"target_derivado\": null, \"target_aplicado\": null, \"setting\": null, \"venta_total\": null, \"ad_revenue_ventana\": null, \"ultimo_avisado\": null, \"ledger_fresco_at\": null, \"moneda\": null, \"familias\": {}}, \"harvest_destino\": {\"resueltos\": {\"grupo\": 0, \"excepcion\": 0, \"terna\": 2}, \"saltos_grupo\": {}}}",
+        "notes": "{\"apply\": {\"completo\": true}, \"skips\": {\"entidad\": {\"politica_apagada\": 2}, \"termino\": {\"asin_like\": 1, \"harvest_duplicado\": 1, \"orders_desconocido\": 1, \"sin_umbral_negative\": 3}}, \"target\": {\"base\": {\"valor\": null, \"origen\": \"setting\", \"cycle_id\": null}, \"moneda\": null, \"overlay\": {\"fase\": null, \"modo\": null, \"aplica\": false, \"version\": \"temporada_v1\", \"estacion_dia\": null, \"meta_alta_pct\": null}, \"setting\": null, \"version\": \"target_v2\", \"familias\": {}, \"fraccion\": null, \"cobertura\": null, \"procedencia\": null, \"venta_total\": null, \"paso_politica\": \"asimetrico_v1\", \"ventana_desde\": null, \"ventana_hasta\": null, \"ultimo_avisado\": null, \"margen_neto_pct\": null, \"target_aplicado\": null, \"target_derivado\": null, \"ledger_fresco_at\": null, \"motivo_abstencion\": \"sin_fraccion\", \"ad_revenue_ventana\": null, \"margen_historico_pct\": null, \"convergiendo_a_setting\": false}, \"terminos\": 9, \"ad_groups\": 2, \"entidades\": 2, \"decisiones\": {\"harvest\": 2, \"negative\": 1}, \"ciclos_muertos\": [], \"harvest_destino\": {\"resueltos\": {\"grupo\": 0, \"terna\": 2, \"excepcion\": 0}, \"saltos_grupo\": {}}, \"degradacion_live\": null}",
         "platform": "amazon_us",
         "resume_of": null,
         "status": "done",
         "tiene_finished_at": true
       },
       {
-        "applied_count": null,
+        "applied_count": 0,
         "cycle": "cycle_2",
         "decision_committed_at": null,
         "decisions_count": 0,
         "mode": "live",
         "motor": "ads_optimizer",
-        "notes": "{\"resume_of\": \"cycle_1\", \"apply\": {\"apply_error\": \"no existe el archivo de credenciales: amazon_ads_config.json\", \"cortes_encolados\": {\"live\": 3, \"shadow\": 0, \"choques\": 0}}}",
+        "notes": "{\"resume_of\": \"cycle_1\", \"apply\": {\"bids_reconciliados\": {\"confirmados\": 0, \"fallidos\": 0}, \"pausas_reconciliadas\": {\"confirmadas\": 0, \"fallidas\": 0}, \"cortes_encolados\": {\"live\": 3, \"shadow\": 0, \"choques\": 0}, \"bids_aplicados\": 0, \"bids_descartados\": 0, \"bids_divergentes\": 0, \"cortes_liberados\": {\"liberadas\": 0, \"aplicadas\": 0, \"fallidas\": 0, \"sin_quota\": 0, \"carreras_perdidas\": 0, \"espera_target\": 0, \"espera_reciente\": 0, \"esperas_vencidas\": 0}, \"reactivaciones\": {\"confirmadas\": 0, \"fallidas\": 0, \"sin_quota\": 0, \"omitidas\": 0, \"pendientes_de_lectura\": 0}, \"completo\": true}}",
         "platform": "amazon_us",
         "resume_of": "cycle_1",
-        "status": "degraded",
+        "status": "done",
         "tiene_finished_at": true
       }
     ],
@@ -1389,6 +1389,20 @@
     "exclusiones": [],
     "fines_reduccion": [],
     "intentos": [],
+    "llamadas_fake": [
+      {
+        "body": "",
+        "host": "advertising-api.amazon.com",
+        "metodo": "GET",
+        "path": "/v2/profiles"
+      },
+      {
+        "body": "",
+        "host": "advertising-api.amazon.com",
+        "metodo": "GET",
+        "path": "/v2/profiles"
+      }
+    ],
     "llamadas_fase_apply": [
       1
     ],

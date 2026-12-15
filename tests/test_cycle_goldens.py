@@ -728,6 +728,8 @@ def _escenario_resume_of(monkeypatch) -> dict:
     with db_desde_template("orbit_golden_resume", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
         _siembra_dos_grupos_harvest(conn, escalera="live")
+        handler, vistos = _handler({})
+        fabrica = _fabrica_real_mock(handler)
         llamadas: list[int] = []
 
         def fase_apply(*_args, **_kwargs):
@@ -736,19 +738,28 @@ def _escenario_resume_of(monkeypatch) -> dict:
                 raise _Muerte("caida simulada despues de TX3")
             return _FaseApply(notas={}, fallo=False)
 
-        monkeypatch.setattr(ciclo, "_fase_apply", fase_apply)
-        with pytest.raises(_Muerte):
-            _corre_shadow(conn)
-        monkeypatch.undo()
+        with monkeypatch.context() as mp:
+            mp.setattr(ciclo, "_fase_apply", fase_apply)
+            with pytest.raises(_Muerte):
+                ciclo.corre_ciclo(
+                    conn,
+                    platform="amazon_us",
+                    owner="test-host:1",
+                    decided_at=dt.datetime(2026, 8, 22, 12, 0, tzinfo=dt.UTC),
+                    heartbeat_cada=1,
+                    aplicador_factory=fabrica,
+                )
         ciclo.atender_plataforma(
             conn,
             "amazon_us",
             owner="test-host:1",
             ahora=dt.datetime(2026, 8, 22, 12, 0, tzinfo=dt.UTC),
             heartbeat_cada=1,
+            aplicador_factory=fabrica,
         )
         snap = _snapshot(conn)
         snap["llamadas_fase_apply"] = llamadas
+        snap["llamadas_fake"] = _llamadas(vistos)
         return snap
 
 
