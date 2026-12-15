@@ -3,11 +3,11 @@
 Las 7 pruebas nombradas por la fila D.1 del plan + la retencion del regreso:
 
 - `test_temporada01_d_salida_antes_de_pausa` (dinero): el regreso pendiente va
-  ANTES de R0 — una keyword que cumple la pausa sale de la baja igual; y el
+  ANTES de R0 â€” una keyword que cumple la pausa sale de la baja igual; y el
   regreso que espera por campana topada NO sale (la hoja sigue en baja) y el
   ciclo lo anota `regreso_espera_presupuesto` en notes.skips.
 - `test_temporada01_d_dia_mixto_excluido` (dinero): la cerca es el dia UTC
-  siguiente a la confirmacion — el dia mixto (confirmado 23:55) queda FUERA de
+  siguiente a la confirmacion â€” el dia mixto (confirmado 23:55) queda FUERA de
   la ventana de falla de la hoja.
 - `test_temporada01_d_centavos_de_la_entrada` (dinero): el ajuste 30 -> 20
   recalcula desde la BASE: 8.00 x 0.80 = 6.40 con motivo ajusta_temporada_baja;
@@ -22,7 +22,7 @@ Las 7 pruebas nombradas por la fila D.1 del plan + la retencion del regreso:
   23.81, meta 25): una keyword con ACoS entre 23.81 y 25 ya no recorta (R4 la
   juzga con 25); fuera de alta recorta con 19.05/23.81.
 - `test_temporada01_d_cortes_por_multiplicador` (pura): mult_baja obligatorio
-  — ceil(umbral x mult), piso_pausa y exceso_minimo x2; mult < 1 revienta.
+  â€” ceil(umbral x mult), piso_pausa y exceso_minimo x2; mult < 1 revienta.
 
 Sin acentos en el codigo, por regla del repo.
 """
@@ -33,6 +33,7 @@ import datetime as dt
 from dataclasses import replace
 from decimal import Decimal
 
+import psycopg
 import pytest
 from test_cycle import _config_version, _entidad, _estado, _metrica, _run
 from test_optimizer_caso import cambio, efecto, fabrica_caso, nivel, tramo, trayectoria
@@ -190,7 +191,7 @@ def _caso_salida(*, presupuesto: PresupuestoCampana | None = None, marcador=True
 
 
 def test_temporada01_d_salida_antes_de_pausa(db_template):
-    """Decision 6 del plan: el regreso pendiente va ANTES de R0 — la keyword
+    """Decision 6 del plan: el regreso pendiente va ANTES de R0 â€” la keyword
     que cumple la pausa sale de la baja igual (aunque sea inerte y sin
     vender). Y las retenciones: con la campana topada el regreso NO sale (la
     hoja sigue en baja: cortes x2, HOLD) y el ciclo lo anota
@@ -305,7 +306,7 @@ def test_temporada01_d_salida_antes_de_pausa(db_template):
 
 
 def test_temporada01_d_dia_mixto_excluido(db_template):
-    """Decision 8: la cerca es el dia UTC SIGUIENTE a la confirmacion — un
+    """Decision 8: la cerca es el dia UTC SIGUIENTE a la confirmacion â€” un
     cambio confirmado el dia D a las 23:55 deja el dia D FUERA de la ventana
     de falla de la hoja, aunque su metrica exista."""
     conn, _dsn = db_template
@@ -391,7 +392,7 @@ def test_temporada01_d_dia_mixto_excluido(db_template):
 def test_temporada01_d_centavos_de_la_entrada(db_template):
     """El ajuste 30 -> 20 recalcula desde la BASE, no sobre el bid reducido:
     8.00 x 0.80 = 6.40 con motivo ajusta_temporada_baja; jamas 5.60 x algo.
-    Los casos de centavos del diseño: 0.15 USD -> 0.11 (26.7 %); 1.55 MXN ->
+    Los casos de centavos del diseÃ±o: 0.15 USD -> 0.11 (26.7 %); 1.55 MXN ->
     1.09 (29.7 %); 0.10 USD con piso 0.10 -> sin centavo factible (excluida).
     La decision congelada es la enviada."""
     from app.optimizer.temporada import destino_entrada
@@ -677,7 +678,7 @@ def test_temporada01_d_meta_alta(db_template):
     veredicto = politica.decide(caso_alta)
     recorta = isinstance(veredicto, politica.Mover) and veredicto.factor < 0
     assert not recorta, "en alta el juicio es con 25: ACoS 24.5 no recorta"
-    # fuera de alta: target 19.05 — R4 recorta (acos 24.5 > 19.05, sangra)
+    # fuera de alta: target 19.05 â€” R4 recorta (acos 24.5 > 19.05, sangra)
     caso_fuera = fabrica_caso(
         bid=BidVigente(Decimal("1.20"), "USD", Decimal("0.10"), Decimal("2.50")),
         economia=economia_us,
@@ -702,7 +703,7 @@ def test_temporada01_d_meta_alta(db_template):
     caso_manual = replace(caso_manual, temporada=marcador_manual)
     assert temporada.meta_del_juicio(caso_manual) == Decimal("19.05")
     assert temporada.equilibrio_del_juicio(caso_manual) == Decimal("23.81")
-    # los casos del diseño (temporada.py, meta_del_juicio): MX base 20.13 ->
+    # los casos del diseÃ±o (temporada.py, meta_del_juicio): MX base 20.13 ->
     # 25; base 30 -> 30 (la meta de alta nunca BAJA la base); sin equilibrio
     # -> la meta de alta manda igual (25)
     caso_mx = fabrica_caso(
@@ -791,7 +792,7 @@ def test_temporada01_d_cortes_por_multiplicador():
 def test_temporada01_d_fase3_lecturas_temporada_io_conectadas(db_template):
     """Lo que B dejo conectado sigue: temporada_io.frontera_hoja (la misma
     temporada.frontera para UNA hoja) y lecturas.tiene_pendiente/pendiente
-    ven la entrada pendiente — es lo que la revalidacion de la cola usa."""
+    ven la entrada pendiente â€” es lo que la revalidacion de la cola usa."""
     conn, _dsn = db_template
     _run(conn)
     config_id = _config_version(conn, _settings())
@@ -820,7 +821,7 @@ def test_temporada01_d_fase3_lecturas_temporada_io_conectadas(db_template):
 
 def test_temporada01_d_liberacion_techo_heredado(db_template):
     """Revision Devin dJ_e: una campana SIN goal propio hereda el techo de la
-    plataforma (8.00) — la entrada redujo 12.00 -> 8.00 POR ESE TECHO, asi que
+    plataforma (8.00) â€” la entrada redujo 12.00 -> 8.00 POR ESE TECHO, asi que
     al liberar tras cerrar la baja NO queda un regreso pendiente (ya_arriba
     contra el techo real) y la cola NO conserva los umbrales x2. Con el techo
     inventado 999999 la cola calculaba un regreso hacia 12.00 y re-tenia."""
@@ -916,7 +917,7 @@ def test_temporada01_d_liberacion_techo_heredado(db_template):
 
 def test_temporada01_d_practica_lecturas_sin_cerca(db_template):
     """Revision Devin 66dkEF: con ads_temporada en SHADOW la lectura que
-    decide conserva las ventanas SIN cerca (byte a byte lo de hoy) — los
+    decide conserva las ventanas SIN cerca (byte a byte lo de hoy) â€” los
     veredictos reales son IDENTICOS a los del flag ausente, aunque la hoja
     tenga movimiento de temporada (cerca). La evidencia de la baja (el dia
     con 900 MXN) sigue contando y R9 recorta igual."""
@@ -1069,7 +1070,7 @@ def test_temporada01_d_practica_lecturas_sin_cerca(db_template):
 
 def test_temporada01_d_revalidacion_igual_en_shadow(db_template):
     """Revision Devin 66dkEH: frontera_hoja y cerca_plataforma SOLO deciden
-    con temporada en LIVE — con el flag ausente y en SHADOW la revalidacion
+    con temporada en LIVE â€” con el flag ausente y en SHADOW la revalidacion
     de una fila released es la de hoy (sin mult, sin cerca)."""
     conn, _dsn = db_template
     _run(conn)
@@ -1178,7 +1179,7 @@ def _negativas_pendientes(pendientes: list) -> list:
 def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
     """Revision nativa sobre e32c3e2 (ciclo de terminos): con ads_temporada
     en SHADOW las decisiones de NEGATIVE del ciclo son IDENTICAS a las del
-    flag ausente — la cerca de la plataforma NO recorta la ventana de
+    flag ausente â€” la cerca de la plataforma NO recorta la ventana de
     terminos del camino real (la cerca y el multiplicador solo aplican en
     live). Roja contra e798f7f (pre-guarda): la cerca del 12-01 levantaba el
     inicio de la ventana por encima del 11-15 y el negative no se emitia."""
@@ -1480,7 +1481,7 @@ def test_temporada01_ola2_modo_decision_y_un_solo_pase(monkeypatch):
         _dias_con_ingesta=frozenset(),
         _d=dt.date(2027, 1, 1),
         _visto_el=None,
-        _observado_al=None,
+        _observado_por_hoja={},
         _temporada=plat_t,
         _historia={},
         _historia_desde=dt.date(2026, 1, 1),
@@ -1569,7 +1570,7 @@ def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
     pendientes: list = []
     cycle_recorrido._procesa_decisora(
         _ConnTrampa(),
-        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", None, "ENABLED", "ENABLED"),
+        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", None, "ENABLED", "ENABLED", None),
         platform="amazon_mx",
         setting_target=Decimal("20"),
         goals=(goal, {}),
@@ -1928,3 +1929,367 @@ def test_cerca_hoja_sin_filas_post_cerca_deja_propia_none_y_hueco_pre_cerca_no_e
     assert ev_b.antiguo.clics is not None, (
         "un hueco de ingesta en D-80 (pre-cerca) no debe envenenar antiguo tras cerca en D-49"
     )
+
+
+def _kw_en_grupo(conn, tag: str, bid: str) -> int:
+    """Campana + ad group + keyword MX activos, cada tag en su propio grupo."""
+    camp = _entidad(conn, "amazon_mx", "campaign", f"{tag}-camp")
+    ag = _entidad(conn, "amazon_mx", "ad_group", f"{tag}-ag", parent=camp)
+    _estado(conn, ag, synced_at=_medianoche(D_E1))
+    _estado(conn, camp, synced_at=_medianoche(D_E1))
+    return _kw(conn, ag, f"{tag}-kw", f"kw {tag}", bid)
+
+
+def _siembra_b(conn, hoja: int, *, decidido: dt.datetime, obs: dt.datetime) -> None:
+    """Metricas diarias completas de B (con ventas y gasto alto: sangra)."""
+    run_id = conn.execute(
+        "INSERT INTO ingest_run (source) VALUES ('test-sello') RETURNING id"
+    ).fetchone()[0]
+    dia = decidido.date() - dt.timedelta(days=150)
+    hasta = decidido.date() - dt.timedelta(days=1)
+    while dia <= hasta:
+        _metrica(
+            conn,
+            run_id,
+            hoja,
+            dia,
+            obs,
+            moneda="MXN",
+            cost="60.00",
+            ad_revenue="10.00",
+            clicks=10,
+            orders=1,
+            impressions=100,
+        )
+        dia += dt.timedelta(days=1)
+
+
+def _episodio_abierto(conn, abierto_el: dt.datetime, config_id: int) -> int:
+    ciclo_id = conn.execute(
+        "INSERT INTO optimizer_cycle (mode, platform, status, started_at, finished_at)"
+        " VALUES ('live', 'amazon_mx', 'done', %s, %s) RETURNING id",
+        (abierto_el, abierto_el),
+    ).fetchone()[0]
+    return conn.execute(
+        "INSERT INTO temporada_episodio (platform, abierto_el, abierto_en_ciclo,"
+        " config_version_id) VALUES ('amazon_mx', %s, %s, %s) RETURNING id",
+        (abierto_el, ciclo_id, config_id),
+    ).fetchone()[0]
+
+
+def _decisiones_por_hoja(conn, cycle_id: int) -> dict:
+    return {
+        fila[0]: fila
+        for fila in conn.execute(
+            "SELECT ad_entity_id, kind, data_observed_at, new_value, value_currency, inputs"
+            "  FROM decision WHERE cycle_id = %s ORDER BY ad_entity_id",
+            (cycle_id,),
+        ).fetchall()
+    }
+
+
+def _comprueba_replay(fila, obs: dt.datetime | None) -> None:
+    from app.optimizer.caso import CasoHoja
+    from app.optimizer.replay import reproduce
+
+    assert reproduce(fila[5]) == (fila[1], fila[3], fila[4])
+    assert CasoHoja.desde_json(fila[5]["caso"]).observado_al == obs
+
+
+def test_sello_propio_con_cerca_ignora_fila_base_y_conserva_rollups(db_template):
+    """Con cerca, el sello de la hoja sale solo de filas_tramos_cerca mas
+    precio/inmaduros: la fila base mas reciente no contamina el sello propio,
+    y los roll-ups de grupo siguen leyendo la evidencia base intacta."""
+    conn, _dsn = db_template
+    _run(conn)
+    config_id = _config_version(conn, _settings())
+    _goal_mx(conn)
+    camp = _entidad(conn, "amazon_mx", "campaign", "s-camp")
+    ag = _entidad(conn, "amazon_mx", "ad_group", "s-ag", parent=camp)
+    _estado(conn, ag, synced_at=_medianoche(D_E1))
+    _estado(conn, camp, synced_at=_medianoche(D_E1))
+    h = _kw(conn, ag, "s-kw", "kw s", "5.60")
+    camp_r = _entidad(conn, "amazon_mx", "campaign", "s-rell-c")
+    ag_r = _entidad(conn, "amazon_mx", "ad_group", "s-rell-g", parent=camp_r)
+    _estado(conn, ag_r, synced_at=_medianoche(D_E1))
+    _estado(conn, camp_r, synced_at=_medianoche(D_E1), status="PAUSED")
+    rell = _kw(conn, ag_r, "s-rell-kw", "kw rell s", "1.00")
+    d = dt.date(2027, 1, 20)
+    cor = _medianoche(d)
+    obs_rell = dt.datetime(2027, 1, 4, 12, 0, tzinfo=dt.UTC)
+    run_rell = conn.execute(
+        "INSERT INTO ingest_run (source) VALUES ('test-sello-rell') RETURNING id"
+    ).fetchone()[0]
+    dia = d - dt.timedelta(days=180)
+    while dia <= d - dt.timedelta(days=1):
+        _metrica(
+            conn,
+            run_rell,
+            rell,
+            dia,
+            obs_rell,
+            moneda="MXN",
+            cost="0.01",
+            ad_revenue="0.01",
+            clicks=1,
+            orders=0,
+            impressions=10,
+        )
+        dia += dt.timedelta(days=1)
+    _cambio_confirmado(
+        conn,
+        h,
+        config_id,
+        dia=dt.date(2027, 1, 5),
+        antes="8.00",
+        despues="5.60",
+        motivo="entra_temporada_baja",
+        episodio_id=None,
+    )
+    obs_base_late = dt.datetime(2027, 1, 18, 12, 0, tzinfo=dt.UTC)
+    obs_precio = dt.datetime(2027, 1, 12, 12, 0, tzinfo=dt.UTC)
+    obs_near = dt.datetime(2027, 1, 9, 12, 0, tzinfo=dt.UTC)
+    _metrica(
+        conn,
+        run_rell,
+        h,
+        dt.date(2026, 11, 15),
+        obs_base_late,
+        moneda="MXN",
+        cost="1.00",
+        clicks=7,
+        orders=0,
+        ad_revenue="0",
+        impressions=70,
+    )
+    _metrica(
+        conn,
+        run_rell,
+        h,
+        dt.date(2026, 12, 25),
+        obs_precio,
+        moneda="MXN",
+        cost="1.00",
+        clicks=3,
+        orders=0,
+        ad_revenue="0",
+        impressions=30,
+    )
+    _metrica(
+        conn,
+        run_rell,
+        h,
+        dt.date(2027, 1, 8),
+        obs_near,
+        moneda="MXN",
+        cost="1.00",
+        clicks=2,
+        orders=0,
+        ad_revenue="0",
+        impressions=20,
+    )
+    conn.commit()
+    cfg = temporada.desde_settings(_settings())
+    assert cfg is not None
+    plat = temporada_io.TemporadaPlataforma(
+        estacion=temporada.resuelve(cfg, d),
+        modo="live",
+        config=cfg,
+        meta_alta_pct=Decimal("25"),
+        estado=temporada_io.EstadoTemporada(
+            episodio=None, efectos_abiertos={}, excluidas={}, cerca_plataforma=None
+        ),
+    )
+    lecturas = lee_plataforma(
+        conn,
+        "amazon_mx",
+        cor,
+        economia=EconomiaPlataforma(
+            moneda="MXN",
+            equilibrio_acos_pct=Decimal("30"),
+            gasto_para_concluir=Decimal("350"),
+            confianza_recorte=Decimal("0.80"),
+            confianza_subida=Decimal("0.70"),
+        ),
+        temporada_plat=plat,
+    )
+    caso = lecturas.caso(
+        conn,
+        hoja_id=h,
+        ad_group_id=ag,
+        bid=BidVigente(Decimal("5.60"), "MXN", PISO_MX, TECHO_MX),
+        target_acos_pct=Decimal("20"),
+        pausa=InsumosPausa(None, 100, Decimal("500"), None, None),
+    )
+    assert caso.observado_al == obs_precio
+    assert caso.observado_al != obs_base_late
+    assert lecturas._por_hoja[h].reciente.clics == 2
+    assert lecturas._por_grupo[ag].reciente.clics == 5
+    assert lecturas._por_grupo[ag].antiguo.clics == 7
+
+
+def test_corre_ciclo_sello_propio_entrada_estacional_inerte_y_clamp(db_template):
+    """EntradaPendiente inerte sin metricas usa s.synced_at propio (no el
+    maximo de B); B conserva su sello propio y el futuro se clampea."""
+    conn, _dsn = db_template
+    _run(conn)
+    _config_version(conn, _settings())
+    _goal_mx(conn)
+    h = _kw_en_grupo(conn, "e1h", "8.00")
+    b = _kw_en_grupo(conn, "e1b", "8.00")
+    decidido = _medianoche(D_E1)
+    obs_b = decidido + dt.timedelta(hours=3)
+    _siembra_b(conn, b, decidido=decidido, obs=obs_b)
+    conn.commit()
+    res = _corre(conn, D_E1, _handler_mx({"e1h-kw": "8.00", "e1b-kw": "8.00"}))
+    assert res.status == "done", res.notes
+    sync_h = decidido - dt.timedelta(hours=2)
+    filas = _decisiones_por_hoja(conn, res.cycle_id)
+    assert set(filas) == {h, b}
+    fh, fb = filas[h], filas[b]
+    assert fh[1] == fb[1] == "bid"
+    assert fh[5]["motivo"] == fb[5]["motivo"] == "entra_temporada_baja"
+    assert fh[2] == min(decidido, sync_h) == sync_h
+    assert dt.datetime.fromisoformat(fh[5]["caso"]["observado_al"]) == sync_h
+    assert fb[2] == decidido
+    assert dt.datetime.fromisoformat(fb[5]["caso"]["observado_al"]) == obs_b
+    assert fb[2] != fh[2]
+    _comprueba_replay(fh, sync_h)
+    _comprueba_replay(fb, obs_b)
+
+
+def test_corre_ciclo_sello_propio_ajuste_estacional_inerte(db_template):
+    """AjustePendiente inerte sin metricas usa ReduccionVigente.ultimo_el de
+    su historia congelada, no el sello de B ni el synced_at de la hoja."""
+    conn, _dsn = db_template
+    _run(conn)
+    settings = _settings()
+    settings["ads_temporada"]["reduccion_baja_pct"] = "20"
+    config_id = _config_version(conn, settings)
+    _goal_mx(conn)
+    h = _kw_en_grupo(conn, "a2h", "5.60")
+    b = _kw_en_grupo(conn, "a2b", "8.00")
+    dia = D_E1 + dt.timedelta(days=1)
+    decidido = _medianoche(dia)
+    entrada = _medianoche(D_E1)
+    e1 = _episodio_abierto(conn, entrada, config_id)
+    _cambio_confirmado(
+        conn,
+        h,
+        config_id,
+        instante=entrada,
+        antes="8.00",
+        despues="5.60",
+        motivo="entra_temporada_baja",
+        episodio_id=e1,
+    )
+    obs_b = decidido - dt.timedelta(hours=3)
+    _siembra_b(conn, b, decidido=decidido, obs=obs_b)
+    conn.commit()
+    res = _corre(conn, dia, _handler_mx({"a2h-kw": "5.60", "a2b-kw": "8.00"}))
+    assert res.status == "done", res.notes
+    filas = _decisiones_por_hoja(conn, res.cycle_id)
+    assert set(filas) == {h, b}
+    fh, fb = filas[h], filas[b]
+    assert fh[5]["motivo"] == "ajusta_temporada_baja"
+    assert fh[3] == Decimal("6.40")
+    assert fh[2] == entrada == dt.datetime.fromisoformat(fh[5]["caso"]["observado_al"])
+    assert fh[2] != decidido - dt.timedelta(hours=2)
+    assert fb[5]["motivo"] == "entra_temporada_baja"
+    assert fb[2] == obs_b
+    assert dt.datetime.fromisoformat(fb[5]["caso"]["observado_al"]) == obs_b
+    _comprueba_replay(fh, entrada)
+    _comprueba_replay(fb, obs_b)
+
+
+def test_corre_ciclo_sello_propio_restauracion_estacional_inerte(db_template):
+    """RestauracionPendiente inerte sin metricas usa ReduccionVigente.ultimo_el
+    de su historia congelada; B conserva su sello propio en la misma TX3."""
+    conn, _dsn = db_template
+    _run(conn)
+    config_id = _config_version(conn, _settings())
+    _goal_mx(conn)
+    h = _kw_en_grupo(conn, "r3h", "5.60")
+    b = _kw_en_grupo(conn, "r3b", "8.00")
+    dia = dt.date(2027, 2, 1)
+    decidido = _medianoche(dia)
+    entrada = _medianoche(D_E1)
+    e1 = _episodio_abierto(conn, entrada, config_id)
+    _cambio_confirmado(
+        conn,
+        h,
+        config_id,
+        instante=entrada,
+        antes="8.00",
+        despues="5.60",
+        motivo="entra_temporada_baja",
+        episodio_id=e1,
+    )
+    obs_b = decidido - dt.timedelta(hours=3)
+    _siembra_b(conn, b, decidido=decidido, obs=obs_b)
+    conn.commit()
+    res = _corre(conn, dia, _handler_mx({"r3h-kw": "5.60", "r3b-kw": "8.00"}))
+    assert res.status == "done", res.notes
+    filas = _decisiones_por_hoja(conn, res.cycle_id)
+    assert set(filas) == {h, b}
+    fh, fb = filas[h], filas[b]
+    assert fh[5]["motivo"] == "sale_temporada_baja"
+    assert fh[3] == Decimal("8.00")
+    assert fh[2] == entrada == dt.datetime.fromisoformat(fh[5]["caso"]["observado_al"])
+    assert fh[2] != decidido - dt.timedelta(hours=2)
+    assert fb[1] == "bid" and fb[3] is not None
+    assert fb[5]["motivo"] not in (
+        "entra_temporada_baja",
+        "ajusta_temporada_baja",
+        "sale_temporada_baja",
+    )
+    assert fb[2] == obs_b
+    assert dt.datetime.fromisoformat(fb[5]["caso"]["observado_al"]) == obs_b
+    _comprueba_replay(fh, entrada)
+    _comprueba_replay(fb, obs_b)
+
+
+def test_bid_sin_sello_aborta_tx3_completa_sin_fallback(db_template, monkeypatch):
+    """Un intento inesperado de materializar un bid sin sello aborta toda la
+    TX3 (incluida la decision valida de B) por NOT NULL, sin tomar el sello
+    de otra hoja ni un fallback."""
+    conn, _dsn = db_template
+    _run(conn)
+    _config_version(conn, _settings(modo_temporada=None))
+    _goal_mx(conn)
+    h = _kw_en_grupo(conn, "t4h", "8.00")
+    b = _kw_en_grupo(conn, "t4b", "8.00")
+    decidido = _medianoche(D_E1)
+    _siembra_b(conn, b, decidido=decidido, obs=decidido - dt.timedelta(hours=3))
+    run_h = conn.execute(
+        "INSERT INTO ingest_run (source) VALUES ('test-no-inerte') RETURNING id"
+    ).fetchone()[0]
+    _metrica(
+        conn,
+        run_h,
+        h,
+        decidido.date(),
+        decidido - dt.timedelta(hours=4),
+        moneda="MXN",
+        cost="0",
+        ad_revenue="0",
+        clicks=0,
+        orders=0,
+        impressions=100,
+    )
+    conn.commit()
+    original = ciclo.decide
+
+    def _forzado(caso):
+        if caso.hoja_id == h:
+            return politica.Mover(Decimal("-0.12"), Decimal("7.04"), "gasto_sin_venta", "hoja")
+        return original(caso)
+
+    monkeypatch.setattr(ciclo, "decide", _forzado)
+    with pytest.raises(psycopg.errors.NotNullViolation):
+        _corre(conn, D_E1, _handler_mx({"t4h-kw": "8.00", "t4b-kw": "8.00"}))
+    assert conn.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
+    estado = conn.execute("SELECT status FROM optimizer_cycle ORDER BY id DESC LIMIT 1").fetchone()[
+        0
+    ]
+    assert estado == "failed"

@@ -307,7 +307,18 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
     pendientes: list = []
     cycle_recorrido._procesa_decisora(
         object(),
-        fila=(4925, 3927, 3926, caso.bid.valor, "USD", "ENABLED", None, "ENABLED", "ENABLED"),
+        fila=(
+            4925,
+            3927,
+            3926,
+            caso.bid.valor,
+            "USD",
+            "ENABLED",
+            None,
+            "ENABLED",
+            "ENABLED",
+            None,
+        ),
         platform="amazon_us",
         setting_target=None,
         goals=(goal, {}),
