@@ -1111,3 +1111,48 @@ def test_trayectoria_en_practica_mira_sus_90_dias():
         assert (
             practica.trayectoria.piso_aprendido == base.trayectoria.piso_aprendido == Decimal("7")
         )
+
+
+@FALTA_PG
+def test_sellos_por_hoja_distintos_y_hoja_sin_sello_propio_queda_none():
+    """Cada hoja recibe solo su sello metrico propio; una hoja sin filas
+    propias queda None y Mantener, nunca hereda el sello de su vecina."""
+    from app.optimizer.politica import Mantener, decide
+
+    with _db_lecturas() as conn:
+        ingest = _ingest(conn)
+        _, g_a, h_a = _triple(conn, tag="sa", bid=Decimal("6"))
+        _, g_b, h_b = _triple(conn, tag="sb", bid=Decimal("6"))
+        _, g_c, h_c = _triple(conn, tag="sc", bid=Decimal("6"))
+        _, _, rell = _triple(conn, tag="srell", campana="PAUSED")
+        _relleno(
+            conn,
+            ingest,
+            rell,
+            _D - dt.timedelta(days=180),
+            _D - dt.timedelta(days=1),
+            dt.datetime(2026, 9, 1, 12, 0, tzinfo=dt.UTC),
+        )
+        obs_a = dt.datetime(2026, 9, 21, 12, 0, tzinfo=dt.UTC)
+        obs_b = dt.datetime(2026, 9, 24, 12, 0, tzinfo=dt.UTC)
+        for hoja, obs in ((h_a, obs_a), (h_b, obs_b)):
+            _metrica(
+                conn,
+                ingest,
+                hoja,
+                _D - dt.timedelta(days=20),
+                obs,
+                clics=2,
+                pedidos=0,
+                venta=0,
+                gasto=1,
+                impresiones=10,
+            )
+        lecturas = lee_plataforma(conn, "amazon_mx", _DECIDIDO, economia=_economia())
+        caso_a = _arma(lecturas, conn, h_a, g_a)
+        caso_b = _arma(lecturas, conn, h_b, g_b)
+        caso_c = _arma(lecturas, conn, h_c, g_c)
+        assert caso_a.observado_al == obs_a
+        assert caso_b.observado_al == obs_b
+        assert caso_c.observado_al is None
+        assert isinstance(decide(caso_c), Mantener)

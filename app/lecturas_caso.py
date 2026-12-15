@@ -18,6 +18,7 @@ menos una fila de alguna hoja de la plataforma en la misma lectura.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -250,6 +251,23 @@ def _enrolla(niveles: list[EvidenciaNivel]) -> EvidenciaNivel | None:
     )
 
 
+def _observado_por_hoja(
+    filas_tramos: Sequence[tuple],
+    filas_precio: Sequence[tuple],
+    filas_tramos_cerca: Sequence[tuple] | None,
+    cercas: Mapping[int, dt.date],
+) -> dict[int, dt.datetime]:
+    """Sello metrico propio por hoja; con cerca descarta su fila base."""
+    sellos: dict[int, dt.datetime] = {}
+    filas = [(f[0], f[13]) for f in filas_tramos if f[0] not in cercas]
+    filas += [(f[0], f[13]) for f in filas_tramos_cerca or ()]
+    filas += [(f[0], f[6]) for f in filas_precio]
+    for hoja, obs in filas:
+        if obs is not None:
+            sellos[hoja] = max(obs, sellos.get(hoja, obs))
+    return sellos
+
+
 @dataclass(frozen=True)
 class ModoDecision:
     """Marcadores activos para construir un `CasoHoja` (real o sombra)."""
@@ -313,7 +331,7 @@ class LecturasPlataforma:
     _dias_con_ingesta: frozenset[dt.date]
     _d: dt.date
     _visto_el: dt.datetime | None
-    _observado_al: dt.datetime | None
+    _observado_por_hoja: dict[int, dt.datetime]
     _temporada: TemporadaPlataforma | None = None
     _historia: dict[int, HistoriaBid] | None = None
     _historia_desde: dt.date | None = None
@@ -372,6 +390,7 @@ class LecturasPlataforma:
         procedencia: str | None = None,
         con_temporada: bool = True,
         frontera_h: temporada.FronteraHoja | None = None,
+        synced_at: dt.datetime | None = None,
     ) -> tuple[CasoHoja, CasoHoja | None]:
         """(caso que decide, caso de sombra). Live: el que decide trae los
         marcadores y la sombra es None. Shadow: el que decide va SIN marcadores
@@ -392,6 +411,7 @@ class LecturasPlataforma:
             con_temporada=con_temporada,
             modo=self._modo_real,
             frontera_h=frontera_h,
+            synced_at=synced_at,
         )
         sombra = None
         # La sombra tambien se decide con solo la subida rapida en practica
@@ -421,6 +441,7 @@ class LecturasPlataforma:
                 con_temporada=True,
                 modo=self._modo_sombra,
                 frontera_h=frontera_h,
+                synced_at=synced_at,
             )
         return caso, sombra
 
@@ -461,6 +482,7 @@ class LecturasPlataforma:
         sombra: bool = False,
         modo: ModoDecision | None = None,
         frontera_h: temporada.FronteraHoja | None = None,
+        synced_at: dt.datetime | None = None,
     ) -> CasoHoja:
         """Arma el caso de una hoja. Cero consultas si la hoja no cambio de
         bid en 90 dias; UNA consulta (`_SQL_EFECTO`) si cambio."""
@@ -503,6 +525,7 @@ class LecturasPlataforma:
         historia_caso = None
         recuperacion_caso = None
         t = self._temporada
+        observado = self._observado_por_hoja.get(hoja_id)
         usa_temporada = modo.temporada and con_temporada and t is not None
         usa_recuperacion = modo.recuperacion and con_temporada and self._recuperacion is not None
         if usa_temporada or usa_recuperacion:
@@ -533,7 +556,7 @@ class LecturasPlataforma:
         if modo.presupuesto and self._presupuesto is not None:
             campana = self._campanas.get(hoja_id)
             presupuesto_caso = self._presupuesto.get(campana) if campana is not None else None
-        return CasoHoja(
+        caso = CasoHoja(
             plataforma=self.plataforma,
             hoja_id=hoja_id,
             ad_group_id=ad_group_id,
@@ -548,13 +571,22 @@ class LecturasPlataforma:
             pausa=pausa,
             ventana_desde=self._d - dt.timedelta(days=DIAS_LOOKBACK),
             ventana_hasta=self._d - dt.timedelta(days=DIAS_MADUREZ),
-            observado_al=self._observado_al,
+            observado_al=observado,
             revision=REVISION_POLITICA,
             temporada=temporada_caso,
             historia=historia_caso,
             recuperacion=recuperacion_caso,
             presupuesto=presupuesto_caso,
         )
+        if observado is None and usa_temporada:
+            pend = temporada.pendiente(caso)
+            if isinstance(pend, temporada.EntradaPendiente):
+                observado = synced_at
+            elif isinstance(pend, (temporada.AjustePendiente, temporada.RestauracionPendiente)):
+                cad = _cadena_desde(historia_caso, bid.valor)
+                observado = cad.reduccion.ultimo_el if cad and cad.reduccion else None
+            caso = replace(caso, observado_al=observado)
+        return caso
 
     def efecto(
         self, conn: Conexion, *, hoja_id: int, cortes: AgregadoMetricas | None
@@ -829,9 +861,6 @@ def lee_plataforma(
             inmaduros[hoja] = 0
         else:
             inmaduros[hoja] = pedidos
-    sellos = [fila[13] for fila in filas_tramos] + [fila[6] for fila in filas_precio]
-    observado = max((s for s in sellos if s is not None), default=None)
-
     modo_real, modo_sombra = resuelve_modos_decision(
         temporada_plat,
         recuperacion,
@@ -857,7 +886,9 @@ def lee_plataforma(
         _dias_con_ingesta=dias,
         _d=d,
         _visto_el=visto_el,
-        _observado_al=observado,
+        _observado_por_hoja=_observado_por_hoja(
+            filas_tramos, filas_precio, filas_tramos_cerca, cercas
+        ),
         _temporada=temporada_plat,
         _historia=historia,
         _historia_desde=desde_historia,

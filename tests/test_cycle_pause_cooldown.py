@@ -152,7 +152,18 @@ def _corre_hoja(
     pendientes = []
     cycle_recorrido._procesa_decisora(
         object(),
-        fila=(4925, 3927, 3926, Decimal("1"), "USD", estado, None, "ENABLED", "ENABLED"),
+        fila=(
+            4925,
+            3927,
+            3926,
+            Decimal("1"),
+            "USD",
+            estado,
+            None,
+            "ENABLED",
+            "ENABLED",
+            None,
+        ),
         platform="amazon_us",
         setting_target=None,
         goals=(goal, {}),

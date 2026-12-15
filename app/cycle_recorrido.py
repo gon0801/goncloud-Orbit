@@ -101,7 +101,7 @@ SELECT c.id, s.acos_target
 _SQL_DECISORAS = """
 SELECT k.id, k.parent_id AS ad_group_id, ag.parent_id AS campaign_id,
        s.current_bid, s.bid_currency, s.status, s.acos_target,
-       sg.status AS status_grupo, sc.status AS status_campana
+       sg.status AS status_grupo, sc.status AS status_campana, s.synced_at
   FROM ad_entity k
   JOIN ad_entity ag ON ag.id = k.parent_id AND ag.kind = 'ad_group'
   LEFT JOIN ad_entity_state s ON s.ad_entity_id = k.id
@@ -194,6 +194,7 @@ def _procesa_decisora(  # noqa: PLR0915 - recorrido unico de una hoja
         _acos_cache,
         status_grupo,
         status_campana,
+        synced_at,
     ) = fila
     goal, motivo = _gates_entidad(
         conn,
@@ -386,6 +387,7 @@ def _procesa_decisora(  # noqa: PLR0915 - recorrido unico de una hoja
         procedencia=procedencia,
         con_temporada=not efecto_en_vuelo,
         frontera_h=frontera_h,
+        synced_at=synced_at,
     )
     veredicto = decisor(caso)
     tick()
