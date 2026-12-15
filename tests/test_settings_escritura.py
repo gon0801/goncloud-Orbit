@@ -747,6 +747,24 @@ def test_cli_orbit07_activa_y_revierte_sin_tocar_pausa_ni_meta(monkeypatch):
             },
         }
 
+        try:
+            rc_v2 = cli.main(
+                [
+                    "productos-modo",
+                    "--platform",
+                    "amazon_us",
+                    "--proteccion",
+                    "proteccion_venta_v2",
+                ]
+            )
+        except SystemExit as exc:
+            rc_v2 = exc.code
+        assert rc_v2 == 0
+        v2 = _filas_config(conn)[-1][2]
+        assert v2["ads_proteccion_venta"] == "proteccion_venta_v2"
+        assert v2["ads_producto_economia_amazon_us"] == "producto_directo_v1"
+        assert v2["ads_bid_economia_amazon_us"] == "economia_cambio_v1"
+
         assert (
             cli.main(
                 [
@@ -781,3 +799,23 @@ def test_orbit07_rechaza_un_valor_ajeno():
         config_write.proxima_config({}, PLAT, economia_producto="otra")
     with pytest.raises(config_write.SettingsInvalido):
         config_write.proxima_config({}, PLAT, economia_cambio="otra")
+
+
+def test_orbit07_proteccion_v2_valida_y_off_la_quita():
+    """El lector unico acepta v1/v2, off quita la clave y un valor ajeno falla."""
+    import app.config_write as config_write
+    from app.optimizer import proteccion as subproteccion
+
+    v2, cambios = config_write.proxima_config({}, PLAT, proteccion_venta="proteccion_venta_v2")
+    assert cambios
+    assert v2["ads_proteccion_venta"] == "proteccion_venta_v2"
+    assert subproteccion.version_desde_settings(v2) == "proteccion_venta_v2"
+
+    off, _ = config_write.proxima_config(v2, PLAT, proteccion_venta="off")
+    assert "ads_proteccion_venta" not in off
+    assert subproteccion.version_desde_settings(off) is None
+
+    v1, _ = config_write.proxima_config({}, PLAT, proteccion_venta="proteccion_venta_v1")
+    assert subproteccion.version_desde_settings(v1) == "proteccion_venta_v1"
+    with pytest.raises(config_write.SettingsInvalido):
+        config_write.proxima_config(v1, PLAT, proteccion_venta="proteccion_venta_v9")

@@ -102,6 +102,7 @@ from app.apply_revalidacion import (  # noqa: F401 - re-export estable
 )
 from app.optimizer import cortes, productos, windows
 from app.optimizer import goals as g
+from app.optimizer.caso import VERSIONES_PROTECCION_VENTA, VersionProteccion
 
 # Ventana de veto de 48h al encolar (sellado 2).
 VENTANA_VETO = dt.timedelta(hours=48)
@@ -586,9 +587,9 @@ def _descartes_al_apagar_economica(
 
 
 def _descartes_al_apagar_proteccion(
-    conn: psycopg.Connection, platform: str, proteccion_activa: bool
+    conn: psycopg.Connection, platform: str, proteccion_version: VersionProteccion | None
 ) -> list[str]:
-    if proteccion_activa:
+    if proteccion_version is not None:
         return []
     return [MOTIVO_PROTECCION_APAGADA] * descarta_esperas_proteccion(conn, platform)
 
@@ -700,7 +701,7 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
     ahora: dt.datetime,
     aplicador: Aplicador,
     cycle_id: int | None = None,
-    proteccion_activa: bool = False,
+    proteccion_version: VersionProteccion | None = None,
     modo_economica: str = "off",
 ) -> ResultadoLiberacion:
     """Barrido FIFO de filas vencidas y released en modo live.
@@ -718,11 +719,15 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
     `pause`/`negative`. Las filas `harvest` siguen delegando en
     `apply_harvest.revalida_harvest`.
     """
-    descartadas = _descartes_al_apagar_proteccion(conn, platform, proteccion_activa)
+    if proteccion_version is not None and proteccion_version not in VERSIONES_PROTECCION_VENTA:
+        raise ValueError(f"version de proteccion desconocida: {proteccion_version!r}")
+    descartadas = _descartes_al_apagar_proteccion(conn, platform, proteccion_version)
     descartadas += _descartes_al_apagar_economica(conn, platform, modo_economica)
     filas = [FilaCola(*f) for f in conn.execute(_SQL_VENCIDAS, (platform, ahora)).fetchall()]
     proteccion_cache = (
-        proteccion_venta.lee_cache(conn, platform, ahora) if proteccion_activa else None
+        proteccion_venta.lee_cache(conn, platform, ahora, version=proteccion_version)
+        if proteccion_version is not None
+        else None
     )
     evidencia_grupos: dict | None = None
     hoy_utc = ahora.astimezone(dt.UTC).date() if ahora.tzinfo is not None else ahora.date()

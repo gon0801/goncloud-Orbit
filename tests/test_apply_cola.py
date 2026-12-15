@@ -2945,7 +2945,147 @@ def test_libera_vencidos_calcula_evidencia_grupos_una_sola_vez(monkeypatch):
         "amazon_us",
         ahora=dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC),
         aplicador=object(),
-        proteccion_activa=False,
+        proteccion_version=None,
     )
     assert len(res.descartadas) == 3
     assert llamadas_evidencia == 1
+
+
+# ---------------------------------------------------------------------------
+# ADS MOTOR FIXES 01 — PR 06: cola con proteccion v2
+# ---------------------------------------------------------------------------
+
+
+@_skip_db
+def test_cola_v2_fuente_desconocida_espera_dos_barridos_sin_episodio_ni_cuota():
+    with _db_temporal("orbit_cola_v2_desconocida") as conn:
+        ids = _semilla(conn, caps={"ads_apply_cap_amazon_us_pause": 2})
+        d = ids["ahora"]
+        for fecha in _fechas(d.date() - dt.timedelta(days=28), d.date() - dt.timedelta(days=11)):
+            _metrica(conn, ids["run"], ids["kw"], fecha, clicks=7, cost=3, orders=0)
+        dec = _decision_corte(conn, ids["ciclo_dec"], ids["config"], ids["kw"], "pause")
+        q = _encola_fila(conn, dec, ids["kw"], "pause", payload=_payload_pause("7201"))
+        handler, vistos = _handler_cortes()
+        aplicador = _aplicador(conn, handler, ids["ciclo_ejec"])
+
+        for _vuelta in range(2):
+            res = libera_vencidos(
+                conn,
+                "amazon_us",
+                ahora=d,
+                aplicador=aplicador,
+                cycle_id=ids["ciclo_ejec"],
+                proteccion_version="proteccion_venta_v2",
+            )
+            assert res.espera_proteccion == 1
+            assert res.aplicadas == 0 and res.sin_quota == 0
+            fila = conn.execute(
+                "SELECT estado, discard_motivo FROM apply_queue WHERE id = %s", (q,)
+            ).fetchone()
+            assert fila == ("released", None)
+            assert conn.execute("SELECT count(*) FROM proteccion_venta_reciente").fetchone()[0] == 0
+            assert conn.execute("SELECT count(*) FROM apply_quota_state").fetchone()[0] == 0
+            assert _mutaciones(vistos) == []
+
+
+@_skip_db
+def test_cola_v2_cero_medido_aplica_la_pausa_released_sin_duplicar_fila():
+    with _db_temporal("orbit_cola_v2_cero") as conn:
+        ids = _semilla(conn, caps={"ads_apply_cap_amazon_us_pause": 2})
+        d = ids["ahora"]
+        for fecha in _fechas(d.date() - dt.timedelta(days=28), d.date() - dt.timedelta(days=11)):
+            _metrica(conn, ids["run"], ids["kw"], fecha, clicks=7, cost=3, orders=0)
+        for fecha in _fechas(d.date() - dt.timedelta(days=9), d.date() - dt.timedelta(days=1)):
+            _metrica(conn, ids["run"], ids["kw"], fecha, clicks=1, cost=0, orders=0)
+        dec = _decision_corte(conn, ids["ciclo_dec"], ids["config"], ids["kw"], "pause")
+        q = _encola_fila(conn, dec, ids["kw"], "pause", payload=_payload_pause("7201"))
+        conn.execute(
+            "UPDATE apply_queue SET estado = 'released', released_at = %s WHERE id = %s",
+            (d - dt.timedelta(hours=2), q),
+        )
+        handler, vistos = _handler_cortes()
+
+        res = libera_vencidos(
+            conn,
+            "amazon_us",
+            ahora=d,
+            aplicador=_aplicador(conn, handler, ids["ciclo_ejec"]),
+            cycle_id=ids["ciclo_ejec"],
+            proteccion_version="proteccion_venta_v2",
+        )
+
+        assert res.aplicadas == 1 and res.espera_proteccion == 0
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM apply_queue WHERE decision_id = %s", (dec,)
+            ).fetchone()[0]
+            == 1
+        )
+        assert conn.execute("SELECT estado FROM apply_queue WHERE id = %s", (q,)).fetchone() == (
+            "applied",
+        )
+        assert conn.execute(
+            "SELECT used FROM apply_quota_state WHERE motor = %s",
+            ("ads_optimizer:amazon_us:pause",),
+        ).fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM proteccion_venta_reciente").fetchone()[0] == 0
+        assert len(_mutaciones(vistos)) == 1
+
+
+@_skip_db
+def test_cola_pausa_economica_calificada_aplica_y_cobra_con_proteccion_v2():
+    with _db_temporal("orbit_cola_v2_economica") as conn:
+        ids = _semilla(
+            conn,
+            caps={"ads_apply_cap_amazon_us_pause": 1, "ads_pause_economica_amazon_us": "live"},
+        )
+        d = ids["ahora"]
+        conn.execute(
+            "UPDATE ads_optimizer_goal SET target_acos_pct = 20 WHERE platform = 'amazon_us'"
+        )
+        conn.execute(
+            "UPDATE optimizer_cycle SET notes = %s WHERE id = %s",
+            (json.dumps({"target": {"target_aplicado": None}}), ids["ciclo_ejec"]),
+        )
+        fechas = list(_fechas(d.date() - dt.timedelta(days=20), d.date() - dt.timedelta(days=11)))
+        for i, fecha in enumerate(fechas):
+            _metrica(
+                conn,
+                ids["run"],
+                ids["kw"],
+                fecha,
+                clicks=5,
+                cost=10 if i == 0 else 15,
+                orders=1 if i == 0 else 0,
+                ad_revenue=100 if i == 0 else 0,
+            )
+        for fecha in _fechas(d.date() - dt.timedelta(days=13), d.date() - dt.timedelta(days=1)):
+            _metrica(conn, ids["run"], ids["kw"], fecha, ad_revenue=0)
+        dec = _decision_corte(
+            conn, ids["ciclo_dec"], ids["config"], ids["kw"], "pause", motivo="pause_economica"
+        )
+        q = _encola_fila(conn, dec, ids["kw"], "pause", payload=_payload_pause("7201"))
+        handler, vistos = _handler_cortes()
+
+        resultado = libera_vencidos(
+            conn,
+            "amazon_us",
+            ahora=d,
+            aplicador=_aplicador(conn, handler, ids["ciclo_ejec"]),
+            modo_economica="live",
+            proteccion_version="proteccion_venta_v2",
+        )
+
+        assert resultado.aplicadas == 1
+        assert conn.execute("SELECT estado FROM apply_queue WHERE id = %s", (q,)).fetchone() == (
+            "applied",
+        )
+        assert conn.execute(
+            "SELECT verify_ok FROM decision_application WHERE decision_id = %s", (dec,)
+        ).fetchone() == (True,)
+        used = conn.execute(
+            "SELECT used FROM apply_quota_state WHERE motor = %s",
+            ("ads_optimizer:amazon_us:pause",),
+        ).fetchone()
+        assert used == (1,)
+        assert len(_mutaciones(vistos)) == 1
