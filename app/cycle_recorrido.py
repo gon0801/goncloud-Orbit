@@ -2,14 +2,14 @@
 
 Extraido de `app/cycle.py` (Ola D1): lectura de goals, gates de entidad,
 recorrido de decisoras (hojas) y grupos (terminos/harvest), y construccion de
-la lista de `_Pendiente` y `_Contadores` dentro de TX2.
+la lista de `_Pendiente` y `_Contadores` dentro de TX2. El pipeline de una hoja
+vive en `app/cycle_hoja.py` (fase E2).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from dataclasses import replace
-from decimal import Decimal
 
 import psycopg
 
@@ -24,70 +24,24 @@ from app import (
 )
 from app.cycle_grupos import (
     _SQL_GRUPOS,
-    MOTIVO_BID_EN_VUELO,
-    MOTIVO_CAMPANA_NO_ENABLED,
-    MOTIVO_COOLDOWN_7D,
-    MOTIVO_ENTIDAD_INERTE,
-    MOTIVO_GRUPO_NO_ENABLED,
-    MOTIVO_PAUSA_PRODUCTO_PENDIENTE,
-    MOTIVO_POLITICA_APAGADA,
-    MOTIVO_SIN_TARGET,
-    MOTIVO_VETO_PENDIENTE,
     ReservasHarvest,
     _Contadores,
-    _gates_entidad,
     _procesa_grupo,
-    _resuelve_target_y_procedencia,
     _saltos_previos,
     lee_goals,
 )
-from app.cycle_serializacion import (
-    _Pendiente,
-    _proteccion_activa,
-    pendiente_bid,
-)
-from app.cycle_sombra import (
-    MOTIVO_PRODUCTO_SIN_EVIDENCIA,
-    _anota_sombra,
-    _evalua_productos,
-    _insumos_pausa,
-    _meta_viva,
-    _pendientes_pausa_producto,
-    _ProductosCiclo,
-)
-from app.cycle_target import (
-    _FamiliasCiclo,
-    _lee_familias_ciclo,
-    _margen_familia_de_hoja,
-    _resuelve_target_ciclo,
-    _TargetCiclo,
-)
-from app.cycle_temporada import (
-    _anota_regreso_retenido,
-    _compara_temporada,
-    _estampa_temporada,
-    _frontera_temporada,
-    _pausa_sombra,
-)
+from app.cycle_hoja import ContextoHoja, SalidaRecorrido, _procesa_decisora
+from app.cycle_serializacion import _Pendiente
+from app.cycle_sombra import _evalua_productos, _pendientes_pausa_producto
+from app.cycle_target import _lee_familias_ciclo, _resuelve_target_ciclo, _TargetCiclo
 from app.lecturas_caso import LecturasPlataforma, lee_plataforma
-from app.optimizer import cortes, hygiene, productos, temporada, windows
 from app.optimizer import goals as g
+from app.optimizer import hygiene, productos, temporada, windows
 from app.optimizer import pausa_economica as regla_pausa
 from app.optimizer.bid import PLATAFORMAS_MONEDA
-from app.optimizer.caso import (
-    BidVigente,
-    EconomiaPlataforma,
-    InsumosRecuperacion,
-    VersionProteccion,
-)
-from app.optimizer.pausa_economica import (
-    MOTIVO_PAUSE_ECONOMICA,
-    POLITICA_PAUSE_ECONOMICA_V2,
-    TOPE_PAUSA_ECONOMICA_CICLO,
-    EntradaPausaEconomica,
-    evalua_pausa_economica,
-)
-from app.optimizer.politica import Mantener, Pausar, decide
+from app.optimizer.caso import EconomiaPlataforma, InsumosRecuperacion, VersionProteccion
+from app.optimizer.pausa_economica import POLITICA_PAUSE_ECONOMICA_V2, TOPE_PAUSA_ECONOMICA_CICLO
+from app.optimizer.politica import decide
 from app.optimizer.ubicacion import (
     decide_ubicacion,
     modo_efectivo,
@@ -122,440 +76,6 @@ _SQL_GRUPOS_PAUSA_PRODUCTO = apply_cola.SQL_GRUPOS_PAUSA_PRODUCTO
 
 
 _SQL_TIENE_GRUPOS_FABRICA = "SELECT to_regclass('public.campana_grupo_rol') IS NOT NULL"
-
-
-_MOTIVOS_EXCLUIDAS_TEMPORADA = frozenset({"dueno_decidio", "bid_heredado", "sin_centavo_factible"})
-
-
-def _cuenta_excluidas_temporada(
-    contadores: _Contadores,
-    lecturas,
-    entidad_id: int,
-    current_bid,
-    *,
-    floor,
-    ceiling,
-    pendiente_t: temporada.Pendiente | None = None,
-) -> None:
-    """TEMPORADA 01 F: cuenta para el aviso del dia las hojas que la entrada no
-    toco (mano del dueno, bid heredado, sin centavo factible). Solo en una baja
-    viva; es una lectura en memoria, sin HTTP ni escrituras."""
-    plat_t = contadores.temporada_plat
-    if (
-        (pendiente_t is None and lecturas is None)
-        or plat_t is None
-        or not plat_t.en_vivo
-        or plat_t.estacion.fase != "baja"
-    ):
-        return
-    if pendiente_t is None:
-        pendiente_t = lecturas.pendiente(entidad_id, current_bid, piso=floor, techo=ceiling)
-    if isinstance(pendiente_t, temporada.SinPendiente) and (
-        pendiente_t.motivo in _MOTIVOS_EXCLUIDAS_TEMPORADA
-    ):
-        contadores.excluidas_temporada[entidad_id] = pendiente_t.motivo
-
-
-def _procesa_decisora(  # noqa: PLR0915 - recorrido unico de una hoja
-    conn: psycopg.Connection,
-    *,
-    fila,
-    platform: str,
-    setting_target: Decimal | None,
-    goals: tuple[g.Goal | None, dict[int, g.Goal]],
-    modo: str,
-    decided_at: dt.datetime,
-    contadores: _Contadores,
-    pendientes: list[_Pendiente],
-    tick,
-    evidencia_ad_groups: dict[int, windows.EvidenciaAdGroup],
-    corte_pause_por_grupo: dict[int, windows.EvidenciaAdGroup | None],
-    bloqueadas: set[tuple[int, str, str | None]],
-    inertes: set[int],
-    margen_plataforma: Decimal | None,
-    snapshot_margen: dict,
-    familias_ciclo: _FamiliasCiclo,
-    modo_economica: str,
-    politica: str | None,
-    politica_economica: str | None,
-    economia_live: bool,
-    lecturas: LecturasPlataforma | None,
-    productos_ciclo: _ProductosCiclo | None = None,
-    grupos_pausa_producto: frozenset[int] = frozenset(),
-    hojas_bid_en_vuelo: frozenset[int] = frozenset(),
-    proteccion_cache: proteccion_venta.CacheProteccion | None = None,
-    claves_released: frozenset[tuple[int, str, str | None]] = frozenset(),
-    reciente_cache: pausa_economica_io.CacheRecienteEconomica | None = None,
-    pausas_diferidas: list | None = None,
-    decisor=decide,
-) -> None:
-    (
-        entidad_id,
-        ad_group_id,
-        campaign_id,
-        current_bid,
-        bid_currency,
-        status,
-        _acos_cache,
-        status_grupo,
-        status_campana,
-        synced_at,
-    ) = fila
-    goal, motivo = _gates_entidad(
-        conn,
-        goals,
-        campaign_id=campaign_id,
-        entidad_id=entidad_id,
-        status=status,
-        ancestros=(
-            (MOTIVO_CAMPANA_NO_ENABLED, status_campana),
-            (MOTIVO_GRUPO_NO_ENABLED, status_grupo),
-        ),
-        decided_at=decided_at,
-        comprobar_cooldown=False,
-    )
-    if motivo is not None:
-        contadores.skips_entidad[motivo] += 1
-        tick()
-        return
-    assert goal is not None
-    floor, ceiling = g.resuelve_floor_ceiling(goal, PLATAFORMAS_MONEDA[platform])
-    pendiente_t, frontera_h, efecto_en_vuelo = _frontera_temporada(
-        lecturas, contadores, entidad_id, current_bid, floor=floor, ceiling=ceiling
-    )
-    clave_pausa = (entidad_id, "entity_cut", None)
-    bloqueada = clave_pausa in bloqueadas
-    espera_released = clave_pausa in claves_released
-    reevaluable = proteccion_cache is not None and proteccion_cache.permite_reevaluacion_released(
-        entidad_id
-    )
-    if bloqueada and not (espera_released and reevaluable):
-        contadores.skips_entidad[MOTIVO_VETO_PENDIENTE] += 1
-        tick()
-        return
-    # TEMPORADA 01 F: las exclusiones de la entrada se cuentan ANTES del
-    # retorno de inertes: una inerte con bid heredado, mano del dueno o sin
-    # centavo factible tambien es «no toco» para el aviso.
-    _cuenta_excluidas_temporada(
-        contadores,
-        lecturas,
-        entidad_id,
-        current_bid,
-        floor=floor,
-        ceiling=ceiling,
-        pendiente_t=pendiente_t,
-    )
-    plat_t = contadores.temporada_plat
-    temporada_viva = plat_t is not None and plat_t.en_vivo
-    tiene_pendiente_t = (
-        isinstance(
-            pendiente_t,
-            (
-                temporada.EntradaPendiente,
-                temporada.AjustePendiente,
-                temporada.RestauracionPendiente,
-            ),
-        )
-        if pendiente_t is not None
-        else (
-            lecturas is not None
-            and lecturas.tiene_pendiente(entidad_id, current_bid, piso=floor, techo=ceiling)
-        )
-    )
-    entran_inertes = temporada_viva and not efecto_en_vuelo and tiene_pendiente_t
-    if entidad_id in inertes and not entran_inertes:
-        contadores.skips_entidad[MOTIVO_ENTIDAD_INERTE] += 1
-        tick()
-        return
-    if ad_group_id not in corte_pause_por_grupo:
-        corte_pause_por_grupo[ad_group_id] = evidencia_ad_groups.get(ad_group_id)
-    evidencia = corte_pause_por_grupo[ad_group_id]
-    mult_baja_hoja = (
-        frontera_h.mult_cortes
-        if (frontera_h is not None and frontera_h.fase_hoja == "baja" and temporada_viva)
-        else None
-    )
-    corte_pause = cortes.umbral_corte(evidencia, "pause", mult_baja=mult_baja_hoja)
-    target_margen_familia, snapshot_fam = _margen_familia_de_hoja(
-        familias_ciclo, campaign_id, entidad_id
-    )
-    previo = familias_ciclo.previos.get(entidad_id)
-    target_base = g.cascada_target_acos(
-        goal.target_acos_pct,
-        setting_target,
-        margen_plataforma,
-        goal.scope,
-        target_margen_familia,
-    )
-    meta_viva = _meta_viva(
-        productos_ciclo, goal=goal, ad_group_id=ad_group_id, previo=previo, destino=target_base
-    )
-    if meta_viva == MOTIVO_PRODUCTO_SIN_EVIDENCIA:
-        if productos_ciclo is not None:
-            productos_ciclo.hojas_sin_evidencia.add(entidad_id)
-        contadores.skips_entidad[MOTIVO_PRODUCTO_SIN_EVIDENCIA] += 1
-        tick()
-        return
-    assert not isinstance(meta_viva, str)
-    target_margen_producto = meta_viva.resolucion.aplicado if meta_viva is not None else None
-    if meta_viva is not None:
-        assert productos_ciclo is not None
-        productos_ciclo.hojas_aptas[entidad_id] = meta_viva.product_id
-    target, procedencia = _resuelve_target_y_procedencia(
-        goal,
-        setting_target,
-        margen_plataforma,
-        target_margen_familia,
-        target_margen_producto=target_margen_producto,
-    )
-    if target is None:
-        _anota_sombra(
-            productos_ciclo,
-            entidad_id=entidad_id,
-            ad_group_id=ad_group_id,
-            meta_viva=meta_viva,
-            target=None,
-            procedencia=None,
-            actual=Mantener(MOTIVO_SIN_TARGET),
-        )
-        contadores.skips_entidad[MOTIVO_SIN_TARGET] += 1
-        tick()
-        return
-    assert procedencia is not None
-    snapshot = {
-        "margen_plataforma": snapshot_margen,
-        "margen_familia": snapshot_fam,
-        "margen_producto": meta_viva.snapshot() if meta_viva is not None else None,
-    }.get(procedencia)
-    evaluacion_producto = meta_viva.product_id if meta_viva is not None else None
-    contadores.targets[entidad_id] = (target, procedencia)
-    # ARREGLOS 05 J: apagar el motor de bids no congela el ancla que usa la
-    # cosecha. La meta ya se resolvio y se guardo; solo no hay decision de hoja.
-    if politica is None:
-        _anota_sombra(
-            productos_ciclo,
-            entidad_id=entidad_id,
-            ad_group_id=ad_group_id,
-            meta_viva=meta_viva,
-            target=target,
-            procedencia=procedencia,
-            actual=Mantener(MOTIVO_POLITICA_APAGADA),
-        )
-        contadores.skips_entidad[MOTIVO_POLITICA_APAGADA] += 1
-        tick()
-        return
-    mult_live = cerca_live = None
-    if temporada_viva and frontera_h is not None:
-        cerca_live = frontera_h.cerca_hoja
-        if frontera_h.fase_hoja == "baja":
-            mult_live = frontera_h.mult_cortes
-    costo_piso, cortes_hoja, pausa = _insumos_pausa(
-        conn,
-        platform=platform,
-        entidad_id=entidad_id,
-        decided_at=decided_at,
-        corte_pause=corte_pause,
-        politica_economica=politica_economica,
-        proteccion_cache=proteccion_cache,
-        reciente_cache=reciente_cache,
-        mult_baja=mult_live,
-        cerca=cerca_live,
-    )
-    assert lecturas is not None
-    equilibrio_hoja = (
-        meta_viva.equilibrio_pct
-        if meta_viva is not None
-        and meta_viva.version == productos.POLITICA_ECONOMIA
-        and procedencia == "margen_producto"
-        else None
-    )
-    pausa_sombra = _pausa_sombra(
-        conn,
-        contadores=contadores,
-        platform=platform,
-        entidad_id=entidad_id,
-        decided_at=decided_at,
-        frontera_h=frontera_h,
-        en_vuelo=efecto_en_vuelo,
-        evidencia=evidencia,
-        politica_economica=politica_economica,
-        proteccion_cache=proteccion_cache,
-        reciente_cache=reciente_cache,
-    )
-    caso, caso_sombra = lecturas.casos(
-        conn,
-        hoja_id=entidad_id,
-        ad_group_id=ad_group_id,
-        bid=BidVigente(valor=current_bid, moneda=bid_currency, piso=floor, techo=ceiling),
-        target_acos_pct=target,
-        pausa=pausa,
-        pausa_sombra=pausa_sombra,
-        equilibrio_acos_pct=equilibrio_hoja,
-        procedencia=procedencia,
-        con_temporada=not efecto_en_vuelo,
-        frontera_h=frontera_h,
-        synced_at=synced_at,
-    )
-    veredicto = decisor(caso)
-    tick()
-    _anota_evaluacion_economica(
-        contadores,
-        entidad_id=entidad_id,
-        platform=platform,
-        modo_economica=modo_economica,
-        economia_live=economia_live,
-        cortes_hoja=cortes_hoja,
-        reciente=caso.pausa.reciente_economica,
-        target=target,
-        exceso_minimo=pausa.exceso_minimo,
-        decided_at=decided_at,
-    )
-
-    def _emite(caso_e, veredicto_e, sombra_e) -> None:
-        _anota_regreso_retenido(
-            contadores,
-            lecturas,
-            caso_e,
-            veredicto_e,
-            frontera_h,
-            entidad_id,
-            current_bid,
-            floor=floor,
-            techo=ceiling,
-            pendiente_t=pendiente_t,
-        )
-        if sombra_e is not None:
-            _compara_temporada(
-                contadores, entidad_id, caso_e, veredicto_e, decisor(sombra_e), sombra_e
-            )
-        _anota_sombra(
-            productos_ciclo,
-            entidad_id=entidad_id,
-            ad_group_id=ad_group_id,
-            meta_viva=meta_viva,
-            target=target,
-            procedencia=procedencia,
-            actual=veredicto_e,
-        )
-        protegida = _proteccion_activa(
-            platform=platform,
-            entidad_id=entidad_id,
-            target=target,
-            corte_pause=corte_pause,
-            cortes_hoja=cortes_hoja,
-            costo_piso=costo_piso,
-            pausa=pausa,
-            proteccion_cache=proteccion_cache,
-            contadores=contadores,
-            decided_at=decided_at,
-        )
-        if isinstance(veredicto_e, Pausar) and (bloqueada or protegida):
-            contadores.skips_entidad[MOTIVO_VETO_PENDIENTE] += 1
-            return
-        if isinstance(veredicto_e, Mantener):
-            contadores.skips_entidad[veredicto_e.motivo] += 1
-            return
-        if entidad_id in hojas_bid_en_vuelo and not isinstance(veredicto_e, Pausar):
-            contadores.skips_entidad[MOTIVO_BID_EN_VUELO] += 1
-            return
-        if (
-            ad_group_id in grupos_pausa_producto
-            and not isinstance(veredicto_e, Pausar)
-            and current_bid is not None
-            and veredicto_e.bid_nuevo > current_bid
-        ):
-            contadores.skips_entidad[MOTIVO_PAUSA_PRODUCTO_PENDIENTE] += 1
-            return
-        if isinstance(veredicto_e, Pausar) and g.en_cooldown(
-            conn, entidad_id, ahora=decided_at, kind="pause"
-        ):
-            contadores.skips_entidad[MOTIVO_COOLDOWN_7D] += 1
-            return
-        pendiente = _estampa_temporada(
-            pendiente_bid(
-                caso_e,
-                veredicto_e,
-                modo=modo,
-                goal=goal,
-                decidido_el=decided_at,
-                procedencia=procedencia,
-                snapshot=snapshot,
-                corte=corte_pause,
-                evidencia=evidencia,
-                cost_min=costo_piso,
-            ),
-            frontera_h,
-        )
-        pendientes.append(replace(pendiente, evaluacion_producto=evaluacion_producto))
-        contadores.decisiones["pause" if isinstance(veredicto_e, Pausar) else "bid"] += 1
-
-    # P03: en `live` las pausas economicas se difieren hasta conocer el total
-    # del mercado; con 6 o mas el cortacircuito las retira y re-juzga la puja.
-    # Solo se difieren las EMITIBLES: una hoja bloqueada por veto o por el
-    # cooldown de pausa no llegaria a la cola, asi que no debe inflar el tope
-    # (si lo hiciera, 5 pausas validas + 1 en cooldown retirarian las 5).
-    # `_proteccion_activa` no puede frenar un `pausar` de v2: la misma funcion
-    # pura con el mismo caso devuelve `pause_economica`, nunca protegida.
-    if (
-        economia_live
-        and pausas_diferidas is not None
-        and isinstance(veredicto, Pausar)
-        and veredicto.motivo == MOTIVO_PAUSE_ECONOMICA
-        and not bloqueada
-        and not g.en_cooldown(conn, entidad_id, ahora=decided_at, kind="pause")
-    ):
-        pausas_diferidas.append((caso, veredicto, caso_sombra, _emite))
-        return
-    _emite(caso, veredicto, caso_sombra)
-
-
-def _anota_evaluacion_economica(
-    contadores: _Contadores,
-    *,
-    entidad_id: int,
-    platform: str,
-    modo_economica: str,
-    economia_live: bool,
-    cortes_hoja: windows.AgregadoMetricas | None,
-    reciente,
-    target: Decimal,
-    exceso_minimo: Decimal | None,
-    decided_at: dt.datetime,
-) -> None:
-    """Registra UNA fila por hoja elegible (seccion 3.9 del plan).
-
-    Sin ventana de cortes no hay columnas ciertas: la hoja se cuenta en
-    `sin_cortes` y no se escribe. En `live` la regla la vuelve a correr
-    `_decide_pause` (misma funcion pura, misma entrada congelada)."""
-    if modo_economica == "off":
-        return
-    if cortes_hoja is None:
-        contadores.pausa_economica_sin_cortes += 1
-        return
-    moneda = PLATAFORMAS_MONEDA[platform]
-    entrada = EntradaPausaEconomica(
-        cortes=cortes_hoja,
-        reciente=reciente,
-        moneda=moneda,
-        target_acos_pct=target,
-        exceso_minimo=(
-            exceso_minimo if exceso_minimo is not None else regla_pausa.EXCESO_MINIMO[moneda]
-        ),
-    )
-    contadores.pausa_economica_evals.append(
-        pausa_economica_io.EvaluacionPausa(
-            ad_entity_id=entidad_id,
-            platform=platform,
-            modo="live" if economia_live else "shadow",
-            decided_at=decided_at,
-            ventana_desde=cortes_hoja.window_end + dt.timedelta(days=1),
-            ventana_hasta=decided_at.astimezone(dt.UTC).date() - dt.timedelta(days=1),
-            moneda=moneda,
-            target_acos_pct=target,
-            entrada=entrada,
-            veredicto=evalua_pausa_economica(entrada),
-        )
-    )
 
 
 def _rejuzga_pausas_economicas(contadores: _Contadores, pausas_diferidas: list, decisor) -> None:
@@ -621,7 +141,6 @@ def _recorre_plataforma(
     proteccion_version: VersionProteccion | None,
     decisor=decide,
 ) -> _TargetCiclo:
-    reservas_harvest = ReservasHarvest()
     setting_target = g.target_desde_settings(settings, platform)
     target_ciclo = _resuelve_target_ciclo(
         conn,
@@ -752,6 +271,7 @@ def _recorre_plataforma(
             campana_topada=topada_r,
             presupuesto_live=(modo_r == "live" or modo_t == "live"),
         )
+    snapshot_margen = {k: v for k, v in target_ciclo.snapshot.items() if k != "familias"}
     comunes = dict(
         platform=platform,
         setting_target=setting_target,
@@ -764,33 +284,44 @@ def _recorre_plataforma(
         evidencia_ad_groups=evidencia_ad_groups,
         bloqueadas=bloqueadas,
         margen_plataforma=target_ciclo.margen,
-        snapshot_margen={k: v for k, v in target_ciclo.snapshot.items() if k != "familias"},
+        snapshot_margen=snapshot_margen,
         familias_ciclo=familias_ciclo,
     )
-    pausas_diferidas: list = []
+    contexto = ContextoHoja(
+        platform=platform,
+        setting_target=setting_target,
+        goals=goals,
+        modo=modo,
+        decided_at=decided_at,
+        evidencia_ad_groups=evidencia_ad_groups,
+        bloqueadas=bloqueadas,
+        inertes=inertes,
+        margen_plataforma=target_ciclo.margen,
+        snapshot_margen=snapshot_margen,
+        familias_ciclo=familias_ciclo,
+        modo_economica=modo_economica,
+        politica=politica,
+        politica_economica=politica_economica,
+        economia_live=(modo == "live" and modo_economica == "live"),
+        lecturas=lecturas,
+        grupos_pausa_producto=grupos_pausa_producto,
+        hojas_bid_en_vuelo=hojas_bid_en_vuelo,
+        proteccion_cache=proteccion_cache,
+        claves_released=claves_released,
+        reciente_cache=reciente_cache,
+        decisor=decisor,
+    )
+    salida = SalidaRecorrido(
+        contadores=contadores,
+        pendientes=pendientes,
+        reservas_harvest=ReservasHarvest(),
+        corte_pause_por_grupo=corte_pause_por_grupo,
+        tick=tick,
+    )
     for fila in conn.execute(_SQL_DECISORAS, (platform,)).fetchall():
         contadores.entidades += 1
-        _procesa_decisora(
-            conn,
-            fila=fila,
-            corte_pause_por_grupo=corte_pause_por_grupo,
-            inertes=inertes,
-            modo_economica=modo_economica,
-            politica=politica,
-            politica_economica=politica_economica,
-            economia_live=(modo == "live" and modo_economica == "live"),
-            lecturas=lecturas,
-            productos_ciclo=contadores.productos,
-            grupos_pausa_producto=grupos_pausa_producto,
-            hojas_bid_en_vuelo=hojas_bid_en_vuelo,
-            proteccion_cache=proteccion_cache,
-            claves_released=claves_released,
-            reciente_cache=reciente_cache,
-            pausas_diferidas=pausas_diferidas,
-            decisor=decisor,
-            **comunes,
-        )
-    _rejuzga_pausas_economicas(contadores, pausas_diferidas, decisor)
+        _procesa_decisora(conn, fila=fila, contexto=contexto, salida=salida)
+    _rejuzga_pausas_economicas(contadores, salida.pausas_diferidas, decisor)
     if economia_activa:
         contadores.pausa_economica_resumen = pausa_economica_io.resumen_evals(
             contadores.pausa_economica_evals,
@@ -806,7 +337,7 @@ def _recorre_plataforma(
             fila=fila,
             keywords_propias=keywords_propias,
             tiene_grupos_fabrica=tiene_grupos_fabrica,
-            reservas_harvest=reservas_harvest,
+            reservas_harvest=salida.reservas_harvest,
             **comunes,
         )
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":

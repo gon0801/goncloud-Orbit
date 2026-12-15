@@ -1516,7 +1516,7 @@ def test_temporada01_ola2_modo_decision_y_un_solo_pase(monkeypatch):
 def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
     """Hallazgo #7: una keyword inerte con efecto de temporada en vuelo debe
     saltarse como entidad inerte y nunca entrar al juicio sin temporada."""
-    from app import cycle_recorrido
+    from app import cycle_hoja
     from app.cycle_target import _FamiliasCiclo
     from app.optimizer import goals as g
     from app.optimizer import productos
@@ -1568,31 +1568,36 @@ def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
     )
     contadores = ciclo._Contadores(temporada_plat=plat_t)
     pendientes: list = []
-    cycle_recorrido._procesa_decisora(
+    cycle_hoja._procesa_decisora(
         _ConnTrampa(),
         fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", None, "ENABLED", "ENABLED", None),
-        platform="amazon_mx",
-        setting_target=Decimal("20"),
-        goals=(goal, {}),
-        modo="live",
-        decided_at=_medianoche(D_E1),
-        contadores=contadores,
-        pendientes=pendientes,
-        tick=lambda: None,
-        evidencia_ad_groups={},
-        corte_pause_por_grupo={},
-        bloqueadas=set(),
-        inertes={1001},
-        margen_plataforma=None,
-        snapshot_margen={},
-        familias_ciclo=_FamiliasCiclo(
-            {}, {}, {}, {}, {}, None, D_E1, None, {}, productos.ECONOMIA_AUTO03
+        contexto=cycle_hoja.ContextoHoja(
+            platform="amazon_mx",
+            setting_target=Decimal("20"),
+            goals=(goal, {}),
+            modo="live",
+            decided_at=_medianoche(D_E1),
+            evidencia_ad_groups={},
+            bloqueadas=set(),
+            inertes={1001},
+            margen_plataforma=None,
+            snapshot_margen={},
+            familias_ciclo=_FamiliasCiclo(
+                {}, {}, {}, {}, {}, None, D_E1, None, {}, productos.ECONOMIA_AUTO03
+            ),
+            modo_economica="off",
+            politica="niveles_v3",
+            politica_economica=None,
+            economia_live=False,
+            lecturas=_LecturasStub(),
         ),
-        modo_economica="off",
-        politica_economica=None,
-        economia_live=False,
-        politica="niveles_v3",
-        lecturas=_LecturasStub(),
+        salida=cycle_hoja.SalidaRecorrido(
+            contadores=contadores,
+            pendientes=pendientes,
+            reservas_harvest=cycle_grupos.ReservasHarvest(),
+            corte_pause_por_grupo={},
+            tick=lambda: None,
+        ),
     )
     assert contadores.skips_entidad[ciclo.MOTIVO_ENTIDAD_INERTE] == 1
     assert pendientes == []
