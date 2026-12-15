@@ -1,0 +1,21 @@
+1. R16
+  actual: Mover(factor=Decimal('-0.25'), bid_nuevo=Decimal('7.5000'), motivo='gasto_sin_venta_doble', nivel='hoja')
+  propuesto rev=1: None
+  propuesto rev=2: dato_faltante
+2. Reserva de harvest por destino
+  Yoga Mat harvest harvest_umbral
+    yoga mat  None harvest_duplicado
+  otro destino: harvest
+3. Sellos por hoja
+  global actual: 2026-12-03 00:00:00+00:00 por hoja propuesto: {1: datetime.datetime(2026, 12, 3, 0, 0, tzinfo=datetime.timezone.utc), 2: datetime.datetime(2026, 12, 2, 0, 0, tzinfo=datetime.timezone.utc)}
+4. Estructura: solo plan, sin prototipo de comportamiento
+5. No pausar hasta saber
+  proteccion_venta_v1 Pausar(motivo='pause_umbral')
+  proteccion_venta_v2 Mantener(motivo='sin_gasto')
+  v2 cero medido: Pausar(motivo='pause_umbral')
+  v2 venta conocida: Mantener(motivo='sin_gasto')
+  v2 episodio vencido y fuente desconocida: Mantener(motivo='sin_gasto')
+  v2 pausa economica: Pausar(motivo='pause_economica')
+6. Calendario
+  12 meses correctos
+PROTOTIPOS OK
