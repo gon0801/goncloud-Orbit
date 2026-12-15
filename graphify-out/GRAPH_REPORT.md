@@ -1,7 +1,7 @@
 # Graph Report - goncloud-orbit-132  (2026-12-14)
 
 ## Corpus Check
-- 2653 files · ~5,822,633 words
+- 2653 files · ~5,822,643 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 159 file(s) not represented in the graph (top: .err 45, .log 26, .diff 19)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d2d811bc`
+- Built from commit: `40a41bce`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
