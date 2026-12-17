@@ -399,12 +399,13 @@ def _ultima_lectura_ok(conn) -> dt.date | None:
 
 
 def pendientes_de_aviso(conn) -> list[dict]:
-    """Alertas abiertas que aun no salieron por Telegram (avisada_at vacio),
-    criticas primero y por antiguedad."""
+    """Alertas criticas abiertas que aun no salieron por Telegram (avisada_at
+    vacio), por antiguedad. Las de severidad `aviso` quedan visibles en Orbit."""
     with conn.transaction():
         filas = conn.execute(
             "SELECT id, tipo, severidad, platform, external_id, mensaje"
-            " FROM reputation_alert WHERE NOT resolved AND avisada_at IS NULL"
+            " FROM reputation_alert"
+            " WHERE NOT resolved AND avisada_at IS NULL AND severidad = 'critica'"
             f" ORDER BY {_ORDEN_SEVERIDAD}, created_at, id"
         ).fetchall()
     return [

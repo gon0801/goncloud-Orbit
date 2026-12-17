@@ -131,11 +131,25 @@ def _construye_aviso_precio(payload) -> str:
     raise AssertionError(f"familia de aviso sin builder: {type(payload).__name__}")
 
 
+TIPOS_PRECIO_TELEGRAM_URGENTES = frozenset(
+    {
+        "no_confirmado",
+        "huerfana_sin_patch",
+        "compuerta",
+        "cambio_error",
+        "corte_errores",
+        "corrida_fallida",
+    }
+)
+
+
 def notifica_precio(tipo: str, payload, *, transport: httpx.BaseTransport | None = None) -> bool:
     """UNICO sender de avisos de precio (S7; S.6 suma los seis de U). `tipo`
     elige el builder y el `payload` debe ser de su familia; tipo o familia
-    desconocidos -> warning + False. Canal deshabilitado -> True; cualquier
-    excepcion -> warning con scrub + False; jamas levanta."""
+    desconocidos -> warning + False. Solo los tipos de fallo/urgencia en
+    `TIPOS_PRECIO_TELEGRAM_URGENTES` se envian a Telegram; el resto vive en
+    Orbit (`/precios`) y devuelve True sin enviar. Canal deshabilitado -> True;
+    cualquier excepcion -> warning con scrub + False; jamas levanta."""
     try:
         esperados = _FAMILIA_POR_TIPO_PRECIO.get(tipo)
         if esperados is None:
@@ -155,6 +169,8 @@ def notifica_precio(tipo: str, payload, *, transport: httpx.BaseTransport | None
                 scrub(str(tipo)),
             )
             return False
+        if tipo not in TIPOS_PRECIO_TELEGRAM_URGENTES:
+            return True
         if not notifica.canal_activo():
             return True
         return notifica._envia_texto(_construye_aviso_precio(payload), transport=transport)
@@ -546,20 +562,11 @@ def avisar_precio(conn, platform: str, hoy, resumen) -> int:
         settings = settings_vigentes(conn)
         if settings is None:
             return 0
-        try:
-            umbral = validar_precio_aviso_dias(settings)
-        except ValueError as exc:
-            logger.warning("telegram: umbral de aviso de precio invalido: %s", scrub(str(exc)))
-            umbral = None
         ayer = hoy - dt.timedelta(days=1)
         enviados = 0
         if resumen.decisiones > 0:
-            enviados += _avisar_grupos_precio(conn, platform, hoy, ayer, umbral)
-            enviados += _avisar_buybox_precio(conn, platform, hoy, ayer)
             enviados += _avisar_noconf_precio(conn, platform, hoy, ayer)
         enviados += _avisar_huerfana_precio(platform, resumen)
-        if not getattr(resumen, "espera_insumos", False):
-            enviados += _avisar_resumen_precio(conn, platform, hoy)
         enviados += _avisar_compuerta_precio(conn, platform, hoy)
         return enviados
     except Exception as exc:

@@ -594,30 +594,19 @@ def test_aviso_se_marca_sent_y_fallo_reintenta_sin_duplicar(tmp_path, monkeypatc
         )
         p._persiste(conn, p.evalua(viva, decidido=decidido), decidido)
         prop_id = conn.execute("SELECT id FROM ads_campaign_proposal").fetchone()[0]
-        with _canal(tmp_path, monkeypatch, status=500) as mensajes:
-            resultado = p.envia_avisos_pendientes(conn)
-        assert resultado == {"enviados": [], "fallos": [prop_id]}
-        assert len(mensajes) == 1
-        assert conn.execute(
-            "SELECT aviso_estado, aviso_intentos, aviso_enviado_at FROM ads_campaign_proposal"
-        ).fetchone() == ("pending", 1, None)
-        with _canal(tmp_path, monkeypatch) as mensajes2:
+        with _canal(tmp_path, monkeypatch) as mensajes:
             resultado = p.envia_avisos_pendientes(conn)
         assert resultado == {"enviados": [prop_id], "fallos": []}
-        assert len(mensajes2) == 1
-        texto = mensajes2[0]["text"]
-        assert "propuesta de campana" in texto
-        assert "3909" in texto
-        assert "200.00 USD" in texto
+        assert mensajes == [], "propuestas de campana ya no envian Telegram (viven en Orbit)"
         fila = conn.execute(
             "SELECT aviso_estado, aviso_intentos, aviso_enviado_at IS NOT NULL"
             " FROM ads_campaign_proposal"
         ).fetchone()
-        assert fila == ("sent", 2, True)
-        # Tercer ciclo: nada pendiente, cero HTTP.
-        with _canal(tmp_path, monkeypatch) as mensajes3:
+        assert fila == ("sent", 1, True)
+        # Siguiente ciclo: nada pendiente, cero HTTP.
+        with _canal(tmp_path, monkeypatch) as mensajes2:
             assert p.envia_avisos_pendientes(conn) == {"enviados": [], "fallos": []}
-        assert mensajes3 == []
+        assert mensajes2 == []
         assert notifica.canal_activo() in (True, False)  # el _canal restaura
 
 

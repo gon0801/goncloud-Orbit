@@ -103,6 +103,7 @@ _MOTIVOS_PROPIOS_DEL_MOTOR = frozenset(
         # REPRICING 02: universos y envio (F y M traen los datos).
         "envio_sin_historia",
         "variante_sin_mapear",
+        "sin_miembros_activos",
         "fx_desactualizado",
         # REPRICING 02 (S.1): el goal cambio a media tarde y la cotizacion
         # guardada ya no corresponde a esta decision.

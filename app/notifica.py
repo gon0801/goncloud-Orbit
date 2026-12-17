@@ -661,52 +661,54 @@ def aviso_propuesta_campana_nueva(aviso: PropuestaCampanaNueva) -> str:
     return "\n".join(lineas)
 
 
+def digest_requiere_alerta(resumen: dict) -> bool:
+    """Politica de Telegram solo para fallos y urgencias: un ciclo que cierra
+    `done` sin errores ni alertas reales no avisa (todo el detalle vive en Orbit)."""
+    status = resumen.get("status")
+    if status is not None and status != "done":
+        return True
+    apply = resumen.get("apply")
+    apply = apply if isinstance(apply, dict) else {}
+    if apply.get("apply_error") or apply.get("apply_abortado_owner"):
+        return True
+    if apply.get("bids_inciertos"):
+        return True
+    liberados = apply.get("cortes_liberados")
+    if isinstance(liberados, dict) and liberados.get("fallidas"):
+        return True
+    return any(linea.startswith("ALERTA ") for linea in _lineas_presupuesto(resumen, apply))
+
+
 def notifica_propuesta_campana(
     aviso: PropuestaCampanaNueva, *, transport: httpx.BaseTransport | None = None
 ) -> bool:
-    """Aviso de UNA propuesta de campana nueva (C.4 B1)."""
-    return _enviar_construido(
-        "el aviso de propuesta", aviso_propuesta_campana_nueva, aviso, transport=transport
-    )
+    """Desactivado en Telegram: las propuestas de campana viven en Orbit."""
+    del aviso, transport
+    return True
 
 
 def notifica_temporada(texto: str, *, transport: httpx.BaseTransport | None = None) -> bool:
-    """Aviso de temporada del dia (TEMPORADA 01 F). Canal apagado -> True."""
-    try:
-        if not canal_activo():
-            return True
-        return _envia_texto(texto, transport=transport)
-    except Exception as exc:
-        logger.warning("telegram: fallo armando el aviso de temporada: %s", scrub(str(exc)))
-        return False
+    """Desactivado en Telegram: los avisos de temporada viven en Orbit."""
+    del texto, transport
+    return True
 
 
 def notifica_cortes_encolados(
     avisos: Sequence[CorteEncolado], *, transport: httpx.BaseTransport | None = None
 ) -> bool:
-    """Canal apagado o sin cortes -> True. False si algun mensaje no salio."""
-    try:
-        if not avisos or not canal_activo():
-            return True
-        ok = True
-        for texto in avisos_cortes_del_ciclo(avisos):
-            if not _envia_texto(texto, transport=transport):
-                ok = False
-        return ok
-    except Exception as exc:
-        logger.warning("telegram: fallo armando el aviso de encola: %s", scrub(str(exc)))
-        return False
+    """Desactivado en Telegram: los cortes encolados viven en Propuestas de Orbit."""
+    del avisos, transport
+    return True
 
 
 def notifica_digest(
     resumen: dict, *, transport: httpx.BaseTransport | None = None, con_contribucion: bool = True
 ) -> bool:
-    """Digest del ciclo ejecutor al final del ciclo. False = fallo del canal.
-
-    `con_contribucion` False omite la linea de contribucion del dia: la usa el
-    digest de un ejecutor de recuperacion, que no repite el contexto que ya
-    mando el ciclo que decidio."""
+    """Digest del ciclo ejecutor: solo avisa por Telegram si hubo fallo o alerta
+    real (`digest_requiere_alerta`). Un ciclo sano (`done`) no envia nada."""
     try:
+        if not digest_requiere_alerta(resumen):
+            return True
         if not canal_activo():
             return True
         plataforma = resumen.get("plataforma")

@@ -1,11 +1,9 @@
 """Registro unico de etiquetas de pantalla (CLARIDAD 01, H.1).
 
 Cada dominio traduce los codigos internos de un vocabulario a palabras de la
-persona que usa Orbit. Es una hoja de datos PURA sin imports de dominio: la
-exhaustividad contra los vocabularios duenos se verifica en
-`tests/test_etiquetas.py` (y `tests/test_architecture.py` impide volver a
-acoplarlo a `app.*`). Lo usan las plantillas (filtro `etiqueta`), las APIs del
-dashboard y los avisos de Telegram (`notifica`).
+persona que usa Orbit. Hoja de datos PURA sin imports de dominio: la
+exhaustividad se verifica en `tests/test_etiquetas.py` y `tests/test_architecture.py`
+impide acoplarlo a `app.*`. Lo usan plantillas, APIs del dashboard y `notifica`.
 
 `etiqueta` nunca devuelve snake_case: un codigo desconocido sale sin guiones
 bajos y con mayuscula inicial, y deja un aviso en el log para agregarlo aqui.
@@ -587,6 +585,7 @@ MOTIVO_PRECIO: dict[str, str] = {
     "movimiento_minimo": "movimiento bajo el minimo",
     "sin_decision": "sin decision",
     "sin_listing": "sin publicación",
+    "sin_miembros_activos": "publicacion sin variantes activas",
     "catalogo_desactualizado": "catalogo desactualizado",
     "no_a_la_venta": "no esta a la venta",
     "en_promocion": "en promoción: no se mueve el precio",
