@@ -748,7 +748,7 @@ def test_bn1_aviso_y_sello_persisten_con_conexion_de_produccion(tmp_path, monkey
         ver.close()
         avisos = [m for m in mensajes if "propuesta de campana" in m["text"]]
         assert fila == [("open", "sent", 1)]
-        assert len(avisos) == 1
+        assert avisos == [], "propuestas de campana viven en Orbit y no envian Telegram"
         for cid, (_st, notes) in sellos.items():
             assert "apply" in json.loads(notes), f"sello apply del ciclo {cid} persiste"
 

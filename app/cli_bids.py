@@ -1,9 +1,8 @@
 """Comandos BIDS (BIDS 02, V.4). Registry para no engordar `app/cli.py`.
 
-`avisos-campana` corre los avisos diarios de campana: lee con
-ORBIT_DSN_READ, envia por Telegram (via `notifica_campanas.avisar_campanas`) y
-marca lo enviado con ORBIT_DSN_INGEST. Sale 0 aunque Telegram falle
-(lo fallido sale en la siguiente corrida); 2 sin DSN o con args extra.
+`avisos-campana` queda como no-op silencioso (exit 0; 2 con args extra): los
+avisos diarios de campana viven en Orbit (`/salud` y Donde poner el dinero) y
+no salen por Telegram.
 """
 
 from __future__ import annotations
@@ -12,25 +11,6 @@ import argparse
 import datetime as dt
 import os
 import sys
-
-_SQL_YA_SALIO = """
-SELECT 1 FROM ingest_run
- WHERE source = %s AND platform = %s AND ok AND started_at >= %s AND started_at < %s
-"""
-
-_SQL_MARCA = """
-INSERT INTO ingest_run (source, platform, ok, started_at, finished_at)
-VALUES (%s, %s, true, now(), now())
-"""
-
-
-def _ya_salio(conn, plataforma: str, clase: str, hoy: dt.date) -> bool:
-    inicio = dt.datetime.combine(hoy, dt.time(), tzinfo=dt.UTC)
-    fin = inicio + dt.timedelta(days=1)
-    return (
-        conn.execute(_SQL_YA_SALIO, (f"avisos_campana:{clase}", plataforma, inicio, fin)).fetchone()
-        is not None
-    )
 
 
 def _parsea_forzar(argv: list[str], comando: str) -> tuple[bool, int | None]:
@@ -51,53 +31,12 @@ def _parsea_forzar(argv: list[str], comando: str) -> tuple[bool, int | None]:
 
 
 def main_avisos_campana(argv: list[str]) -> int:
-    from app import notifica_campanas
-    from app.avisos_campana import CLASES
-    from app.db import connect
-    from app.optimizer.bid import PLATAFORMAS_MONEDA
-
-    forzar, error = _parsea_forzar(argv, "avisos-campana")
+    """No-op silencioso: los avisos diarios de campana ya no salen por
+    Telegram (siguen visibles en Orbit). Conserva la firma CLI para que el
+    cron salga 0 sin exigir metricas ni placements."""
+    _forzar, error = _parsea_forzar(argv, "avisos-campana")
     if error is not None:
         return error
-    dsn_read = os.environ.get("ORBIT_DSN_READ")
-    if not dsn_read:
-        print("avisos-campana: falta ORBIT_DSN_READ", file=sys.stderr)
-        return 2
-    dsn_ingest = os.environ.get("ORBIT_DSN_INGEST")
-    if not dsn_ingest:
-        print("avisos-campana: falta ORBIT_DSN_INGEST", file=sys.stderr)
-        return 2
-    hoy = dt.datetime.now(dt.UTC).date()
-    conn_read = connect(dsn_read)
-    try:
-        # Guarda de ingesta-01 A.3: este comando lee ads_placement_observation
-        # (via pantalla_dinero.lee_ubicaciones) y v_metric_latest: sin las
-        # corridas ok de hoy con D-1 no abre nada, no envia nada y no marca.
-        from app import metricas_listas
-
-        if not metricas_listas.guarda(
-            conn_read, PLATAFORMAS_MONEDA, forzar=forzar, exigir_placements=True
-        ):
-            return metricas_listas.salida_sin_metricas("avisos-campana", incluye_placements=True)
-        pendientes = {
-            (plataforma, clase)
-            for plataforma in PLATAFORMAS_MONEDA
-            for clase in CLASES
-            if not _ya_salio(conn_read, plataforma, clase, hoy)
-        }
-        if not pendientes:
-            return 0
-        salieron = notifica_campanas.avisar_campanas(conn_read, hoy, solo=pendientes)
-    finally:
-        conn_read.close()
-    conn_mark = connect(dsn_ingest)
-    try:
-        with conn_mark.transaction():
-            for plataforma, clase in sorted(salieron):
-                if salieron[(plataforma, clase)]:
-                    conn_mark.execute(_SQL_MARCA, (f"avisos_campana:{clase}", plataforma))
-    finally:
-        conn_mark.close()
     return 0
 
 

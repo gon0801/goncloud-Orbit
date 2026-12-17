@@ -485,58 +485,21 @@ def test_vigia_forzar_corre_sin_metricas(conn_pg, monkeypatch, capsys):
 
 
 # ---------------------------------------------------------------------------
-# avisos-campana (lee ubicaciones: exige tambien la corrida de placements)
+# avisos-campana (no-op silencioso en Telegram: no exige metricas ni placements)
 # ---------------------------------------------------------------------------
 
 
-def _corre_avisos(conn_pg, monkeypatch, capsys, argv=("avisos-campana",)):
+def test_avisos_campana_noop_sin_metricas_ni_envio(monkeypatch, capsys):
     from app import cli, notifica_campanas
 
-    conn, dsn = conn_pg
-    monkeypatch.setenv("ORBIT_DSN_READ", dsn)
-    monkeypatch.setenv("ORBIT_DSN_INGEST", dsn)
     enviados: list = []
     monkeypatch.setattr(
         notifica_campanas, "avisar_campanas", lambda *a, **k: enviados.append((a, k)) or {}
     )
-    salida = cli.main(list(argv))
-    return salida, enviados, capsys.readouterr().out
-
-
-@_skip_db
-def test_avisos_sin_metricas_no_envia_ni_marca(conn_pg, monkeypatch, capsys, antes_del_fin):
-    salida, enviados, out = _corre_avisos(conn_pg, monkeypatch, capsys)
-    conn, _ = conn_pg
-    assert salida == metricas_listas.SALIDA_ESPERA and enviados == []
-    assert metricas_listas.TEXTO_ESPERA in out
-    marcas = conn.execute(
-        "SELECT count(*) FROM ingest_run WHERE source LIKE 'avisos_campana%'"
-    ).fetchone()[0]
-    assert marcas == 0, "un aviso bloqueado no deja marca: se reevalua mañana"
-
-
-@_skip_db
-def test_avisos_exigen_tambien_la_corrida_de_placements(
-    conn_pg, monkeypatch, capsys, antes_del_fin
-):
-    conn, _ = conn_pg
-    _siembra_metricas(conn)
-    salida, enviados, out = _corre_avisos(conn_pg, monkeypatch, capsys)
-    assert salida == metricas_listas.SALIDA_ESPERA and enviados == [], (
-        "lee ubicaciones: sin placements no corre"
-    )
-    assert metricas_listas.TEXTO_ESPERA in out
-    _siembra_placements(conn)
-    salida, enviados, _ = _corre_avisos(conn_pg, monkeypatch, capsys)
-    assert salida == 0 and len(enviados) == 1
-
-
-@_skip_db
-def test_avisos_forzar_corre_sin_metricas(conn_pg, monkeypatch, capsys):
-    salida, enviados, _ = _corre_avisos(
-        conn_pg, monkeypatch, capsys, ("avisos-campana", "--forzar")
-    )
-    assert salida == 0 and len(enviados) == 1
+    assert cli.main(["avisos-campana"]) == 0
+    assert cli.main(["avisos-campana", "--forzar"]) == 0
+    assert enviados == []
+    assert capsys.readouterr().out == ""
 
 
 # ---------------------------------------------------------------------------

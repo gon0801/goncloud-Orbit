@@ -515,6 +515,6 @@ def test_ciclo_live_cap_agotado_canal_caido_termina_done_con_nota(canal_fail, se
         assert notas["telegram"]["cap_agotado"] == (
             "fallo: aviso de cap agotado no enviado por Telegram (cap amazon_us/bid agotado: 1/1)"
         )
-        assert notas["telegram"]["digest"].startswith("fallo:"), (
-            "las claves de la NOTA conviven (una por tipo de aviso)"
+        assert "digest" not in notas["telegram"], (
+            "ciclo done sin alertas no intenta enviar digest a Telegram"
         )

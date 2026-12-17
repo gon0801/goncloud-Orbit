@@ -1250,9 +1250,9 @@ def test_precio_cierre_corrida_real_telegram_caido(tmp_path, monkeypatch):
         with _canal_falso(tmp_path, monkeypatch, tumbar=True) as mensajes:
             assert (
                 precio_avisos.notifica_precio(
-                    "frenado",
-                    precio_avisos.GrupoPrecio(
-                        "amazon_mx", "frenado", "api_error", 1, ("SKU-CIERRE-2",)
+                    "cambio_error",
+                    precio_avisos.CambioErrorPrecio(
+                        "amazon_mx", _dias_atras(conn, 0), "SKU-CIERRE-2", "B0CIERRE02", "api_error"
                     ),
                 )
                 is False
@@ -1464,14 +1464,15 @@ def test_r1_a2_huerfana_es_evento_en_corrida_real(tmp_path, monkeypatch):
 @_skip_sin_pg
 def test_r1_b2_reejecucion_mismo_dia_no_reenvia(tmp_path, monkeypatch):
     """B2: dos `correr` seguidos el mismo dia -> la segunda manda cero
-    (la primera deja un aviso de grupo que sin la guarda se reenviaria)."""
-    from test_precio_corrida import _cadena, _corre, _price_obs, _RedFalsa
+    (la primera deja un aviso `no_confirmado` que sin la guarda se reenviaria)."""
+    from test_precio_corrida import _cadena, _corre, _listing_obs, _price_obs, _RedFalsa
 
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         datos = _cadena(conn, sku="SKU-B2", ext="B0B2000001", mode="live")
         lid = datos["listing"]
         hoy = _dias_atras(conn, 0)
         ayer = _dias_atras(conn, 1)
+        _listing_obs(conn, sku=datos["sku"], dia=hoy)
         conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
         dec_ayer = _r1_decision_subir_live(conn, lid, dia=ayer)
         cam_ayer = _r1_cambio_pendiente(
@@ -2410,20 +2411,29 @@ def test_r2_r2_umbral_de_config_ausente_nombra_la_clave(monkeypatch):
 
 @_skip_sin_pg
 def test_r2_r3_buybox_una_pieza_rota_no_calla_las_otras(tmp_path, monkeypatch, caplog):
-    """R3: en `_avisar_buybox_precio` cada pieza va en su `try`: una que
+    """R3: en `_avisar_noconf_precio` cada pieza va en su `try`: una que
     levanta al armarse no calla las demas (sale 1 aviso, no 0)."""
     import logging as _logging
+
+    from test_precio_corrida import _goal as _goal_corrida
 
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         _config(conn)
         prod = _producto(conn, sku="SKU-R2R3")
         lid1 = _listing(conn, prod, sku="SKU-R2R3-01", ext="B0R2R30001")
         lid2 = _listing(conn, prod, sku="SKU-R2R3-02", ext="B0R2R30002")
-        _goal(conn, lid1)
-        _goal(conn, lid2)
         hoy = _dias_atras(conn, 0)
-        _decision(conn, lid1, resultado="mantener", motivo="en_tolerancia", dia=hoy, buy_box=False)
-        _decision(conn, lid2, resultado="mantener", motivo="en_tolerancia", dia=hoy, buy_box=False)
+        ayer = _dias_atras(conn, 1)
+        _goal_corrida(conn, lid1, platform="amazon_mx", mode="live", desde=_dias_atras(conn, 60))
+        _goal_corrida(conn, lid2, platform="amazon_mx", mode="live", desde=_dias_atras(conn, 60))
+        conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
+        for lid in (lid1, lid2):
+            dec = _r1_decision_subir_live(conn, lid, dia=ayer)
+            _r2_cambio_no_confirmado(
+                conn, dec, lid, antes="110", despues="116", enviado_en=_r1_mediodia(ayer)
+            )
+            _r2_decision_live(conn, lid, "frenado", "no_confirmado", hoy)
+        conn.execute("ALTER TABLE precio_decision ENABLE TRIGGER precio_decision_fecha_utc")
         real = precio_avisos.ProductoPrecio
 
         class _PiezaRota(real):

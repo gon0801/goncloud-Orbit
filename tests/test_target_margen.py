@@ -674,24 +674,67 @@ def test_ratio_ads_venta_se_calla_con_monedas_distintas():
     assert bloque_target_margen(mismo)["ratio_ads_venta"] == Decimal("0.5")
 
 
-def test_ancla_del_aviso_no_avanza_si_el_digest_no_se_envio():
-    """CodeRabbit Major: el ancla del acumulado avanzaba ANTES de saber si el
-    digest salio. Con Telegram caido (fail-silent, sellado 3.3) el punto
-    acumulado se perdia y el drift del target quedaba mudo justo cuando nadie
-    lo esta viendo. Rojo contra el codigo previo: el ancla avanzaba igual."""
-    from app import notifica
+def test_ancla_del_aviso_no_avanza_si_el_digest_no_se_envio(monkeypatch):
+    """El ancla `ultimo_avisado` no avanza cuando el digest se suprime
+    (ciclo `done` sano) ni cuando el envio falla; solo avanza cuando el
+    digest con fallo/alerta realmente se envio."""
+    from app import cycle_notifica, notifica
 
     emitir, nuevo = notifica.decide_aviso_target("21.00", "20.00")
     assert emitir and nuevo == "21.00", "un punto acumulado SI amerita linea"
 
-    target = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
-    # El ciclo solo asigna ultimo_avisado en la rama de digest enviado; aqui
-    # se caracteriza el contrato que consume esa rama.
-    if emitir:
-        enviado = False
-        if enviado:
-            target["ultimo_avisado"] = nuevo
-    assert target["ultimo_avisado"] == "20.00", "digest no enviado -> ancla intacta"
+    # 1) Ciclo `done` sano -> digest suprimido -> ancla intacta.
+    target_suprimido = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
+    llamadas: list[dict] = []
+    monkeypatch.setattr(notifica, "notifica_digest", lambda r, **_k: (llamadas.append(r), True)[1])
+    cycle_notifica._fase_notifica(
+        (),
+        (),
+        cycle_id=1,
+        platform="amazon_mx",
+        modo="live",
+        status="done",
+        decisions_count=0,
+        notas_apply={},
+        target=target_suprimido,
+        target_ancla="20.00",
+    )
+    assert llamadas == []
+    assert target_suprimido["ultimo_avisado"] == "20.00", "digest suprimido -> ancla intacta"
+
+    # 2) Ciclo `degraded` con envio fallido -> ancla intacta.
+    target_fallido = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
+    monkeypatch.setattr(notifica, "notifica_digest", lambda _r, **_k: False)
+    cycle_notifica._fase_notifica(
+        (),
+        (),
+        cycle_id=2,
+        platform="amazon_mx",
+        modo="live",
+        status="degraded",
+        decisions_count=0,
+        notas_apply={"apply_error": "timeout"},
+        target=target_fallido,
+        target_ancla="20.00",
+    )
+    assert target_fallido["ultimo_avisado"] == "20.00", "digest fallido -> ancla intacta"
+
+    # 3) Ciclo `degraded` con envio OK -> ancla avanza.
+    target_ok = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
+    monkeypatch.setattr(notifica, "notifica_digest", lambda _r, **_k: True)
+    cycle_notifica._fase_notifica(
+        (),
+        (),
+        cycle_id=3,
+        platform="amazon_mx",
+        modo="live",
+        status="degraded",
+        decisions_count=0,
+        notas_apply={"apply_error": "timeout"},
+        target=target_ok,
+        target_ancla="20.00",
+    )
+    assert target_ok["ultimo_avisado"] == "21.00", "digest enviado -> ancla avanza"
 
 
 # ---------------------------------------------------------------------------
