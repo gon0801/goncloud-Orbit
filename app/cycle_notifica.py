@@ -120,8 +120,6 @@ def _fase_notifica(
                 "fallo: aviso de corte encolado no enviado por Telegram "
                 "(revisar la cola de veto: la ventana 48h corre igual)"
             )
-        if avisos:
-            _latido()
     except Exception as exc:
         notas["aviso_encola"] = "fallo: el aviso de corte encolado no salio (ver log)"
         logger.warning("notifica: fallo en avisos de encola: %s", scrub(str(exc)))
@@ -162,7 +160,6 @@ def _fase_notifica(
         try:
             if not notifica.notifica_temporada(aviso_temporada):
                 notas["aviso_temporada"] = "fallo: aviso de temporada no enviado por Telegram"
-            _latido()
         except Exception as exc:
             notas["aviso_temporada"] = "fallo: el aviso de temporada no salio (ver log)"
             logger.warning("notifica: fallo en el aviso de temporada: %s", scrub(str(exc)))
@@ -180,11 +177,13 @@ def _fase_notifica(
             target=target,
             target_ancla=target_ancla,
         )
-        if not notifica.notifica_digest(resumen, con_contribucion=resume_of is None):
-            notas["digest"] = "fallo: digest del ciclo no enviado por Telegram"
-        elif emitir and target is not None:
-            target["ultimo_avisado"] = nuevo_ancla
-        _latido()
+        envia_digest = notifica.digest_requiere_alerta(resumen)
+        if envia_digest:
+            if not notifica.notifica_digest(resumen, con_contribucion=resume_of is None):
+                notas["digest"] = "fallo: digest del ciclo no enviado por Telegram"
+            elif emitir and target is not None:
+                target["ultimo_avisado"] = nuevo_ancla
+            _latido()
     except Exception as exc:
         notas["digest"] = "fallo: el digest del ciclo no salio (ver log)"
         logger.warning("notifica: fallo en el digest: %s", scrub(str(exc)))

@@ -475,6 +475,7 @@ def test_motivos_no_evaluado_es_estimacion_mas_los_propios_del_motor():
         "estimacion_motivo_desconocido",
         "envio_sin_historia",
         "variante_sin_mapear",
+        "sin_miembros_activos",
         "fx_desactualizado",
         "cotizacion_de_otro_goal",
         "no_a_la_venta",

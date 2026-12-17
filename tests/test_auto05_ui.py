@@ -1626,9 +1626,7 @@ def test_ciclo_real_post_apply_alerta_401_403_y_no_repite_en_siguiente(monkeypat
             ).fetchone()[0]
         )
         assert notes_n1["presupuesto"]["auth_bloqueado"] is False
-        assert len(enviados) >= 1
-        digest_n1 = enviados[-1]["text"]
-        assert "401/403" not in digest_n1, digest_n1
+        assert enviados == [], "ciclo sano N+1 sin alertas no envia digest"
 
 
 @_skip_db

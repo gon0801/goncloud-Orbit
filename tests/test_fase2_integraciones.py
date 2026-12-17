@@ -228,8 +228,15 @@ def test_chrome_y_resumen_precio_no_sella_con_canal_apagado():
         ).fetchone()[0]
         conn.commit()
 
-        # Canal apagado (autouse fixture de conftest): no debe sellar resumen_enviado_at
-        assert precio_avisos._avisar_resumen_precio(conn, "amazon_mx", hoy) == 0
+        # Canal apagado (autouse fixture de conftest): avisar_precio no sella resumen_enviado_at
+        from types import SimpleNamespace
+
+        assert (
+            precio_avisos.avisar_precio(
+                conn, "amazon_mx", hoy, SimpleNamespace(huerfanas=0, decisiones=0)
+            )
+            == 0
+        )
         sello = conn.execute(
             "SELECT resumen_enviado_at FROM precio_corrida WHERE id = %s", (corrida_id,)
         ).fetchone()[0]

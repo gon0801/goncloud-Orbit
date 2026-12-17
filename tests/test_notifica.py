@@ -49,7 +49,6 @@ from test_cycle_apply import _db_temporal
 from test_schema import _postgres_obligatorio_ausente
 
 from app import notifica, notifica_contribucion
-from app.api_common import _parse_notes
 from app.apply_cola import fila_cola, libera_vencidos
 from app.apply_harvest import MOTIVO_FALLO_KEYWORD, aplica_harvest
 from app.cycle import corre_ciclo
@@ -243,8 +242,7 @@ def test_arreglos04_w_g_cortes_de_practica_un_solo_mensaje(canal_ok):
     )
     assert "48h" not in texto
     assert notifica.notifica_cortes_encolados(cortes) is True
-    assert len(canal_ok) == 1
-    assert canal_ok[0]["text"] == texto
+    assert canal_ok == [], "cortes encolados ya no se envian a Telegram (viven en Orbit)"
 
 
 def test_digest_ciclo_contenido():
@@ -818,7 +816,7 @@ def test_notifica_digest_falla_lectura_muestra_lectura_no_disponible(monkeypatch
     monkeypatch.setattr(notifica_contribucion, "carga_contribucion_digest", _fallida)
     notifica._reset()
     ok = notifica.notifica_digest(
-        {"cycle_id": 1, "plataforma": "amazon_mx", "status": "done", "decisions_count": 0}
+        {"cycle_id": 1, "plataforma": "amazon_mx", "status": "degraded", "decisions_count": 0}
     )
     assert ok is True
     assert len(mensajes) == 1
@@ -850,12 +848,75 @@ def test_notifica_digest_falla_lectura_no_tumba(monkeypatch, tmp_path):
     monkeypatch.setattr(notifica_contribucion, "carga_contribucion_digest", _carga_fallida)
     notifica._reset()
     ok = notifica.notifica_digest(
-        {"cycle_id": 1, "plataforma": "amazon_mx", "status": "done", "decisions_count": 0}
+        {"cycle_id": 1, "plataforma": "amazon_mx", "status": "degraded", "decisions_count": 0}
     )
     assert ok is True
     assert len(mensajes) == 1
     assert "lectura no disponible" in mensajes[0]["text"]
     notifica._reset()
+
+
+def test_digest_solo_avisa_con_fallo_o_alerta_real(canal_ok):
+    """Un ciclo `done` sin errores ni alertas no envia nada a Telegram;
+    un fallo de ciclo, apply, bids inciertos, corte fallido o alerta de
+    presupuesto si dispara el digest."""
+    sano = {
+        "cycle_id": 260,
+        "plataforma": "amazon_mx",
+        "modo": "live",
+        "status": "done",
+        "decisions_count": 0,
+        "apply": {
+            "bids_aplicados": 0,
+            "cortes_liberados": {"aplicadas": 0, "fallidas": 0},
+        },
+        "presupuesto": {
+            "evaluaciones": 1,
+            "abstenciones": 1,
+            "lotes_abiertos": 0,
+            "compensaciones": 0,
+        },
+    }
+    assert notifica.digest_requiere_alerta(sano) is False
+    assert notifica.notifica_digest(sano, con_contribucion=False) is True
+    assert canal_ok == []
+
+    casos_alerta = [
+        {**sano, "status": "degraded"},
+        {**sano, "apply": {"apply_error": "timeout"}},
+        {**sano, "apply": {"apply_abortado_owner": True}},
+        {**sano, "apply": {"bids_inciertos": 2}},
+        {**sano, "apply": {"cortes_liberados": {"aplicadas": 0, "fallidas": 1}}},
+        {**sano, "presupuesto": {"auth_bloqueado": True}},
+        {**sano, "presupuesto": {"compensaciones": [99]}},
+    ]
+    for caso in casos_alerta:
+        assert notifica.digest_requiere_alerta(caso) is True
+        assert notifica.notifica_digest(caso, con_contribucion=False) is True
+    assert len(canal_ok) == len(casos_alerta)
+
+
+def test_notifica_temporada_y_propuesta_silenciadas_en_telegram(canal_ok):
+    """Temporada y propuestas de campana viven en Orbit y no envian Telegram."""
+    aviso = notifica.PropuestaCampanaNueva(
+        proposal_id=1,
+        platform="amazon_us",
+        campaign_external_id="123",
+        nombre="Campana",
+        first_seen_at=dt.datetime(2026, 9, 1, tzinfo=dt.UTC),
+        window_start=dt.date(2026, 9, 1),
+        window_end=dt.date(2026, 9, 20),
+        cost=Decimal("100"),
+        revenue=Decimal("0"),
+        currency="USD",
+        target_pct=Decimal("25"),
+        target_source="default",
+        excess=Decimal("100"),
+        acos_pct=None,
+    )
+    assert notifica.notifica_temporada("Temporada alta activa") is True
+    assert notifica.notifica_propuesta_campana(aviso) is True
+    assert canal_ok == []
 
 
 def test_carga_contribucion_digest_cobertura_parcial_con_rango():
@@ -1014,8 +1075,8 @@ def test_canal_deshabilitado_claves_vacias_o_faltantes(tmp_path, monkeypatch):
 
 @_skip_db
 def test_ciclo_canal_falla_digest_contrib_deja_nota(canal_fail, monkeypatch):
-    """Canal caido con seccion contrib: el ciclo sigue 'done' y la NOTA del
-    digest persiste (camino nuevo ORBIT 06 1.3)."""
+    """Un ciclo sano (`done`, sin alertas) no intenta enviar digest aunque el
+    canal este caido, por lo que no genera nota de fallo telegram."""
     contrib = notifica_contribucion.ContribucionDigest(
         rango=notifica_contribucion.RangoContribucion(
             moneda="MXN", entidades=1, sin_halo=Decimal("1"), con_halo=Decimal("2")
@@ -1033,35 +1094,26 @@ def test_ciclo_canal_falla_digest_contrib_deja_nota(canal_fail, monkeypatch):
         res = _corre(conn)
         assert res.status == "done"
         notas = json.loads(res.notes)
-        assert notas["telegram"]["digest"].startswith("fallo:")
-        digests = [m["text"] for m in canal_fail if m["text"].startswith("[Orbit] digest")]
-        assert digests and "contribucion pre-cargos" in digests[0]
+        assert "telegram" not in notas
+        assert canal_fail == []
 
 
 @_skip_db
 def test_ciclo_canal_falla_termina_done_con_nota_telegram(canal_fail):
-    """EL DoD (regla 9, rojo honesto capturado): canal configurado pero el
-    envio FALLA -> el ciclo termina 'done' (un fallo de Telegram JAMAS lo
-    tumba ni lo degrada) Y notes['telegram'] queda con la NOTA de lo que
-    fallo — sin la nota el silencio del canal seria invisible (sellado 2)."""
+    """Un ciclo sano (`done`, solo cortes encolados y sin alertas) no envia
+    mensajes a Telegram ni deja nota de fallo aunque el canal este caido."""
     with _db_temporal("orbit_notif_fail") as (conn, _extra):
         _siembra_maestra(conn)  # shadow: 4 decisiones (bid + 3 cortes a la cola)
         res = _corre(conn)
         assert res.status == "done", "el fallo del canal no tumba ni degrada el ciclo"
         notas = json.loads(res.notes)
-        assert notas["telegram"]["aviso_encola"].startswith("fallo:")
-        assert notas["telegram"]["digest"].startswith("fallo:")
-        persistido = conn.execute(
-            "SELECT notes FROM optimizer_cycle WHERE id = %s", (res.cycle_id,)
-        ).fetchone()[0]
-        assert _parse_notes(persistido)["telegram"] == notas["telegram"]
+        assert "telegram" not in notas
+        assert canal_fail == []
 
 
 def test_fase_notifica_lattea_entre_envios(canal_ok, tmp_path, monkeypatch):
-    """Greptile P2 (PR #32): los envios son SINCRONOS y corren dentro del lock
-    del ciclo — N avisos con el canal lento alargan el lease y abren la
-    ventana del zombie (decision 11). _fase_notifica recibe el tick de
-    heartbeat del ciclo y late UNA vez por mensaje enviado."""
+    """_fase_notifica late UNA vez por mensaje realmente enviado (solo fallos
+    o urgencias; un ciclo `done` con cortes encolados no envia ni late)."""
     from app import cycle as ciclo
 
     latidos = []
@@ -1075,7 +1127,7 @@ def test_fase_notifica_lattea_entre_envios(canal_ok, tmp_path, monkeypatch):
         )
         for kind in ("pause", "negative", "harvest")
     )
-    notas = ciclo._fase_notifica(
+    notas_sano = ciclo._fase_notifica(
         avisos,
         (),
         cycle_id=1,
@@ -1086,52 +1138,49 @@ def test_fase_notifica_lattea_entre_envios(canal_ok, tmp_path, monkeypatch):
         notas_apply={},
         tick=lambda: latidos.append(1),
     )
-    assert notas == {}
-    assert len(canal_ok) == 2, "1 aviso de cortes + 1 digest"
+    assert notas_sano == {}
+    assert canal_ok == []
+    assert latidos == []
+
+    notas_alerta = ciclo._fase_notifica(
+        avisos,
+        (),
+        cycle_id=2,
+        platform="amazon_us",
+        modo="shadow",
+        status="degraded",
+        decisions_count=0,
+        notas_apply={"apply_error": "timeout"},
+        tick=lambda: latidos.append(1),
+    )
+    assert notas_alerta == {}
+    assert len(canal_ok) == 1, "solo el digest con fallo"
     assert len(latidos) == len(canal_ok), "un latido por mensaje enviado"
 
     with _canal(tmp_path, monkeypatch, status=500):
         notas_fallo = ciclo._fase_notifica(
             avisos,
             (),
-            cycle_id=2,
+            cycle_id=3,
             platform="amazon_us",
             modo="shadow",
-            status="done",
+            status="degraded",
             decisions_count=0,
-            notas_apply={},
+            notas_apply={"apply_error": "timeout"},
         )
-    assert notas_fallo["aviso_encola"] == (
-        "fallo: aviso de corte encolado no enviado por Telegram "
-        "(revisar la cola de veto: la ventana 48h corre igual)"
-    )
+    assert notas_fallo["digest"] == "fallo: digest del ciclo no enviado por Telegram"
 
 
 @_skip_db
 def test_ciclo_canal_ok_avisos_por_corte_y_digest_unico_sin_nota(canal_ok):
-    """Canal OK: UN aviso por ciclo con sus cortes + UN digest al final; el
-    ciclo 'done' SIN nota telegram."""
+    """Canal OK: un ciclo sano (`done`, sin alertas) no envia cortes ni digest
+    a Telegram (todo vive en Orbit) y cierra sin nota telegram."""
     with _db_temporal("orbit_notif_ok") as (conn, _extra):
         _siembra_maestra(conn, settings={"ads_bid_politica_amazon_us": "niveles_v3"})
         res = _corre(conn)
         assert res.status == "done"
         assert "telegram" not in json.loads(res.notes)
-        textos = [m["text"] for m in canal_ok]
-        avisos = [t for t in textos if t.startswith("[Orbit] Amazon US:")]
-        digests = [t for t in textos if t.startswith("[Orbit] digest")]
-        assert len(avisos) == 1, "pause + negative + harvest en un solo aviso"
-        assert len(digests) == 1, "UN digest por ciclo ejecutor"
-        assert "En práctica: 3. Son de prueba: no se aplicarán." in avisos[0]
-        assert "48h" not in avisos[0]
-        assert "- Pausar una keyword o un producto" in avisos[0]
-        assert "- Negar la búsqueda «" in avisos[0]
-        assert "- Pasar a exacta la búsqueda «" in avisos[0]
-        assert f"#{res.cycle_id}" in digests[0]
-        assert "done" in digests[0]
-        # El digest declara el modo del ciclo (la siembra maestra corre shadow):
-        # sin el, un digest de shadow se confunde con uno live (review 3.3).
-        assert "[shadow]" in digests[0]
-        assert all(m["chat_id"] == FAKE_CHAT_ID for m in canal_ok)
+        assert canal_ok == []
 
 
 @_skip_db
@@ -1832,91 +1881,24 @@ def _campana_al_tope():
     )
 
 
-def test_avisar_campanas_envia_una_clase_y_devuelve_salio(monkeypatch, canal_ok):
-    import app.pantalla_dinero as pd
+def test_avisar_campanas_desactivado_en_telegram(canal_ok):
+    """Los avisos diarios de campana viven en Orbit y no envian a Telegram."""
     from app import notifica_campanas
 
-    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: (_fuera_de_amazon(),))
-    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
-    conn = _Conn9([[(1, {})], [(1, {})]])
-    salieron = notifica_campanas.avisar_campanas(
-        conn, dt.date(2026, 10, 10), solo={("amazon_mx", "ubicacion_gasta_sin_vender")}
-    )
-    assert salieron == {("amazon_mx", "ubicacion_gasta_sin_vender"): True}
-    assert [m["text"] for m in canal_ok] == [
-        "Fuera de Amazon: 1,735 MXN en 30 días, 1,127 clics, ningún pedido."
-    ]
-
-
-def test_avisar_campanas_fallo_sigue_con_otras_clases(monkeypatch):
-    import app.pantalla_dinero as pd
-    from app import notifica_campanas
-
-    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: (_fuera_de_amazon(),))
-    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: (_campana_al_tope(),))
-    conn = _Conn9([[(1, {})], [(1, {})]])
-    hoy = dt.date(2026, 10, 10)
-    llamadas = []
-    resultados = iter([False, True])
-
-    def _falso(texto):
-        llamadas.append(texto)
-        return next(resultados)
-
-    monkeypatch.setattr(notifica, "_envia_texto", _falso)
+    conn = _Conn9([])
     salieron = notifica_campanas.avisar_campanas(
         conn,
-        hoy,
-        solo={
-            ("amazon_mx", "ubicacion_gasta_sin_vender"),
-            ("amazon_mx", "campana_sin_presupuesto"),
-        },
+        dt.date(2026, 10, 10),
+        solo={("amazon_mx", "ubicacion_gasta_sin_vender"), ("amazon_mx", "presupuesto_expuesto")},
     )
-    assert salieron == {
-        ("amazon_mx", "ubicacion_gasta_sin_vender"): False,
-        ("amazon_mx", "campana_sin_presupuesto"): True,
-    }
-    assert len(llamadas) == 2
-
-
-def test_avisar_campanas_lectura_us_fallida_no_tumba_mx(monkeypatch, canal_ok, caplog):
-    import app.pantalla_dinero as pd
-    from app import notifica_campanas
-
-    mx = _fuera_de_amazon()
-
-    def _ubi(conn, *, plataforma, desde, hasta):
-        if plataforma == "amazon_us":
-            raise RuntimeError("lectura rota")
-        return (mx,)
-
-    monkeypatch.setattr(pd, "lee_ubicaciones", _ubi)
-    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
-    conn = _Conn9([[(1, {})], [(1, {})]])
-    with caplog.at_level(logging.WARNING):
-        salieron = notifica_campanas.avisar_campanas(
-            conn,
-            dt.date(2026, 10, 10),
-            solo={
-                ("amazon_us", "ubicacion_gasta_sin_vender"),
-                ("amazon_mx", "ubicacion_gasta_sin_vender"),
-            },
-        )
-    assert salieron == {("amazon_mx", "ubicacion_gasta_sin_vender"): True}
-    assert conn.rollbacks == 1
-    assert "campanas: lectura de amazon_us fallida" in caplog.text
-    assert [m["text"] for m in canal_ok] == [
-        "Fuera de Amazon: 1,735 MXN en 30 días, 1,127 clics, ningún pedido."
-    ]
+    assert salieron == {}
+    assert canal_ok == []
 
 
 def test_avisar_campanas_sin_casos_no_envia(monkeypatch):
-    import app.pantalla_dinero as pd
     from app import notifica_campanas
 
-    monkeypatch.setattr(pd, "lee_ubicaciones", lambda conn, **kwargs: ())
-    monkeypatch.setattr(pd, "lee_campanas", lambda conn, **kwargs: ())
-    conn = _Conn9([[(1, {})], [(1, {})], [(1, {})], [(1, {})]])
+    conn = _Conn9([])
     llamadas = []
     monkeypatch.setattr(notifica, "_envia_texto", lambda texto: llamadas.append(texto))
     assert notifica_campanas.avisar_campanas(conn, dt.date(2026, 10, 10)) == {}

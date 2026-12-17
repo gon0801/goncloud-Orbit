@@ -75,7 +75,7 @@ def _unidades(conn, filas_listing) -> dict[int, puerto.UnidadPrecio]:
     `filas_listing` son `(listing_id, external_id, product_id)` de esta
     plataforma. La usan `catalogo` y `unidades`: una sola consulta de miembros.
     Un listing sin miembros activos sale con la tupla vacia (la decision lo
-    trata como `costo_ausente`); no se inventa un miembro falso.
+    trata como `sin_miembros_activos`); no se inventa un miembro falso.
     """
     if not filas_listing:
         return {}
@@ -304,7 +304,7 @@ class MercadoMeli:
         Espejo de Amazon: nunca levanta por un dato faltante (el fallo
         viaja en la Lectura). Antes de la cuenta: variante sin mapear
         (`variante_sin_mapear` con el SKU) o unidad sin miembros
-        (`costo_ausente`, como la siembra).
+        (`sin_miembros_activos`).
         """
         por_listing = list(dict.fromkeys(u.listing_id for u in unidades))
         trafico_min, racha_por_lid = leer_trafico_min_y_rachas(conn, self.clave, por_listing, hoy)
@@ -355,7 +355,7 @@ class MercadoMeli:
                 continue
             if not unidad.miembros:
                 lecturas[unidad.listing_id] = lectura_error(
-                    "costo_ausente", "listing sin miembros activos"
+                    "sin_miembros_activos", "listing sin miembros activos"
                 )
                 continue
             try:

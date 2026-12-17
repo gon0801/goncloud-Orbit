@@ -427,6 +427,33 @@ def test_arreglos03_dk_lectura_que_no_corrio_se_avisa(tmp_path, monkeypatch, cap
         assert enviados == []  # sin alertas pendientes no se manda nada
 
 
+def test_pendientes_de_aviso_filtra_solo_criticas():
+    """Solo alertas de severidad `critica` salen por Telegram; `aviso` vive en Orbit."""
+    from contextlib import nullcontext
+
+    from app.reputacion_alertas import pendientes_de_aviso
+
+    consultas: list[str] = []
+
+    class _Res:
+        def fetchall(self):
+            return [(1, "resena_1", "critica", "meli", "MLM1", "1 estrella nueva")]
+
+    class _Conn:
+        def transaction(self):
+            return nullcontext()
+
+        def execute(self, sql):
+            consultas.append(sql)
+            return _Res()
+
+    pendientes = pendientes_de_aviso(_Conn())
+    assert len(pendientes) == 1
+    assert pendientes[0]["severidad"] == "critica"
+    assert len(consultas) == 1
+    assert "severidad = 'critica'" in consultas[0]
+
+
 @_skip_db
 def test_arreglos03_dk_mas_de_20_pendientes_ninguna_se_sella_sin_salir():
     """Datos (revision de Kimi, PR #636): con mas de 20 pendientes, avisada_at

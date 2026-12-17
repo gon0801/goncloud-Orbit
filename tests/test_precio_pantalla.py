@@ -289,12 +289,14 @@ def test_precio_aviso_apagado_devuelve_true(tmp_path, monkeypatch):
 
 
 def test_precio_aviso_excepcion_warning_scrub_y_false(tmp_path, monkeypatch, caplog):
-    grupo = precio_avisos.GrupoPrecio("amazon_mx", "frenado", "api_error", 1, ("SKU-1",))
+    aviso = precio_avisos.CambioErrorPrecio(
+        "amazon_mx", date(2026, 9, 18), "SKU-1", "B01", "api_error"
+    )
     with (
         _canal_falso(tmp_path, monkeypatch, tumbar=True),
         caplog.at_level(logging.WARNING, logger="app.notifica"),
     ):
-        assert precio_avisos.notifica_precio("frenado", grupo) is False
+        assert precio_avisos.notifica_precio("cambio_error", aviso) is False
     avisos = [
         r for r in caplog.records if r.name == "app.notifica" and r.levelno >= logging.WARNING
     ]
@@ -305,15 +307,15 @@ def test_precio_aviso_excepcion_warning_scrub_y_false(tmp_path, monkeypatch, cap
     # deja WARNING con scrub (sin log, el scrub se afirma en vacio).
     caplog.clear()
 
-    def _romper(_grupo):
+    def _romper(_aviso):
         raise RuntimeError(f"boom armando {FAKE_BOT_TOKEN}")
 
-    monkeypatch.setattr(precio_avisos, "aviso_precio_grupo", _romper)
+    monkeypatch.setattr(precio_avisos, "aviso_precio_cambio_error", _romper)
     with (
         _canal_falso(tmp_path, monkeypatch),
         caplog.at_level(logging.WARNING, logger="app.precio_avisos"),
     ):
-        assert precio_avisos.notifica_precio("frenado", grupo) is False
+        assert precio_avisos.notifica_precio("cambio_error", aviso) is False
     armados = [
         r
         for r in caplog.records
@@ -420,13 +422,43 @@ def test_precio_aviso_tope_5_skus():
 
 
 def test_precio_aviso_200_mismo_motivo_un_aviso(tmp_path, monkeypatch):
+    """El builder agrupa 200 SKUs en un solo texto (tope 5 SKUs), y los tipos
+    no urgentes (frenado/no_evaluado/resumen_diario/buy_box/cohorte/reversa)
+    no se envian por Telegram."""
     skus = tuple(f"SKU-{i:03d}" for i in range(1, 201))
     grupo = precio_avisos.GrupoPrecio("amazon_mx", "frenado", "api_error", 200, skus)
+    texto = precio_avisos.aviso_precio_grupo(grupo)
+    assert "200" in texto
+    assert "SKU-006" not in texto
     with _canal_falso(tmp_path, monkeypatch) as mensajes:
         assert precio_avisos.notifica_precio("frenado", grupo) is True
+        assert (
+            precio_avisos.notifica_precio(
+                "resumen_diario",
+                precio_avisos.ResumenDiarioPrecio(
+                    "amazon_mx", date(2026, 9, 18), 0, 0, 0, 0, 0, 0, 0, ()
+                ),
+            )
+            is True
+        )
+        assert (
+            precio_avisos.notifica_precio(
+                "compuerta",
+                precio_avisos.CompuertaPrecio(
+                    "amazon_mx",
+                    date(2026, 9, 18),
+                    "fba",
+                    "insumo_sistemico",
+                    70,
+                    1,
+                    "costo",
+                    "costo salto en 68 de 70 comparables",
+                ),
+            )
+            is True
+        )
     assert len(mensajes) == 1
-    assert "200" in mensajes[0]["text"]
-    assert "SKU-006" not in mensajes[0]["text"]
+    assert "[Orbit] precio: compuerta" in mensajes[0]["text"]
 
 
 # ---------------------------------------------------------------------------
@@ -479,6 +511,7 @@ def test_precio_aviso_umbral_dias():
 
 @_skip_sin_pg
 def test_precio_aviso_umbral_flanco_en_base(tmp_path, monkeypatch):
+    """`no_evaluado` vive en `/precios` y ya no se envia por Telegram."""
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         _config(conn)
         conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
@@ -486,19 +519,12 @@ def test_precio_aviso_umbral_flanco_en_base(tmp_path, monkeypatch):
         lid = _listing(conn, prod)
         _goal(conn, lid)
         hoy = _dias_atras(conn, 0)
+        _decision(conn, lid, dia=_dias_atras(conn, 2), motivo="precio_sin_observar")
         _decision(conn, lid, dia=_dias_atras(conn, 1), motivo="precio_sin_observar")
         _decision(conn, lid, dia=hoy, motivo="precio_sin_observar")
         enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
         assert enviados == 0
         assert mensajes == []
-        lid2 = _listing(conn, prod, sku="SKU-PP-2", ext="B0PP000002")
-        _goal(conn, lid2)
-        _decision(conn, lid2, dia=_dias_atras(conn, 2), motivo="precio_sin_observar")
-        _decision(conn, lid2, dia=_dias_atras(conn, 1), motivo="precio_sin_observar")
-        _decision(conn, lid2, dia=hoy, motivo="precio_sin_observar")
-        enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
-        assert enviados == 1
-        assert len(mensajes) == 1
 
 
 def _resumen(huerfanas=0, decisiones=1):
@@ -1224,9 +1250,9 @@ def test_precio_cierre_corrida_real_telegram_caido(tmp_path, monkeypatch):
         with _canal_falso(tmp_path, monkeypatch, tumbar=True) as mensajes:
             assert (
                 precio_avisos.notifica_precio(
-                    "frenado",
-                    precio_avisos.GrupoPrecio(
-                        "amazon_mx", "frenado", "api_error", 1, ("SKU-CIERRE-2",)
+                    "cambio_error",
+                    precio_avisos.CambioErrorPrecio(
+                        "amazon_mx", _dias_atras(conn, 0), "SKU-CIERRE-2", "B0CIERRE02", "api_error"
                     ),
                 )
                 is False
@@ -1438,14 +1464,15 @@ def test_r1_a2_huerfana_es_evento_en_corrida_real(tmp_path, monkeypatch):
 @_skip_sin_pg
 def test_r1_b2_reejecucion_mismo_dia_no_reenvia(tmp_path, monkeypatch):
     """B2: dos `correr` seguidos el mismo dia -> la segunda manda cero
-    (la primera deja un aviso de grupo que sin la guarda se reenviaria)."""
-    from test_precio_corrida import _cadena, _corre, _price_obs, _RedFalsa
+    (la primera deja un aviso `no_confirmado` que sin la guarda se reenviaria)."""
+    from test_precio_corrida import _cadena, _corre, _listing_obs, _price_obs, _RedFalsa
 
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         datos = _cadena(conn, sku="SKU-B2", ext="B0B2000001", mode="live")
         lid = datos["listing"]
         hoy = _dias_atras(conn, 0)
         ayer = _dias_atras(conn, 1)
+        _listing_obs(conn, sku=datos["sku"], dia=hoy)
         conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
         dec_ayer = _r1_decision_subir_live(conn, lid, dia=ayer)
         cam_ayer = _r1_cambio_pendiente(
@@ -1471,11 +1498,8 @@ def test_r1_b2_reejecucion_mismo_dia_no_reenvia(tmp_path, monkeypatch):
 
 
 @_skip_sin_pg
-def test_r1_b4_umbral_invalido_solo_apaga_no_evaluado(tmp_path, monkeypatch, caplog):
-    """B4: clave ausente/invalida -> sin aviso `no_evaluado` (warning) pero
-    los demas tipos salen igual."""
-    import logging as _logging
-
+def test_r1_b4_umbral_invalido_solo_apaga_no_evaluado(tmp_path, monkeypatch):
+    """`no_evaluado` y `frenado` operativo no envian Telegram; una huerfana si."""
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         conn.execute(
             "INSERT INTO config_version (label, settings) VALUES (%s, %s)",
@@ -1483,42 +1507,38 @@ def test_r1_b4_umbral_invalido_solo_apaga_no_evaluado(tmp_path, monkeypatch, cap
         )
         prod = _producto(conn)
         lid1 = _listing(conn, prod, sku="SKU-B4-1", ext="B0B4000001")
-        lid2 = _listing(conn, prod, sku="SKU-B4-2", ext="B0B4000002")
         _goal(conn, lid1)
-        _goal(conn, lid2)
         conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
         hoy = _dias_atras(conn, 0)
         _decision(conn, lid1, resultado="frenado", motivo="api_error", dia=hoy)
-        for n in range(3):
-            _decision(conn, lid2, dia=_dias_atras(conn, n), motivo="precio_sin_observar")
-        with caplog.at_level(_logging.WARNING, logger="app.precio_avisos"):
-            enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
+        enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen(huerfanas=1))
         assert enviados == 1
         assert len(mensajes) == 1
-        assert "[Orbit] precio: frenados" in mensajes[0]["text"]
-        assert "precio_aviso_dias_sin_evaluar" in caplog.text
+        assert "huerfanas sin parche" in mensajes[0]["text"]
 
 
 @_skip_sin_pg
 def test_r1_b6_un_tipo_roto_no_calla_los_otros(tmp_path, monkeypatch, caplog):
-    """B6: un `try` por tipo; si los grupos fallan, la huerfana sale igual."""
+    """B6: un `try` por tipo; si `no_confirmado` falla, la huerfana sale igual."""
     import logging as _logging
 
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         _config(conn)
 
-        def _grupos_rotos(_conn, _platform, _dia):
-            raise RuntimeError("boom grupos")
+        class _ConnNoconfRoto:
+            def execute(self, sql, params=None):
+                if sql == precio_avisos._SQL_PRECIO_FRENADO_NOCONF_DIA:
+                    raise RuntimeError("boom noconf")
+                return conn.execute(sql, params)
 
-        monkeypatch.setattr(precio_avisos, "_grupos_precio_dia", _grupos_rotos)
         with caplog.at_level(_logging.WARNING, logger="app.precio_avisos"):
             enviados = precio_avisos.avisar_precio(
-                conn, "amazon_mx", _dias_atras(conn, 0), _resumen(huerfanas=2)
+                _ConnNoconfRoto(), "amazon_mx", _dias_atras(conn, 0), _resumen(huerfanas=2)
             )
         assert enviados == 1
         assert len(mensajes) == 1
         assert "huerfanas sin parche" in mensajes[0]["text"]
-        assert "boom grupos" not in mensajes[0]["text"]
+        assert "boom noconf" not in mensajes[0]["text"]
 
 
 @_skip_sin_pg
@@ -2104,8 +2124,7 @@ def test_r1b_c_barra_dice_precios_como_el_titulo(monkeypatch):
 
 @_skip_sin_pg
 def test_r1_b3_buybox_7_avisos_5_mas_agrupado(tmp_path, monkeypatch):
-    """B3: 7 buy box perdidas -> 5 avisos por producto + UN agrupado de ese
-    tipo con conteo y hasta 5 SKUs (6 mensajes, no 7 ni 429)."""
+    """`buy_box_perdida` vive en Orbit (`/precios`) y ya no se envia por Telegram."""
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         _config(conn)
         prod = _producto(conn)
@@ -2122,15 +2141,8 @@ def test_r1_b3_buybox_7_avisos_5_mas_agrupado(tmp_path, monkeypatch):
                 buy_box=False,
             )
         enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
-        assert enviados == 6
-        assert len(mensajes) == 6
-        agrupados = [m for m in mensajes if "\nskus:" in m["text"]]
-        assert len(agrupados) == 1
-        assert "total: 2" in agrupados[0]["text"]
-        assert "SKU-B3-06" in agrupados[0]["text"]
-        assert "SKU-B3-07" in agrupados[0]["text"]
-        individuales = [m for m in mensajes if "\nskus:" not in m["text"]]
-        assert len(individuales) == 5
+        assert enviados == 0
+        assert mensajes == []
 
 
 def test_r1_b5_estado_en_palabras_y_asin_solo_amazon():
@@ -2264,9 +2276,8 @@ def test_r2_l1_frenado_api_error_no_da_aviso_no_confirmado(tmp_path, monkeypatch
         _r2_decision_live(conn, lid, "frenado", "api_error", hoy)
         conn.execute("ALTER TABLE precio_decision ENABLE TRIGGER precio_decision_fecha_utc")
         enviados = precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
-        assert enviados == 1
-        assert len(mensajes) == 1
-        assert "[Orbit] precio: frenados" in mensajes[0]["text"]
+        assert enviados == 0
+        assert mensajes == []
         assert all("[Orbit] precio: no confirmado" not in m["text"] for m in mensajes)
 
 
@@ -2400,20 +2411,29 @@ def test_r2_r2_umbral_de_config_ausente_nombra_la_clave(monkeypatch):
 
 @_skip_sin_pg
 def test_r2_r3_buybox_una_pieza_rota_no_calla_las_otras(tmp_path, monkeypatch, caplog):
-    """R3: en `_avisar_buybox_precio` cada pieza va en su `try`: una que
+    """R3: en `_avisar_noconf_precio` cada pieza va en su `try`: una que
     levanta al armarse no calla las demas (sale 1 aviso, no 0)."""
     import logging as _logging
+
+    from test_precio_corrida import _goal as _goal_corrida
 
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         _config(conn)
         prod = _producto(conn, sku="SKU-R2R3")
         lid1 = _listing(conn, prod, sku="SKU-R2R3-01", ext="B0R2R30001")
         lid2 = _listing(conn, prod, sku="SKU-R2R3-02", ext="B0R2R30002")
-        _goal(conn, lid1)
-        _goal(conn, lid2)
         hoy = _dias_atras(conn, 0)
-        _decision(conn, lid1, resultado="mantener", motivo="en_tolerancia", dia=hoy, buy_box=False)
-        _decision(conn, lid2, resultado="mantener", motivo="en_tolerancia", dia=hoy, buy_box=False)
+        ayer = _dias_atras(conn, 1)
+        _goal_corrida(conn, lid1, platform="amazon_mx", mode="live", desde=_dias_atras(conn, 60))
+        _goal_corrida(conn, lid2, platform="amazon_mx", mode="live", desde=_dias_atras(conn, 60))
+        conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
+        for lid in (lid1, lid2):
+            dec = _r1_decision_subir_live(conn, lid, dia=ayer)
+            _r2_cambio_no_confirmado(
+                conn, dec, lid, antes="110", despues="116", enviado_en=_r1_mediodia(ayer)
+            )
+            _r2_decision_live(conn, lid, "frenado", "no_confirmado", hoy)
+        conn.execute("ALTER TABLE precio_decision ENABLE TRIGGER precio_decision_fecha_utc")
         real = precio_avisos.ProductoPrecio
 
         class _PiezaRota(real):
@@ -2885,8 +2905,7 @@ def _s6_textos(mensajes, titulo):
 
 @_skip_sin_pg
 def test_s6_resumen_diario_uno_por_plataforma_y_dia_aunque_nada_se_mueva(tmp_path, monkeypatch):
-    """DoD 1: un dia sin movimiento tambien avisa; el sello es por
-    plataforma y dia (MX no calla a US)."""
+    """`resumen_diario` ya no se envia por Telegram en dias sin alertas."""
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         cfg = _config(conn)
         prod = _producto(conn, sku="SKU-S6-1")
@@ -2897,47 +2916,22 @@ def test_s6_resumen_diario_uno_por_plataforma_y_dia_aunque_nada_se_mueva(tmp_pat
         _decision(conn, lid1, resultado="mantener", motivo="en_tolerancia")
         _decision(conn, lid2, resultado="mantener", motivo="en_tolerancia")
         hoy = _dias_atras(conn, 0)
-        c1 = _s6_corrida_cerrada(conn, cfg)
-        assert precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen()) == 1
-        assert len(mensajes) == 1
-        assert "[Orbit] precio: resumen diario" in mensajes[0]["text"]
-        assert "hoy no se movio ningun precio" in mensajes[0]["text"]
-        sello = conn.execute(
-            "SELECT resumen_enviado_at FROM precio_corrida WHERE id = %s", (c1,)
-        ).fetchone()[0]
-        assert sello is not None
-        c_us = _s6_corrida_cerrada(conn, cfg, platform="amazon_us")
-        assert precio_avisos.avisar_precio(conn, "amazon_us", hoy, _resumen()) == 1
-        assert len(mensajes) == 2
-        assert "[Orbit] precio: resumen diario" in mensajes[1]["text"]
-        assert "amazon_us" in mensajes[1]["text"]
-        sello_us = conn.execute(
-            "SELECT resumen_enviado_at FROM precio_corrida WHERE id = %s", (c_us,)
-        ).fetchone()[0]
-        assert sello_us is not None
+        _s6_corrida_cerrada(conn, cfg)
+        assert precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen()) == 0
+        assert mensajes == []
 
 
 @_skip_sin_pg
 def test_s6_dos_corridas_mismo_dia_mandan_un_resumen(tmp_path, monkeypatch):
-    """DoD 2: la segunda corrida (repaso no-op) no reenvia; el sello queda
-    en la primera."""
+    """Dos corridas sin compuerta ni fallos envian cero avisos de resumen diario."""
     with _db_temp() as conn, _canal_falso(tmp_path, monkeypatch) as mensajes:
         cfg = _config(conn)
         hoy = _dias_atras(conn, 0)
-        c1 = _s6_corrida_cerrada(conn, cfg)
-        assert precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen()) == 1
-        assert len(mensajes) == 1
-        c2 = _s6_corrida_cerrada(conn, cfg)
+        _s6_corrida_cerrada(conn, cfg)
+        assert precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen()) == 0
+        _s6_corrida_cerrada(conn, cfg)
         assert precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen(decisiones=0)) == 0
-        assert len(mensajes) == 1
-        sellos = {
-            fila[0]: fila[1]
-            for fila in conn.execute(
-                "SELECT id, resumen_enviado_at FROM precio_corrida ORDER BY id"
-            ).fetchall()
-        }
-        assert sellos[c1] is not None
-        assert sellos[c2] is None
+        assert mensajes == []
 
 
 @_skip_sin_pg
@@ -3004,15 +2998,13 @@ def test_s6_textos_enviados_sin_costo_margen_ni_goal(tmp_path, monkeypatch):
             detalle="costo salto en 6 de 8 comparables (salto 0.10, frac 0.50)",
         )
         precio_avisos.avisar_precio(conn, "amazon_mx", hoy, _resumen())
-        assert len(_s6_textos(mensajes, "[Orbit] precio: resumen diario")) == 1
+        assert _s6_textos(mensajes, "[Orbit] precio: resumen diario") == []
         assert len(_s6_textos(mensajes, "[Orbit] precio: compuerta")) == 1
         for texto in (m["text"] for m in mensajes):
             bajo = texto.lower()
             assert "costo" not in bajo
             assert "margen" not in bajo
             assert "goal" not in bajo
-        resumen = _s6_textos(mensajes, "[Orbit] precio: resumen diario")[0]
-        assert "SKU-S6-4" in resumen and "127.60" in resumen and "116.00" in resumen
         compuerta = _s6_textos(mensajes, "[Orbit] precio: compuerta")[0]
         assert "coste" in compuerta
 
@@ -3020,7 +3012,7 @@ def test_s6_textos_enviados_sin_costo_margen_ni_goal(tmp_path, monkeypatch):
 @_skip_sin_pg
 def test_s6_fallo_de_envio_no_tumba_la_corrida_y_el_repaso_reintenta(tmp_path, monkeypatch):
     """DoD 5 (corrida real): con Telegram caido `correr` devuelve su resumen
-    y no deja sellos; el repaso no-op con el canal sano manda y sella."""
+    sin tumbarse, y una corrida sana sin compuerta ni fallos no envia resumen."""
     from test_precio_corrida import _cadena, _corre, _db, _price_obs, _RedFalsa
 
     with _db() as (conn, _dsn):
@@ -3031,23 +3023,10 @@ def test_s6_fallo_de_envio_no_tumba_la_corrida_y_el_repaso_reintenta(tmp_path, m
             res = _corre(conn, red, avisar=precio_avisos.avisar_precio)
         assert res.decisiones == 1
         assert all("avisar" not in e for e in res.errores)
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM precio_corrida WHERE resumen_enviado_at IS NOT NULL"
-            ).fetchone()[0]
-            == 0
-        )
         with _canal_falso(tmp_path, monkeypatch) as mensajes:
             res2 = _corre(conn, red, avisar=precio_avisos.avisar_precio)
         assert res2.decisiones == 0
-        assert len(mensajes) == 1
-        assert "[Orbit] precio: resumen diario" in mensajes[0]["text"]
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM precio_corrida WHERE resumen_enviado_at IS NOT NULL"
-            ).fetchone()[0]
-            == 1
-        )
+        assert mensajes == []
 
 
 def test_s6_builders_nuevos_sin_costo_margen_ni_goal():

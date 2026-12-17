@@ -5481,13 +5481,11 @@ def test_arreglos01_l_la_corrida_que_espera_no_manda_ni_sella_el_resumen(monkeyp
 
         res2 = correr(conn, mercado, owner="tdd", avisar=precio_avisos.avisar_precio)
         assert res2.espera_insumos is False
-        resumenes = [p for t, p in capturados if t == "resumen_diario"]
-        assert len(resumenes) == 1
-        assert resumenes[0].sin_evaluar == 3
+        assert [p for t, p in capturados if t == "resumen_diario"] == []
         filas2 = conn.execute(
             "SELECT resumen_enviado_at FROM precio_corrida ORDER BY id"
         ).fetchall()
-        assert [f[0] is None for f in filas2] == [True, False]
+        assert [f[0] is None for f in filas2] == [True, True]
 
 
 # --------------------------------------------- ARREGLOS 03 P-A (corrida_id)
