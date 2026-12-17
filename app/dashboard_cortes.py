@@ -120,58 +120,66 @@ def _indicador_harvest(kind: str, decision_inputs: dict | None) -> dict | None:
     }
 
 
-def _entero_exacto(valor) -> int | None:
+def _decimal_finito(valor) -> Decimal | None:
     if valor is None or isinstance(valor, bool):
         return None
-    if isinstance(valor, int):
-        return valor
+    texto = str(valor).strip()
+    if not texto:
+        return None
     try:
-        dec = Decimal(str(valor))
+        dec = Decimal(texto)
     except (InvalidOperation, ValueError):
         return None
-    if not dec.is_finite() or dec != dec.to_integral_value():
+    return dec if dec.is_finite() else None
+
+
+def _entero_exacto(valor) -> int | None:
+    dec = _decimal_finito(valor)
+    if dec is None or dec != dec.to_integral_value():
         return None
     return int(dec)
 
 
-def _monto_positivo(valor: str | None) -> bool:
-    if valor is None:
-        return False
-    try:
-        return Decimal(valor) > 0
-    except (InvalidOperation, ValueError):
-        return False
-
-
 def _arma_indicador_recorte(gasto, ordenes, ingreso, clics, moneda) -> dict | None:
-    gasto_str = _dec_str(gasto)
+    gasto_dec = _decimal_finito(gasto)
     ordenes_int = _entero_exacto(ordenes)
-    if gasto_str is None or ordenes_int is None or not isinstance(moneda, str) or not moneda:
+    if gasto_dec is None or ordenes_int is None or not isinstance(moneda, str) or not moneda:
         return None
-    ingreso_str = _dec_str(ingreso)
+    ingreso_dec = _decimal_finito(ingreso)
     return {
-        "gasto": gasto_str,
+        "gasto": str(gasto_dec),
         "ordenes": ordenes_int,
-        "ingreso": ingreso_str,
+        "ingreso": str(ingreso_dec) if ingreso_dec is not None else None,
         "clics": _entero_exacto(clics),
         "moneda": moneda,
-        "tiene_ventas": _monto_positivo(ingreso_str),
+        "tiene_ventas": ingreso_dec is not None and ingreso_dec > 0,
     }
 
 
-def _bloque_pausa(decision_inputs: dict) -> tuple[dict, str] | None:
-    caso = decision_inputs.get("caso")
-    if isinstance(caso, dict):
-        pausa = caso.get("pausa")
-        if isinstance(pausa, dict) and isinstance(pausa.get("cortes"), dict):
-            return pausa["cortes"], "cortes"
-    ventanas = decision_inputs.get("ventanas")
-    if isinstance(ventanas, dict) and isinstance(ventanas.get("cortes"), dict):
-        return ventanas["cortes"], "cortes"
-    actividad = decision_inputs.get("actividad")
-    if isinstance(actividad, dict):
-        return actividad, "actividad"
-    return None
+def _indicador_pausa_caso(pausa: dict) -> dict | None:
+    cortes = pausa.get("cortes")
+    if not isinstance(cortes, dict):
+        return None
+    moneda = cortes.get("metric_currency") or cortes.get("moneda")
+    gasto = _decimal_finito(cortes.get("cost"))
+    ordenes = _entero_exacto(cortes.get("orders"))
+    if gasto is None or ordenes is None or not isinstance(moneda, str) or not moneda:
+        return None
+    ingreso = _decimal_finito(cortes.get("ad_revenue"))
+    reciente = pausa.get("reciente_economica")
+    if isinstance(reciente, dict) and reciente.get("completa") is True:
+        mon_rec = reciente.get("moneda") or reciente.get("metric_currency")
+        gasto_rec = _decimal_finito(reciente.get("cost"))
+        ord_rec = _entero_exacto(reciente.get("orders"))
+        if mon_rec == moneda and gasto_rec is not None and ord_rec is not None:
+            gasto += gasto_rec
+            ordenes += ord_rec
+            ing_rec = _decimal_finito(reciente.get("ad_revenue"))
+            if ingreso is not None and ing_rec is not None:
+                ingreso += ing_rec
+            else:
+                ingreso = None
+    return _arma_indicador_recorte(gasto, ordenes, ingreso, cortes.get("clicks"), moneda)
 
 
 def _indicador_corte(kind: str, decision_inputs: dict | None) -> dict | None:
@@ -191,26 +199,28 @@ def _indicador_corte(kind: str, decision_inputs: dict | None) -> dict | None:
             termino.get("moneda"),
         )
     if kind == "pause":
-        origen = _bloque_pausa(decision_inputs)
-        if origen is None:
-            return None
-        bloque, formato = origen
-        if formato == "actividad":
+        caso = decision_inputs.get("caso")
+        if isinstance(caso, dict) and isinstance(caso.get("pausa"), dict):
+            return _indicador_pausa_caso(caso["pausa"])
+        ventanas = decision_inputs.get("ventanas")
+        if isinstance(ventanas, dict) and isinstance(ventanas.get("cortes"), dict):
+            cortes = ventanas["cortes"]
             return _arma_indicador_recorte(
-                bloque.get("gasto"),
-                bloque.get("compras"),
-                bloque.get("ventas"),
-                bloque.get("clics"),
-                bloque.get("moneda"),
+                cortes.get("cost"),
+                cortes.get("orders"),
+                cortes.get("ad_revenue"),
+                cortes.get("clicks"),
+                cortes.get("metric_currency") or cortes.get("moneda"),
             )
-        moneda = bloque.get("metric_currency") or bloque.get("moneda")
-        return _arma_indicador_recorte(
-            bloque.get("cost"),
-            bloque.get("orders"),
-            bloque.get("ad_revenue"),
-            bloque.get("clicks"),
-            moneda,
-        )
+        actividad = decision_inputs.get("actividad")
+        if isinstance(actividad, dict):
+            return _arma_indicador_recorte(
+                actividad.get("gasto"),
+                actividad.get("compras"),
+                actividad.get("ventas"),
+                actividad.get("clics"),
+                actividad.get("moneda"),
+            )
     return None
 
 

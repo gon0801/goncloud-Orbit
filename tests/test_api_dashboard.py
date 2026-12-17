@@ -2337,6 +2337,74 @@ def test_cortes_indicador_corte_cubre_pause_y_negative():
         "moneda": "USD",
         "tiene_ventas": False,
     }
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "1020.1100",
+                        "clicks": 413,
+                        "orders": 0,
+                        "ad_revenue": "0.0000",
+                        "metric_currency": "MXN",
+                    },
+                    "reciente_economica": {
+                        "cost": "432.7100",
+                        "orders": 1,
+                        "ad_revenue": "602.5900",
+                        "moneda": "MXN",
+                        "completa": True,
+                    },
+                }
+            }
+        },
+    ) == {
+        "gasto": "1452.8200",
+        "ordenes": 1,
+        "ingreso": "602.5900",
+        "clics": 413,
+        "moneda": "MXN",
+        "tiene_ventas": True,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "129.2500",
+                        "clicks": 281,
+                        "orders": 1,
+                        "ad_revenue": "138.0000",
+                        "metric_currency": "USD",
+                    },
+                    "reciente_economica": {
+                        "cost": "50.0000",
+                        "orders": 2,
+                        "ad_revenue": "100.0000",
+                        "moneda": "USD",
+                        "completa": False,
+                    },
+                }
+            }
+        },
+    ) == {
+        "gasto": "129.2500",
+        "ordenes": 1,
+        "ingreso": "138.0000",
+        "clics": 281,
+        "moneda": "USD",
+        "tiene_ventas": True,
+    }
+    assert (
+        _indicador_corte("pause", {"actividad": {"gasto": "", "compras": 0, "moneda": "USD"}})
+        is None
+    )
+    assert (
+        _indicador_corte("pause", {"actividad": {"gasto": "NaN", "compras": 0, "moneda": "USD"}})
+        is None
+    )
     assert _indicador_corte("pause", {"motivo": "x"}) is None
     assert _indicador_corte("pause", {"actividad": {"gasto": "50.00"}}) is None
     assert _indicador_corte("negative", {}) is None
