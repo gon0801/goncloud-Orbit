@@ -266,3 +266,47 @@ def test_cortes_no_duplica_pestanas_con_scroll_horizontal():
     assert html.count('class="subnavegacion"') == 1
     assert 'class="subnavegacion-movil"' in html
     assert "subnavegacion-select" in html
+
+
+def test_cortes_pausa_y_negativa_muestran_gasto_clics_y_ventas():
+    """Las propuestas que recortan muestran gasto, ordenes, clics y ventas (si > 0)
+    en lugar de «sin evidencia disponible»."""
+    ctx = _ctx()
+    ctx["items"] = [
+        _item(
+            id=109,
+            kind="pause",
+            direccion="recorta",
+            etiqueta="Apagar palabra",
+            nombre="arras matrimoniales · AGM2M - Category Exact - MX",
+            indicador={
+                "gasto": "1020.1100",
+                "ordenes": 0,
+                "ingreso": "0.0000",
+                "clics": 413,
+                "moneda": "MXN",
+                "tiene_ventas": False,
+            },
+        ),
+        _item(
+            id=110,
+            kind="pause",
+            direccion="recorta",
+            etiqueta="Apagar palabra",
+            nombre="arras para boda · AU2 - Category Phrase - US",
+            indicador={
+                "gasto": "129.2500",
+                "ordenes": 1,
+                "ingreso": "138.0000",
+                "clics": 281,
+                "moneda": "USD",
+                "tiene_ventas": True,
+            },
+        ),
+    ]
+    html = _render(ctx)
+    assert "sin evidencia disponible" not in html
+    assert "1,020.11 MXN gastados" in html
+    assert "0 ordenes · 413 clics" in html
+    assert "129.25 USD gastados" in html
+    assert "1 ordenes · 281 clics · 138.00 USD ventas" in html

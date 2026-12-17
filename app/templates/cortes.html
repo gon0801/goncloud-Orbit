@@ -48,15 +48,19 @@
   </div>
   <div class="propuesta-evidencia">
     {% if item.indicador %}
-    <span class="fila-compacta-importe">{{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }}</span>
+      {% if item.indicador.gasto is defined and item.indicador.gasto is not none and item.direccion != "crece" %}
+      <span class="fila-compacta-importe">{{ item.indicador.gasto | dinero }} {{ item.indicador.moneda }} gastados</span>
+      {% else %}
+      <span class="fila-compacta-importe">{{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }}</span>
+      {% endif %}
     {% else %}
     <span class="fila-compacta-importe mutado">—</span>
     {% endif %}
     <div class="propuesta-evidencia-detalle">
       {% if item.indicador %}
-      <small>{{ item.indicador.ordenes | numero }} ordenes{% if item.indicador.clics is defined and item.indicador.clics is not none %} · {{ item.indicador.clics | numero }} clics{% endif %}</small>
+      <small>{{ item.indicador.ordenes | numero }} ordenes{% if item.indicador.clics is defined and item.indicador.clics is not none %} · {{ item.indicador.clics | numero }} clics{% endif %}{% if item.direccion != "crece" and item.indicador.tiene_ventas %} · {{ item.indicador.ingreso | dinero }} {{ item.indicador.moneda }} ventas{% endif %}</small>
       {% else %}
-      {# El lector no entrega metricas para toda pausa: no se deduce cero. #}
+      {# Sin metricas en la decision: no se deduce cero. #}
       <small>sin evidencia disponible</small>
       {% endif %}
       {% if item.destino and item.destino.motivo %}<span class="chip-dx chip-dx-info">{{ item.destino.motivo_es }}</span>{% endif %}

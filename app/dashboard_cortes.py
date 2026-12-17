@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from decimal import Decimal, InvalidOperation
 
 from psycopg.rows import tuple_row
 
@@ -117,6 +118,110 @@ def _indicador_harvest(kind: str, decision_inputs: dict | None) -> dict | None:
         "clics": termino.get("clicks"),
         "moneda": termino.get("moneda"),
     }
+
+
+def _decimal_finito(valor) -> Decimal | None:
+    if valor is None or isinstance(valor, bool):
+        return None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+    try:
+        dec = Decimal(texto)
+    except (InvalidOperation, ValueError):
+        return None
+    return dec if dec.is_finite() else None
+
+
+def _entero_exacto(valor) -> int | None:
+    dec = _decimal_finito(valor)
+    if dec is None or dec != dec.to_integral_value():
+        return None
+    return int(dec)
+
+
+def _arma_indicador_recorte(gasto, ordenes, ingreso, clics, moneda) -> dict | None:
+    gasto_dec = _decimal_finito(gasto)
+    ordenes_int = _entero_exacto(ordenes)
+    if gasto_dec is None or ordenes_int is None or not isinstance(moneda, str) or not moneda:
+        return None
+    ingreso_dec = _decimal_finito(ingreso)
+    return {
+        "gasto": str(gasto_dec),
+        "ordenes": ordenes_int,
+        "ingreso": str(ingreso_dec) if ingreso_dec is not None else None,
+        "clics": _entero_exacto(clics),
+        "moneda": moneda,
+        "tiene_ventas": ingreso_dec is not None and ingreso_dec > 0,
+    }
+
+
+def _indicador_pausa_caso(pausa: dict) -> dict | None:
+    cortes = pausa.get("cortes")
+    if not isinstance(cortes, dict):
+        return None
+    moneda = cortes.get("metric_currency") or cortes.get("moneda")
+    gasto = _decimal_finito(cortes.get("cost"))
+    ordenes = _entero_exacto(cortes.get("orders"))
+    if gasto is None or ordenes is None or not isinstance(moneda, str) or not moneda:
+        return None
+    ingreso = _decimal_finito(cortes.get("ad_revenue"))
+    reciente = pausa.get("reciente_economica")
+    if isinstance(reciente, dict) and reciente.get("completa") is True:
+        mon_rec = reciente.get("moneda") or reciente.get("metric_currency")
+        gasto_rec = _decimal_finito(reciente.get("cost"))
+        ord_rec = _entero_exacto(reciente.get("orders"))
+        if mon_rec == moneda and gasto_rec is not None and ord_rec is not None:
+            gasto += gasto_rec
+            ordenes += ord_rec
+            ing_rec = _decimal_finito(reciente.get("ad_revenue"))
+            if ingreso is not None and ing_rec is not None:
+                ingreso += ing_rec
+            else:
+                ingreso = None
+    return _arma_indicador_recorte(gasto, ordenes, ingreso, cortes.get("clicks"), moneda)
+
+
+def _indicador_corte(kind: str, decision_inputs: dict | None) -> dict | None:
+    if kind == "harvest":
+        return _indicador_harvest(kind, decision_inputs)
+    if not isinstance(decision_inputs, dict):
+        return None
+    if kind == "negative":
+        termino = decision_inputs.get("termino")
+        if not isinstance(termino, dict):
+            return None
+        return _arma_indicador_recorte(
+            termino.get("cost"),
+            termino.get("orders"),
+            termino.get("ad_revenue"),
+            termino.get("clicks"),
+            termino.get("moneda"),
+        )
+    if kind == "pause":
+        caso = decision_inputs.get("caso")
+        if isinstance(caso, dict) and isinstance(caso.get("pausa"), dict):
+            return _indicador_pausa_caso(caso["pausa"])
+        ventanas = decision_inputs.get("ventanas")
+        if isinstance(ventanas, dict) and isinstance(ventanas.get("cortes"), dict):
+            cortes = ventanas["cortes"]
+            return _arma_indicador_recorte(
+                cortes.get("cost"),
+                cortes.get("orders"),
+                cortes.get("ad_revenue"),
+                cortes.get("clicks"),
+                cortes.get("metric_currency") or cortes.get("moneda"),
+            )
+        actividad = decision_inputs.get("actividad")
+        if isinstance(actividad, dict):
+            return _arma_indicador_recorte(
+                actividad.get("gasto"),
+                actividad.get("compras"),
+                actividad.get("ventas"),
+                actividad.get("clics"),
+                actividad.get("moneda"),
+            )
+    return None
 
 
 def _destino_harvest(kind: str, decision_inputs: dict | None) -> dict | None:
@@ -310,7 +415,7 @@ def leer_cortes(conn) -> dict:
                 "etiqueta": etiqueta(clave_texto, "propuesta"),
                 "direccion": DIRECCION_POR_KIND.get(fila["kind"]),
                 "efecto_rechazo": etiqueta(clave_texto, "efecto_rechazo"),
-                "indicador": _indicador_harvest(fila["kind"], fila["decision_inputs"]),
+                "indicador": _indicador_corte(fila["kind"], fila["decision_inputs"]),
                 "destino": destino,
                 "hermanas": hermanas,
                 "senal": senal_por_decision.get(fila["decision_id"]),

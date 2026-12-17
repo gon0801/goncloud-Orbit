@@ -2227,6 +2227,190 @@ def test_cortes_ui01_indicador_exige_termino_completo():
     assert dash._indicador_harvest("pause", {"termino": lleno}) is None
 
 
+def test_cortes_indicador_corte_cubre_pause_y_negative():
+    """`_indicador_corte` extrae evidencia real para pause (caso.pausa.cortes,
+    ventanas.cortes, actividad) y negative (termino), y devuelve None sin datos."""
+    from app.dashboard_cortes import _indicador_corte
+
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "1020.1100",
+                        "clicks": 413,
+                        "orders": 0,
+                        "ad_revenue": "0.0000",
+                        "metric_currency": "MXN",
+                    }
+                }
+            }
+        },
+    ) == {
+        "gasto": "1020.1100",
+        "ordenes": 0,
+        "ingreso": "0.0000",
+        "clics": 413,
+        "moneda": "MXN",
+        "tiene_ventas": False,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "129.2500",
+                        "clicks": 281,
+                        "orders": 1,
+                        "ad_revenue": "138.0000",
+                        "metric_currency": "USD",
+                    }
+                }
+            }
+        },
+    ) == {
+        "gasto": "129.2500",
+        "ordenes": 1,
+        "ingreso": "138.0000",
+        "clics": 281,
+        "moneda": "USD",
+        "tiene_ventas": True,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "ventanas": {
+                "cortes": {
+                    "cost": "144.9000",
+                    "clicks": 196,
+                    "orders": 0,
+                    "ad_revenue": "0.0000",
+                    "moneda": "USD",
+                }
+            }
+        },
+    ) == {
+        "gasto": "144.9000",
+        "ordenes": 0,
+        "ingreso": "0.0000",
+        "clics": 196,
+        "moneda": "USD",
+        "tiene_ventas": False,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "actividad": {
+                "gasto": "53.0800",
+                "clics": 132,
+                "compras": "0.0000",
+                "ventas": "0.0000",
+                "moneda": "USD",
+            }
+        },
+    ) == {
+        "gasto": "53.0800",
+        "ordenes": 0,
+        "ingreso": "0.0000",
+        "clics": 132,
+        "moneda": "USD",
+        "tiene_ventas": False,
+    }
+    assert _indicador_corte(
+        "negative",
+        {
+            "termino": {
+                "cost": "169.1800",
+                "clicks": 351,
+                "orders": 0,
+                "ad_revenue": "0.0000",
+                "moneda": "USD",
+            }
+        },
+    ) == {
+        "gasto": "169.1800",
+        "ordenes": 0,
+        "ingreso": "0.0000",
+        "clics": 351,
+        "moneda": "USD",
+        "tiene_ventas": False,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "1020.1100",
+                        "clicks": 413,
+                        "orders": 0,
+                        "ad_revenue": "0.0000",
+                        "metric_currency": "MXN",
+                    },
+                    "reciente_economica": {
+                        "cost": "432.7100",
+                        "orders": 1,
+                        "ad_revenue": "602.5900",
+                        "moneda": "MXN",
+                        "completa": True,
+                    },
+                }
+            }
+        },
+    ) == {
+        "gasto": "1452.8200",
+        "ordenes": 1,
+        "ingreso": "602.5900",
+        "clics": 413,
+        "moneda": "MXN",
+        "tiene_ventas": True,
+    }
+    assert _indicador_corte(
+        "pause",
+        {
+            "caso": {
+                "pausa": {
+                    "cortes": {
+                        "cost": "129.2500",
+                        "clicks": 281,
+                        "orders": 1,
+                        "ad_revenue": "138.0000",
+                        "metric_currency": "USD",
+                    },
+                    "reciente_economica": {
+                        "cost": "50.0000",
+                        "orders": 2,
+                        "ad_revenue": "100.0000",
+                        "moneda": "USD",
+                        "completa": False,
+                    },
+                }
+            }
+        },
+    ) == {
+        "gasto": "129.2500",
+        "ordenes": 1,
+        "ingreso": "138.0000",
+        "clics": 281,
+        "moneda": "USD",
+        "tiene_ventas": True,
+    }
+    assert (
+        _indicador_corte("pause", {"actividad": {"gasto": "", "compras": 0, "moneda": "USD"}})
+        is None
+    )
+    assert (
+        _indicador_corte("pause", {"actividad": {"gasto": "NaN", "compras": 0, "moneda": "USD"}})
+        is None
+    )
+    assert _indicador_corte("pause", {"motivo": "x"}) is None
+    assert _indicador_corte("pause", {"actividad": {"gasto": "50.00"}}) is None
+    assert _indicador_corte("negative", {}) is None
+    assert _indicador_corte("pause", None) is None
+
+
 def _propuesta_campana(conn, camp: int, *, estado: str = "open", external: str = "9001") -> int:
     """Fila de propuesta (C.4) con los NOT NULL minimos."""
     cerrado = AHORA if estado != "open" else None
