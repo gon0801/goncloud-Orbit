@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from decimal import Decimal, InvalidOperation
 
 from psycopg.rows import tuple_row
 
@@ -117,6 +118,100 @@ def _indicador_harvest(kind: str, decision_inputs: dict | None) -> dict | None:
         "clics": termino.get("clicks"),
         "moneda": termino.get("moneda"),
     }
+
+
+def _entero_exacto(valor) -> int | None:
+    if valor is None or isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    try:
+        dec = Decimal(str(valor))
+    except (InvalidOperation, ValueError):
+        return None
+    if not dec.is_finite() or dec != dec.to_integral_value():
+        return None
+    return int(dec)
+
+
+def _monto_positivo(valor: str | None) -> bool:
+    if valor is None:
+        return False
+    try:
+        return Decimal(valor) > 0
+    except (InvalidOperation, ValueError):
+        return False
+
+
+def _arma_indicador_recorte(gasto, ordenes, ingreso, clics, moneda) -> dict | None:
+    gasto_str = _dec_str(gasto)
+    ordenes_int = _entero_exacto(ordenes)
+    if gasto_str is None or ordenes_int is None or not isinstance(moneda, str) or not moneda:
+        return None
+    ingreso_str = _dec_str(ingreso)
+    return {
+        "gasto": gasto_str,
+        "ordenes": ordenes_int,
+        "ingreso": ingreso_str,
+        "clics": _entero_exacto(clics),
+        "moneda": moneda,
+        "tiene_ventas": _monto_positivo(ingreso_str),
+    }
+
+
+def _bloque_pausa(decision_inputs: dict) -> tuple[dict, str] | None:
+    caso = decision_inputs.get("caso")
+    if isinstance(caso, dict):
+        pausa = caso.get("pausa")
+        if isinstance(pausa, dict) and isinstance(pausa.get("cortes"), dict):
+            return pausa["cortes"], "cortes"
+    ventanas = decision_inputs.get("ventanas")
+    if isinstance(ventanas, dict) and isinstance(ventanas.get("cortes"), dict):
+        return ventanas["cortes"], "cortes"
+    actividad = decision_inputs.get("actividad")
+    if isinstance(actividad, dict):
+        return actividad, "actividad"
+    return None
+
+
+def _indicador_corte(kind: str, decision_inputs: dict | None) -> dict | None:
+    if kind == "harvest":
+        return _indicador_harvest(kind, decision_inputs)
+    if not isinstance(decision_inputs, dict):
+        return None
+    if kind == "negative":
+        termino = decision_inputs.get("termino")
+        if not isinstance(termino, dict):
+            return None
+        return _arma_indicador_recorte(
+            termino.get("cost"),
+            termino.get("orders"),
+            termino.get("ad_revenue"),
+            termino.get("clicks"),
+            termino.get("moneda"),
+        )
+    if kind == "pause":
+        origen = _bloque_pausa(decision_inputs)
+        if origen is None:
+            return None
+        bloque, formato = origen
+        if formato == "actividad":
+            return _arma_indicador_recorte(
+                bloque.get("gasto"),
+                bloque.get("compras"),
+                bloque.get("ventas"),
+                bloque.get("clics"),
+                bloque.get("moneda"),
+            )
+        moneda = bloque.get("metric_currency") or bloque.get("moneda")
+        return _arma_indicador_recorte(
+            bloque.get("cost"),
+            bloque.get("orders"),
+            bloque.get("ad_revenue"),
+            bloque.get("clicks"),
+            moneda,
+        )
+    return None
 
 
 def _destino_harvest(kind: str, decision_inputs: dict | None) -> dict | None:
@@ -310,7 +405,7 @@ def leer_cortes(conn) -> dict:
                 "etiqueta": etiqueta(clave_texto, "propuesta"),
                 "direccion": DIRECCION_POR_KIND.get(fila["kind"]),
                 "efecto_rechazo": etiqueta(clave_texto, "efecto_rechazo"),
-                "indicador": _indicador_harvest(fila["kind"], fila["decision_inputs"]),
+                "indicador": _indicador_corte(fila["kind"], fila["decision_inputs"]),
                 "destino": destino,
                 "hermanas": hermanas,
                 "senal": senal_por_decision.get(fila["decision_id"]),
