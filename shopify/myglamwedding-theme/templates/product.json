@@ -1,0 +1,28 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "main": {
+      "type": "main-product",
+      "settings": {
+        "mini_trust_2": "",
+        "mini_trust_3": "Atención 24/7 por WhatsApp",
+        "trust_keys": "Contacto",
+        "trust_values": "Atención 24/7 por WhatsApp: +52 55 4084 1007",
+        "empaque_default": "",
+        "entrega_default": "",
+        "mini_trust_1": ""
+      }
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

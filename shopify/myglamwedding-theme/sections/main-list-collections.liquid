@@ -1,0 +1,42 @@
+<section class="cl-hero">
+  <h1 class="cl-h1">{{ section.settings.title }}</h1>
+  {%- if section.settings.sub != blank -%}<p class="cl-sub">{{ section.settings.sub }}</p>{%- endif -%}
+</section>
+
+<section class="lc-wrap">
+  <div class="lc-grid">
+    {%- for coll in collections -%}
+      {%- if coll.handle == 'frontpage' or coll.handle == 'all' -%}{%- continue -%}{%- endif -%}
+      {%- if coll.products_count > 0 -%}
+        {%- assign lc_image = coll.image | default: coll.products.first.featured_image -%}
+        <a class="lc-card" href="{{ coll.url }}">
+          <div class="lc-img">
+            {%- if lc_image != blank -%}
+              {{ lc_image | image_url: width: 800 | image_tag: loading: 'lazy', sizes: '(min-width: 881px) 400px, 92vw', widths: '320, 480, 640, 800', alt: '' }}
+            {%- else -%}{% render 'svg-hero', tone: 'silver' %}{%- endif -%}
+          </div>
+          <h2 class="lc-name">{{ coll.title }}</h2>
+          {%- if coll.description != blank -%}<p class="lc-desc">{{ coll.description | strip_html | truncate: 120 }}</p>{%- endif -%}
+          <span class="lc-count">{{ coll.products_count }} {% if coll.products_count == 1 %}modelo{% else %}modelos{% endif %}</span>
+        </a>
+      {%- elsif coll.handle == section.settings.coming_soon.handle -%}
+        <div class="lc-card lc-card--soon">
+          <div class="lc-img" aria-hidden="true">{% render 'svg-detail', tone: 'silver' %}</div>
+          <h2 class="lc-name">{{ coll.title }}</h2>
+          <span class="lc-count">Próximamente</span>
+        </div>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Lista de colecciones",
+  "settings": [
+    { "type": "text", "id": "title", "label": "Título", "default": "Colecciones" },
+    { "type": "textarea", "id": "sub", "label": "Subtítulo", "default": "Elige una colección para ver sus piezas." },
+    { "type": "collection", "id": "coming_soon", "label": "Colección vacía que se muestra como «Próximamente»" }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,128 @@
+{
+ "/@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/collections@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/collections@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/collections@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/collections/all@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/collections/all@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/collections/all@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/collections/arras@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/collections/arras@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/collections/arras@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/products/arras-matrimoniales-bano-oro-24k-caoba-boda-wedding-unity-coins@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/products/personalizacion-placa@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/products/personalizacion-placa@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/products/personalizacion-placa@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ },
+ "/cart@360": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "360"
+ },
+ "/cart@390": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "390"
+ },
+ "/cart@1440": {
+  "theme_ok": true,
+  "violations": 0,
+  "ids": [],
+  "scrollWidth": "1440"
+ }
+}

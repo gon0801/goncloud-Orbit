@@ -1,0 +1,28 @@
+{%- comment -%}
+  Imprime «1» si algún cargo de placa no cuadra con sus estuches. El vínculo es la propiedad _placa que escribe
+  placa.js en ambas líneas (un código nuevo por cada agregado). Por cada código, la cantidad de cargos de placa
+  debe ser igual a la suma de estuches; un cargo sin código o sin estuche también cuenta.
+  Parámetro opcional only_key: revisa solo la línea con esa key (para mostrar «quitar» en la placa huérfana).
+{%- endcomment -%}
+{%- assign orphan = false -%}
+{%- for item in cart.items -%}
+  {%- if only_key != blank and item.key != only_key -%}{%- continue -%}{%- endif -%}
+  {%- assign ref = item.properties['_placa'] -%}
+  {%- if ref == blank -%}
+    {%- if item.product.tags contains 'addon-placa' -%}{%- assign orphan = true -%}{%- endif -%}
+    {%- continue -%}
+  {%- endif -%}
+  {%- assign main_qty = 0 -%}
+  {%- assign addon_qty = 0 -%}
+  {%- for other in cart.items -%}
+    {%- if other.properties['_placa'] == ref -%}
+      {%- if other.product.tags contains 'addon-placa' -%}
+        {%- assign addon_qty = addon_qty | plus: other.quantity -%}
+      {%- else -%}
+        {%- assign main_qty = main_qty | plus: other.quantity -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- if addon_qty != main_qty -%}{%- assign orphan = true -%}{%- endif -%}
+{%- endfor -%}
+{%- if orphan -%}1{%- endif -%}

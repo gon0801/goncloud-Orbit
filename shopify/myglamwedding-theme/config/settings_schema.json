@@ -1,0 +1,86 @@
+[
+  {
+    "name": "theme_info",
+    "theme_name": "The Glam Wedding",
+    "theme_version": "0.2.0",
+    "theme_author": "gon0801",
+    "theme_documentation_url": "https://github.com/gon0801/shopify",
+    "theme_support_url": "https://github.com/gon0801/shopify/issues"
+  },
+  {
+    "name": "General",
+    "settings": [
+      {
+        "type": "image_picker",
+        "id": "favicon",
+        "label": "Favicon",
+        "info": "Se escala a 32×32"
+      },
+      {
+        "type": "checkbox",
+        "id": "show_brand_line",
+        "label": "Línea verde superior (firma de marca)",
+        "default": true
+      }
+    ]
+  },
+  {
+    "name": "Acentos verdes",
+    "settings": [
+      { "type": "header", "content": "Intensidad del verde sage en homepage" },
+      {
+        "type": "select",
+        "id": "green_intensity",
+        "label": "Intensidad",
+        "info": "Controla cuántos elementos sage aparecen. Discreto = solo precio USD y links. Marcado = bordes, badges y divisores también.",
+        "options": [
+          { "value": "low",    "label": "Discreto" },
+          { "value": "medium", "label": "Medio (recomendado)" },
+          { "value": "high",   "label": "Marcado" }
+        ],
+        "default": "medium"
+      },
+      { "type": "checkbox", "id": "emph_title", "label": "Énfasis sage en H1 del hero", "default": true },
+      { "type": "checkbox", "id": "sage_border", "label": "Borde sage en imagen superpuesta del hero", "default": true },
+      { "type": "checkbox", "id": "sage_buy", "label": "CTAs primarios de compra en sage (no negro)", "default": true },
+      { "type": "header", "content": "Newsletter" },
+      {
+        "type": "select",
+        "id": "news_style",
+        "label": "Fondo del newsletter",
+        "options": [
+          { "value": "black", "label": "Negro (default)" },
+          { "value": "sage",  "label": "Sage" },
+          { "value": "ivory", "label": "Marfil" }
+        ],
+        "default": "black"
+      }
+    ]
+  },
+  {
+    "name": "Tipografía",
+    "settings": [
+      { "type": "header", "content": "Las fuentes oficiales son Cormorant Garamond (titulares) y DM Sans (UI). No cambiar sin aprobación de marca." }
+    ]
+  },
+  {
+    "name": "Envío y devoluciones",
+    "settings": [
+      { "type": "header", "content": "Texto único que usan portada, producto y carrito" },
+      { "type": "number", "id": "shipping_mx_amount", "label": "Envío Express México (MXN)", "default": 199 },
+      { "type": "text", "id": "returns_summary", "label": "Resumen de devoluciones", "default": "Devoluciones: 7 días naturales. Los productos personalizados no aplican." }
+    ]
+  },
+  {
+    "name": "Sticky mobile CTA",
+    "settings": [
+      { "type": "checkbox", "id": "sticky_mobile", "label": "Mostrar CTA sticky en product page (mobile)", "default": true }
+    ]
+  },
+  {
+    "name": "Mercados",
+    "settings": [
+      { "type": "header", "content": "Configurar mercados (MX primario, US secundario) en Admin → Markets." }
+    ]
+  }
+]

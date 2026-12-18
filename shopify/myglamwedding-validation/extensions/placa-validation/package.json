@@ -1,0 +1,39 @@
+{
+  "name": "myglamwedding-validation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "shopify": "npm exec -- shopify",
+    "typegen": "npm exec -- shopify app function typegen",
+    "build": "npm exec -- shopify app function build",
+    "preview": "npm exec -- shopify app function run",
+    "test": "vitest",
+    "test:unit": "node --test tests/unit.test.js"
+  },
+  "codegen": {
+    "schema": "schema.graphql",
+    "documents": "src/*.graphql",
+    "generates": {
+      "./generated/api.ts": {
+        "plugins": [
+          "typescript",
+          "typescript-operations"
+        ]
+      }
+    },
+    "config": {
+      "omitOperationSuffix": true
+    }
+  },
+  "dependencies": {
+    "@shopify/shopify_function": "^2.0.1"
+  },
+  "devDependencies": {
+    "@shopify/function-runner": "^5.1.4",
+    "@shopify/shopify-function-test-helpers": "^1.0.0",
+    "function-runner": "^4.0.2",
+    "javy-cli": "^3.0.1",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,21 @@
+query Input {
+  cart {
+    lines {
+      quantity
+      attribute(key: "_placa") {
+        key
+        value
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            handle
+            hasAnyTag(tags: ["addon-placa"])
+          }
+        }
+      }
+    }
+  }
+}

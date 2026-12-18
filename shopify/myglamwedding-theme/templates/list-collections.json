@@ -1,0 +1,11 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-list-collections",
+      "settings": {
+        "coming_soon": "accesorios-de-boda"
+      }
+    }
+  },
+  "order": ["main"]
+}
