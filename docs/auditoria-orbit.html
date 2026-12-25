@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Auditoría de Orbit</title>
+  <style>
+    :root {
+      --fondo: #f4f6fa;
+      --superficie: #ffffff;
+      --tinta: #202534;
+      --mutada: #667085;
+      --borde: #dfe4ec;
+      --acento: #4f5dcc;
+      --acento-suave: #eef0ff;
+      --bueno: #18794e;
+      --bueno-suave: #e9f7f0;
+      --aviso: #a15c00;
+      --aviso-suave: #fff4df;
+      --malo: #b42335;
+      --malo-suave: #fff0f2;
+      --sombra: 0 12px 35px rgba(28, 39, 74, .07);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--tinta);
+      background: var(--fondo);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input, select, textarea { font: inherit; }
+    button, select { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 3px solid rgba(79, 93, 204, .25);
+      outline-offset: 2px;
+    }
+    button { min-height: 42px; }
+    .contenedor { width: min(1440px, 100%); margin: 0 auto; padding: 32px; }
+    .encabezado {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 24px;
+    }
+    .eyebrow { color: var(--acento); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0 10px; font-size: clamp(30px, 4vw, 46px); letter-spacing: -.04em; line-height: 1.05; }
+    h2, h3, p { margin-top: 0; }
+    .subtitulo { max-width: 760px; margin-bottom: 0; color: var(--mutada); line-height: 1.6; }
+    .estado-global {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--acento-suave);
+      color: var(--acento);
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .estado-global.pasa { background: var(--bueno-suave); color: var(--bueno); }
+    .estado-global.bloqueada { background: var(--malo-suave); color: var(--malo); }
+    .panel {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 18px;
+      box-shadow: var(--sombra);
+    }
+    .resumen { display: grid; grid-template-columns: 1fr auto; gap: 24px; padding: 22px 24px; margin-bottom: 20px; }
+    .resumen-cifra { display: flex; gap: 12px; align-items: baseline; margin-bottom: 12px; }
+    .resumen-cifra strong { font-size: 28px; letter-spacing: -.03em; }
+    .resumen-cifra span, .ayuda { color: var(--mutada); font-size: 13px; }
+    .barra { height: 8px; overflow: hidden; border-radius: 999px; background: #e9edf4; }
+    .barra > span { display: block; height: 100%; border-radius: inherit; background: var(--acento); transition: width .2s ease; }
+    .base { display: grid; gap: 6px; min-width: 260px; }
+    .base label, .campo label { font-size: 12px; font-weight: 800; color: var(--mutada); }
+    .base input, .campo input, .campo select, .campo textarea, .nota textarea {
+      width: 100%;
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--tinta);
+    }
+    .base input, .campo input, .campo select { min-height: 42px; padding: 9px 11px; }
+    .herramientas { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 20px; }
+    .boton {
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      padding: 9px 13px;
+      background: var(--superficie);
+      color: var(--tinta);
+      font-weight: 700;
+    }
+    .boton:hover { border-color: #b7c0d2; background: #fafbff; }
+    .boton.primario { border-color: var(--acento); background: var(--acento); color: #fff; }
+    .boton.primario:hover { background: #424fb5; }
+    .boton.peligro { color: var(--malo); }
+    .boton.discreto { border-color: transparent; background: transparent; color: var(--mutada); box-shadow: none; }
+    .boton.icono { width: 38px; min-height: 38px; padding: 5px; }
+    .guardado { margin-left: auto; align-self: center; color: var(--mutada); font-size: 13px; }
+    .guardado.error { color: var(--malo); font-weight: 700; }
+    .flujo { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 14px 18px; margin-bottom: 20px; color: var(--mutada); font-size: 13px; box-shadow: none; }
+    .flujo strong { color: var(--tinta); }
+    .layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .fases { padding: 12px; position: sticky; top: 20px; }
+    .fases-titulo { padding: 8px 10px 12px; font-size: 12px; font-weight: 800; color: var(--mutada); text-transform: uppercase; letter-spacing: .08em; }
+    .fase-nav {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      padding: 12px 10px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      text-align: left;
+      color: var(--tinta);
+    }
+    .fase-nav:hover { background: #f7f8fc; }
+    .fase-nav.activa { background: var(--acento-suave); color: var(--acento); }
+    .fase-numero { color: var(--mutada); font-size: 12px; font-weight: 800; }
+    .fase-nav.activa .fase-numero { color: var(--acento); }
+    .fase-nombre { display: block; font-size: 14px; font-weight: 750; line-height: 1.35; }
+    .fase-conteo { display: block; margin-top: 4px; color: var(--mutada); font-size: 12px; font-weight: 500; }
+    .fase-marca { width: 9px; height: 9px; border-radius: 50%; background: #d4dae5; }
+    .fase-marca.hecha { background: var(--bueno); }
+    .trabajo { min-width: 0; }
+    .fase-cabecera { padding: 24px; margin-bottom: 16px; }
+    .fase-cabecera-superior { display: flex; justify-content: space-between; gap: 20px; align-items: start; }
+    .fase-cabecera h2 { margin: 5px 0 8px; font-size: 25px; letter-spacing: -.025em; }
+    .fase-objetivo { margin-bottom: 18px; color: var(--mutada); line-height: 1.55; }
+    .fase-acciones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: end; }
+    .fase-progreso { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+    .fase-progreso span { color: var(--mutada); font-size: 13px; }
+    .lista { display: grid; gap: 12px; }
+    .tarea { padding: 18px 20px; box-shadow: none; }
+    .tarea.verificado { border-left: 4px solid var(--bueno); }
+    .tarea.bloqueado { border-left: 4px solid var(--malo); }
+    .tarea-superior { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; }
+    .check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--bueno); cursor: pointer; }
+    .tarea-titulo { margin: 0 0 5px; font-size: 16px; line-height: 1.45; }
+    .tarea.verificado .tarea-titulo { color: var(--mutada); text-decoration: line-through; }
+    .tarea-detalle { margin: 0; color: var(--mutada); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+    .tarea-controles { display: flex; gap: 5px; }
+    .tarea-meta { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin: 14px 0 0 34px; }
+    .prioridad, .estado-select {
+      min-height: 32px;
+      padding: 5px 9px;
+      border: 1px solid var(--borde);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--tinta);
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .prioridad.p0 { color: var(--malo); background: var(--malo-suave); }
+    .prioridad.p1 { color: var(--aviso); background: var(--aviso-suave); }
+    .notas { margin: 14px 0 0 34px; border-top: 1px solid var(--borde); padding-top: 12px; }
+    .notas summary { cursor: pointer; color: var(--acento); font-size: 13px; font-weight: 800; }
+    .notas-resumen { color: var(--mutada); font-weight: 500; }
+    .notas-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+    .nota { display: grid; gap: 6px; }
+    .nota label { font-size: 12px; font-weight: 800; }
+    .nota textarea { min-height: 110px; padding: 10px; resize: vertical; line-height: 1.45; }
+    .vacio { padding: 40px 24px; text-align: center; color: var(--mutada); }
+    .navegacion { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
+    dialog {
+      width: min(680px, calc(100% - 32px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+      padding: 0;
+      border: 1px solid var(--borde);
+      border-radius: 18px;
+      box-shadow: 0 30px 80px rgba(20, 28, 50, .25);
+      color: var(--tinta);
+    }
+    dialog::backdrop { background: rgba(23, 29, 45, .48); }
+    .dialogo-cuerpo { padding: 24px; }
+    .dialogo-cabecera { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 20px; }
+    .dialogo-cabecera h2 { margin: 0; font-size: 22px; }
+    .campos { display: grid; gap: 15px; }
+    .campo { display: grid; gap: 6px; }
+    .campo textarea { min-height: 86px; padding: 10px; resize: vertical; }
+    .campo-doble { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dialogo-acciones { display: flex; justify-content: end; gap: 9px; margin-top: 22px; }
+    .aviso { padding: 12px 16px; margin-bottom: 18px; border-radius: 10px; background: var(--aviso-suave); color: #754400; font-size: 13px; line-height: 1.5; }
+    .oculto { display: none !important; }
+    @media (max-width: 980px) {
+      .contenedor { padding: 20px; }
+      .layout { grid-template-columns: 1fr; }
+      .fases { position: static; display: flex; gap: 6px; overflow-x: auto; }
+      .fases-titulo { display: none; }
+      .fase-nav { min-width: 220px; }
+      .notas-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .contenedor { padding: 14px; }
+      .encabezado, .resumen { grid-template-columns: 1fr; }
+      .base { min-width: 0; }
+      .guardado { width: 100%; margin-left: 0; }
+      .fase-cabecera-superior { display: block; }
+      .fase-acciones { justify-content: start; margin-bottom: 15px; }
+      .tarea { padding: 15px; }
+      .tarea-superior { grid-template-columns: auto 1fr; }
+      .tarea-controles { grid-column: 2; }
+      .tarea-meta, .notas { margin-left: 0; }
+      .campo-doble { grid-template-columns: 1fr; }
+    }
+    @media print {
+      :root, body { background: #fff; }
+      .contenedor { width: 100%; padding: 0; }
+      .herramientas, .fases, .fase-acciones, .tarea-controles, .navegacion, .nueva-tarea, .guardado { display: none !important; }
+      .layout { display: block; }
+      .panel { box-shadow: none; break-inside: avoid; }
+      .fase-cabecera { margin-top: 18px; }
+      .notas-grid { grid-template-columns: repeat(3, 1fr); }
+      .nota textarea { min-height: 70px; }
+      .impresion-fase { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+    <header class="encabezado">
+      <div>
+        <div class="eyebrow">Plan de trabajo editable</div>
+        <h1>Auditoría de Orbit</h1>
+        <p class="subtitulo">Audita una parte, registra lo encontrado, corrige, verifica y avanza. El proyecto solo pasa cuando todos los pendientes están verificados y no quedan bloqueos.</p>
+      </div>
+      <span id="estado-global" class="estado-global">En curso</span>
+    </header>
+
+    <section class="resumen panel" aria-label="Progreso global">
+      <div>
+        <div class="resumen-cifra"><strong id="progreso-texto">0 de 0</strong><span>pendientes verificados</span></div>
+        <div class="barra" role="progressbar" aria-label="Progreso global" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progreso-barra"><span id="progreso-relleno" style="width:0%"></span></div>
+        <p class="ayuda" id="resumen-riesgos" style="margin:10px 0 0"></p>
+      </div>
+      <div class="base">
+        <label for="base-auditada">Base exacta auditada</label>
+        <input id="base-auditada" type="text" placeholder="Ej. origin/master @ aed44bdc" maxlength="200">
+      </div>
+    </section>
+
+    <div class="herramientas" aria-label="Herramientas">
+      <button class="boton primario" id="agregar-fase" type="button">Añadir fase</button>
+      <button class="boton" id="exportar" type="button">Exportar respaldo</button>
+      <button class="boton" id="importar" type="button">Importar respaldo</button>
+      <button class="boton" id="imprimir" type="button">Imprimir</button>
+      <button class="boton peligro" id="reiniciar" type="button">Reiniciar</button>
+      <span class="guardado" id="guardado" role="status" aria-live="polite">Listo</span>
+      <input id="archivo-importacion" class="oculto" type="file" accept="application/json,.json">
+    </div>
+
+    <div class="aviso">Los cambios se guardan automáticamente en este navegador. Exporta un respaldo JSON antes de cambiar de equipo o limpiar los datos del navegador.</div>
+
+    <section class="flujo panel" aria-label="Orden de trabajo">
+      <span><strong>1.</strong> Audita</span><span><strong>2.</strong> Registra hallazgos</span><span><strong>3.</strong> Corrige</span><span><strong>4.</strong> Adjunta evidencia</span><span><strong>5.</strong> Marca verificado</span><span><strong>6.</strong> Pasa a la siguiente fase</span>
+    </section>
+
+    <main class="layout">
+      <aside class="fases panel" aria-label="Fases de auditoría">
+        <div class="fases-titulo">Fases</div>
+        <div id="lista-fases"></div>
+      </aside>
+      <section class="trabajo" id="trabajo" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <dialog id="dialogo-fase" aria-labelledby="titulo-dialogo-fase">
+    <form class="dialogo-cuerpo" id="formulario-fase">
+      <div class="dialogo-cabecera"><h2 id="titulo-dialogo-fase">Añadir fase</h2><button class="boton discreto icono" type="button" data-cerrar="dialogo-fase" aria-label="Cerrar">×</button></div>
+      <input id="fase-id" type="hidden">
+      <div class="campos">
+        <div class="campo"><label for="fase-nombre">Nombre de la fase</label><input id="fase-nombre" required maxlength="160" placeholder="Ej. Ingesta de datos"></div>
+        <div class="campo"><label for="fase-objetivo">Objetivo y criterio de salida</label><textarea id="fase-objetivo" maxlength="4000" placeholder="Qué debe quedar comprobado para cerrar esta fase"></textarea></div>
+      </div>
+      <div class="dialogo-acciones"><button class="boton" type="button" data-cerrar="dialogo-fase">Cancelar</button><button class="boton primario" type="submit">Guardar fase</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-tarea" aria-labelledby="titulo-dialogo-tarea">
+    <form class="dialogo-cuerpo" id="formulario-tarea">
+      <div class="dialogo-cabecera"><h2 id="titulo-dialogo-tarea">Añadir pendiente</h2><button class="boton discreto icono" type="button" data-cerrar="dialogo-tarea" aria-label="Cerrar">×</button></div>
+      <input id="tarea-id" type="hidden">
+      <div class="campos">
+        <div class="campo"><label for="tarea-titulo">Pendiente</label><input id="tarea-titulo" required maxlength="300" placeholder="Qué hay que auditar"></div>
+        <div class="campo"><label for="tarea-detalle">Qué comprobar</label><textarea id="tarea-detalle" maxlength="6000" placeholder="Alcance, comportamiento esperado y comandos o archivos relevantes"></textarea></div>
+        <div class="campo-doble">
+          <div class="campo"><label for="tarea-prioridad">Prioridad</label><select id="tarea-prioridad"><option value="P0">P0 · Crítica</option><option value="P1" selected>P1 · Alta</option><option value="P2">P2 · Seguimiento</option></select></div>
+          <div class="campo"><label for="tarea-estado">Estado</label><select id="tarea-estado"></select></div>
+        </div>
+        <div class="campo"><label for="tarea-hallazgos">Hallazgos</label><textarea id="tarea-hallazgos" maxlength="20000" placeholder="Qué encontraste, con rutas y líneas"></textarea></div>
+        <div class="campo"><label for="tarea-correccion">Corrección realizada</label><textarea id="tarea-correccion" maxlength="20000" placeholder="Qué cambiaste y dónde"></textarea></div>
+        <div class="campo"><label for="tarea-evidencia">Evidencia de verificación</label><textarea id="tarea-evidencia" maxlength="20000" placeholder="Pruebas, comandos, resultados, capturas o enlaces"></textarea></div>
+      </div>
+      <div class="dialogo-acciones"><button class="boton" type="button" data-cerrar="dialogo-tarea">Cancelar</button><button class="boton primario" type="submit">Guardar pendiente</button></div>
+    </form>
+  </dialog>
+
+  <script>
+    const ESTADOS = {
+      pendiente: "Pendiente",
+      auditoria: "En auditoría",
+      corregir: "Corrección necesaria",
+      verificando: "Corregido por verificar",
+      verificado: "Verificado",
+      bloqueado: "Bloqueado"
+    };
+    const CLAVE = "orbit-auditoria-proyecto-v1";
+    const RESULTADO_FASE1 = {
+      revision: 1,
+      base: "origin/master @ 35fca85c6c6a526bece0d62b285c7c35cfb417e5",
+      correccion: "Correcciones de Tasks 1-9 integradas en PRs #877-#881; plan #876.",
+      evidencia: {
+        "Registrar la base y limpiar el alcance": "origin/master @ 35fca85c. Auditoria repetida en worktree aislado, sin cambios manuales ni escrituras en produccion.",
+        "Ejecutar la suite completa con PostgreSQL": "7681 passed, 0 failed, 0 skipped en PostgreSQL 16 desechable; verify/: 20 passed.",
+        "Ejecutar Ruff y comprobar formato": "ruff check: All checks passed. ruff format --check: 654 files already formatted.",
+        "Ejecutar pre-commit y revisión de secretos": "pre-commit run --all-files: secretos y conflictos Passed.",
+        "Verificar migraciones y reversas en base desechable": "109 migraciones canonicas con ON_ERROR_STOP=1; 111 tablas base. La suite incluye escenarios de reversa y rollback.",
+        "Arrancar la aplicación y ejecutar doctor": "verify-orbit launch/doctor/cleanup: /health 200, ok: true, fallos: [], sin residuos.",
+        "Confirmar que no quedan archivos accidentales": "git status limpio en el entorno aislado; cluster detenido y worktree temporal eliminado."
+      }
+    };
+    const RESULTADO_FASE2 = {
+      revision: 2,
+      base: "origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c",
+      correccion: "Sin correccion de negocio en estos puntos; evidencia conciliada contra origen y Amazon.",
+      correccionReplay: "PR #882 integrado: Dockerfile copia la herramienta y main() usa app.db.connect con manejo limpio de OrbitDbError. Opus aprobo sin P0/P1/P2.",
+      evidencia: {
+        "Comprobar Decimal y NUMERIC en todo el camino económico": "70 pruebas dirigidas en verde. Produccion: 237 columnas NUMERIC, ninguna REAL/DOUBLE PRECISION; moneda ENUM solo MXN/USD.",
+        "Identificar la fuente única de cada métrica": "Cascada canonica en app/optimizer/goals.py y vistas v_target_margen_plataforma, v_tacos y v_metric_latest. Ninguna reimplementacion del target en la capa web.",
+        "Comprobar monedas y datos ausentes": "Reglas y tests de None/moneda en verde. v_tacos: 0 filas sin tasa ni costo en la conciliacion; MXN y USD sin mezcla.",
+        "Conciliar fórmulas contra la fuente externa": "Margen recalculado desde ledger_event/cargos/costos: diferencia exacta 0 en MX, US y MeLi. TACoS independiente: diferencia 0.00. Amazon producto: MX y US 0 diferencias.",
+        "Verificar madurez y exclusión del día en curso": "96 decisiones pause/negative/harvest recientes: 10-31 dias de madurez, 0 violaciones y 0 inclusiones del dia actual.",
+        "Comprobar precedencia de metas y topes": "152 pruebas de metas, ausencias y replay en verde. Ultimos ciclos usan margen_plataforma. Dorados: MX 23.1970899297 y US 24.7263495782.",
+        "Ejecutar replay determinista": "AUTO-04: 430 casos, 0 discrepancias. AUTO-03: 368 evaluaciones, 0 diferencias. Pausa economica: 991 MX + 700 US, 0 divergencias. PR #882: 15 passed, 111 arquitectura, 20 verify; imagen construida y ejecucion real MX/US sin errores; Opus aprobo.",
+        "Probar regresiones económicas contra el código anterior": "docs/evidencia/fase-01-correccion/cierre.md: 85 fallos iniciales distribuidos por tarea y sus verdes finales; suite final 7681 passed, 0 failed, 0 skipped."
+      }
+    };
+    const RESULTADO_FASE3 = {
+      revision: 1,
+      base: "origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c",
+      correccion: "Sin correcciones; las escrituras externas, concurrencia y reversas quedaron verificadas sin P0/P1.",
+      evidencia: {
+        "Revisar el guard default-deny de clientes externos": "105 pruebas de AdsClient/AdsWrite y 17 de arquitectura: allowlist literal, scope sellado, modo live obligatorio y default-deny en dos capas.",
+        "Comprobar intención durable antes de HTTP": "27 pruebas de intencion y ledger: apply_attempt e intencion durables antes del HTTP, visibles desde otra conexion y reconciliables.",
+        "Probar timeout, 429 y 500": "21 pruebas de error y reintentos, ademas de las 105 del cliente HTTP: 429/500 acotados y respuesta vacia o incompleta nunca confirmada.",
+        "Probar 401 y 403 sin marcar pérdida": "Pruebas de rechazo 401/403 en la matriz externa: detiene el camino, conserva intencion para diagnostico y no marca exito ni perdida.",
+        "Probar fallo ambiguo después del PUT": "Pruebas de respuesta perdida y readback: la intencion queda pendiente y reconcilia por lectura viva antes de cualquier reintento.",
+        "Probar dos operaciones concurrentes sobre la misma entidad": "33 pruebas de concurrencia, candado y orden: el candado cubre PUT/readback; el perdedor no escribe y queda sin transaccion abierta.",
+        "Comprobar que una orden posterior invalida la anterior": "Pruebas de orden posterior pendiente y confirmada: una orden vieja se rechaza sin PUT, incluso sobre el mismo campo.",
+        "Detectar cambios hechos directamente en la consola": "Pruebas de valor vivo distinto en Amazon: aborta antes del PUT y no sobrescribe el cambio del dueno.",
+        "Comprobar cuotas y modos fail-closed": "51 pruebas de cuota/modo/configuracion. Produccion: apply_cap_de_config para ubicacion sin clave devuelve NULL; shadow no produce efectos live.",
+        "Ejecutar y verificar cada reversa": "55 pruebas de reversa y regreso: readback externo, identidad, reintento y reconciliacion sin duplicar efectos."
+      }
+    };
+    const RESULTADO_FASE4 = {
+      revision: 1,
+      base: "origin/master @ 6b6fd8e96733ffd614ef9893ba82403070dcca1c",
+      correccion: "Sin correcciones; esquema, roles, ciclo, replay bitemporal y cierre externo quedaron verificados sin P0/P1.",
+      evidencia: {
+        "Validar invariantes del esquema con pruebas": "251 pruebas de esquema, migraciones, triggers y arquitectura: CHECK, unicidad, claves foraneas y casos prohibidos rechazados.",
+        "Comprobar append-only y corrección por nuevas filas": "Las mismas 251 pruebas cubren UPDATE, DELETE y TRUNCATE rechazados, observaciones append-only y correcciones por insercion.",
+        "Auditar roles y privilegios mínimos": "SET ROLE app_decide/app_admin y pruebas de permisos permitidos y denegados: cada rol queda dentro de su frontera.",
+        "Separar lectura congelada y escritura atómica": "184 pruebas del ciclo: TX2 solo lectura, TX3 atomico, conexiones correctas y sin estados parciales.",
+        "Reiniciar el ciclo en cada frontera": "Las 184 pruebas incluyen muertes y reinicios antes/despues de lectura, intencion, HTTP y confirmacion; reconciliacion sin duplicados.",
+        "Comprobar replay bitemporal": "26 pruebas bitemporales y replay real: AUTO-04 473 casos y AUTO-03 368 evaluaciones, todas sin discrepancias.",
+        "Conciliar cierres de ciclo con la fuente externa": "85 pruebas de cierre y 19 de readback. Ultimos ciclos done; replay externo sin diferencias y ajustes pendientes: 0."
+      }
+    };
+    const RESULTADO_FASE5 = {
+      revision: 3,
+      base: "origin/master @ 7e7fc3a47d9c56359653d2c400d19808d59fd452",
+      correccion: "Task 1 elimino 54 reexportaciones muertas de cycle.py en PR #885. Task 2 demostro que la segunda deteccion MeLi es necesaria para anti-ping-pong y la conservo con una prueba de regresion en PR #884. Suite completa: 7685 passed, 0 failed, 0 skipped.",
+      hallazgos: {},
+      evidencia: {
+        "Revisar archivos que superan el límite de tamaño": "Auditoria thermo-nuclear profunda: api_write.py 912, config_write.py 1019, cycle.py 1146, etiquetas.py 1180 y meli_ads/politica.py 1010 lineas. No se justifica dividir por tamano: config_write es el unico escritor y delega validaciones; api_write agrupa adaptadores HTTP delgados; etiquetas es un registro de datos con cuatro funciones pequenas. La deuda concreta queda registrada en sus tareas propias, no como una separacion artificial de archivos.",
+        "Comprobar pureza del motor": "111 pruebas de arquitectura. Los cuatro psycopg encontrados en optimizer son anotaciones TYPE_CHECKING permitidas, no IO en runtime.",
+        "Detectar caminos duplicados para una misma decisión": "La cascada de metas tiene un solo nucleo en optimizer/goals.py; ciclo, dashboard y revalidacion reutilizan esa funcion en lugar de reimplementarla.",
+        "Buscar condicionales especiales y booleanos de modo": "Se revisaron flags y ramas especiales. incluir_pendientes y modos tienen contratos explicitos; no se encontro un booleano ad hoc que cree un segundo camino. Los dispatchers por tipo y nivel de meli_ads/politica.py representan reglas de negocio distintas; convertirlos en un registro generico anadiria magia sin eliminar conceptos.",
+        "Buscar duplicación de helpers y fuentes canónicas": "Cerrado en PR #885, merge 17f7bf77: se eliminaron 54 reexportaciones (53 privadas y lee_goals) y se migraron todos los llamadores, incluido orbit-verify. El candado falla con 54 nombres sobre la base 6b6fd8e9 y pasa con 0 sobrantes sobre el resultado. Opus aprobo la revision y la auditoria de conjunto sin P0/P1.",
+        "Revisar atomicidad de actualizaciones relacionadas": "184 pruebas del ciclo y 251 de esquema confirman TX2 solo lectura, TX3 atomico y estados sin actualizaciones parciales. _corre_fases es lineal y conserva la frontera transaccional; extraer otro helper con muchos parametros solo desplazaria complejidad.",
+        "Revisar orquestación secuencial innecesaria": "Cerrado en PR #884: una prueba nueva demostro que la segunda deteccion SI es necesaria cuando mapa=None y una inclusion abierta comparte item con una fuga cerrada en el ciclo. Usar cierres = cierres_previos pierde el cierre obsoleto por anti-ping-pong; se revierte esa propuesta y la doble deteccion queda protegida por test_segunda_deteccion_bloquea_inclusion_por_anti_ping_pong. Suites MeLi: 81 passed. app/meli_ads/politica.py conserva su comportamiento.",
+        "Actualizar y revisar el grafo de código": "graphify update . completado: 38191 nodos, 109353 aristas y 1218 comunidades. Artefactos generados excluidos del cambio."
+      }
+    };
+    const RESULTADO_FASE6 = {
+      revision: 3,
+      base: "origin/master @ 7e7fc3a47d9c56359653d2c400d19808d59fd452",
+      correccion: "Despliegue de 7e7fc3a4 completado en goncloud y verificado: checklist con 39 OK, /health 200, base de datos sin recrearse, banderas intactas y cero errores posteriores. No hubo cambios de codigo ni configuracion durante el despliegue.",
+      evidencia: {
+        "Recorrer las 21 rutas en navegador real": "verify-orbit: 12 PROOF agrupados cubren las 21 rutas con ok: true; doctor ok, escritorio, 390 px y tema noche.",
+        "Probar filtros, paginación y formularios": "Los drives confirman filtros GET, orden, paginacion y formularios sin cambiar contratos. Ninguna operacion POST ni escritura en baseline.",
+        "Comprobar CSP y recursos locales": "CSP default-src 'self' y no-store; sin recursos externos ni handlers inline. Ruff, 654 archivos y pre-commit en verde.",
+        "Probar autenticación y permisos en escritura": "94 pruebas de API write, tokens, roles y redaccion: sin token o rol invalido no se ejecuta la escritura.",
+        "Revisar accesibilidad y estados vacíos o de error": "390 px sin overflow, foco en tablas, menu Mas, Escape, tema noche y estados vacios/errores reales comprobados.",
+        "Comprobar redacción de errores y logs": "94 pruebas de redaccion y fallos: tokens, DSN y secretos no aparecen en errores ni logs.",
+        "Ensayar despliegue y comprobaciones posteriores": "Despliegue real de 7e7fc3a4 el 2026-12-08: ensayo exit 0, respaldo predeploy-20261208-033736, md5 de 365 archivos, imagen reconstruida y app recreada. Checklist: 39 OK y ESTADO=verificado. Las 36 migraciones 0076-0111 ya estaban aplicadas; ninguna bandera cambio. /health 200, imports en frio correctos, orbit-db-1 sin cambio, config_version id=82 intacta, cero configuraciones nuevas y cero errores en logs.",
+        "Emitir el veredicto final y registrar seguimiento": "Pasa la barra thermo-nuclear para los cinco modulos revisados. Fase 5 quedo 8/8: 54 reexportaciones eliminadas y doble deteccion MeLi conservada con regresion porque es necesaria. Suite completa: 7685 passed, 0 failed, 0 skipped. Produccion desplegada en 7e7fc3a4 con 39 OK, rutas principales 200, bloqueo-reconcilia exit 0, cron sin fallos ni atrasos y cero errores de aplicacion. No quedan P0/P1 abiertos; las notas P2 de seguimiento no bloquean."
+      }
+    };
+    const $ = (selector) => document.querySelector(selector);
+    const nuevoId = () => globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const tarea = (titulo, detalle, prioridad = "P1") => ({
+      id: nuevoId(), titulo, detalle, prioridad, estado: "pendiente", hallazgos: "", correccion: "", evidencia: ""
+    });
+    const fase = (nombre, objetivo, tareas) => ({ id: nuevoId(), nombre, objetivo, tareas });
+
+    function estadoInicial() {
+      return {
+        version: 1,
+        revisionFase1: 0,
+        revisionFase2: 0,
+        revisionFase3: 0,
+        revisionFase4: 0,
+        revisionFase5: 0,
+        revisionFase6: 0,
+        base: "",
+        actualizado: new Date().toISOString(),
+        fases: [
+          fase("1. Compuertas automáticas", "Fijar una base reproducible y demostrar que las comprobaciones estándar pasan sobre esa base exacta.", [
+            tarea("Registrar la base y limpiar el alcance", "Anotar rama, commit y entorno. Separar cambios manuales de artefactos generados. No auditar una mezcla de versiones.", "P0"),
+            tarea("Ejecutar la suite completa con PostgreSQL", "Correr uv run --frozen python -m pytest -q con ORBIT_TEST_DSN disponible. Registrar fallos y pruebas saltadas; un skip de base de datos no equivale a una prueba superada.", "P0"),
+            tarea("Ejecutar Ruff y comprobar formato", "Correr ruff check app tests tools y ruff format --check app tests tools. Conservar la salida como evidencia.", "P2"),
+            tarea("Ejecutar pre-commit y revisión de secretos", "Correr pre-commit run --all-files. Revisar también conflictos y hallazgos de Gitleaks.", "P0"),
+            tarea("Verificar migraciones y reversas en base desechable", "Aplicar las migraciones de la base auditada y sus reversas según el procedimiento vigente. No usar producción como banco de pruebas.", "P0"),
+            tarea("Arrancar la aplicación y ejecutar doctor", "Usar la receta verify/Launch.md y el harness verify-orbit. Comprobar que la instancia sea local y desechable.", "P1"),
+            tarea("Confirmar que no quedan archivos accidentales", "Revisar git status después de todas las ejecuciones. Separar evidencia útil de logs, capturas y archivos generados que no pertenecen al cambio.", "P2")
+          ]),
+          fase("2. Dinero y decisiones", "Demostrar que cada cifra tiene una sola fuente y que las decisiones económicas son exactas, explicables y reproducibles.", [
+            tarea("Comprobar Decimal y NUMERIC en todo el camino económico", "Buscar float y conversiones implícitas en dinero, porcentajes, márgenes, ACoS y pujas. Todo monto debe conservar valor y moneda.", "P0"),
+            tarea("Identificar la fuente única de cada métrica", "Documentar quién calcula ventas, gasto, contribución, margen, metas y topes. Detectar consultas o funciones paralelas que puedan divergir.", "P0"),
+            tarea("Comprobar monedas y datos ausentes", "MXN y USD no se suman ni convierten implícitamente. Un dato faltante permanece None o fila ausente, nunca cero inventado.", "P0"),
+            tarea("Conciliar fórmulas contra la fuente externa", "Elegir casos reales y comparar margen, contribución, gasto y ventas contra Amazon o Mercado Libre, no solo contra otra tabla interna.", "P0"),
+            tarea("Verificar madurez y exclusión del día en curso", "Cortes y pausas exigen la maduración definida. Probar fronteras horarias, zonas UTC y atribución incompleta.", "P0"),
+            tarea("Comprobar precedencia de metas y topes", "Ejercitar metas por producto, familia y plataforma, campañas compartidas y configuración faltante o inválida.", "P1"),
+            tarea("Ejecutar replay determinista", "La misma foto congelada debe producir las mismas evaluaciones y decisiones. Revisar fechas, orden, redondeo y versión de política.", "P1"),
+            tarea("Probar regresiones económicas contra el código anterior", "Cada corrección debe tener una prueba que falle antes y pase después. Guardar ambas salidas.", "P1")
+          ]),
+          fase("3. Escrituras externas, concurrencia y reversas", "Evitar escrituras duplicadas, obsoletas o ambiguas y demostrar que toda acción reversible regresa al estado anterior.", [
+            tarea("Revisar el guard default-deny de clientes externos", "Solo las rutas y métodos autorizados pueden escribir. Ningún camino nuevo debe saltarse el cliente canónico ni ampliar importadores sin revisión.", "P0"),
+            tarea("Comprobar intención durable antes de HTTP", "Toda escritura debe dejar intención persistida antes de llamar a la plataforma, con identidad idempotente y datos suficientes para reconciliar.", "P0"),
+            tarea("Probar timeout, 429 y 500", "Los fallos transitorios se reintentan con una estrategia acotada. Una respuesta vacía o incompleta no se interpreta como éxito.", "P0"),
+            tarea("Probar 401 y 403 sin marcar pérdida", "Un acceso rechazado detiene el camino afectado y conserva el estado para diagnóstico; no confirma ni descarta la operación.", "P0"),
+            tarea("Probar fallo ambiguo después del PUT", "Si la llamada pudo llegar pero no hubo confirmación, reconciliar con lectura viva antes de reintentar. Nunca repetir a ciegas.", "P0"),
+            tarea("Probar dos operaciones concurrentes sobre la misma entidad", "El candado debe permanecer activo durante la escritura y readback. El perdedor termina sin dejar la conexión en transacción ni enviar otra escritura.", "P0"),
+            tarea("Comprobar que una orden posterior invalida la anterior", "Una orden pendiente o confirmada posterior sobre el mismo campo impide ejecutar una orden vieja.", "P0"),
+            tarea("Detectar cambios hechos directamente en la consola", "Releer el valor vivo bajo candado y abortar si difiere del valor juzgado. No sobrescribir la intervención del dueño.", "P0"),
+            tarea("Comprobar cuotas y modos fail-closed", "Configuración ausente o inválida no habilita escrituras. Shadow nunca genera efectos live.", "P0"),
+            tarea("Ejecutar y verificar cada reversa", "Aplicar y regresar una operación en un entorno autorizado. Comprobar readback externo, registros y posibilidad de reintentar un fallo.", "P0")
+          ]),
+          fase("4. Base de datos y ciclo del optimizador", "Cerrar huecos transaccionales, temporales y de permisos; un reinicio no puede dejar decisiones o efectos atorados.", [
+            tarea("Validar invariantes del esquema con pruebas", "CHECK, unicidad, claves foráneas y triggers deben tener pruebas que discriminen el caso prohibido.", "P0"),
+            tarea("Comprobar append-only y corrección por nuevas filas", "UPDATE, DELETE y TRUNCATE deben fallar donde aplique. Las correcciones conservan entidad, fecha y observed_at.", "P0"),
+            tarea("Auditar roles y privilegios mínimos", "orbit_ingest, orbit_decide, orbit_read y orbit_admin solo pueden ejecutar las operaciones de su frontera. Probar permisos permitidos y denegados.", "P0"),
+            tarea("Separar lectura congelada y escritura atómica", "TX2 no escribe; TX3 guarda el conjunto relacionado atómicamente. Un fallo no deja evaluaciones o decisiones parciales.", "P0"),
+            tarea("Reiniciar el ciclo en cada frontera", "Probar antes y después de lectura, guardado, intención, llamada externa y confirmación. El siguiente ciclo reconcilia sin duplicar.", "P0"),
+            tarea("Comprobar replay bitemporal", "visto_el y observed_at excluyen eventos posteriores a la foto. Episodios cerrados y huecos históricos conservan su significado.", "P1"),
+            tarea("Conciliar cierres de ciclo con la fuente externa", "No marcar éxito por consistencia interna. Comparar efectos confirmados con la plataforma y registrar diferencias.", "P0")
+          ]),
+          fase("5. Arquitectura y mantenibilidad", "Conservar un solo camino por decisión, módulos con responsabilidad clara y cambios que eliminen complejidad en lugar de desplazarla.", [
+            tarea("Revisar archivos que superan el límite de tamaño", "Contrastar cada allowlist con su justificación y ratchet. Un techo de líneas no sustituye una descomposición cuando el módulo mezcla responsabilidades.", "P2"),
+            tarea("Comprobar pureza del motor", "app/optimizer no realiza IO ni importa clientes, base de datos o red. Las decisiones puras se prueban sin infraestructura.", "P1"),
+            tarea("Detectar caminos duplicados para una misma decisión", "Seguir cada decisión desde lectura hasta efecto. Debe tener un dueño y una sola ruta canónica.", "P0"),
+            tarea("Buscar condicionales especiales y booleanos de modo", "Localizar flags que cambian consultas o flujos y casos particulares dispersos. Preferir un modelo explícito que haga desaparecer ramas.", "P2"),
+            tarea("Buscar duplicación de helpers y fuentes canónicas", "Comparar utilidades nuevas con las existentes. Evitar wrappers de identidad y abstracciones que solo añaden indirección.", "P2"),
+            tarea("Revisar atomicidad de actualizaciones relacionadas", "El estado observable no debe quedar a medias cuando una operación lógica actualiza varias filas o módulos.", "P1"),
+            tarea("Revisar orquestación secuencial innecesaria", "Identificar trabajo independiente serializado y, sobre todo, dependencias ocultas que hacen frágil el orden del ciclo.", "P2"),
+            tarea("Actualizar y revisar el grafo de código", "Ejecutar graphify update . después de correcciones. No commitear ruido generado sin intención; usar el grafo para localizar acoplamiento.", "P2")
+          ]),
+          fase("6. Dashboard, seguridad y operación", "Comprobar el sistema como lo usa el dueño y cerrar con evidencia operativa y criterio explícito de aprobación.", [
+            tarea("Recorrer las 21 rutas en navegador real", "Verificar escritorio, móvil y temas claro/oscuro con verify-orbit. Registrar status, consola, capturas y navegación activa.", "P1"),
+            tarea("Probar filtros, paginación y formularios", "Los controles conservan contratos, validaciones, confirmaciones y avisos. No ejecutar operaciones destructivas durante el baseline.", "P0"),
+            tarea("Comprobar CSP y recursos locales", "Sin handlers inline, CSS inline ni dependencias externas no autorizadas. Los JSON inertes permanecen como única excepción admitida.", "P1"),
+            tarea("Probar autenticación y permisos en escritura", "Cada POST exige su token y rol correctos. Un usuario sin permiso no puede invocar la operación aunque conozca la ruta.", "P0"),
+            tarea("Revisar accesibilidad y estados vacíos o de error", "Foco visible, teclado, menú Más, Escape, contraste, objetivos táctiles y mensajes que explican la acción real disponible.", "P2"),
+            tarea("Comprobar redacción de errores y logs", "Ejercitar fallos externos y de validación. Ningún error, respuesta o log expone secretos ni trazas al usuario.", "P0"),
+            tarea("Ensayar despliegue y comprobaciones posteriores", "Seguir docs/DEPLOY.md en el entorno autorizado, sin tocar servicios vecinos. Verificar los ticks posteriores y detener ante cualquier fallo.", "P0"),
+            tarea("Emitir el veredicto final y registrar seguimiento", "Pasar exige cero P0/P1 abiertos y pruebas reales en verde. Cada P2 debe quedar anotado con responsable y siguiente acción.", "P0")
+          ])
+        ]
+      };
+    }
+
+    let estado;
+    let faseActiva = 0;
+    let memoriaSinPersistencia = false;
+
+    function texto(valor, maximo = 20000) {
+      return String(valor ?? "").slice(0, maximo);
+    }
+
+    function normalizarTarea(cruda) {
+      if (!cruda || typeof cruda !== "object" || !String(cruda.titulo ?? "").trim()) return null;
+      const prioridad = ["P0", "P1", "P2"].includes(cruda.prioridad) ? cruda.prioridad : "P1";
+      const estadoTarea = Object.hasOwn(ESTADOS, cruda.estado) ? cruda.estado : "pendiente";
+      return {
+        id: texto(cruda.id, 100) || nuevoId(),
+        titulo: texto(cruda.titulo, 300).trim(),
+        detalle: texto(cruda.detalle, 6000),
+        prioridad,
+        estado: estadoTarea,
+        hallazgos: texto(cruda.hallazgos),
+        correccion: texto(cruda.correccion),
+        evidencia: texto(cruda.evidencia)
+      };
+    }
+
+    function normalizarEstado(crudo) {
+      if (!crudo || typeof crudo !== "object" || !Array.isArray(crudo.fases)) throw new Error("El respaldo no contiene una lista de fases válida.");
+      const fases = crudo.fases.map((cruda) => {
+        if (!cruda || typeof cruda !== "object" || !String(cruda.nombre ?? "").trim()) return null;
+        const tareas = Array.isArray(cruda.tareas) ? cruda.tareas.map(normalizarTarea).filter(Boolean) : [];
+        return {
+          id: texto(cruda.id, 100) || nuevoId(),
+          nombre: texto(cruda.nombre, 160).trim(),
+          objetivo: texto(cruda.objetivo, 4000),
+          tareas
+        };
+      }).filter(Boolean);
+      return {
+        version: 1,
+        revisionFase1: Number(crudo.revisionFase1) || 0,
+        revisionFase2: Number(crudo.revisionFase2) || 0,
+        revisionFase3: Number(crudo.revisionFase3) || 0,
+        revisionFase4: Number(crudo.revisionFase4) || 0,
+        revisionFase5: Number(crudo.revisionFase5) || 0,
+        revisionFase6: Number(crudo.revisionFase6) || 0,
+        base: texto(crudo.base, 200),
+        actualizado: new Date().toISOString(),
+        fases
+      };
+    }
+
+    function cargar() {
+      try {
+        const guardado = localStorage.getItem(CLAVE);
+        estado = guardado ? normalizarEstado(JSON.parse(guardado)) : estadoInicial();
+      } catch (error) {
+        estado = estadoInicial();
+        memoriaSinPersistencia = true;
+      }
+    }
+
+    function aplicarResultadoFase1() {
+      if (estado.revisionFase1 >= RESULTADO_FASE1.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("1."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE1.evidencia[t.titulo];
+          if (!evidencia) return;
+          t.estado = "verificado";
+          t.correccion = t.correccion || RESULTADO_FASE1.correccion;
+          t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE1.base;
+      estado.revisionFase1 = RESULTADO_FASE1.revision;
+      guardar("Fase 1 verificada");
+    }
+
+    function aplicarResultadoFase2() {
+      if (estado.revisionFase2 >= RESULTADO_FASE2.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("2."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE2.evidencia[t.titulo];
+          if (!evidencia) return;
+          t.estado = t.titulo === "Ejecutar replay determinista" && RESULTADO_FASE2.revision === 1 ? "corregir" : "verificado";
+          t.prioridad = t.titulo === "Ejecutar replay determinista" ? "P1" : t.prioridad;
+          if (t.titulo === "Ejecutar replay determinista" && RESULTADO_FASE2.revision === 1) {
+            t.hallazgos = [t.hallazgos, "P1 operativo: Dockerfile no copia tools/pausa_economica_verifica.py y psycopg.connect no aplica el override de host 127.0.0.1 a db. La ejecucion estandar falla; solo paso mediante copia temporal, PATH explicito y DSN reescrito."].filter(Boolean).join("\n");
+          }
+          t.correccion = t.titulo === "Ejecutar replay determinista" && RESULTADO_FASE2.revision >= 2
+            ? RESULTADO_FASE2.correccionReplay
+            : t.correccion || RESULTADO_FASE2.correccion;
+          if (!t.evidencia.includes(evidencia)) t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE2.base;
+      estado.revisionFase2 = RESULTADO_FASE2.revision;
+      guardar("Fase 2 auditada");
+    }
+
+    function aplicarResultadoFase3() {
+      if (estado.revisionFase3 >= RESULTADO_FASE3.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("3."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE3.evidencia[t.titulo];
+          if (!evidencia) return;
+          t.estado = "verificado";
+          t.correccion = t.correccion || RESULTADO_FASE3.correccion;
+          if (!t.evidencia.includes(evidencia)) t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE3.base;
+      estado.revisionFase3 = RESULTADO_FASE3.revision;
+      guardar("Fase 3 auditada");
+    }
+
+    function aplicarResultadoFase4() {
+      if (estado.revisionFase4 >= RESULTADO_FASE4.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("4."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE4.evidencia[t.titulo];
+          if (!evidencia) return;
+          t.estado = "verificado";
+          t.correccion = t.correccion || RESULTADO_FASE4.correccion;
+          if (!t.evidencia.includes(evidencia)) t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE4.base;
+      estado.revisionFase4 = RESULTADO_FASE4.revision;
+      guardar("Fase 4 auditada");
+    }
+
+    function aplicarResultadoFase5() {
+      if (estado.revisionFase5 >= RESULTADO_FASE5.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("5."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE5.evidencia[t.titulo];
+          if (!evidencia) return;
+          const hallazgo = RESULTADO_FASE5.hallazgos[t.titulo];
+          t.estado = hallazgo ? "corregir" : "verificado";
+          if (hallazgo) {
+            t.prioridad = "P2";
+            t.correccion = "";
+            if (!t.hallazgos.includes(hallazgo)) t.hallazgos = [t.hallazgos, hallazgo].filter(Boolean).join("\n");
+          } else {
+            t.correccion = t.correccion || RESULTADO_FASE5.correccion;
+          }
+          if (!t.evidencia.includes(evidencia)) t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE5.base;
+      estado.revisionFase5 = RESULTADO_FASE5.revision;
+      guardar("Fase 5 auditada: dos P2 pendientes");
+    }
+
+    function aplicarResultadoFase6() {
+      if (estado.revisionFase6 >= RESULTADO_FASE6.revision) return;
+      const f = estado.fases.find((item) => item.nombre.startsWith("6."));
+      if (f) {
+        f.tareas.forEach((t) => {
+          const evidencia = RESULTADO_FASE6.evidencia[t.titulo];
+          if (!evidencia) return;
+          t.estado = "verificado";
+          if (["Ensayar despliegue y comprobaciones posteriores", "Emitir el veredicto final y registrar seguimiento"].includes(t.titulo)) {
+            t.correccion = RESULTADO_FASE6.correccion;
+          } else {
+            t.correccion = t.correccion || RESULTADO_FASE6.correccion;
+          }
+          if (!t.evidencia.includes(evidencia)) t.evidencia = [t.evidencia, evidencia].filter(Boolean).join("\n");
+        });
+      }
+      estado.base = RESULTADO_FASE6.base;
+      estado.revisionFase6 = RESULTADO_FASE6.revision;
+      guardar("Fase 6 auditada");
+    }
+
+    function guardar(etiqueta = "Guardado automáticamente") {
+      estado.actualizado = new Date().toISOString();
+      const indicador = $("#guardado");
+      try {
+        localStorage.setItem(CLAVE, JSON.stringify(estado));
+        memoriaSinPersistencia = false;
+        const hora = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+        indicador.textContent = `${etiqueta} · ${hora}`;
+        indicador.classList.remove("error");
+      } catch (error) {
+        memoriaSinPersistencia = true;
+        indicador.textContent = "No se pudo guardar; exporta un respaldo";
+        indicador.classList.add("error");
+      }
+    }
+
+    function elemento(etiqueta, clase, contenido) {
+      const nodo = document.createElement(etiqueta);
+      if (clase) nodo.className = clase;
+      if (contenido !== undefined) nodo.textContent = contenido;
+      return nodo;
+    }
+
+    function totales() {
+      const tareas = estado.fases.flatMap((f) => f.tareas);
+      return {
+        total: tareas.length,
+        verificadas: tareas.filter((t) => t.estado === "verificado").length,
+        bloqueadas: tareas.filter((t) => t.estado === "bloqueado").length,
+        riesgos: tareas.filter((t) => t.prioridad !== "P2" && t.estado !== "verificado").length
+      };
+    }
+
+    function renderizarResumen() {
+      const cifras = totales();
+      const porcentaje = cifras.total ? Math.round(cifras.verificadas / cifras.total * 100) : 0;
+      $("#progreso-texto").textContent = `${cifras.verificadas} de ${cifras.total}`;
+      $("#progreso-relleno").style.width = `${porcentaje}%`;
+      $("#progreso-barra").setAttribute("aria-valuenow", String(porcentaje));
+      $("#resumen-riesgos").textContent = `${cifras.riesgos} P0/P1 sin verificar · ${cifras.bloqueadas} bloqueados · ${porcentaje}% completado`;
+      const global = $("#estado-global");
+      global.className = "estado-global";
+      if (cifras.total > 0 && cifras.verificadas === cifras.total) {
+        global.textContent = "Pasa auditoría";
+        global.classList.add("pasa");
+      } else if (cifras.bloqueadas > 0) {
+        global.textContent = "Auditoría bloqueada";
+        global.classList.add("bloqueada");
+      } else {
+        global.textContent = cifras.total ? "En curso" : "Sin pendientes";
+      }
+      if (document.activeElement !== $("#base-auditada")) $("#base-auditada").value = estado.base;
+    }
+
+    function renderizarFases() {
+      const contenedor = $("#lista-fases");
+      contenedor.replaceChildren();
+      estado.fases.forEach((f, indice) => {
+        const boton = elemento("button", `fase-nav${indice === faseActiva ? " activa" : ""}`);
+        boton.type = "button";
+        boton.dataset.fase = String(indice);
+        boton.setAttribute("aria-current", indice === faseActiva ? "step" : "false");
+        boton.append(elemento("span", "fase-numero", String(indice + 1).padStart(2, "0")));
+        const textoFase = elemento("span");
+        textoFase.append(elemento("span", "fase-nombre", f.nombre));
+        const hechas = f.tareas.filter((t) => t.estado === "verificado").length;
+        textoFase.append(elemento("span", "fase-conteo", `${hechas}/${f.tareas.length} verificados`));
+        boton.append(textoFase);
+        const completa = f.tareas.length > 0 && hechas === f.tareas.length;
+        boton.append(elemento("span", `fase-marca${completa ? " hecha" : ""}`, ""));
+        contenedor.append(boton);
+      });
+    }
+
+    function selectorEstado(t) {
+      const select = elemento("select", "estado-select");
+      select.dataset.campo = "estado";
+      select.setAttribute("aria-label", `Estado de ${t.titulo}`);
+      Object.entries(ESTADOS).forEach(([valor, etiqueta]) => {
+        const opcion = elemento("option", "", etiqueta);
+        opcion.value = valor;
+        opcion.selected = t.estado === valor;
+        select.append(opcion);
+      });
+      return select;
+    }
+
+    function areaNota(t, campo, etiqueta, marcador) {
+      const grupo = elemento("div", "nota");
+      const id = `${campo}-${t.id}`;
+      const label = elemento("label", "", etiqueta);
+      label.htmlFor = id;
+      const area = elemento("textarea");
+      area.id = id;
+      area.dataset.campo = campo;
+      area.placeholder = marcador;
+      area.value = t[campo];
+      label.append(area);
+      grupo.append(label, area);
+      return grupo;
+    }
+
+    function renderizarTarea(t, indiceFase, indiceTarea) {
+      const articulo = elemento("article", `tarea panel ${t.estado}`);
+      articulo.dataset.tarea = t.id;
+      const superior = elemento("div", "tarea-superior");
+      const check = elemento("input", "check");
+      check.type = "checkbox";
+      check.checked = t.estado === "verificado";
+      check.dataset.accion = "verificar";
+      check.setAttribute("aria-label", `Marcar verificado: ${t.titulo}`);
+      const cuerpo = elemento("div");
+      cuerpo.append(elemento("h3", "tarea-titulo", t.titulo));
+      if (t.detalle) cuerpo.append(elemento("p", "tarea-detalle", t.detalle));
+      const controles = elemento("div", "tarea-controles");
+      [
+        ["subir", "↑", "Subir pendiente", indiceTarea === 0],
+        ["bajar", "↓", "Bajar pendiente", indiceTarea === estado.fases[indiceFase].tareas.length - 1],
+        ["editar", "Editar", "Editar pendiente", false],
+        ["eliminar", "Eliminar", "Eliminar pendiente", false]
+      ].forEach(([accion, etiqueta, descripcion, deshabilitado]) => {
+        const boton = elemento("button", `boton ${accion === "editar" || accion === "eliminar" ? "discreto" : "icono"}`, etiqueta);
+        boton.type = "button";
+        boton.dataset.accion = accion;
+        boton.setAttribute("aria-label", `${descripcion}: ${t.titulo}`);
+        boton.disabled = deshabilitado;
+        controles.append(boton);
+      });
+      superior.append(check, cuerpo, controles);
+      articulo.append(superior);
+
+      const meta = elemento("div", "tarea-meta");
+      const prioridad = elemento("span", `prioridad ${t.prioridad.toLowerCase()}`, `${t.prioridad} · ${t.prioridad === "P0" ? "Crítica" : t.prioridad === "P1" ? "Alta" : "Seguimiento"}`);
+      meta.append(prioridad, selectorEstado(t));
+      articulo.append(meta);
+
+      const notas = elemento("details", "notas");
+      const resumen = elemento("summary", "", "Hallazgos, corrección y evidencia ");
+      const llenos = [t.hallazgos, t.correccion, t.evidencia].filter((v) => v.trim()).length;
+      resumen.append(elemento("span", "notas-resumen", llenos ? `(${llenos}/3 con contenido)` : "(sin notas)"));
+      notas.append(resumen);
+      const grid = elemento("div", "notas-grid");
+      grid.append(
+        areaNota(t, "hallazgos", "Hallazgos", "Rutas, líneas y comportamiento encontrado"),
+        areaNota(t, "correccion", "Corrección realizada", "Qué cambiaste y dónde"),
+        areaNota(t, "evidencia", "Evidencia", "Comandos, resultados, capturas o enlaces")
+      );
+      notas.append(grid);
+      articulo.append(notas);
+      return articulo;
+    }
+
+    function botonNavegacion(etiqueta, indice, deshabilitado) {
+      const boton = elemento("button", "boton", etiqueta);
+      boton.type = "button";
+      boton.dataset.fase = String(indice);
+      boton.disabled = deshabilitado;
+      return boton;
+    }
+
+    function renderizarTrabajo() {
+      const contenedor = $("#trabajo");
+      contenedor.replaceChildren();
+      if (!estado.fases.length) {
+        const vacio = elemento("div", "vacio panel", "No hay fases. Usa «Añadir fase» para comenzar tu propia auditoría.");
+        contenedor.append(vacio);
+        return;
+      }
+      faseActiva = Math.max(0, Math.min(faseActiva, estado.fases.length - 1));
+      const f = estado.fases[faseActiva];
+      const cabecera = elemento("section", "fase-cabecera panel");
+      const superior = elemento("div", "fase-cabecera-superior");
+      const titulo = elemento("div");
+      titulo.append(elemento("div", "eyebrow", `Fase ${faseActiva + 1} de ${estado.fases.length}`));
+      titulo.append(elemento("h2", "", f.nombre));
+      const acciones = elemento("div", "fase-acciones");
+      [["editar-fase", "Editar fase"], ["mover-fase-arriba", "Subir"], ["mover-fase-abajo", "Bajar"], ["eliminar-fase", "Eliminar"]].forEach(([accion, etiqueta]) => {
+        const boton = elemento("button", `boton discreto${accion === "eliminar-fase" ? " peligro" : ""}`, etiqueta);
+        boton.type = "button";
+        boton.dataset.accion = accion;
+        if (accion === "mover-fase-arriba") boton.disabled = faseActiva === 0;
+        if (accion === "mover-fase-abajo") boton.disabled = faseActiva === estado.fases.length - 1;
+        acciones.append(boton);
+      });
+      superior.append(titulo, acciones);
+      cabecera.append(superior);
+      if (f.objetivo) cabecera.append(elemento("p", "fase-objetivo", f.objetivo));
+      const hechas = f.tareas.filter((t) => t.estado === "verificado").length;
+      const porcentaje = f.tareas.length ? Math.round(hechas / f.tareas.length * 100) : 0;
+      const progreso = elemento("div", "fase-progreso");
+      const barra = elemento("div", "barra");
+      const relleno = elemento("span");
+      relleno.style.width = `${porcentaje}%`;
+      barra.append(relleno);
+      progreso.append(barra, elemento("span", "", `${hechas}/${f.tareas.length} · ${porcentaje}%`));
+      cabecera.append(progreso);
+      contenedor.append(cabecera);
+
+      const lista = elemento("div", "lista");
+      f.tareas.forEach((t, indice) => lista.append(renderizarTarea(t, faseActiva, indice)));
+      if (!f.tareas.length) lista.append(elemento("div", "vacio panel", "Esta fase no tiene pendientes. Añade el primero o edita la fase."));
+      contenedor.append(lista);
+      const nuevo = elemento("button", "boton primario nueva-tarea", "Añadir pendiente a esta fase");
+      nuevo.type = "button";
+      nuevo.dataset.accion = "agregar-tarea";
+      nuevo.style.marginTop = "14px";
+      contenedor.append(nuevo);
+      const navegacion = elemento("nav", "navegacion");
+      navegacion.setAttribute("aria-label", "Cambiar de fase");
+      navegacion.append(
+        botonNavegacion("← Fase anterior", faseActiva - 1, faseActiva === 0),
+        botonNavegacion("Siguiente fase →", faseActiva + 1, faseActiva === estado.fases.length - 1)
+      );
+      contenedor.append(navegacion);
+    }
+
+    function renderizar() {
+      renderizarResumen();
+      renderizarFases();
+      renderizarTrabajo();
+    }
+
+    function faseYTarea(idTarea) {
+      const f = estado.fases[faseActiva];
+      const indice = f?.tareas.findIndex((t) => t.id === idTarea) ?? -1;
+      return { f, indice, t: indice >= 0 ? f.tareas[indice] : null };
+    }
+
+    function abrirFase(indice = null) {
+      const f = indice === null ? null : estado.fases[indice];
+      $("#titulo-dialogo-fase").textContent = f ? "Editar fase" : "Añadir fase";
+      $("#fase-id").value = f?.id || "";
+      $("#fase-nombre").value = f?.nombre || "";
+      $("#fase-objetivo").value = f?.objetivo || "";
+      $("#dialogo-fase").showModal();
+      $("#fase-nombre").focus();
+    }
+
+    function abrirTarea(idTarea = null) {
+      const { t } = idTarea ? faseYTarea(idTarea) : { t: null };
+      $("#titulo-dialogo-tarea").textContent = t ? "Editar pendiente" : "Añadir pendiente";
+      $("#tarea-id").value = t?.id || "";
+      $("#tarea-titulo").value = t?.titulo || "";
+      $("#tarea-detalle").value = t?.detalle || "";
+      $("#tarea-prioridad").value = t?.prioridad || "P1";
+      $("#tarea-estado").value = t?.estado || "pendiente";
+      $("#tarea-hallazgos").value = t?.hallazgos || "";
+      $("#tarea-correccion").value = t?.correccion || "";
+      $("#tarea-evidencia").value = t?.evidencia || "";
+      $("#dialogo-tarea").showModal();
+      $("#tarea-titulo").focus();
+    }
+
+    function cambiarFase(indice) {
+      if (indice < 0 || indice >= estado.fases.length) return;
+      faseActiva = indice;
+      renderizarFases();
+      renderizarTrabajo();
+      $("#trabajo").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function moverElemento(lista, indice, delta) {
+      const destino = indice + delta;
+      if (destino < 0 || destino >= lista.length) return false;
+      [lista[indice], lista[destino]] = [lista[destino], lista[indice]];
+      return true;
+    }
+
+    function exportar() {
+      const contenido = JSON.stringify(estado, null, 2);
+      const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `orbit-auditoria-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $("#guardado").textContent = "Respaldo JSON exportado";
+    }
+
+    async function importar(archivo) {
+      try {
+        const crudo = JSON.parse(await archivo.text());
+        const importado = normalizarEstado(crudo);
+        if (!confirm(`Se reemplazará el trabajo actual por ${importado.fases.length} fases importadas. ¿Continuar?`)) return;
+        estado = importado;
+        faseActiva = 0;
+        guardar("Respaldo importado");
+        renderizar();
+      } catch (error) {
+        alert(`No se pudo importar el respaldo: ${error.message}`);
+      } finally {
+        $("#archivo-importacion").value = "";
+      }
+    }
+
+    function prepararImpresion() {
+      document.querySelectorAll("details.notas").forEach((detalle) => { detalle.open = true; });
+    }
+
+    function conectarEventos() {
+      $("#tarea-estado").append(...Object.entries(ESTADOS).map(([valor, etiqueta]) => {
+        const opcion = elemento("option", "", etiqueta);
+        opcion.value = valor;
+        return opcion;
+      }));
+      $("#agregar-fase").addEventListener("click", () => abrirFase());
+      $("#exportar").addEventListener("click", exportar);
+      $("#importar").addEventListener("click", () => $("#archivo-importacion").click());
+      $("#archivo-importacion").addEventListener("change", (event) => {
+        if (event.target.files[0]) importar(event.target.files[0]);
+      });
+      $("#imprimir").addEventListener("click", () => { prepararImpresion(); window.print(); });
+      window.addEventListener("beforeprint", prepararImpresion);
+      $("#reiniciar").addEventListener("click", () => {
+        if (!confirm("Se borrarán todas tus ediciones y se restaurará la lista inicial. Exporta un respaldo antes si lo necesitas. ¿Continuar?")) return;
+        estado = estadoInicial();
+        faseActiva = 0;
+        guardar("Lista inicial restaurada");
+        renderizar();
+      });
+      $("#base-auditada").addEventListener("input", (event) => {
+        estado.base = event.target.value;
+        guardar();
+      });
+      document.querySelectorAll("[data-cerrar]").forEach((boton) => {
+        boton.addEventListener("click", () => $("#" + boton.dataset.cerrar).close());
+      });
+      [$("#dialogo-fase"), $("#dialogo-tarea")].forEach((dialogo) => {
+        dialogo.addEventListener("click", (event) => {
+          if (event.target === dialogo) dialogo.close();
+        });
+      });
+      $("#formulario-fase").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = $("#fase-id").value;
+        const nombre = $("#fase-nombre").value.trim();
+        if (!nombre) return;
+        if (id) {
+          const f = estado.fases.find((item) => item.id === id);
+          if (!f) return;
+          f.nombre = nombre;
+          f.objetivo = $("#fase-objetivo").value.trim();
+        } else {
+          estado.fases.push(fase(nombre, $("#fase-objetivo").value.trim(), []));
+          faseActiva = estado.fases.length - 1;
+        }
+        $("#dialogo-fase").close();
+        guardar("Fase guardada");
+        renderizar();
+      });
+      $("#formulario-tarea").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const f = estado.fases[faseActiva];
+        if (!f) return;
+        const id = $("#tarea-id").value;
+        const datos = {
+          titulo: $("#tarea-titulo").value.trim(),
+          detalle: $("#tarea-detalle").value.trim(),
+          prioridad: $("#tarea-prioridad").value,
+          estado: $("#tarea-estado").value,
+          hallazgos: $("#tarea-hallazgos").value.trim(),
+          correccion: $("#tarea-correccion").value.trim(),
+          evidencia: $("#tarea-evidencia").value.trim()
+        };
+        if (!datos.titulo) return;
+        if (id) {
+          const { t } = faseYTarea(id);
+          if (!t) return;
+          Object.assign(t, datos);
+        } else {
+          f.tareas.push({ id: nuevoId(), ...datos });
+        }
+        $("#dialogo-tarea").close();
+        guardar("Pendiente guardado");
+        renderizar();
+      });
+      $("#lista-fases").addEventListener("click", (event) => {
+        const boton = event.target.closest("[data-fase]");
+        if (boton) cambiarFase(Number(boton.dataset.fase));
+      });
+      $("#trabajo").addEventListener("click", (event) => {
+        const botonFase = event.target.closest("[data-fase]");
+        if (botonFase) { cambiarFase(Number(botonFase.dataset.fase)); return; }
+        const boton = event.target.closest("[data-accion]");
+        if (!boton) return;
+        const accion = boton.dataset.accion;
+        if (accion === "agregar-tarea") { abrirTarea(); return; }
+        if (accion === "editar-fase") { abrirFase(faseActiva); return; }
+        if (accion === "eliminar-fase") {
+          const f = estado.fases[faseActiva];
+          if (!confirm(`Se eliminará la fase «${f.nombre}» con ${f.tareas.length} pendientes. ¿Continuar?`)) return;
+          estado.fases.splice(faseActiva, 1);
+          faseActiva = Math.min(faseActiva, Math.max(0, estado.fases.length - 1));
+          guardar("Fase eliminada");
+          renderizar();
+          return;
+        }
+        if (accion === "mover-fase-arriba" || accion === "mover-fase-abajo") {
+          const delta = accion === "mover-fase-arriba" ? -1 : 1;
+          if (moverElemento(estado.fases, faseActiva, delta)) faseActiva += delta;
+          guardar("Orden de fases actualizado");
+          renderizar();
+          return;
+        }
+        const articulo = boton.closest("[data-tarea]");
+        if (!articulo) return;
+        const { f, indice, t } = faseYTarea(articulo.dataset.tarea);
+        if (!t) return;
+        if (accion === "editar") abrirTarea(t.id);
+        if (accion === "eliminar") {
+          if (!confirm(`Se eliminará «${t.titulo}» y todas sus notas. ¿Continuar?`)) return;
+          f.tareas.splice(indice, 1);
+          guardar("Pendiente eliminado");
+          renderizar();
+        }
+        if (accion === "subir" || accion === "bajar") {
+          moverElemento(f.tareas, indice, accion === "subir" ? -1 : 1);
+          guardar("Orden de pendientes actualizado");
+          renderizar();
+        }
+      });
+      $("#trabajo").addEventListener("change", (event) => {
+        const articulo = event.target.closest("[data-tarea]");
+        if (!articulo) return;
+        const { t } = faseYTarea(articulo.dataset.tarea);
+        if (!t) return;
+        if (event.target.dataset.accion === "verificar") {
+          t.estado = event.target.checked ? "verificado" : "pendiente";
+        } else if (event.target.dataset.campo === "estado") {
+          t.estado = event.target.value;
+        } else {
+          return;
+        }
+        guardar("Estado actualizado");
+        renderizar();
+      });
+      $("#trabajo").addEventListener("input", (event) => {
+        const campo = event.target.dataset.campo;
+        if (!["hallazgos", "correccion", "evidencia"].includes(campo)) return;
+        const articulo = event.target.closest("[data-tarea]");
+        const { t } = faseYTarea(articulo?.dataset.tarea);
+        if (!t) return;
+        t[campo] = event.target.value;
+        guardar();
+      });
+    }
+
+    cargar();
+    aplicarResultadoFase1();
+    aplicarResultadoFase2();
+    aplicarResultadoFase3();
+    aplicarResultadoFase4();
+    aplicarResultadoFase5();
+    aplicarResultadoFase6();
+    conectarEventos();
+    renderizar();
+    if (memoriaSinPersistencia) {
+      $("#guardado").textContent = "Almacenamiento local no disponible; exporta respaldos";
+      $("#guardado").classList.add("error");
+    }
+  </script>
+</body>
+</html>
