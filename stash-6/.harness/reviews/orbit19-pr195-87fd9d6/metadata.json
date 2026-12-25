@@ -1,0 +1,23 @@
+{
+  "pr": 195,
+  "base": "58576e4a26eb698df733d79ed49ffa7ad6ed6c37",
+  "head": "87fd9d6511c1e49b91d95b9a670e328d79472420",
+  "reviewers": [
+    "grok",
+    "kimi"
+  ],
+  "scope": "readonly PR195 independent code review",
+  "ci": {
+    "run": 34170324515,
+    "passed": 1571,
+    "skipped": 1,
+    "warnings": 2,
+    "ruff": "passed",
+    "precommit": "passed"
+  },
+  "production": "previous version; no deploy in review",
+  "remaining_declared": [
+    "stock manual",
+    "Featured Offer no verificada"
+  ]
+}
