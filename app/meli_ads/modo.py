@@ -19,12 +19,8 @@ import datetime as dt
 
 import psycopg
 
-from app.config_write import (
-    CLAVE_MELI_ADS_MODO,
-    MODOS_MELI_ADS,
-    config_vigente_id,
-    guarda_config,
-)
+from app.config_write import config_vigente_id, guarda_config
+from app.meli_ads.modo_config import CLAVE_MELI_ADS_MODO, MODOS_MELI_ADS
 
 CANDADO_MODO = "meli-ads-modo"
 SQL_CANDADO_MODO = "SELECT pg_advisory_xact_lock(hashtext('meli-ads-modo'))"

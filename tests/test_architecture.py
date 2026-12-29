@@ -72,14 +72,6 @@ ALLOWLIST_TAMANO = {
         "aparte duplicaria el guard de token y abriria una segunda superficie "
         "de escritura (regla 1)"
     ),
-    "app/config_write.py": (
-        "MELI ADS 01 M4: `config_write` es el UNICO escritor de "
-        "`config_version.settings` (regla 1). El modo del subsistema de "
-        "propuestas de MeLi Ads es una clave mas de `proxima_config`, con su "
-        "validacion y su rastro en el label; separarlo en otro modulo crearia "
-        "un segundo escritor de la MISMA fila de config, que es justo lo que "
-        "este archivo existe para impedir"
-    ),
 }
 
 # Fase 3.5 (ratchet solo-a-la-baja): techo de lineas por modulo allowlisted.
@@ -119,13 +111,6 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     "app/meli_ads/politica.py": 1010,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
-    # MELI CAMPANAS 01: la validacion del mapa `meli_campanas` en
-    # `proxima_config` y el reuso del validador de la resultante: +30 exacto
-    # sobre 918.
-    # PROMOCIONES 01 P6: la clave `promos_escritura` por plataforma (constantes,
-    # validador, fusion con `off` = ausencia y lector fail-closed): +71 exacto
-    # sobre 948.
-    "app/config_write.py": 1019,
 }
 
 
@@ -914,6 +899,34 @@ def test_meli_ads_campanas_son_puras():
         assert ruta.is_file(), f"falta app/meli_ads/{nombre}"
         fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
         assert not fugas, f"app/meli_ads/{nombre} debe ser puro: {fugas}"
+
+
+PROHIBIDOS_MODO_CONFIG = ("httpx", "psycopg", "app.db", "app.config_write")
+
+
+def test_modo_config_de_promos_y_meli_ads_son_puros():
+    """MELI FIXES 02 2.2: los `modo_config.py` son reglas sin base y no
+    importan `config_write`, que los compone (un import inverso es un ciclo)."""
+    for rel in ("meli_ads/modo_config.py", "promos/modo_config.py"):
+        ruta = APP / rel
+        assert ruta.is_file(), f"falta app/{rel}"
+        fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MODO_CONFIG)
+        assert not fugas, f"app/{rel} debe ser puro: {fugas}"
+
+
+def test_config_version_tiene_un_solo_escritor():
+    """Regla 1: el unico `INSERT INTO config_version` de app/ y tools/ es el
+    de `config_write`."""
+    patron = re.compile(r'INSERT\s+INTO\s+(?:"?\w+"?\.)?"?config_version\b', re.IGNORECASE)
+    escritores = sorted(
+        p.relative_to(RAIZ).as_posix()
+        for raiz in (APP, TOOLS)
+        for p in raiz.rglob("*.py")
+        if patron.search(p.read_text(encoding="utf-8"))
+    )
+    assert escritores == ["app/config_write.py"], (
+        f"INSERT de config_version fuera de app/config_write.py: {escritores}"
+    )
 
 
 def test_motivos_indeterminados_viven_en_un_solo_modulo():
