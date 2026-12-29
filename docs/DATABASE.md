@@ -197,6 +197,17 @@ ingesta.
 ciclo leen de aquí (frescura: ventana termina en `max(metric_date) − 3d`;
 completitud ≥7 fechas por entidad).
 
+**Gasto de Mercado Libre por campaña y día: `v_meli_campana_dia` (0114).**
+Es el único dueño de la regla. Devuelve la fila de la API
+(`v_meli_ads_campana_latest`, unida a `ad_entity` por `external_id =
+campaign_id`; `ad_revenue = total_amount`, `impressions = prints`) y, donde la API
+no tiene fila, la última de contabilidad (`v_metric_latest`). La columna `fuente`
+dice cuál (`api` o `contabilidad`). La fila que gana lo hace completa: un nulo de
+la API se queda nulo. `orders` es nulo en filas de la API. Una campaña de la API
+sin `ad_entity` (que solo crea la ingesta de contabilidad) no aparece hasta que
+esa ingesta vuelve a correr. La leen el Resumen y la tabla de campañas; Amazon
+sigue en sus tablas y vistas, y `v_tacos` no cambia. `GRANT SELECT` a `app_read`.
+
 **Mercado Libre Ads reutiliza esta tabla (RESUMEN-ADS-01)** — sin migración y
 sin tabla paralela. Entidades `platform='meli'`, `kind='campaign'`
 (`external_id = campaign_id`), observaciones diarias con

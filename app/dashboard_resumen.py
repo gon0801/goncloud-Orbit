@@ -81,15 +81,25 @@ CANALES: dict[str, Canal] = {
 
 CANALES_POR_DEFECTO: tuple[str, ...] = ("amazon_mx", "amazon_us", "meli")
 
+
+def fuente_campana(plataforma: str, por_defecto: str) -> str:
+    """Relacion del gasto de anuncios por campana y dia de `plataforma`.
+
+    Mercado Libre lee la vista que decide entre API y contabilidad; Amazon sigue
+    en la tabla o vista que ya usaba cada consulta.
+    """
+    return "v_meli_campana_dia" if plataforma == "meli" else por_defecto
+
+
 # Solo grano campana sobre la ultima observacion por (entidad, dia).
-_SQL_DIAS = """
+_PLANTILLA_DIAS = """
 SELECT v.metric_date,
        CASE WHEN bool_and(v.cost IS NOT NULL) THEN sum(v.cost) END,
        CASE WHEN bool_and(v.ad_revenue IS NOT NULL) THEN sum(v.ad_revenue) END,
        CASE WHEN bool_and(v.clicks IS NOT NULL) THEN sum(v.clicks)::bigint END,
        CASE WHEN bool_and(v.orders IS NOT NULL) THEN sum(v.orders)::bigint END,
        max(v.observed_at)
-  FROM v_metric_latest v
+  FROM {fuente} v
   JOIN ad_entity e ON e.id = v.ad_entity_id
  WHERE e.kind = 'campaign'
    AND e.platform = %s::platform
@@ -98,9 +108,10 @@ SELECT v.metric_date,
  ORDER BY v.metric_date
 """
 
-# Mismas columnas y mismo colapso que _SQL_DIAS (v_metric_latest es DISTINCT ON
-# por entidad y dia), con la ultima lectura hasta un corte: el periodo anterior
-# se lee tal como se veia hace los mismos dias, a la misma edad que el actual.
+# Solo Amazon. Mismas columnas y mismo colapso que _PLANTILLA_DIAS (v_metric_latest
+# es DISTINCT ON por entidad y dia), con la ultima lectura hasta un corte: el
+# periodo anterior se lee tal como se veia hace los mismos dias, a la misma edad
+# que el actual.
 _SQL_DIAS_A_LA_EDAD = """
 SELECT v.metric_date,
        CASE WHEN bool_and(v.cost IS NOT NULL) THEN sum(v.cost) END,
@@ -121,9 +132,9 @@ SELECT v.metric_date,
 """
 
 # Frescura factica: la fecha MAS NUEVA observada para campanas del canal.
-_SQL_MAX_METRIC_DATE = """
+_PLANTILLA_MAX_METRIC_DATE = """
 SELECT max(o.metric_date)
-  FROM ads_metric_observation o
+  FROM {fuente} o
   JOIN ad_entity e ON e.id = o.ad_entity_id
  WHERE e.kind = 'campaign'
    AND e.platform = %s::platform
@@ -131,10 +142,10 @@ SELECT max(o.metric_date)
 
 # Ultima corrida exitosa que escribio observaciones de campana DENTRO de la
 # ventana consultada (visible + calentamiento).
-_SQL_LAST_INGEST = """
+_PLANTILLA_LAST_INGEST = """
 SELECT max(r.finished_at)
   FROM ingest_run r
-  JOIN ads_metric_observation o ON o.ingest_run_id = r.id
+  JOIN {fuente} o ON o.ingest_run_id = r.id
   JOIN ad_entity e ON e.id = o.ad_entity_id
  WHERE r.ok = true
    AND e.kind = 'campaign'
@@ -243,13 +254,17 @@ def _maduracion(canal: Canal, hoy: dt.date) -> dict:
 
 def max_metric_date(conn, plataforma: str) -> dt.date | None:
     """Ultima fecha con observacion de campana (frescura factica del canal)."""
-    fila = conn.execute(_SQL_MAX_METRIC_DATE, (plataforma,)).fetchone()
+    sql = _PLANTILLA_MAX_METRIC_DATE.format(
+        fuente=fuente_campana(plataforma, "ads_metric_observation")
+    )
+    fila = conn.execute(sql, (plataforma,)).fetchone()
     return None if fila is None else fila[0]
 
 
 def last_ingest_at(conn, plataforma: str, desde: dt.date, hasta: dt.date) -> dt.datetime | None:
     """Ultima corrida exitosa que cubrio la ventana consultada (o `None`)."""
-    fila = conn.execute(_SQL_LAST_INGEST, (plataforma, desde, hasta)).fetchone()
+    sql = _PLANTILLA_LAST_INGEST.format(fuente=fuente_campana(plataforma, "ads_metric_observation"))
+    fila = conn.execute(sql, (plataforma, desde, hasta)).fetchone()
     valor = None if fila is None else fila[0]
     return None if valor is None else valor.astimezone(dt.UTC)
 
@@ -258,15 +273,16 @@ def bloque_canal(
     conn, canal: Canal, ventana: Ventana, hoy: dt.date, *, instante: dt.datetime
 ) -> dict:
     """Bloque de un canal: totales, comparacion, serie, cobertura y frescura."""
+    sql_dias = _PLANTILLA_DIAS.format(fuente=fuente_campana(canal.plataforma, "v_metric_latest"))
     filas = conn.execute(
-        _SQL_DIAS, (canal.plataforma, ventana.calentamiento_desde, ventana.hasta)
+        sql_dias, (canal.plataforma, ventana.calentamiento_desde, ventana.hasta)
     ).fetchall()
     por_fecha = {fila[0]: (fila[1], fila[2], fila[3], fila[4], fila[5]) for fila in filas}
     dias_actuales = arma_dias(por_fecha, ventana.desde, ventana.hasta)
     if canal.dias_inmaduros is None:
         corte = None
         filas_ant = conn.execute(
-            _SQL_DIAS, (canal.plataforma, ventana.anterior_desde, ventana.anterior_hasta)
+            sql_dias, (canal.plataforma, ventana.anterior_desde, ventana.anterior_hasta)
         ).fetchall()
     else:
         corte = instante - dt.timedelta(days=ventana.dias)

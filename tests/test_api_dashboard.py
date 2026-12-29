@@ -138,6 +138,14 @@ SQL17 = (
     Path(__file__).resolve().parent.parent / "migrations" / "0017_first_seen_at.sql"
 ).read_text(encoding="utf-8")
 
+# MELI FIXES 02 2.4: /resumen y /campanas leen v_meli_campana_dia para meli.
+SQL106 = (Path(__file__).resolve().parent.parent / "migrations" / "0106_meli_ads_01.sql").read_text(
+    encoding="utf-8"
+)
+SQL114 = (
+    Path(__file__).resolve().parent.parent / "migrations" / "0114_meli_gasto_unico.sql"
+).read_text(encoding="utf-8")
+
 
 def _obs(fecha: dt.date, hora: int = 1) -> dt.datetime:
     """observed_at de una observacion: medianoche + hora UTC (>= metric_date)."""
@@ -175,6 +183,8 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL86)  # ARREGLOS 02 D: v_ledger_cargo y vistas de margen
         conn.execute(SQL92)  # TEMPORADA 01 I: margen vigente (costo de hoy)
         conn.execute(SQL51)  # ARREGLOS 01 J: acta de listado por plataforma
+        conn.execute(SQL106)  # MELI ADS 01: tablas y vistas de la API
+        conn.execute(SQL114)  # MELI FIXES 02 2.4: gasto unico de meli
         dsn_lectura = make_conninfo(dsn, dbname=db)
         yield conn, dsn_lectura
     finally:

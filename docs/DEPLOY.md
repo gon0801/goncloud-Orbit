@@ -911,6 +911,17 @@ después sí cuadran. Un día viejo que no cuadra conserva lo guardado y queda e
 `skip_reason`; si no cuadra el día de corte, la corrida falla y la siguiente
 reintenta.
 
+### Gasto único por campaña y día (`0114`)
+
+El Resumen y la tabla de campañas leen `v_meli_campana_dia`: la fila de la API
+cuando existe y, si no, la de contabilidad. Por eso un día nuevo puede verse con
+contabilidad entre las 08:15 y las 13:35 UTC y cambiar a la API después. Si la
+ingesta de la API falla o se apaga, los días nuevos salen de contabilidad.
+
+`0114` solo crea la vista y su permiso de lectura; `desplegar.sh` la aplica antes
+que el código. La reversa (`0114_reversa_meli_gasto_unico.sql`, `DROP VIEW`) se
+corre **solo después** de regresar el código, o el Resumen deja de cargar.
+
 ### Encendido controlado (`shadow` → `live`)
 
 El despliegue llega hasta `shadow`. `live` lo enciende el dueño, después de
@@ -954,7 +965,8 @@ el mismo día. Bajar de `live` a `shadow`/`off` no toca las filas `live`.
 Para apagar la superficie: `meli-ads-modo --modo off`; `/cortes` y `/chrome`
 dejan de consultar las tablas de MeLi Ads. Para retirar el subsistema: quitar la
 línea del crontab (converge en el siguiente despliegue) y aplicar
-`0106_reversa_meli_ads_01.sql`. La historia de propuestas se pierde con la
+`0106_reversa_meli_ads_01.sql` (antes, `0114_reversa_meli_gasto_unico.sql` con el
+código ya regresado: la vista `v_meli_campana_dia` depende de las de `0106`). La historia de propuestas se pierde con la
 tabla, así que va con backup verificado y aprobación del operador.
 
 ## Promociones de Mercado Libre (PROMOCIONES 01 P3, solo lectura)
