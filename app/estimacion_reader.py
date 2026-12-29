@@ -11,10 +11,11 @@ comparten Promociones, MeLi Ads, /precios y la siembra de goals.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import psycopg
 from psycopg.rows import namedtuple_row
@@ -422,6 +423,8 @@ MOTIVOS_SIN_NOTICIA = (
 )
 
 Situacion = Literal["vigente", "vencido", "invalidado"]
+# Lo que dejo de ser igual entre la cuenta guardada y la publicacion de hoy.
+Cambio = Literal["precio", "costo", "sku", "producto"]
 
 
 @dataclass(frozen=True)
@@ -445,6 +448,7 @@ class MargenVigente:
     fee_fijo: Decimal | None
     fee_observation_id: int | None
     oferta_observation_id: int | None
+    cambio: Cambio | None = None
 
 
 _SQL_MARGEN_EFECTIVO = """
@@ -453,6 +457,8 @@ SELECT DISTINCT ON (e.listing_id)
        e.formula_version, e.contribucion, e.contribucion_pct, e.moneda,
        e.canal::text AS canal, e.logistica_origen, e.componentes, e.fee_variable,
        e.fee_fijo, e.fee_observation_id, e.oferta_observation_id,
+       e.platform::text AS platform, e.seller_sku, e.sku_cost_id, e.miembro_product_id,
+       e.canonical_input -> 'miembros' AS miembros,
        (e.estado <> 'disponible' AND jsonb_array_length(e.motivos) > 0
         AND e.motivos <@ %(sin_noticia)s) AS sin_noticia
   FROM estimacion_escenario e
@@ -462,6 +468,131 @@ SELECT DISTINCT ON (e.listing_id)
 # La ventana entra por el indice `estimacion_escenario_as_of`; sin ella la
 # consulta recorre todo el historial (append-only) de cada publicacion.
 _VENTANA = " AND e.valoracion_date >= %(desde_dia)s AND e.observed_at >= %(desde)s"
+
+
+class _Variante(NamedTuple):
+    """Lo que entro en la cuenta por cada variante (Amazon: una sola)."""
+
+    sku: str
+    product_id: int | None
+    sku_cost_id: int | None
+
+
+class _Costo(NamedTuple):
+    importe: Decimal
+    moneda: str
+    con_iva: bool
+
+
+def _variantes_de(fila: Any) -> list[_Variante]:
+    if fila.miembros:
+        return [
+            _Variante(m["sku"], m.get("product_id"), m.get("sku_cost_id")) for m in fila.miembros
+        ]
+    return [_Variante(fila.seller_sku, fila.miembro_product_id, fila.sku_cost_id)]
+
+
+def _cambios_de_identidad(
+    conn: psycopg.Connection, filas: list[Any], as_of: datetime
+) -> dict[int, Cambio]:
+    """Que cambio desde que se calculo cada cuenta; sin entrada, nada cambio.
+
+    Compara valores, no ids: una recarga identica de costos o una oferta nueva
+    con el mismo precio no invalidan. No mira la corrida que valido el costo,
+    que de noche esta atrasada sin que el costo haya cambiado.
+    """
+    if not filas:
+        return {}
+    ids = [f.listing_id for f in filas]
+    listings = {
+        lid: (sku, pid)
+        for lid, sku, pid in conn.execute(
+            "SELECT id, seller_sku, product_id FROM listing WHERE id = ANY(%s)", (ids,)
+        )
+    }
+    activos: dict[int, list[tuple[str, int | None]]] = {}
+    for lid, sku, pid in conn.execute(
+        "SELECT listing_id, seller_sku, product_id FROM v_precio_unidad_miembro"
+        " WHERE listing_id = ANY(%s)",
+        (ids,),
+    ):
+        activos.setdefault(lid, []).append((sku, pid))
+    ultima_oferta = {
+        lid: (importe, moneda)
+        for lid, importe, moneda in conn.execute(
+            "SELECT DISTINCT ON (listing_id) listing_id, price_amount, price_currency"
+            " FROM estimacion_oferta_observation"
+            " WHERE listing_id = ANY(%s) AND observed_at <= %s"
+            " ORDER BY listing_id, observed_at DESC, id DESC",
+            (ids, as_of),
+        )
+    }
+    oferta_usada = {
+        oid: (importe, moneda)
+        for oid, importe, moneda in conn.execute(
+            "SELECT id, price_amount, price_currency FROM estimacion_oferta_observation"
+            " WHERE id = ANY(%s)",
+            ([f.oferta_observation_id for f in filas if f.oferta_observation_id],),
+        )
+    }
+    variantes = {f.listing_id: _variantes_de(f) for f in filas}
+    costo_usado = {
+        cid: (pid, _Costo(importe, moneda, iva))
+        for cid, pid, importe, moneda, iva in conn.execute(
+            "SELECT id, product_id, cost_amount, cost_currency, includes_tax"
+            " FROM sku_cost WHERE id = ANY(%s)",
+            ([v.sku_cost_id for vs in variantes.values() for v in vs if v.sku_cost_id],),
+        )
+    }
+    productos = {
+        v.product_id or costo_usado[v.sku_cost_id][0]
+        for vs in variantes.values()
+        for v in vs
+        if v.sku_cost_id in costo_usado
+    }
+    dia = as_of.date()
+    costos_de_hoy: dict[int, list[_Costo]] = {}
+    for pid, importe, moneda, iva in conn.execute(
+        "SELECT product_id, cost_amount, cost_currency, includes_tax FROM sku_cost"
+        " WHERE product_id = ANY(%s) AND valid_from <= %s"
+        " AND (valid_to IS NULL OR valid_to > %s) AND cost_amount > 0",
+        (list(productos), dia, dia),
+    ):
+        costos_de_hoy.setdefault(pid, []).append(_Costo(importe, moneda, iva))
+
+    cambios: dict[int, Cambio] = {}
+    for f in filas:
+        lid = f.listing_id
+        sku_actual, producto_actual = listings[lid]
+        usada = oferta_usada.get(f.oferta_observation_id)
+        if usada is not None and ultima_oferta.get(lid, usada) != usada:
+            cambios[lid] = "precio"
+        elif any(
+            costos_de_hoy.get(v.product_id or costo_usado[v.sku_cost_id][0])
+            != [costo_usado[v.sku_cost_id][1]]
+            for v in variantes[lid]
+            if v.sku_cost_id in costo_usado
+        ):
+            cambios[lid] = "costo"
+        elif f.seller_sku != sku_actual:
+            cambios[lid] = "sku"
+        elif _cambio_de_producto(f, activos.get(lid, []), producto_actual):
+            cambios[lid] = "producto"
+    return cambios
+
+
+def _cambio_de_producto(
+    fila: Any, activos: list[tuple[str, int | None]], producto_actual: int | None
+) -> bool:
+    """En MeLi cuenta cada variante activa; sin ellas guardadas, el miembro que mando."""
+    if fila.platform == "meli" and fila.miembros:
+        guardados = Counter((v.sku, v.product_id) for v in _variantes_de(fila))
+        return guardados != Counter(activos)
+    if fila.miembro_product_id is None:
+        return False
+    if fila.platform == "meli" and activos:
+        return fila.miembro_product_id not in {pid for _, pid in activos}
+    return fila.miembro_product_id != producto_actual
 
 
 def leer_margenes_vigentes(
@@ -475,7 +606,9 @@ def leer_margenes_vigentes(
 
     La fila efectiva es la ultima que no sea "sin noticia" (si no hay ninguna,
     la ultima a secas). `invalidado` si la efectiva no es `disponible`;
-    `vencido` si lo es y pasa de `max_edad`; si no, `vigente`.
+    `vencido` si lo es y pasa de `max_edad`; si no, `vigente`, salvo que
+    precio, costo, SKU o producto ya no sean los de la cuenta: `invalidado`
+    con `cambio`.
     """
     if not listing_ids:
         return {}
@@ -500,18 +633,27 @@ def leer_margenes_vigentes(
             ).fetchall()
             filas.update({f.listing_id: f for f in historial})
 
-    margenes: dict[int, MargenVigente] = {}
+    situaciones: dict[int, Situacion] = {}
     for listing_id, f in filas.items():
         if f.estado != "disponible":
-            situacion: Situacion = "invalidado"
+            situaciones[listing_id] = "invalidado"
         elif es_vieja(f.observed_at, as_of_utc, max_edad):
-            situacion = "vencido"
+            situaciones[listing_id] = "vencido"
         else:
-            situacion = "vigente"
+            situaciones[listing_id] = "vigente"
+    cambios = _cambios_de_identidad(
+        conn,
+        [f for lid, f in filas.items() if situaciones[lid] == "vigente"],
+        as_of_utc,
+    )
+
+    margenes: dict[int, MargenVigente] = {}
+    for listing_id, f in filas.items():
+        cambio = cambios.get(listing_id)
         margenes[listing_id] = MargenVigente(
             listing_id=listing_id,
             escenario_id=f.escenario_id,
-            situacion=situacion,
+            situacion="invalidado" if cambio is not None else situaciones[listing_id],
             observada_en=f.observed_at,
             estado=f.estado,
             motivos=tuple(f.motivos or ()),
@@ -526,6 +668,7 @@ def leer_margenes_vigentes(
             fee_fijo=f.fee_fijo,
             fee_observation_id=f.fee_observation_id,
             oferta_observation_id=f.oferta_observation_id,
+            cambio=cambio,
         )
     return margenes
 
@@ -644,14 +787,19 @@ def ultimo_contexto(
     *,
     as_of: datetime,
 ) -> dict[str, Any] | None:
-    """Ultimo escenario disponible del listing hasta as_of; None sin contexto."""
+    """Ultimo escenario disponible del listing hasta as_of; None sin contexto.
+
+    `seller_sku` y `asin` son los de la publicacion hoy: el disparador solo
+    acepta esos, y con un SKU cambiado la fila anterior lleva el viejo.
+    """
     fila = conn.execute(
-        "SELECT canal, context_fingerprint, platform, seller_sku, asin, source_event_id"
-        " FROM estimacion_escenario"
-        " WHERE listing_id = %s"
-        " AND estado = 'disponible'"
-        " AND observed_at <= %s"
-        " ORDER BY observed_at DESC LIMIT 1",
+        "SELECT e.canal, e.context_fingerprint, e.platform, l.seller_sku, l.external_id,"
+        " e.source_event_id"
+        " FROM estimacion_escenario e JOIN listing l ON l.id = e.listing_id"
+        " WHERE e.listing_id = %s"
+        " AND e.estado = 'disponible'"
+        " AND e.observed_at <= %s"
+        " ORDER BY e.observed_at DESC LIMIT 1",
         (listing_id, as_of),
     ).fetchone()
     if fila is None:

@@ -82,6 +82,8 @@ _SQL_ACEPTAR_EFECTIVO = (
     "   AND estado IN ('aceptada', 'enviada_sin_acuse')"
     " ORDER BY id"
 )
+# Candidatos del simulador; `leer_cuentas_para_promos` decide cuales tienen
+# cuenta vigente, y solo esas se cuentan y se listan (tope `LIMITE_SIMULADOR`).
 _SQL_PRODUCTOS = (
     "SELECT DISTINCT ON (e.listing_id)"
     "       e.listing_id, p.name, l.seller_sku, l.external_id"
@@ -91,16 +93,6 @@ _SQL_PRODUCTOS = (
     " WHERE l.platform = %s AND e.estado = 'disponible'"
     "   AND e.observed_at <= %s AND e.observed_at >= %s"
     " ORDER BY e.listing_id, e.observed_at DESC, e.id DESC"
-    " LIMIT %s"
-)
-# El total sin el tope: la pantalla avisa «mostrando 200 de N» cuando N supera
-# `LIMITE_SIMULADOR`, con la misma condicion que `_SQL_PRODUCTOS`.
-_SQL_TOTAL_PRODUCTOS = (
-    "SELECT count(DISTINCT e.listing_id)"
-    "  FROM estimacion_escenario e"
-    "  JOIN listing l ON l.id = e.listing_id"
-    " WHERE l.platform = %s AND e.estado = 'disponible'"
-    "   AND e.observed_at <= %s AND e.observed_at >= %s"
 )
 _SQL_PLATAFORMA_LISTING = "SELECT platform FROM listing WHERE id = %s"
 
@@ -309,12 +301,14 @@ def carga_promociones(
     if ahora.tzinfo is None or ahora.utcoffset() is None:
         raise ValueError("ahora debe incluir zona horaria")
     ofertas = fusionar([_oferta(fila) for fila in conn.execute(_SQL_VIGENTES, (plataforma,))])
-    filas_productos = _filas_productos(conn, plataforma, ahora)
+    candidatos = _filas_productos(conn, plataforma, ahora)
     listing_ids = sorted(
         {o.listing_id for o in ofertas if o.listing_id is not None}
-        | {int(fila[0]) for fila in filas_productos}
+        | {int(fila[0]) for fila in candidatos}
     )
     cuentas = leer_cuentas_para_promos(conn, listing_ids, as_of=ahora)
+    con_cuenta = [p for p in (_producto_simulador(f, cuentas) for f in candidatos) if p]
+    productos = con_cuenta[:LIMITE_SIMULADOR]
     nombres = _nombres(conn, listing_ids)
     if plataforma == "meli":
         claves_ref = sorted(
@@ -325,7 +319,7 @@ def carga_promociones(
             }
         )
     else:
-        claves_ref = sorted({str(fila[2]) for fila in filas_productos if fila[2]})
+        claves_ref = sorted({str(fila[2]) for fila in candidatos if fila[2]})
     referencias = precios_de_referencia(conn, plataforma, claves_ref, ahora)
     aceptadas_efectivas: set[tuple[str, str, str]] = set()
     if plataforma == "meli":
@@ -423,9 +417,6 @@ def carga_promociones(
             }
         )
 
-    productos = [_producto_simulador(fila, cuentas) for fila in filas_productos]
-    productos = [p for p in productos if p is not None]
-    total_productos = _total_productos(conn, plataforma, ahora)
     for producto in productos:
         clave = producto["externo"] if plataforma == "meli" else producto["sku"]
         producto["precio_referencia"] = _texto_decimal(referencias.get(clave, (None, None))[0])
@@ -440,25 +431,14 @@ def carga_promociones(
         "invitaciones": invitaciones,
         "corriendo": corriendo,
         "productos": productos,
-        "productos_total": total_productos,
+        "productos_total": len(con_cuenta),
         "supuesto_conservador": supuesto,
         "leido": _leido(_ultima_corrida(conn, plataforma), ahora=ahora),
     }
 
 
 def _filas_productos(conn: psycopg.Connection, plataforma: Plataforma, ahora: dt.datetime):
-    return conn.execute(
-        _SQL_PRODUCTOS,
-        (plataforma, ahora, ahora - EDAD_MAXIMA, LIMITE_SIMULADOR),
-    ).fetchall()
-
-
-def _total_productos(conn: psycopg.Connection, plataforma: Plataforma, ahora: dt.datetime) -> int:
-    fila = conn.execute(
-        _SQL_TOTAL_PRODUCTOS,
-        (plataforma, ahora, ahora - EDAD_MAXIMA),
-    ).fetchone()
-    return int(fila[0]) if fila is not None and fila[0] is not None else 0
+    return conn.execute(_SQL_PRODUCTOS, (plataforma, ahora, ahora - EDAD_MAXIMA)).fetchall()
 
 
 def _plataforma_del_listing(conn: psycopg.Connection, listing_id: int) -> str | None:
