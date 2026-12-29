@@ -96,10 +96,7 @@ __all__ = [
 ]
 
 # Pasos y umbrales (una sola fuente por numero).
-GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
-EXCESO_MIN_ACOS = Decimal("300")
 GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
-TOLERANCIA_API = Decimal("1")
 VENTAS_GANADORA = Decimal("1000")
 DIAS_MEDICION = 14
 DIAS_MEDICION_MIN = 10
@@ -114,69 +111,6 @@ MODOS = ("shadow", "live")
 # ---------------------------------------------------------------------------
 # Reglas
 # ---------------------------------------------------------------------------
-
-
-def _ajustar_acos_anuncio(
-    entrada: Entrada, anuncio: Anuncio
-) -> tuple[PropuestaNueva | None, str | None]:
-    if not entrada.margen_disponible:
-        return None, "margen_no_disponible"
-    if anuncio.ad_status != "active":
-        return None, "anuncio_no_activo"
-    vistos = observados(anuncio.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    if cost is None or ventas is None:
-        return None, "dato_faltante"
-    if cost < GASTO_MIN_ACOS_ANUNCIO:
-        return None, "gasto_bajo"
-    if ventas <= 0:
-        return None, "sin_ventas"
-    margen = entrada.margenes.get(anuncio.item_id)
-    if margen is None:
-        return None, "margen_publicacion_no_disponible"
-    acos = acos_pct(cost, ventas)
-    if acos is None or acos <= margen:
-        return None, "acos_bajo_margen"
-    # Contraste con el API: un desfase > $1 MXN es atribucion tardia (> 7d) y
-    # la decision se abstiene (jamas se caduca por esto).
-    if anuncio.cost_30d_api is None or anuncio.total_amount_30d_api is None:
-        return None, "sin_contraste_api"
-    if abs(cost - anuncio.cost_30d_api) > TOLERANCIA_API:
-        return None, "desfase_api_gasto"
-    if abs(ventas - anuncio.total_amount_30d_api) > TOLERANCIA_API:
-        return None, "desfase_api_ventas"
-    exceso = cost - ventas * margen / Decimal(100)
-    if exceso < EXCESO_MIN_ACOS:
-        return None, "exceso_bajo"
-    return (
-        PropuestaNueva(
-            tipo="ajustar_acos_margen",
-            nivel="item",
-            entidad_id=anuncio.item_id,
-            titulo=f"Revisar ACoS sobre margen: {anuncio.titulo or anuncio.item_id}",
-            accion_humana="Baja la puja o pausa este anuncio en Mercado Libre Ads",
-            resumen=(
-                f"ACoS de {acos} % contra un margen de {margen} %: el exceso de gasto"
-                f" es de ${cuantiza(exceso)} MXN en 30 días."
-            ),
-            dinero_en_juego=cuantiza(exceso),
-            snapshot_antes={
-                "campaign_id": anuncio.campaign_id,
-                "acos_30d": str(acos),
-                "margen_pct": str(margen),
-            },
-            valores_sugeridos={},
-            contexto={
-                "cost_30d": str(cost),
-                "ventas_30d": str(ventas),
-                "exceso_mxn": str(cuantiza(exceso)),
-                "cost_30d_api": str(anuncio.cost_30d_api),
-                "total_amount_30d_api": str(anuncio.total_amount_30d_api),
-            },
-        ),
-        None,
-    )
 
 
 def _ajustar_acos_campana(
@@ -334,13 +268,6 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     abierta hasta que la fuente vuelva a permitir reevaluarla.
     """
     if propuesta.tipo == "ajustar_acos_margen":
-        if propuesta.nivel == "item":
-            anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-            if anuncio is None:
-                return False
-            if anuncio.ad_status is None:
-                return None
-            return _resultado_condicion(*_ajustar_acos_anuncio(entrada, anuncio))
         campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
         if campana is None:
             return False
@@ -493,6 +420,7 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
             motivos[f"subir_presupuesto:{campana.campaign_id}"] = motivo or "sin_propuesta"
 
     fuga = REGLAS[("pausar_fuga_30d", "item")]
+    acos_de_anuncio = REGLAS[("ajustar_acos_margen", "item")]
     for anuncio in efectiva.anuncios:
         clave = ("pausar_fuga_30d", "item", anuncio.item_id)
         if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
@@ -506,7 +434,7 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         # propuesta es por campana y se evalua en su propio lazo abajo).
         clave = ("ajustar_acos_margen", "item", anuncio.item_id)
         if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
-            propuesta, motivo = _ajustar_acos_anuncio(efectiva, anuncio)
+            propuesta, motivo = intenta(acos_de_anuncio, efectiva, anuncio.item_id, None, previo)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:

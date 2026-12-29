@@ -106,40 +106,6 @@ def _arma(
     )
 
 
-def _ajustar_acos_anuncio(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    anuncio = anuncio_de(entrada, propuesta.entidad_id)
-    vistos = [] if anuncio is None else observados(anuncio.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    acos = acos_pct(cost, ventas)
-    margen = _margen(entrada, propuesta.entidad_id)
-    exceso = None
-    if cost is not None and ventas is not None and margen is not None:
-        exceso = cuantiza(cost - ventas * margen / Decimal(100))
-    acos_texto = "sin ventas" if ventas == 0 else _pct(acos)
-    return _arma(
-        propuesta,
-        titulo=f"Revisar ACoS sobre margen: {_titulo_anuncio(anuncio, propuesta.entidad_id)}",
-        accion="Baja la puja o pausa este anuncio en Mercado Libre Ads",
-        resumen=(
-            f"Gasto en 30 días: {_pesos(cost)}. ACoS: {acos_texto}. Margen: {_pct(margen)}."
-            f" Exceso de gasto: {_pesos(exceso)}."
-        ),
-        dinero=exceso,
-        contexto={
-            "cost_30d": _str(cost),
-            "ventas_30d": _str(ventas),
-            "acos_30d": _str(acos),
-            "margen_pct": _str(margen),
-            "exceso_mxn": _str(exceso),
-            "cost_30d_api": None if anuncio is None else _str(anuncio.cost_30d_api),
-            "total_amount_30d_api": (
-                None if anuncio is None else _str(anuncio.total_amount_30d_api)
-            ),
-        },
-    )
-
-
 def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     campana = campana_de(entrada, propuesta.entidad_id)
     vistos = [] if campana is None else observados(campana.dias)
@@ -182,12 +148,6 @@ def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
         },
         pedido=pedido,
     )
-
-
-def _ajustar_acos(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    if propuesta.nivel == "item":
-        return _ajustar_acos_anuncio(entrada, propuesta)
-    return _ajustar_acos_campana(entrada, propuesta)
 
 
 def _va_a(campana: str | None, campaign_id: str | None) -> str:
@@ -335,7 +295,7 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "ajustar_acos_margen": _ajustar_acos,
+    "ajustar_acos_margen": _ajustar_acos_campana,
     "incluir_publicacion": _incluir,
     "mover_campana": _mover,
     "iniciar_prueba": _iniciar_prueba,

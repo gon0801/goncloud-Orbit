@@ -197,12 +197,6 @@ def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, 
     if propuesta.tipo == "ajustar_acos_margen" and propuesta.nivel == "campaign":
         return _aplicada_ajuste_campana(entrada, propuesta)
     anuncio = anuncio_de(entrada, propuesta.entidad_id)
-    if propuesta.tipo == "ajustar_acos_margen":
-        if anuncio is None:
-            return True, "anuncio_ausente", {}
-        if anuncio.ad_status in ESTADOS_RETIRADOS or anuncio.ad_status is None:
-            return True, "anuncio_retirado", {"ad_status": anuncio.ad_status}
-        return _SIN_EFECTO
     if propuesta.tipo == "incluir_publicacion" and anuncio and anuncio.ad_status == "active":
         return True, "anuncio_activado", {}
     return _SIN_EFECTO
