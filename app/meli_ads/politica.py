@@ -42,7 +42,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
-from app.meli_ads import campanas, campanas_cierre, pruebas
+from app.meli_ads import aperturas, campanas, campanas_cierre, pruebas
 from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
 from app.meli_ads.metricas import (
     acos_pct,
@@ -722,7 +722,7 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
             else:
                 motivos[f"ajustar_acos_margen:{anuncio.item_id}"] = motivo or "sin_propuesta"
 
-    de_campanas, motivos_campanas = campanas.reglas(
+    de_campanas, motivos_campanas = aperturas.de_campana(
         efectiva, abiertas, incluir_abiertas, pruebas_abiertas
     )
     propuestas.extend(de_campanas)
