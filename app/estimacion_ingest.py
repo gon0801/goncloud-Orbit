@@ -75,6 +75,7 @@ SKIP_FEE_PERSISTENCIA = "fee_persistencia"
 SKIP_ESCENARIO_EXCEPCION = "escenario_excepcion"
 SKIP_ESCENARIO_PERSISTENCIA = "escenario_persistencia"
 SKIP_MELI_SIN_CLIENTE = "meli_sin_cliente"
+SKIP_MELI_ESPERA_AGOTADA = "meli_espera_agotada"
 
 MOTIVOS_TRANSICION_NEGATIVA = frozenset(
     {
@@ -104,6 +105,7 @@ class ResultadoIngestaEstimacion:
     escenarios_reutilizados: int
     sin_oferta_fresca: tuple[tuple[str, datetime | None], ...] = ()
     sin_cotizar: tuple[tuple[str, int], ...] = ()
+    meli_espera_agotada: bool = False
 
 
 @dataclass
@@ -553,9 +555,14 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
         if fees_client_propio and fees_client is not None:
             fees_client.close()
 
+    # Con la espera agotada el cliente ya no sale a la red: el resto de MeLi
+    # quedo con `fee_error` y la corrida no es sana aunque Amazon lo sea.
+    espera_agotada = getattr(meli_client, "espera_agotada", False)
+    if espera_agotada:
+        skips[SKIP_MELI_ESPERA_AGOTADA] += 1
     skip_reason = _formato_skip_reason(skips)
     sin_cotizar = plataformas_sin_cotizar(tally.intentadas, tally.cotizadas)
-    ok = not sin_cotizar
+    ok = not sin_cotizar and not espera_agotada
     with conn.transaction():
         _sellar_run(
             conn,
@@ -583,6 +590,7 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
             filas_bridge, {plataforma for _, plataforma, _, _ in listings} - {"meli"}, ahora
         ),
         sin_cotizar=sin_cotizar,
+        meli_espera_agotada=espera_agotada,
     )
 
 
@@ -694,6 +702,12 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"estimación: ninguna publicación de {_NOMBRE_PLATAFORMA.get(plataforma, plataforma)}"
             f" quedó cotizada ({n} intentadas); el motor de precios no la evaluará hoy",
+            file=sys.stderr,
+        )
+    if resultado.meli_espera_agotada:
+        print(
+            "estimación: Mercado Libre pidió esperar demasiado y se dejó de consultar;"
+            " parte de sus comisiones quedó sin cotizar",
             file=sys.stderr,
         )
     return 1 if (resultado.sin_oferta_fresca or not resultado.ok) else 0

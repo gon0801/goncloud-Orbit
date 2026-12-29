@@ -16,7 +16,12 @@ from psycopg.types.json import Json
 
 from app.db import connect
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
-from app.meli.client import ClienteMeli, MeliCredentials, ReputacionError
+from app.meli.client import (
+    ClienteMeli,
+    EsperaExcesivaError,
+    MeliCredentials,
+    ReputacionError,
+)
 from app.redaction import scrub
 
 SOURCE = "meli_catalogo"
@@ -201,6 +206,8 @@ def _visitas(cliente: ClienteCatalogo, item_id: str) -> int | None:
         respuesta, _ = cliente.get(
             f"/items/{item_id}/visits/time_window", {"last": 1, "unit": "day"}
         )
+    except EsperaExcesivaError:
+        raise
     except _ERRORES_ITEM:
         return None
     total = respuesta.get("total_visits")
@@ -435,6 +442,8 @@ def sincronizar(
     for item_id in ids:
         try:
             planes.append(_fetch_item(cliente, item_id))
+        except EsperaExcesivaError:
+            raise
         except _ERRORES_ITEM:
             resultado.skips[SKIP_ITEM] += 1
             fallos += 1

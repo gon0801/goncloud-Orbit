@@ -47,6 +47,10 @@ class PaseVencidoError(ReputacionError):
     """401: el pase del bridge vencio; seguir leyendo no tiene sentido."""
 
 
+class EsperaExcesivaError(ReputacionError):
+    """MeLi pide esperar mas de lo que esta corrida puede: no se insiste."""
+
+
 def _load_json(path: Path) -> dict:
     if not path.is_file():
         raise ReputacionError(f"no existe el archivo de credenciales: {path.name}")
@@ -106,34 +110,16 @@ def _total_valido(valor: object) -> int | None:
     return valor
 
 
-def _espera_reintento(
-    path: str,
-    status_code: int,
-    retry_after: float | None,
-    *,
-    backoff: float,
-    maximo: float,
-) -> float:
-    """Segundos a dormir antes de reintentar un 429/5xx.
-
-    Una espera anunciada mayor que el maximo levanta en vez de recortarse:
-    reintentar antes de lo pedido solo gasta el cupo.
-    """
-    if retry_after is None:
-        return backoff
-    if retry_after > maximo:
-        raise ReputacionError(
-            f"MeLi GET {path}: {status_code} pide esperar {retry_after:.0f} s,"
-            f" sobre el tope de {maximo:g} s"
-        )
-    return retry_after
-
-
 class ClienteMeli:
     """GET a api.mercadolibre.com. Cualquier otro metodo levanta sin red.
 
     Ante 401 levanta `ReputacionError` ("pase del bridge vencido"):
     el token lo renueva el cron del bridge, Orbit nunca refresca.
+
+    Un cliente es una corrida: si MeLi pide una espera sobre `max_retry_after`
+    o las esperas pasarian de `presupuesto_espera`, levanta
+    `EsperaExcesivaError` y queda cerrado a la red. Con `max_intentos=1` no
+    duerme y nada de esto aplica.
     """
 
     def __init__(
@@ -144,6 +130,7 @@ class ClienteMeli:
         backoff_base: float = 0.5,
         timeout: float = 30.0,
         max_retry_after: float = 60.0,
+        presupuesto_espera: float = 300.0,
     ) -> None:
         register_secret(creds.access_token)
         logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -152,6 +139,9 @@ class ClienteMeli:
         self._max_intentos = max_intentos
         self._backoff_base = backoff_base
         self._max_retry_after = max_retry_after
+        self._presupuesto_espera = presupuesto_espera
+        self._espera_acumulada = 0.0
+        self.espera_agotada = False
         self._client = httpx.Client(base_url=MELI_BASE, transport=transport, timeout=timeout)
         # Ultimo estado HTTP visto y el `Retry-After` que lo acompano (si lo
         # hubo). Los lectores que manejan su propio backoff (MeLi Ads 01)
@@ -163,60 +153,76 @@ class ClienteMeli:
     def close(self) -> None:
         self._client.close()
 
-    def _request(self, metodo: str, path: str, params: dict | None = None) -> dict:
-        if metodo != "GET":
-            raise ReputacionError(f"cliente MeLi solo-GET: metodo {metodo} bloqueado")
+    def _enviar(self, path: str, params: dict | None) -> httpx.Response:
+        """El unico camino a la red: devuelve la respuesta 200 o levanta."""
+        self.ultimo_estado = None
+        self.ultimo_retry_after = None
+        if self.espera_agotada:
+            raise EsperaExcesivaError(
+                f"MeLi GET {path}: sin salir a la red, esta corrida ya agoto su espera"
+            )
         validar_ruta_relativa(path, error_cls=ReputacionError, etiqueta="cliente MeLi path")
         headers = {"Authorization": "Bearer " + self._creds.access_token}
         for intento in range(self._max_intentos):
             self.ultimo_estado = None
             self.ultimo_retry_after = None
+            quedan_intentos = intento + 1 < self._max_intentos
             try:
-                resp = self._client.request(metodo, path, params=params, headers=headers)
+                resp = self._client.request("GET", path, params=params, headers=headers)
             except httpx.HTTPError as exc:
-                if intento + 1 < self._max_intentos:
-                    time.sleep(self._backoff_base * (2**intento))
-                    continue
-                raise ReputacionError(
-                    f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
-                    f" ({type(exc).__name__}: {scrub(str(exc))})"
-                ) from None
-            self.ultimo_estado = resp.status_code
-            if resp.status_code in (429,) or resp.status_code >= 500:
+                if not quedan_intentos:
+                    raise ReputacionError(
+                        f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
+                        f" ({type(exc).__name__}: {scrub(str(exc))})"
+                    ) from None
+            else:
+                self.ultimo_estado = resp.status_code
+                if resp.status_code == 401:
+                    raise PaseVencidoError(
+                        f"MeLi GET {path}: 401 (pase del bridge vencido;"
+                        " Orbit nunca refresca: lo renueva el cron del bridge)"
+                    )
+                if resp.status_code != 429 and resp.status_code < 500:
+                    if resp.status_code != 200:
+                        raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
+                    return resp
                 self.ultimo_retry_after = parse_retry_after_finito(
                     resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
                 )
-            if resp.status_code == 401:
-                raise PaseVencidoError(
-                    f"MeLi GET {path}: 401 (pase del bridge vencido;"
-                    " Orbit nunca refresca: lo renueva el cron del bridge)"
-                )
-            if resp.status_code in (429,) or resp.status_code >= 500:
-                if intento + 1 < self._max_intentos:
-                    time.sleep(
-                        _espera_reintento(
-                            path,
-                            resp.status_code,
-                            self.ultimo_retry_after,
-                            backoff=self._backoff_base * (2**intento),
-                            maximo=self._max_retry_after,
-                        )
+                anunciada = self.ultimo_retry_after or 0.0
+                if self._max_intentos > 1 and anunciada > self._max_retry_after:
+                    self.espera_agotada = True
+                    raise EsperaExcesivaError(
+                        f"MeLi GET {path}: {resp.status_code} pide esperar {anunciada:.0f} s,"
+                        f" sobre el tope de {self._max_retry_after:g} s"
                     )
-                    continue
-                raise ReputacionError(
-                    f"MeLi GET {path}: agotados {self._max_intentos} intentos"
-                    f" (ultimo {resp.status_code})"
+                if not quedan_intentos:
+                    raise ReputacionError(
+                        f"MeLi GET {path}: agotados {self._max_intentos} intentos"
+                        f" (ultimo {resp.status_code})"
+                    )
+            espera = max(self._backoff_base * (2**intento), self.ultimo_retry_after or 0.0)
+            if self._espera_acumulada + espera > self._presupuesto_espera:
+                self.espera_agotada = True
+                raise EsperaExcesivaError(
+                    f"MeLi GET {path}: la corrida pasaria de"
+                    f" {self._presupuesto_espera:g} s de espera"
                 )
-            if resp.status_code != 200:
-                raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
-            try:
-                data = resp.json()
-            except ValueError:
-                raise ReputacionError(f"MeLi GET {path}: respuesta no JSON") from None
-            if not isinstance(data, dict):
-                raise ReputacionError(f"MeLi GET {path}: respuesta no-objeto")
-            return data
+            time.sleep(espera)
+            self._espera_acumulada += espera
         raise ReputacionError(f"MeLi GET {path}: sin respuesta")  # inalcanzable
+
+    def _request(self, metodo: str, path: str, params: dict | None = None) -> dict:
+        if metodo != "GET":
+            raise ReputacionError(f"cliente MeLi solo-GET: metodo {metodo} bloqueado")
+        resp = self._enviar(path, params)
+        try:
+            data = resp.json()
+        except ValueError:
+            raise ReputacionError(f"MeLi GET {path}: respuesta no JSON") from None
+        if not isinstance(data, dict):
+            raise ReputacionError(f"MeLi GET {path}: respuesta no-objeto")
+        return data
 
     def get(self, path: str, params: dict | None = None) -> tuple[dict, dt.datetime]:
         """GET + instante de la respuesta (fetched_at)."""
@@ -233,7 +239,7 @@ class ClienteMeli:
         contrato roto y aborta. Deja `ultimo_estado` y `ultimo_retry_after`
         (parseado con `parse_retry_after_finito`) para que el llamador
         distinga 401/403 de 429/5xx y honre la espera anunciada. Los
-        reintentos propios tambien la honran, hasta `max_retry_after`.
+        reintentos propios tambien la honran, con los topes de la clase.
 
         PROMOCIONES 02 C: el estado se limpia ANTES de validar la ruta, para
         que un llamador que rechaza la ruta no lea el estado de la peticion
@@ -251,58 +257,16 @@ class ClienteMeli:
             etiqueta="cliente MeLi path",
             prohibir_query=True,
         )
-        headers = {"Authorization": "Bearer " + self._creds.access_token}
-        for intento in range(self._max_intentos):
-            self.ultimo_estado = None
-            self.ultimo_retry_after = None
-            try:
-                resp = self._client.request("GET", path, params=params, headers=headers)
-            except httpx.HTTPError as exc:
-                if intento + 1 < self._max_intentos:
-                    time.sleep(self._backoff_base * (2**intento))
-                    continue
-                raise ReputacionError(
-                    f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
-                    f" ({type(exc).__name__}: {scrub(str(exc))})"
-                ) from None
-            self.ultimo_estado = resp.status_code
-            if resp.status_code == 429 or resp.status_code >= 500:
-                self.ultimo_retry_after = parse_retry_after_finito(
-                    resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
-                )
-            if resp.status_code == 401:
-                raise PaseVencidoError(
-                    f"MeLi GET {path}: 401 (pase del bridge vencido;"
-                    " Orbit nunca refresca: lo renueva el cron del bridge)"
-                )
-            if resp.status_code == 429 or resp.status_code >= 500:
-                if intento + 1 < self._max_intentos:
-                    time.sleep(
-                        _espera_reintento(
-                            path,
-                            resp.status_code,
-                            self.ultimo_retry_after,
-                            backoff=self._backoff_base * (2**intento),
-                            maximo=self._max_retry_after,
-                        )
-                    )
-                    continue
-                raise ReputacionError(
-                    f"MeLi GET {path}: agotados {self._max_intentos} intentos"
-                    f" (ultimo {resp.status_code})"
-                )
-            if resp.status_code != 200:
-                raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
-            try:
-                data = resp.json()
-            except ValueError:
-                raise ReputacionError(f"MeLi GET {path}: respuesta no JSON") from None
-            if not isinstance(data, list):
-                raise ReputacionError(f"MeLi GET {path}: se esperaba una lista")
-            if any(not isinstance(elemento, dict) for elemento in data):
-                raise ReputacionError(f"MeLi GET {path}: elemento de la lista no-objeto")
-            return data, dt.datetime.now(dt.UTC)
-        raise ReputacionError(f"MeLi GET {path}: sin respuesta")  # inalcanzable
+        resp = self._enviar(path, params)
+        try:
+            data = resp.json()
+        except ValueError:
+            raise ReputacionError(f"MeLi GET {path}: respuesta no JSON") from None
+        if not isinstance(data, list):
+            raise ReputacionError(f"MeLi GET {path}: se esperaba una lista")
+        if any(not isinstance(elemento, dict) for elemento in data):
+            raise ReputacionError(f"MeLi GET {path}: elemento de la lista no-objeto")
+        return data, dt.datetime.now(dt.UTC)
 
     def items_seller(self, seller_id: int, max_paginas: int = 50) -> tuple[list[str], bool]:
         """IDs unicos de items via scan paginado. Devuelve (ids, truncado)."""

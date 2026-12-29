@@ -31,6 +31,9 @@ from app.meli.client import (
     ClienteMeli as ClienteMeli,
 )
 from app.meli.client import (
+    EsperaExcesivaError,
+)
+from app.meli.client import (
     MeliCredentials as MeliCredentials,
 )
 from app.meli.client import (
@@ -205,6 +208,8 @@ def fetch_meli(
         try:
             item, _ = cliente.get(f"/items/{item_id}")
             opiniones, fetched, incompleta = _reviews_completas(cliente, item_id)
+        except EsperaExcesivaError:
+            raise
         except ReputacionError:
             fallos += 1
             skips["meli: item fallo (se reintenta manana)"] += 1
@@ -301,7 +306,9 @@ def fetch_seller(cliente: ClienteMeli) -> tuple[PlanSeller, Counter]:
     if disputas is None:
         skips["meli: claims sin lista (conteo vacío, no cero)"] += 1
     if truncadas:
-        skips["meli: claims incompletos (total parcial)"] += 1
+        # Lo leido no es el total: guardarlo inventaria disputas nuevas despues.
+        disputas = None
+        skips["meli: claims incompletos (conteo vacío)"] += 1
     return plan_seller(rep, disputas, fetched), skips
 
 

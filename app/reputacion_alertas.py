@@ -40,6 +40,7 @@ UMBRAL_CAIDA_RATING = 0.3
 DELTA_RECLAMOS = 2
 VENTANA_RECLAMOS_DIAS = 7
 VENTANA_NIVEL_DIAS = 7  # salud_cuenta compara contra el mejor nivel de la semana
+DIAS_RESENA_URGENTE = 14  # una 1 estrella mas vieja ya no sale por Telegram
 
 # peor -> mejor (mapa explicito del acta; lo no mapeado = info visible).
 MAPA_LEVEL = {
@@ -76,16 +77,23 @@ def evalua_rating_bajo(platform: str, external_id: str, rating: float | None) ->
 
 
 def evalua_resena_1(
-    item_id: str, review_id: str, rate: int | None, publicada: bool
+    item_id: str,
+    review_id: str,
+    rate: int | None,
+    publicada: bool,
+    *,
+    dias_publicada: int | None = None,
 ) -> AlertaNueva | None:
     """Review MeLi de 1 estrella publicada. Solo califica; lo de
     "nueva desde la ultima evaluacion" lo decide la capa DB (dedupe
-    por mensaje canonico, que incluye el review id)."""
+    por mensaje canonico, que incluye el review id). Publicada hace mas de
+    `DIAS_RESENA_URGENTE` queda en `aviso`; sin fecha sigue `critica`."""
     if rate != 1 or not publicada:
         return None
+    vieja = dias_publicada is not None and dias_publicada > DIAS_RESENA_URGENTE
     return AlertaNueva(
         tipo="resena_1",
-        severidad="critica",
+        severidad="aviso" if vieja else "critica",
         platform="meli",
         external_id=item_id,
         mensaje=f"1 estrella nueva: review {review_id} en {item_id}",
@@ -196,9 +204,9 @@ def _lee_reviews_1(conn) -> list:
     (alerta critica fantasma que nunca se auto-resuelve).
     """
     return conn.execute(
-        "SELECT external_id, review_external_id FROM ("
+        "SELECT external_id, review_external_id, published_at FROM ("
         " SELECT DISTINCT ON (platform, review_external_id)"
-        " platform, external_id, review_external_id, rating, publicada"
+        " platform, external_id, review_external_id, rating, publicada, published_at"
         " FROM review_event WHERE platform = 'meli'"
         " ORDER BY platform, review_external_id, observed_at DESC"
         ") s WHERE rating = 1 AND publicada"
@@ -310,8 +318,11 @@ def evalua_y_persiste(conn, hoy=None, dry_run: bool = False) -> dict:
                 califican.append(alerta)
 
         ya_alertadas = _lee_mensajes_resena_1(conn)
-        for item_id, review_id in _lee_reviews_1(conn):
-            alerta = evalua_resena_1(item_id, review_id, 1, True)
+        for item_id, review_id, publicada_el in _lee_reviews_1(conn):
+            dias = None
+            if publicada_el is not None:
+                dias = (hoy - publicada_el.astimezone(dt.UTC).date()).days
+            alerta = evalua_resena_1(item_id, review_id, 1, True, dias_publicada=dias)
             if alerta is not None and alerta.mensaje not in ya_alertadas:
                 califican.append(alerta)
                 ya_alertadas.add(alerta.mensaje)  # 1 corrida, 1 alerta

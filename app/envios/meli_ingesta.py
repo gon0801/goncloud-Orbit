@@ -42,7 +42,13 @@ from app.ingest_run import (
     sellar_fallo_seguro,
     sellar_run,
 )
-from app.meli.client import ClienteMeli, MeliCredentials, PaseVencidoError, ReputacionError
+from app.meli.client import (
+    ClienteMeli,
+    EsperaExcesivaError,
+    MeliCredentials,
+    PaseVencidoError,
+    ReputacionError,
+)
 from app.redaction import install_scrub_filter, redact_dsn, scrub
 
 logger = logging.getLogger(__name__)
@@ -153,16 +159,21 @@ def _leer_envios(
     viejos: Set[str],
 ) -> list[EnvioObservado]:
     """Un envio que falla se cuenta y no tumba a los demas; un 401 aborta todo.
+    La espera agotada corta el ciclo: lo que falta cuenta como `envio_no_leido`.
 
     Los fallos de `viejos` se cuentan aparte (`envio_viejo_*`): quedan en el
     sello sin bajar `ok`.
     """
     leidos: list[EnvioObservado] = []
-    for ref in refs:
+    for posicion, ref in enumerate(refs):
         try:
             crudo, _ = cliente.get(f"/shipments/{ref}")
         except PaseVencidoError:
             raise
+        except EsperaExcesivaError as exc:
+            saltos["envio_no_leido"] += len(refs) - posicion
+            logger.warning("envios_meli: lectura cortada en el envio %s: %s", ref, exc)
+            break
         except ReputacionError as exc:
             clave = "envio_viejo_no_leido" if ref in viejos else "envio_no_leido"
             saltos[clave] += 1
