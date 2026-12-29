@@ -6,8 +6,8 @@ muestra de cada abierta vigente. El resultado viaja en la fila append-only de
 `meli_ads_evaluacion` y jamas toca `snapshot_antes` ni `valores_sugeridos`.
 
 Regla 3: un dato de una fuente no disponible, o que falta para esa entidad,
-queda `None` en el contexto, marca `datos_completos=False` y se escribe
-«sin dato actual»; nunca se recicla el numero de la apertura.
+queda `None` en el contexto y se escribe «sin dato actual»; nunca se recicla
+el numero de la apertura.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.meli_ads import acos as acos_campana
 from app.meli_ads import campanas, politica, pruebas
 from app.meli_ads.politica import (
     Anuncio,
@@ -97,8 +98,7 @@ def _arma(
     resumen: str,
     dinero: Decimal | None,
     contexto: Mapping[str, Any],
-    requeridos: Sequence[Any],
-    acos_objetivo: Decimal | None = None,
+    pedido: acos_campana.AccionAcos | None = None,
 ) -> RefrescoAbierta:
     return RefrescoAbierta(
         propuesta_id=propuesta.id,
@@ -107,8 +107,8 @@ def _arma(
         resumen=resumen,
         dinero_en_juego=None if dinero is None else politica._q(dinero),
         contexto=contexto,
-        datos_completos=all(valor is not None for valor in requeridos),
-        acos_objetivo_pct=acos_objetivo,
+        acos_objetivo_pct=None if pedido is None else pedido.objetivo,
+        accion=None if pedido is None else pedido.accion,
     )
 
 
@@ -155,7 +155,6 @@ def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> Refresc
             "ventas_30d": _str(ventas),
             "budget": _str(budget),
         },
-        requeridos=(cost, ventas, margen, budget, topados),
     )
 
 
@@ -186,7 +185,6 @@ def _pausar_fuga(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbier
             "ventas_60d": _str(politica._suma(dias_60, "total_amount")),
             "dias_observados": len(observados),
         },
-        requeridos=(cost, ventas, clics, api),
     )
 
 
@@ -221,7 +219,6 @@ def _ajustar_acos_anuncio(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
                 None if anuncio is None else _str(anuncio.total_amount_30d_api)
             ),
         },
-        requeridos=(cost, ventas, margen),
     )
 
 
@@ -232,23 +229,24 @@ def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
     ventas = politica._suma(observados, "total_amount")
     acos = politica._acos(cost, ventas)
     margen, cobertura = _margen_campana(entrada, propuesta.entidad_id, ventas)
-    objetivo = None
-    requeridos: tuple[Any, ...] = (cost, ventas)
-    if cost is not None and ventas == 0:
-        accion = "Revisa si conviene pausar esta campaña en Mercado Libre Ads"
-        resumen = (
-            f"La campaña gastó {_pesos(cost)} en 30 días sin una sola venta atribuida:"
-            " revisa si conviene pausarla."
-        )
-    else:
-        accion = "Ajusta el ACoS objetivo de esta campaña en Mercado Libre Ads"
-        resumen = (
-            f"Gasto en 30 días: {_pesos(cost)}. ACoS: {_pct(acos)}."
-            f" Margen ponderado: {_pct(margen)}."
-        )
-        requeridos = (cost, ventas, margen)
-        if margen is not None:
-            objetivo = politica._q(margen * politica.PASO_ACOS_TARGET, "0.01")
+    pedido = None
+    if cost is not None and ventas is not None:
+        configurado = None if campana is None else campana.acos_target
+        pedido = acos_campana.accion_acos(ventas=ventas, margen=margen, configurado=configurado)
+    accion = acos_campana.PEDIR_OBJETIVO
+    resumen = (
+        f"Gasto en 30 días: {_pesos(cost)}. ACoS: {_pct(acos)}. Margen ponderado: {_pct(margen)}."
+    )
+    if pedido is not None and pedido.accion == "pausar":
+        accion = acos_campana.PEDIR_PAUSA
+        if ventas <= 0:
+            resumen = (
+                f"La campaña gastó {_pesos(cost)} en 30 días sin una sola venta atribuida:"
+                " revisa si conviene pausarla."
+            )
+        else:
+            motivo = acos_campana.motivo_de_pausa(margen)
+            resumen += f" Revisa si conviene pausarla: {motivo}."
     nombre = _nombre(entrada, propuesta.entidad_id) or propuesta.entidad_id
     return _arma(
         propuesta,
@@ -264,8 +262,7 @@ def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
             "cobertura_ventas": _str(cobertura),
             "dias_observados": len(observados),
         },
-        requeridos=requeridos,
-        acos_objetivo=objetivo,
+        pedido=pedido,
     )
 
 
@@ -297,7 +294,6 @@ def _incluir(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     accion = "Activa esta publicación en Mercado Libre Ads"
     if actual is not None and campana is not None:
         accion = f"Muévela a la campaña {campana} y actívala en Mercado Libre Ads"
-    requeridos = (stock, margen, ordenes) + (() if campaign_id is None else (campana,))
     return _arma(
         propuesta,
         titulo=f"Activar publicación: {_titulo_anuncio(anuncio, item_id)}",
@@ -317,7 +313,6 @@ def _incluir(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
             "grupo": grupo,
             "campana_actual": actual,
         },
-        requeridos=requeridos,
     )
 
 
@@ -348,7 +343,6 @@ def _mover(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
             "margen_pct": _str(margen),
             "permalink": None if anuncio is None else anuncio.permalink,
         },
-        requeridos=(actual, destino, margen),
     )
 
 
@@ -386,7 +380,6 @@ def _iniciar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAb
             "grupo": propuesta.valores_sugeridos.get("grupo"),
             "permalink": None if anuncio is None else anuncio.permalink,
         },
-        requeridos=(stock, margen, ordenes, gasto, campana),
     )
 
 
@@ -420,7 +413,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
             "campana_id": campaign_id,
             "permalink": None if anuncio is None else anuncio.permalink,
         },
-        requeridos=(clics, cost, ordenes),
     )
 
 

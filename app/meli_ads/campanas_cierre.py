@@ -4,7 +4,7 @@ MELI CAMPANAS 01, bloque B. Una propuesta de campana se cierra cuando la
 persona ya hizo en el panel lo que pedia: `incluir_publicacion` y
 `mover_campana` solo quedan `aplicada_observada` si la publicacion corre en la
 campana pedida (`iniciar_prueba` en cualquier campana, porque ahi empieza la
-prueba); `terminar_prueba` cuando la publicacion aparece `paused`.
+prueba); `terminar_prueba` cuando la publicacion aparece retirada.
 
 Si la publicacion se activo en OTRA campana, la inclusion abierta pasa a
 `obsoleta` con motivo `activada_en_otra_campana` y el mismo ciclo abre un
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from app.meli_ads import campanas, pruebas
+from app.meli_ads import acos, campanas, pruebas
 
 if TYPE_CHECKING:
     from app.meli_ads.politica import Entrada, PropuestaAbierta
@@ -142,7 +142,7 @@ def _cierre_iniciar(
 
 
 def _cierre_terminar(entrada: Entrada, anuncio) -> Observacion | None:
-    if anuncio.ad_status == "paused":
+    if anuncio.ad_status in ESTADOS_RETIRADOS:
         return Observacion(CIERRE_APLICADA, "anuncio_pausado")
     evaluacion = pruebas.evalua_terminar(entrada, anuncio)
     if evaluacion.propone is False:
@@ -189,25 +189,18 @@ def _aplicada_ajuste_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> t
     campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
     if campana is None:
         return _SIN_EFECTO
-    mostrado = entrada.ultimo_acos_mostrado
-    if propuesta.valores_sugeridos.get("pausar") is True:
+    if propuesta.id in entrada.ultimo_mostrado:
+        mostrado = entrada.ultimo_mostrado[propuesta.id]
+    else:
+        antes = propuesta.snapshot_antes.get("acos_target")
+        mostrado = acos.mostrado_en_apertura(propuesta.valores_sugeridos, antes)
+    if mostrado is None:
+        return _SIN_EFECTO
+    if mostrado.accion == "pausar":
         if campana.status in ESTADOS_RETIRADOS:
             return True, "campana_pausada", {"status": campana.status}
-        # Volvio a vender y la tarjeta mostro un objetivo: tambien vale configurarlo.
-        objetivo = mostrado.get(propuesta.id)
-    elif propuesta.id in mostrado:
-        objetivo = mostrado[propuesta.id]
-    else:
-        objetivo = propuesta.valores_sugeridos.get("acos_target")
-    if campana.acos_target is None:
-        return _SIN_EFECTO
-    detalle = {"acos_target": str(campana.acos_target)}
-    antes = propuesta.snapshot_antes.get("acos_target")
-    if antes is not None:
-        if campana.acos_target <= Decimal(str(antes)) - Decimal(1):
-            return True, "acos_target_reducido", detalle
-    elif objetivo is not None and campana.acos_target <= Decimal(str(objetivo)):
-        return True, "acos_target_configurado", detalle
+    elif campana.acos_target is not None and campana.acos_target <= mostrado.objetivo:
+        return True, "acos_target_configurado", {"acos_target": str(campana.acos_target)}
     return _SIN_EFECTO
 
 

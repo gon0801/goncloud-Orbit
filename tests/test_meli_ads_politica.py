@@ -8,6 +8,7 @@ matriz de fallos (margen por publicacion y campana).
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -355,12 +356,15 @@ def test_cierres_observan_el_efecto_y_no_caducan_por_dato_ausente():
     ausente = _entrada(abiertas=(abierta("pausar_fuga_30d", "MLM1", nivel="item"),))
     assert detectar_cierres(ausente)[0].cierre_motivo == "anuncio_ausente"
 
-    # acos_target reducido >= 1 pp.
-    acos = _entrada(
-        campanas=(_campana(acos_target="18"),),
-        abiertas=(abierta("ajustar_acos_margen", "C1", snapshot={"acos_target": "20"}),),
+    # MELI FIXES 02: cierra al llegar a lo mostrado; bajar un punto no basta.
+    ajuste = replace(
+        abierta("ajustar_acos_margen", "C1", snapshot={"acos_target": "20"}),
+        valores_sugeridos={"acos_target": "17.00"},
     )
-    assert detectar_cierres(acos)[0].cierre_motivo == "acos_target_reducido"
+    acos = _entrada(campanas=(_campana(acos_target="17"),), abiertas=(ajuste,))
+    assert detectar_cierres(acos)[0].cierre_motivo == "acos_target_configurado"
+    a_medias = _entrada(campanas=(_campana(acos_target="18"),), abiertas=(ajuste,))
+    assert [c.cierre_motivo for c in detectar_cierres(a_medias)] != ["acos_target_configurado"]
 
     # Anuncio activado: incluir aplicada.
     activado = _entrada(
