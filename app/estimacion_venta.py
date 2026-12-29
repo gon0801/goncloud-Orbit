@@ -50,6 +50,7 @@ MOTIVOS_ESTIMACION: tuple[str, ...] = (
     "fee_incompatible",
     "fee_invalido",
     "fee_item_error",
+    "fee_no_disponible",
     "fee_universo_no_soportado",
     "fx_ausente",
     "fx_desactualizado",
@@ -598,7 +599,10 @@ def _normalizar_fee(
     componentes: list[ComponenteEconomico],
 ) -> Decimal | None:
     if entrada.fee_total is None or entrada.fee_estado != "success":
-        motivos.append("fee_ausente")
+        # Con `fee_no_disponible` no se suma `fee_ausente`: el escenario
+        # dejaria de ser "sin noticia" y borraria el margen anterior.
+        if "fee_no_disponible" not in motivos:
+            motivos.append("fee_ausente")
         return None
     for det in entrada.fee_detalles:
         if _tiene_tax_amount(det):

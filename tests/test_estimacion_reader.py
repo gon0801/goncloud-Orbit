@@ -1,8 +1,8 @@
 """Vigencia compartida de 48 h de `app.estimacion_reader` (MELI FIXES 01, falla 1).
 
 La entrada real es `leer_cuentas_para_promos` contra PostgreSQL: una
-`oferta_desactualizada` pura de Mercado Libre no tapa la cuenta fresca, un
-negativo real posterior si la invalida y Amazon no cambia.
+fila que solo dice que no se pudo refrescar un insumo no tapa la cuenta fresca
+en ninguna plataforma y un negativo real posterior si la invalida.
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ def test_negativo_real_posterior_invalida_aunque_luego_llegue_la_de_edad():
         ("incompleta", ("oferta_ausente",)),
         ("incompleta", ("costo_ausente",)),
         ("identidad_ambigua", ("identidad_ambigua",)),
-        ("desactualizada", ("oferta_desactualizada", "costo_desactualizado")),
+        ("desactualizada", ("oferta_desactualizada", "costo_ausente")),
         ("desactualizada", ()),
     ]
     with db_desde_template("orbit_vig_negativo", autocommit=True) as (conn, _):
@@ -141,7 +141,7 @@ def test_cuenta_de_mas_de_48h_sale_vencida_y_solo_edad_sigue_desactualizada():
 
 
 @_skip_db
-def test_amazon_no_excluye_la_oferta_desactualizada():
+def test_amazon_conserva_la_cuenta_ante_una_oferta_desactualizada():
     with db_desde_template("orbit_vig_amazon", autocommit=True) as (conn, _):
         for indice, platform in enumerate(("amazon_mx", "amazon_us")):
             lid = cuenta(
@@ -154,4 +154,6 @@ def test_amazon_no_excluye_la_oferta_desactualizada():
             )
             _fila(conn, lid, estado="desactualizada", motivos=EDAD_PURA, observed_at=_hace(1))
 
-            assert _leer(conn, lid) == SinCuenta(estado="desactualizada", observada_en=_hace(1))
+            leida = _leer(conn, lid)
+            assert isinstance(leida, CuentaBase)
+            assert leida.observada_en == _hace(8)

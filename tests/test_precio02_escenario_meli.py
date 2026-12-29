@@ -643,7 +643,7 @@ def test_fee_error_colapsa_a_vocabulario_cerrado():
                 valoracion_date=VALORACION,
                 observed_at=NOW,
             )
-            assert "fee_incompatible" in esc.motivos
+            assert esc.motivos == ("fee_no_disponible",)
             assert all(m in MOTIVOS_ESTIMACION for m in esc.motivos)
 
 

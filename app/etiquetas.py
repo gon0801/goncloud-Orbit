@@ -830,6 +830,7 @@ MOTIVO_ESTIMACION: dict[str, str] = {
     "fee_incompatible": "La cotización de comisiones no concilia",
     "fee_invalido": "La cotización de comisiones no es válida",
     "fee_item_error": "Amazon devolvió un error al cotizar la comisión",
+    "fee_no_disponible": "Comisión no disponible",
     "fee_universo_no_soportado": "Amazon no cotiza comisiones para este canal",
     "fx_ausente": "Falta el tipo de cambio",
     "fx_desactualizado": "El tipo de cambio no es del día",
@@ -875,7 +876,6 @@ COMPONENTE_ESTIMACION: dict[str, str] = {
     "retencion_iva_conciliacion": "Retención de IVA",
 }
 
-# Que le paso a cada anuncio al retirarlo o regresarlo (retiro_anuncios).
 RESULTADO_RETIRO: dict[str, str] = {
     "retirado": "retirado",
     "adoptado": "ya estaba pausado: queda adoptado",
@@ -906,7 +906,6 @@ ORIGEN_OBJETIVO: dict[str, str] = {
     "margen_minimo_grupo": "Margen más bajo del grupo",
 }
 
-# Vista previa de goals de precio (precio.siembra).
 ACCION_SIEMBRA: dict[str, str] = {
     "sembrar": "Poner meta",
     "reemplazar": "Cambiar meta",
@@ -927,6 +926,8 @@ MOTIVO_SIEMBRA: dict[str, str] = {
     "sin_escenario": "sin escenario de margen",
     "oferta_ausente": "falta la oferta de publicación",
     "fee_no_utilizable": "la comisión no se puede usar",
+    "margen_vencido": "el margen calculado tiene más de 48 horas",
+    "margen_invalidado": "el último cálculo ya no da margen",
 }
 
 MOTIVO_PRODUCTO: dict[str, str] = {
