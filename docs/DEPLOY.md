@@ -893,7 +893,7 @@ del motor, con su cabecera `-- sonda-aplicada:` en verde.
 `tools/despliegue/crontab-orbit.txt` trae el job `meli-ads:detalle`:
 
 ```
-35 13 * * * cron-avisa --nombre "Propuestas de Mercado Libre Ads" --cada 24 -- \
+35 13,17,21 * * * cron-avisa --nombre "Propuestas de Mercado Libre Ads" --cada 24 -- \
   /bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock \
   docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle && \
   docker exec orbit-app-1 python -m app.cli meli-ads-evaluar'
@@ -904,6 +904,12 @@ Las **13:35 UTC** caen después de costos/ledger (08:15), el catálogo de MeLi
 tres fuentes frescas. El `flock` comparte candado entre la ingesta y el ciclo, y
 `cron-avisa` solo reporta fallos técnicos del cron (cero avisos por propuestas).
 El bloque converge con el paso 5b del motor, igual que el resto del crontab.
+
+Las corridas de las 17:35 y 21:35 repiten la lectura el mismo día. Mercado Libre
+a veces entrega totales por anuncio que no cuadran con los de la campaña y horas
+después sí cuadran. Un día viejo que no cuadra conserva lo guardado y queda en
+`skip_reason`; si no cuadra el día de corte, la corrida falla y la siguiente
+reintenta.
 
 ### Encendido controlado (`shadow` → `live`)
 

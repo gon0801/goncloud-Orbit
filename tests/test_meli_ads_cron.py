@@ -13,6 +13,7 @@ def test_una_sola_linea_con_dos_reintentos_el_mismo_dia():
     ]
     assert len(lineas) == 1
     assert lineas[0].startswith("35 13,17,21 * * * /usr/local/bin/cron-avisa")
-    assert "meli-ads-detalle && docker exec orbit-app-1 python -m app.cli meli-ads-evaluar" in (
-        lineas[0]
+    assert (
+        "meli-ads-detalle && docker exec orbit-app-1 python -m app.cli meli-ads-evaluar"
+        in lineas[0]
     )
