@@ -1789,7 +1789,7 @@ def test_inclusion_guarda_campana_actual_solo_con_campana_real():
     )
     propuesta = _propuestas(entrada)["incluir_publicacion:MLM1"]
     assert propuesta.contexto["campana_actual"] == "C_MEDIO"
-    assert "Muevela a la campana C_ALTO" in propuesta.accion_humana
+    assert "Muévela a la campaña C_ALTO" in propuesta.accion_humana
 
     # El anuncio idle real trae `campaign_id = '301621274'`, que no es campana.
     fantasma = _entrada_pura(

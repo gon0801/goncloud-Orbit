@@ -84,11 +84,6 @@ CIERRE_DESCARTE = "descartada"
 CIERRE_APLICADA = "aplicada_observada"
 CIERRE_OBSOLETA = "obsoleta"
 
-# Estados de la foto vigente que significan "ya no corre": el diseno cierra la
-# fuga de un anuncio retirado como `aplicada_observada` con
-# None/idle/paused/deleted (el None es el `ad_status` ausente de la foto).
-ESTADOS_RETIRADOS = ("paused", "hold", "idle", "deleted")
-
 # Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
 # desfase con el API). Una propuesta abierta NO caduca por estos: se espera a
 # que la fuente vuelva a permitir la reevaluacion (regla 3). MELI CAMPANAS 02
@@ -208,6 +203,23 @@ class Entrada:
     # MELI CAMPANAS 02 (detalle 7): `False` si la lectura del historial o de
     # los dias de prueba fallo; las reglas de prueba y la fuga se abstienen.
     historial_disponible: bool = True
+    # `acos_objetivo_pct` que mostro la evaluacion anterior del MISMO modo, por
+    # id de propuesta; `None` = la refresco sin dato.
+    ultimo_acos_mostrado: Mapping[int, Decimal | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RefrescoAbierta:
+    """Lo que la tarjeta de una abierta muestra hoy (la apertura no se toca)."""
+
+    propuesta_id: int
+    titulo: str
+    accion_humana: str
+    resumen: str
+    dinero_en_juego: Decimal | None
+    contexto: Mapping[str, Any]
+    datos_completos: bool
+    acos_objetivo_pct: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -243,6 +255,7 @@ class Evaluacion:
     fecha_corte: dt.date
     modo: str
     politica: str = POLITICA
+    refrescos: tuple[RefrescoAbierta, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +426,7 @@ def _subir_presupuesto(
             titulo=f"Subir presupuesto de {campana.nombre or campana.campaign_id}",
             accion_humana="Sube el presupuesto diario en Mercado Libre Ads",
             resumen=(
-                f"La campana topa su presupuesto y su ACoS ({acos} %) queda bajo el"
+                f"La campaña topa su presupuesto y su ACoS ({acos} %) queda bajo el"
                 f" margen ponderado por ventas ({margen} %)."
             ),
             dinero_en_juego=nuevo,
@@ -482,7 +495,7 @@ def _pausar_fuga(
             titulo=f"Pausar anuncio sin ventas: {anuncio.titulo or anuncio.item_id}",
             accion_humana="Pausa este anuncio en Mercado Libre Ads",
             resumen=(
-                f"Gasto de ${cost} MXN y {int(clics)} clics en 30 dias con $0 ventas"
+                f"Gasto de ${cost} MXN y {int(clics)} clics en 30 días con $0 ventas"
                 " confirmado contra el API."
             ),
             dinero_en_juego=cost,
@@ -547,7 +560,7 @@ def _ajustar_acos_anuncio(
             accion_humana="Baja la puja o pausa este anuncio en Mercado Libre Ads",
             resumen=(
                 f"ACoS de {acos} % contra un margen de {margen} %: el exceso de gasto"
-                f" es de ${_q(exceso)} MXN en 30 dias."
+                f" es de ${_q(exceso)} MXN en 30 días."
             ),
             dinero_en_juego=_q(exceso),
             snapshot_antes={
@@ -589,9 +602,9 @@ def _ajustar_acos_campana(
                 nivel="campaign",
                 entidad_id=campana.campaign_id,
                 titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-                accion_humana="Revisa si conviene pausar esta campana en Mercado Libre Ads",
+                accion_humana="Revisa si conviene pausar esta campaña en Mercado Libre Ads",
                 resumen=(
-                    f"La campana gasto ${cost} MXN en 30 dias sin una sola venta"
+                    f"La campaña gastó ${cost} MXN en 30 días sin una sola venta"
                     " atribuida: revisa si conviene pausarla."
                 ),
                 dinero_en_juego=_q(cost),
@@ -631,9 +644,9 @@ def _ajustar_acos_campana(
             nivel="campaign",
             entidad_id=campana.campaign_id,
             titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-            accion_humana="Ajusta el ACoS objetivo de esta campana en Mercado Libre Ads",
+            accion_humana="Ajusta el ACoS objetivo de esta campaña en Mercado Libre Ads",
             resumen=(
-                f"La campana gasta ${cost} MXN con ACoS de {acos} % sobre un margen"
+                f"La campaña gasta ${cost} MXN con ACoS de {acos} % sobre un margen"
                 f" ponderado de {margen} %."
             ),
             dinero_en_juego=_q(cost),
@@ -758,46 +771,6 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     return None
 
 
-def _aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, dict]:
-    """Observa el EFECTO de la propuesta en la foto vigente de MeLi."""
-    if propuesta.tipo == "subir_presupuesto":
-        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-        antes = propuesta.snapshot_antes.get("budget")
-        if campana is None or campana.budget is None or antes is None:
-            return False, "", {}
-        if campana.budget >= Decimal(str(antes)) * Decimal("1.10"):
-            return True, "presupuesto_subido", {"budget": str(campana.budget), "antes": str(antes)}
-        return False, "", {}
-    if propuesta.tipo == "pausar_fuga_30d":
-        anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-        if anuncio is None:
-            return True, "anuncio_ausente", {}
-        if anuncio.ad_status in ESTADOS_RETIRADOS or anuncio.ad_status is None:
-            return True, "anuncio_retirado", {"ad_status": anuncio.ad_status}
-        return False, "", {}
-    if propuesta.tipo == "ajustar_acos_margen":
-        if propuesta.nivel == "item":
-            anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-            if anuncio is None:
-                return True, "anuncio_ausente", {}
-            if anuncio.ad_status in ESTADOS_RETIRADOS or anuncio.ad_status is None:
-                return True, "anuncio_retirado", {"ad_status": anuncio.ad_status}
-            return False, "", {}
-        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-        antes = propuesta.snapshot_antes.get("acos_target")
-        if campana is None or campana.acos_target is None or antes is None:
-            return False, "", {}
-        if campana.acos_target <= Decimal(str(antes)) - Decimal(1):
-            return True, "acos_target_reducido", {"acos_target": str(campana.acos_target)}
-        return False, "", {}
-    if propuesta.tipo == "incluir_publicacion":
-        anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-        if anuncio is not None and anuncio.ad_status == "active":
-            return True, "anuncio_activado", {}
-        return False, "", {}
-    return False, "", {}
-
-
 def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
     """Cierra lo aplicado y lo que dejo de cumplirse; jamas por dato ausente."""
     cierres: list[Cierre] = []
@@ -823,7 +796,7 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
                     )
                 )
             continue
-        aplicada, motivo_aplicada, detalle = _aplicada(entrada, propuesta)
+        aplicada, motivo_aplicada, detalle = campanas_cierre.aplicada(entrada, propuesta)
         if aplicada:
             cierres.append(
                 Cierre(
@@ -915,10 +888,20 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         )
         for cierre in cierres_previos
     )
-    efectiva = replace(entrada, cierres_recientes=entrada.cierres_recientes + cierres_del_ciclo)
+    # Una prueba que se inicia o termina en este ciclo ya protege en este ciclo.
+    pruebas_del_ciclo = tuple(
+        campanas.PruebaHistorial(c.tipo, c.entidad_id, c.estado, entrada.fecha_corte)
+        for c in cierres_previos
+        if c.tipo in ("iniciar_prueba", "terminar_prueba")
+    )
+    efectiva = replace(
+        entrada,
+        cierres_recientes=entrada.cierres_recientes + cierres_del_ciclo,
+        historial_pruebas=entrada.historial_pruebas + pruebas_del_ciclo,
+    )
     cierres = detectar_cierres(efectiva) if cierres_del_ciclo else cierres_previos
-    obsoletas = {cierre.propuesta_id for cierre in cierres if cierre.estado == CIERRE_OBSOLETA}
-    vigentes = [propuesta for propuesta in efectiva.abiertas if propuesta.id not in obsoletas]
+    cerradas = {cierre.propuesta_id for cierre in cierres}
+    vigentes = [propuesta for propuesta in efectiva.abiertas if propuesta.id not in cerradas]
     propuestas: list[PropuestaNueva] = []
     motivos: dict[str, str] = {}
     abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in vigentes}
@@ -972,7 +955,10 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
                 motivo or "sin_propuesta"
             )
 
+    from app.meli_ads import refresco
+
     return Evaluacion(
+        refrescos=refresco.refrescar_abiertas(efectiva, vigentes),
         propuestas=tuple(propuestas),
         cierres=cierres,
         bloqueos=_ganadoras_detenidas(efectiva),
@@ -1007,4 +993,6 @@ def entrada_como_json(entrada: Entrada) -> dict[str, Any]:
 
 
 def evaluacion_como_json(evaluacion: Evaluacion) -> dict[str, Any]:
-    return _plano(evaluacion)
+    salida = _plano(evaluacion)
+    salida["refrescos"] = {str(r["propuesta_id"]): r for r in salida["refrescos"]}
+    return salida

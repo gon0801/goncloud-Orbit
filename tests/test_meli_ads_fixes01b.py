@@ -254,7 +254,7 @@ def test_refresco_de_ajuste_de_campana_recalcula_el_objetivo_y_la_pausa_sin_vent
         entidad_id="C_ALTO",
         modo="shadow",
         abierta_el=AHORA,
-        valores_sugeridos={"acos_target": "38.25"},
+        valores_sugeridos={"acos_target": "12.00"},
     )
     entrada = _entrada_pura(
         campanas=(_campana_pura("C_ALTO", dias=_dias(cost="100", ventas="200")),),
@@ -413,6 +413,12 @@ def test_configurar_el_acos_mostrado_cierra_aunque_el_margen_de_hoy_baje():
 
         _configura_campana(conn, 1, acos_target="17")
         _margen_nuevo(conn, "MLM1", "19.9400", horas=8)
+        # Una evaluacion posterior de OTRO modo no cuenta como lo mostrado.
+        conn.execute(
+            "INSERT INTO meli_ads_evaluacion (fecha_corte, decided_at, modo, politica, entrada,"
+            " resultado) VALUES (%s, %s, 'shadow', 'meli_ads_v1', '{}', %s)",
+            (AYER, AHORA, Json({"refrescos": {str(propuesta): {"acos_objetivo_pct": "5.00"}}})),
+        )
         ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
 
         assert _ajuste(conn)[1:] == ("aplicada_observada", "acos_target_configurado")

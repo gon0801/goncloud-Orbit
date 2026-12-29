@@ -159,6 +159,13 @@ SELECT tipo, entidad_id, estado,
  ORDER BY entidad_id, cerrada_el, id
 """
 _SQL_SETTINGS = "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+_SQL_REFRESCOS_PREVIOS = """
+SELECT resultado -> 'refrescos'
+  FROM meli_ads_evaluacion
+ WHERE modo = %s
+ ORDER BY id DESC
+ LIMIT 1
+"""
 
 
 def _ingesta_cubre(conn: psycopg.Connection, fecha_corte: dt.date) -> bool:
@@ -286,6 +293,20 @@ def _lee_dias_prueba(
             )
         )
     return {item_id: tuple(dias) for item_id, dias in salida.items()}
+
+
+def _lee_ultimo_acos_mostrado(conn: psycopg.Connection, modo: str) -> dict[int, Decimal | None]:
+    """Objetivo que mostro la evaluacion anterior de este modo, por propuesta."""
+    fila = conn.execute(_SQL_REFRESCOS_PREVIOS, (modo,)).fetchone()
+    refrescos = (fila[0] if fila is not None else None) or {}
+    return {
+        int(propuesta_id): (
+            None
+            if refresco["acos_objetivo_pct"] is None
+            else Decimal(refresco["acos_objetivo_pct"])
+        )
+        for propuesta_id, refresco in refrescos.items()
+    }
 
 
 def _lee_entrada(
@@ -416,6 +437,7 @@ def _lee_entrada(
         mapa_disponible=mapa_disponible,
         historial_pruebas=historial_pruebas,
         historial_disponible=historial_disponible,
+        ultimo_acos_mostrado=_lee_ultimo_acos_mostrado(conn, modo),
     )
 
 
