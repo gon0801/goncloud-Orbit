@@ -332,6 +332,7 @@ def test_ciclo_margen_usa_solo_la_ultima_fila_y_exige_frescura():
         _campana(conn, run_id, cost="240", ventas="1200", budget="240")
         _anuncio(conn, run_id, cost="240", ventas="1200", api_cost="240", api_ventas="1200")
         _margen_incompleta(conn, "MLM1", estado="incompleta")
+        _siembra_margen_disponible_meli(conn, "MLM_OTRA", sufijo="otra")
 
         resultado = ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
         assert resultado["propuestas"] == 0

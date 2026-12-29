@@ -300,7 +300,7 @@ def _escenario(
     valoracion=None,
     sin_componente=None,
 ) -> int:
-    observed = observed or (datetime.now(UTC) + timedelta(seconds=120))
+    observed = observed or datetime.now(UTC)
     valoracion = valoracion or conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
     componentes = [c for c in _componentes() if c["nombre"] != sin_componente]
     # ARREGLOS 03 P-F: el escenario guarda la comision partida (la misma
@@ -720,7 +720,7 @@ def test_escenario_mas_reciente_manda():
             sku=datos["sku"],
             m="41.00",
             evento="esc-g2",
-            observed=datetime.now(UTC) + timedelta(seconds=600),
+            observed=datetime.now(UTC),
         )
         res = _tool(
             "--listing-id",
@@ -1124,7 +1124,9 @@ def test_sin_claves_de_config_aborta():
 # entorno e import dinamico (cierre-r1 AC1, misma forma que el carril B)
 # ---------------------------------------------------------------------------
 
-_PERMITIDOS_GOALS_WRITE = ("psycopg", "app.precio.")
+# `app.estimacion_reader` es el lector de solo lectura de la vigencia del margen
+# (MELI FIXES 02): la siembra no decide por su cuenta que cuenta vale.
+_PERMITIDOS_GOALS_WRITE = ("psycopg", "app.precio.", "app.estimacion_reader")
 
 # AC1: el candado de imports aplica `PROHIBIDOS_PRECIO` completo salvo
 # `psycopg` (lo unico que la excepcion levanta); el resto de stdlib sigue

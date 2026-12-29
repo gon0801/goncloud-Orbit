@@ -2,6 +2,12 @@
 <p class="alerta" role="alert">Precios ilegibles: {{ error }}</p>
 {% else %}
 <p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del dia · siembra goals con javascript · las frases con margen y precio viven solo aqui</p>
+{% macro margen(u) -%}
+  {%- if u.margen_estado == "vigente" %}{{ u.margen_hoy | porcentaje_ui or "—" }}
+  {%- elif u.margen_estado == "vencido" %}Vencido (calculado el {{ u.margen_fecha | fecha_corta }})
+  {%- elif u.margen_estado == "invalidado" %}Sin margen{% if u.margen_motivo %}: {{ u.margen_motivo }}{% endif %}
+  {%- else %}—{% endif %}
+{%- endmacro %}
 {% for plataforma, datos in plataformas_vista.items() %}
 {% set rec = datos.recuadro %}
 <div class="precios-bloques">
@@ -23,7 +29,7 @@
             <td class="precios-sel"><input type="checkbox" class="precios-check" value="{{ u.listing_id }}" data-sku="{{ u.sku }}" aria-label="Elegir {{ u.sku }}"></td>
             <td class="mono precios-sku" data-dato-libre>{{ u.sku }}</td>
             <td class="precios-canal">{{ u.canal or "—" }}</td>
-            <td class="num">{{ u.margen_hoy | porcentaje_ui or "—" }}</td>
+            <td class="num">{{ margen(u) }}{% if u.margen_estado == "vigente" %} <small class="precios-moneda">calculado el {{ u.margen_fecha | fecha_corta }}</small>{% endif %}</td>
             <td class="num">{{ u.goal | porcentaje_ui or "—" }}</td>
             <td>{% set modo = u.goal_mode | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if u.goal_mode == "live" else "" }}">{{ modo }}</span></td>
             <td class="num">{{ u.precio_objetivo | dinero }}</td>
@@ -34,7 +40,7 @@
                   <strong class="precios-compacta-entidad">{{ u.sku }}</strong>
                   <span class="precios-compacta-importe">{{ u.precio_objetivo | dinero }}</span>
                 </div>
-                <div class="precios-compacta-contexto">{{ u.canal or "—" }} · Margen {{ u.margen_hoy | porcentaje_ui or "—" }} · Goal {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
+                <div class="precios-compacta-contexto">{{ u.canal or "—" }} · {% if u.margen_estado not in ("vencido", "invalidado") %}Margen {% endif %}{{ margen(u) }} · Goal {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
                 <div class="precios-compacta-contexto">Envío: {{ u.envio_origen or "—" }}</div>
               </div>
             </td>

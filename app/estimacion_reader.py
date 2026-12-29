@@ -5,8 +5,8 @@ persistencia en `estimacion_repository`. Desde REPRICING 02 (0.b) tambien
 es el UNICO lugar que conoce la forma del JSON `componentes` del escenario:
 `leer_cuenta` desarma ese JSON y devuelve la cuenta tipada (o su motivo).
 
-MELI FIXES 01: tambien es el unico dueno de la vigencia de 48 h que comparten
-Promociones y MeLi Ads (`_leer_vigentes`).
+Tambien es el unico dueno de la vigencia de 48 h (`leer_margenes_vigentes`) que
+comparten Promociones, MeLi Ads, /precios y la siembra de goals.
 """
 
 from __future__ import annotations
@@ -14,10 +14,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 from psycopg.rows import namedtuple_row
+from psycopg.types.json import Jsonb
 
 from app.estimacion_insumos import FRESHNESS_LIMIT
 from app.estimacion_venta import DetalleFee, detalles_fee_desde_json
@@ -31,6 +32,9 @@ __all__ = [
     "CuentaLeida",
     "leer_escenarios",
     "leer_cuenta",
+    "MargenVigente",
+    "MOTIVOS_SIN_NOTICIA",
+    "leer_margenes_vigentes",
     "leer_cuentas_para_promos",
     "leer_margenes_meli_para_ads",
     "ultimo_contexto",
@@ -405,42 +409,125 @@ def leer_cuenta(
     )
 
 
-# Vigencia compartida: la `desactualizada` de Mercado Libre cuyo unico motivo es
-# la edad de la oferta (cron de las 18:45 y 00:45) no tapa la cuenta anterior.
-# Cualquier otro negativo posterior si manda. Sin fila efectiva queda la cruda.
-_SQL_ESCENARIOS_VIGENTES = """
-WITH candidatas AS (
-    SELECT e.id, e.listing_id, e.estado, e.observed_at, e.moneda, e.fee_variable,
-           e.fee_fijo, e.componentes, e.formula_version, e.contribucion_pct,
-           e.contribucion,
-           (e.platform = 'meli' AND e.estado = 'desactualizada'
-            AND e.motivos = '["oferta_desactualizada"]'::jsonb) AS solo_edad
-      FROM estimacion_escenario e
-     WHERE e.listing_id = ANY(%s) AND e.observed_at <= %s
-),
-ultima_cruda AS (
-    SELECT DISTINCT ON (listing_id) *
-      FROM candidatas
-     ORDER BY listing_id, observed_at DESC, id DESC
-),
-ultima_efectiva AS (
-    SELECT DISTINCT ON (listing_id) *
-      FROM candidatas
-     WHERE NOT solo_edad
-     ORDER BY listing_id, observed_at DESC, id DESC
+# Vigencia del margen (MELI FIXES 02 1.1): el unico lugar que decide si la
+# cuenta de una publicacion sigue valiendo. Una fila "sin noticia" es la que
+# solo dice que no se pudo refrescar un insumo (de noche, en feriado o con la
+# cotizacion caida): no tapa la cuenta anterior, que vive `EDAD_MAXIMA`.
+MOTIVOS_SIN_NOTICIA = (
+    "oferta_desactualizada",
+    "costo_desactualizado",
+    "fx_desactualizado",
+    "fx_ausente",
+    "fee_no_disponible",
 )
-SELECT * FROM ultima_efectiva
- UNION ALL
-SELECT * FROM ultima_cruda cr
- WHERE NOT EXISTS (SELECT 1 FROM ultima_efectiva ef WHERE ef.listing_id = cr.listing_id)
+
+Situacion = Literal["vigente", "vencido", "invalidado"]
+
+
+@dataclass(frozen=True)
+class MargenVigente:
+    """La fila efectiva de una publicacion y si su margen sigue valiendo."""
+
+    listing_id: int
+    escenario_id: int
+    situacion: Situacion
+    observada_en: datetime
+    estado: str
+    motivos: tuple[str, ...]
+    formula_version: str
+    contribucion: Decimal | None
+    contribucion_pct: Decimal | None
+    moneda: str | None
+    canal: str
+    logistica_origen: str | None
+    componentes: list
+    fee_variable: Decimal | None
+    fee_fijo: Decimal | None
+    fee_observation_id: int | None
+    oferta_observation_id: int | None
+
+
+_SQL_MARGEN_EFECTIVO = """
+SELECT DISTINCT ON (e.listing_id)
+       e.listing_id, e.id AS escenario_id, e.estado, e.motivos, e.observed_at,
+       e.formula_version, e.contribucion, e.contribucion_pct, e.moneda,
+       e.canal::text AS canal, e.logistica_origen, e.componentes, e.fee_variable,
+       e.fee_fijo, e.fee_observation_id, e.oferta_observation_id,
+       (e.estado <> 'disponible' AND jsonb_array_length(e.motivos) > 0
+        AND e.motivos <@ %(sin_noticia)s) AS sin_noticia
+  FROM estimacion_escenario e
+ WHERE e.listing_id = ANY(%(ids)s) AND e.observed_at <= %(as_of)s{ventana}
+ ORDER BY e.listing_id, sin_noticia, e.observed_at DESC, e.id DESC
 """
+# La ventana entra por el indice `estimacion_escenario_as_of`; sin ella la
+# consulta recorre todo el historial (append-only) de cada publicacion.
+_VENTANA = " AND e.valoracion_date >= %(desde_dia)s AND e.observed_at >= %(desde)s"
 
 
-def _leer_vigentes(
-    conn: psycopg.Connection, listing_ids: list[int], as_of_utc: datetime
-) -> list[Any]:
+def leer_margenes_vigentes(
+    conn: psycopg.Connection,
+    listing_ids: list[int],
+    *,
+    as_of: datetime,
+    max_edad: timedelta = EDAD_MAXIMA,
+) -> dict[int, MargenVigente]:
+    """El margen de cada publicacion a `as_of`; sin escenario = sin entrada.
+
+    La fila efectiva es la ultima que no sea "sin noticia" (si no hay ninguna,
+    la ultima a secas). `invalidado` si la efectiva no es `disponible`;
+    `vencido` si lo es y pasa de `max_edad`; si no, `vigente`.
+    """
+    if not listing_ids:
+        return {}
+    if as_of.tzinfo is None:
+        raise ValueError("as_of debe incluir zona horaria")
+    as_of_utc = as_of.astimezone(UTC)
+    desde = as_of_utc - max_edad
+    params = {
+        "ids": list(listing_ids),
+        "as_of": as_of_utc,
+        "sin_noticia": Jsonb(list(MOTIVOS_SIN_NOTICIA)),
+        "desde": desde,
+        "desde_dia": desde.date() - timedelta(days=1),
+    }
     with conn.cursor(row_factory=namedtuple_row) as cursor:
-        return cursor.execute(_SQL_ESCENARIOS_VIGENTES, (list(listing_ids), as_of_utc)).fetchall()
+        recientes = cursor.execute(_SQL_MARGEN_EFECTIVO.format(ventana=_VENTANA), params).fetchall()
+        filas = {f.listing_id: f for f in recientes if not f.sin_noticia}
+        resto = [lid for lid in params["ids"] if lid not in filas]
+        if resto:
+            historial = cursor.execute(
+                _SQL_MARGEN_EFECTIVO.format(ventana=""), {**params, "ids": resto}
+            ).fetchall()
+            filas.update({f.listing_id: f for f in historial})
+
+    margenes: dict[int, MargenVigente] = {}
+    for listing_id, f in filas.items():
+        if f.estado != "disponible":
+            situacion: Situacion = "invalidado"
+        elif es_vieja(f.observed_at, as_of_utc, max_edad):
+            situacion = "vencido"
+        else:
+            situacion = "vigente"
+        margenes[listing_id] = MargenVigente(
+            listing_id=listing_id,
+            escenario_id=f.escenario_id,
+            situacion=situacion,
+            observada_en=f.observed_at,
+            estado=f.estado,
+            motivos=tuple(f.motivos or ()),
+            formula_version=f.formula_version,
+            contribucion=f.contribucion,
+            contribucion_pct=f.contribucion_pct,
+            moneda=f.moneda,
+            canal=f.canal,
+            logistica_origen=f.logistica_origen,
+            componentes=list(f.componentes or []),
+            fee_variable=f.fee_variable,
+            fee_fijo=f.fee_fijo,
+            fee_observation_id=f.fee_observation_id,
+            oferta_observation_id=f.oferta_observation_id,
+        )
+    return margenes
 
 
 def leer_margenes_meli_para_ads(
@@ -451,30 +538,23 @@ def leer_margenes_meli_para_ads(
 ) -> tuple[dict[str, Decimal | None], dict[str, Decimal | None], bool]:
     """Margen (pct y contribucion MXN) por `item_id` de MeLi y si hay fuente.
 
-    Cada publicacion tiene margen solo si su fila vigente es `disponible`, S4 y
-    no pasa de `max_edad`. El tercer valor es falso cuando ninguna fila efectiva
-    (no la de pura edad) esta dentro de `max_edad`: la estimacion esta caida.
+    Cada publicacion tiene margen solo si esta `vigente` y es S4. El tercer
+    valor es falso cuando ninguna lo esta: la estimacion esta caida.
     """
-    if as_of.tzinfo is None:
-        raise ValueError("as_of debe incluir zona horaria")
-    as_of_utc = as_of.astimezone(UTC)
     items = dict(
         conn.execute("SELECT id, external_id FROM listing WHERE platform = 'meli'").fetchall()
     )
     margenes: dict[str, Decimal | None] = {}
     contribuciones: dict[str, Decimal | None] = {}
     hay_fuente = False
-    for fila in _leer_vigentes(conn, list(items), as_of_utc):
-        vigente = not es_vieja(fila.observed_at, as_of_utc, max_edad)
-        hay_fuente = hay_fuente or (vigente and not fila.solo_edad)
-        pct = (
-            fila.contribucion_pct
-            if vigente and fila.estado == "disponible" and fila.formula_version == "S4"
-            else None
-        )
-        item_id = items[fila.listing_id]
+    leidos = leer_margenes_vigentes(conn, list(items), as_of=as_of, max_edad=max_edad)
+    for listing_id, margen in leidos.items():
+        sirve = margen.situacion == "vigente" and margen.formula_version == "S4"
+        hay_fuente = hay_fuente or sirve
+        pct = margen.contribucion_pct if sirve else None
+        item_id = items[listing_id]
         margenes[item_id] = pct
-        contribuciones[item_id] = fila.contribucion if pct is not None else None
+        contribuciones[item_id] = margen.contribucion if pct is not None else None
     return margenes, contribuciones, hay_fuente
 
 
@@ -511,28 +591,20 @@ def leer_cuentas_para_promos(
     fila de mas de `max_edad` dan `SinCuenta`; `evaluar` lo convierte en el
     motivo visible.
     """
-    if not listing_ids:
-        return {}
-    if as_of.tzinfo is None:
-        raise ValueError("as_of debe incluir zona horaria")
-    as_of_utc = as_of.astimezone(UTC)
     cuentas: dict[int, CuentaBase | SinCuenta] = {}
-    for fila in _leer_vigentes(conn, listing_ids, as_of_utc):
-        listing_id, estado, moneda = fila.listing_id, fila.estado, fila.moneda
-        fee_variable, fee_fijo, componentes = fila.fee_variable, fila.fee_fijo, fila.componentes
-        observada = fila.observed_at if isinstance(fila.observed_at, datetime) else None
-        if estado != "disponible" or observada is None:
-            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
-            continue
-        if es_vieja(observada, as_of_utc, max_edad):
-            cuentas[int(listing_id)] = SinCuenta(
-                estado=estado, observada_en=observada, vencida=True
+    margenes = leer_margenes_vigentes(conn, listing_ids, as_of=as_of, max_edad=max_edad)
+    for listing_id, margen in margenes.items():
+        estado, observada = margen.estado, margen.observada_en
+        if margen.situacion != "vigente":
+            cuentas[listing_id] = SinCuenta(
+                estado=estado, observada_en=observada, vencida=margen.situacion == "vencido"
             )
             continue
+        moneda, fee_variable, fee_fijo = margen.moneda, margen.fee_variable, margen.fee_fijo
         try:
-            partes = _componentes_por_nombre(list(componentes or []))
+            partes = _componentes_por_nombre(margen.componentes)
         except ValueError:
-            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
+            cuentas[listing_id] = SinCuenta(estado=estado, observada_en=observada)
             continue
         precio = _importe_componente(partes, "precio_bruto")
         costo = _importe_componente(partes, "costo_normalizado")
@@ -551,10 +623,10 @@ def leer_cuentas_para_promos(
             or fee_variable is None
             or fee_fijo is None
         ):
-            cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
+            cuentas[listing_id] = SinCuenta(estado=estado, observada_en=observada)
             continue
         proporcional = (Decimal(fee_variable) + isr + retencion_iva) / precio
-        cuentas[int(listing_id)] = CuentaBase(
+        cuentas[listing_id] = CuentaBase(
             moneda=str(moneda),  # type: ignore[arg-type]
             precio=precio,
             costo=costo,

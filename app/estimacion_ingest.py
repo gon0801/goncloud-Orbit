@@ -77,17 +77,6 @@ SKIP_ESCENARIO_PERSISTENCIA = "escenario_persistencia"
 SKIP_MELI_SIN_CLIENTE = "meli_sin_cliente"
 SKIP_MELI_ESPERA_AGOTADA = "meli_espera_agotada"
 
-MOTIVOS_TRANSICION_NEGATIVA = frozenset(
-    {
-        "oferta_ausente",
-        "identidad_ambigua",
-        "oferta_futura",
-        "oferta_desactualizada",
-        "logistica_fbm_pendiente",
-        "variantes_sin_mapear",
-    }
-)
-
 
 @dataclass(frozen=True)
 class ResultadoIngestaEstimacion:
@@ -291,25 +280,23 @@ def _persistir_escenario_negativo_item(
     snapshot_huella: str,
     observed_at: datetime,
 ) -> tuple[bool, bool] | None:
-    """Persiste escenario negativo de transicion; retorna (nuevo, reutilizado) o None."""
+    """Persiste escenario negativo de transicion; retorna (nuevo, reutilizado) o
+    None sin contexto previo. Un motivo desconocido o un fallo al escribir
+    levantan: el llamador los registra y los cuenta."""
     valoracion = observed_at.astimezone(UTC).date()
-    try:
-        with conn.transaction():
-            esc = sembrar_escenario_negativo_transicion(
-                conn,
-                listing_id=listing_id,
-                motivo=motivo,
-                snapshot_huella=snapshot_huella,
-                valoracion_date=valoracion,
-                observed_at=observed_at,
-            )
-            if esc is None:
-                return None
-            esc_row = persistir_escenario(conn, esc)
-        return not esc_row.reutilizada, esc_row.reutilizada
-    except Exception as exc:
-        _log_excepcion_item(SKIP_ESCENARIO_PERSISTENCIA, exc)
-        return None
+    with conn.transaction():
+        esc = sembrar_escenario_negativo_transicion(
+            conn,
+            listing_id=listing_id,
+            motivo=motivo,
+            snapshot_huella=snapshot_huella,
+            valoracion_date=valoracion,
+            observed_at=observed_at,
+        )
+        if esc is None:
+            return None
+        esc_row = persistir_escenario(conn, esc)
+    return not esc_row.reutilizada, esc_row.reutilizada
 
 
 def _contar_transicion_negativa_huella(
@@ -321,8 +308,6 @@ def _contar_transicion_negativa_huella(
     observed_at: datetime,
 ) -> tuple[int, int, int]:
     """Incrementos (nuevos, reutilizados, escritos) para un outcome negativo."""
-    if motivo not in MOTIVOS_TRANSICION_NEGATIVA:
-        return 0, 0, 0
     fila = _persistir_escenario_negativo_item(
         conn,
         listing_id=listing_id,
@@ -474,6 +459,12 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
                         huella = _huella_item(
                             conn, filas_bridge, platform, asin, resultado_oferta.motivo
                         )
+                except Exception as exc:
+                    _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
+                    skips[SKIP_OFERTA_EXCEPCION] += 1
+                    continue
+                try:
+                    with conn.transaction():
                         tally.negativos(
                             *_contar_transicion_negativa_huella(
                                 conn,
@@ -484,8 +475,8 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
                             )
                         )
                 except Exception as exc:
-                    _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
-                    skips[SKIP_OFERTA_EXCEPCION] += 1
+                    _log_excepcion_item(SKIP_ESCENARIO_PERSISTENCIA, exc)
+                    skips[SKIP_ESCENARIO_PERSISTENCIA] += 1
                     continue
                 skips[resultado_oferta.motivo] += 1
                 continue
