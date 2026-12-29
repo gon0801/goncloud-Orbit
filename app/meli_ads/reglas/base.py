@@ -59,6 +59,28 @@ class Tarjeta:
     pedido: acos.AccionAcos | None = None
 
 
+def nombre_real(valor: Any) -> str | None:
+    """Nombre guardado en el contexto; vacio o ausente queda `None` (regla 3)."""
+    if not isinstance(valor, str):
+        return None
+    return valor.strip() or None
+
+
+def margen_hoy(entrada: Entrada, item_id: str) -> Decimal | None:
+    return entrada.margenes.get(item_id) if entrada.margen_disponible else None
+
+
+def stock_hoy(entrada: Entrada, anuncio: Anuncio | None) -> int | None:
+    if anuncio is None or not entrada.catalogo_disponible:
+        return None
+    return anuncio.stock
+
+
+def ordenes_hoy(entrada: Entrada, item_id: str) -> int | None:
+    # Con el ledger fresco, la ausencia del item es cero ordenes.
+    return entrada.ordenes_90d.get(item_id, 0) if entrada.ledger_disponible else None
+
+
 def frase_por_omision(contexto: Mapping[str, Any], accion_humana: str) -> str:
     return accion_humana
 

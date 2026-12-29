@@ -94,44 +94,6 @@ def _va_a(campana: str | None, campaign_id: str | None) -> str:
     return f" Va a la campaña {campana or SIN_DATO}."
 
 
-def _incluir(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    item_id = propuesta.entidad_id
-    anuncio = anuncio_de(entrada, item_id)
-    campaign_id = propuesta.valores_sugeridos.get("campaign_id")
-    grupo = propuesta.valores_sugeridos.get("grupo")
-    campana = nombre_campana(entrada, campaign_id)
-    actual = None
-    corre_en_otra = anuncio is not None and anuncio.campaign_id != campaign_id
-    if corre_en_otra and campaign_id is not None and anuncio.ad_status != "idle":
-        actual = nombre_campana(entrada, anuncio.campaign_id)
-    stock = _stock(entrada, anuncio)
-    margen = _margen(entrada, item_id)
-    ordenes = _ordenes(entrada, item_id)
-    accion = "Activa esta publicación en Mercado Libre Ads"
-    if actual is not None and campana is not None:
-        accion = f"Muévela a la campaña {campana} y actívala en Mercado Libre Ads"
-    return _arma(
-        propuesta,
-        titulo=f"Activar publicación: {_titulo_anuncio(anuncio, item_id)}",
-        accion=accion,
-        resumen=(
-            f"Stock: {_num(stock)}. Margen: {_pct(margen)}. Órdenes en 90 días: {_num(ordenes)}."
-            f"{_va_a(campana, campaign_id)}"
-        ),
-        dinero=None,
-        contexto={
-            "margen_pct": _str(margen),
-            "ordenes_90d": ordenes,
-            "stock": stock,
-            "permalink": None if anuncio is None else anuncio.permalink,
-            "campana_id": campaign_id,
-            "campana": campana,
-            "grupo": grupo,
-            "campana_actual": actual,
-        },
-    )
-
-
 def _mover(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
     anuncio = anuncio_de(entrada, item_id)
@@ -233,7 +195,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "incluir_publicacion": _incluir,
     "mover_campana": _mover,
     "iniciar_prueba": _iniciar_prueba,
     "terminar_prueba": _terminar_prueba,

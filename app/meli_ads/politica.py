@@ -42,7 +42,6 @@ from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import aperturas, campanas, campanas_cierre
-from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
 from app.meli_ads.metricas import (
     acos_pct,
     cuantiza,
@@ -54,8 +53,6 @@ from app.meli_ads.metricas import (
 from app.meli_ads.reglas import REGLAS
 from app.meli_ads.reglas.base import intenta, previo_de
 from app.meli_ads.tipos import (
-    CIERRE_APLICADA,
-    CIERRE_OBSOLETA,
     POLITICA,
     Anuncio,
     Bloqueo,
@@ -65,7 +62,6 @@ from app.meli_ads.tipos import (
     Entrada,
     Evaluacion,
     MetricaDia,
-    Observacion,
     PropuestaAbierta,
     PropuestaNueva,
     RefrescoAbierta,
@@ -153,50 +149,6 @@ def _ganadoras_detenidas(entrada: Entrada) -> tuple[Bloqueo, ...]:
 # ---------------------------------------------------------------------------
 
 
-def _resultado_condicion(propuesta: PropuestaNueva | None, motivo: str | None) -> bool | None:
-    """Traduce `(propuesta, motivo)` de una regla a la reevaluacion de cierre.
-
-    `True` = la condicion sigue; `False` = dejo de cumplirse; `None` = no se
-    pudo reevaluar (dato faltante o desfase con el API) y la propuesta abierta
-    se conserva (regla 3).
-    """
-    if propuesta is not None:
-        return True
-    return None if motivo in MOTIVOS_INDETERMINADOS else False
-
-
-def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | None:
-    """True/False si la condicion se puede reevaluar; None si falta dependencia.
-
-    Un dato faltante NUNCA es una condicion incumplida: la propuesta se queda
-    abierta hasta que la fuente vuelva a permitir reevaluarla.
-    """
-    if propuesta.tipo == "incluir_publicacion":
-        anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-        if anuncio is None or anuncio.catalogo_estado is None:
-            return None
-        # El tope de cinco no se cuenta contra si misma: una abierta solo
-        # caduca por elegibilidad, no por ocupar el cupo.
-        return _resultado_condicion(*campanas.incluir_publicacion(entrada, anuncio, 0))
-    return None
-
-
-def _observa_sin_regla(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion | None:
-    # MELI CAMPANAS 01: inclusion (con mapa), movimiento y pruebas tienen sus
-    # propias observaciones de cierre; sin mapa legible no se tocan.
-    if propuesta.tipo in campanas.TIPOS_CAMPANA or (
-        propuesta.tipo == "incluir_publicacion"
-        and (entrada.mapa is not None or not entrada.mapa_disponible)
-    ):
-        return campanas_cierre.observa_cierre(entrada, propuesta)
-    aplicada, motivo_aplicada, detalle = campanas_cierre.aplicada(entrada, propuesta)
-    if aplicada:
-        return Observacion(CIERRE_APLICADA, motivo_aplicada, detalle)
-    if _condicion_sigue(entrada, propuesta) is False:
-        return Observacion(CIERRE_OBSOLETA, "condicion_ya_no_se_cumple")
-    return None
-
-
 def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
     """Cierra lo aplicado y lo que dejo de cumplirse; jamas por dato ausente."""
     previo = previo_de(entrada)
@@ -206,7 +158,7 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
         if regla is not None:
             observacion = regla.cierra(entrada, propuesta, previo)
         else:
-            observacion = _observa_sin_regla(entrada, propuesta)
+            observacion = campanas_cierre.observa_cierre(entrada, propuesta)
         if observacion is None:
             continue
         cierres.append(
@@ -338,7 +290,7 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
                 motivos[f"ajustar_acos_margen:{anuncio.item_id}"] = motivo or "sin_propuesta"
 
     de_campanas, motivos_campanas = aperturas.de_campana(
-        efectiva, abiertas, incluir_abiertas, pruebas_abiertas
+        efectiva, abiertas, incluir_abiertas, pruebas_abiertas, previo
     )
     propuestas.extend(de_campanas)
     motivos.update(motivos_campanas)

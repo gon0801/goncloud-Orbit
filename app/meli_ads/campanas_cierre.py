@@ -23,8 +23,6 @@ el efecto.
 
 from __future__ import annotations
 
-from typing import Any
-
 from app.meli_ads import campanas, pruebas
 from app.meli_ads.metricas import anuncio_de
 from app.meli_ads.tipos import (
@@ -36,7 +34,6 @@ from app.meli_ads.tipos import (
 )
 from app.meli_ads.tipos import CIERRE_OBSOLETA as OBSOLETA
 
-ACCIONES_INCLUSION = ("activar_aqui", "mover_y_activar")
 _SIN_EFECTO: tuple[bool, str, dict] = (False, "", {})
 
 
@@ -81,27 +78,6 @@ def _cierre_destino(
     if pedida is not None and destino.campaign_id is not None and destino.campaign_id != pedida:
         return Observacion(OBSOLETA, "destino_cambio")
     return None
-
-
-def _cierre_inclusion(
-    entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
-) -> Observacion | None:
-    # MELI CAMPANAS 02 (detalle 3): si el anuncio YA corre, se cierra aplicada
-    # ANTES de mirar si la propuesta tiene campana pedida. Asi una inclusion
-    # vieja sin `campaign_id` conserva su medicion de 14 dias. Solo si no corre
-    # caduca por `destino_cambio`.
-    if anuncio.ad_status == "active":
-        pedida = _campana_pedida(propuesta)
-        detalle: dict[str, Any] = {"campaign_id": anuncio.campaign_id}
-        if pedida is None or anuncio.campaign_id == pedida:
-            return Observacion(CIERRE_APLICADA, "anuncio_activado", detalle)
-        detalle["pedida"] = pedida
-        return Observacion(OBSOLETA, "activada_en_otra_campana", detalle)
-    if _campana_pedida(propuesta) is None:
-        return Observacion(OBSOLETA, "destino_cambio")
-    if _destino_cambio(propuesta, mapa):
-        return Observacion(OBSOLETA, "destino_cambio")
-    return _cierre_destino(entrada, propuesta, anuncio, mapa, ACCIONES_INCLUSION)
 
 
 def _cierre_mover(
@@ -151,8 +127,6 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
     ):
         return None
     mapa = entrada.mapa
-    if propuesta.tipo == "incluir_publicacion" and mapa is None:
-        return None
     if mapa is None and propuesta.tipo not in campanas.TIPOS_CAMPANA:
         return None
     anuncio = anuncio_de(entrada, propuesta.entidad_id)
@@ -160,8 +134,6 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
         return Observacion(OBSOLETA, "anuncio_ausente")
     if anuncio.ad_status is None:
         return None
-    if propuesta.tipo == "incluir_publicacion":
-        return _cierre_inclusion(entrada, propuesta, anuncio, mapa) if mapa else None
     if mapa is None:
         return None
     if propuesta.tipo == "mover_campana":
@@ -171,11 +143,3 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
     if propuesta.tipo == "terminar_prueba":
         return _cierre_terminar(entrada, anuncio)
     return None
-
-
-def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, dict]:
-    """Observa el EFECTO en la foto vigente de los tipos sin destino de campana."""
-    anuncio = anuncio_de(entrada, propuesta.entidad_id)
-    if propuesta.tipo == "incluir_publicacion" and anuncio and anuncio.ad_status == "active":
-        return True, "anuncio_activado", {}
-    return _SIN_EFECTO

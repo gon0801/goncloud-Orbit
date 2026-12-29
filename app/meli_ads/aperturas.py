@@ -14,6 +14,8 @@ from decimal import Decimal
 
 from app.meli_ads import campanas, pruebas
 from app.meli_ads.metricas import anuncio_de
+from app.meli_ads.reglas import REGLAS
+from app.meli_ads.reglas.base import Pedido, Previo, intenta
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
     Anuncio,
@@ -57,15 +59,19 @@ def movido_reciente(entrada: Entrada, item_id: str) -> bool:
 
 
 def _sin_mapa(
-    entrada: Entrada, abiertas: set[tuple[str, str, str]], incluir_abiertas: int
+    entrada: Entrada,
+    abiertas: set[tuple[str, str, str]],
+    incluir_abiertas: int,
+    previo: Previo,
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     motivos: dict[str, str] = {}
+    regla_incluir = REGLAS[("incluir_publicacion", "item")]
     candidatas: list[tuple[Decimal, str, PropuestaNueva]] = []
     for anuncio in entrada.anuncios:
         item_id = anuncio.item_id
         clave = ("incluir_publicacion", "item", item_id)
         if clave not in abiertas and not campanas.en_cooldown(entrada, *clave):
-            propuesta, motivo = campanas.incluir_publicacion(entrada, anuncio, 0)
+            propuesta, motivo = intenta(regla_incluir, entrada, item_id, None, previo)
             if propuesta is not None:
                 candidatas.append((impacto_inclusion(entrada, anuncio), item_id, propuesta))
             else:
@@ -92,6 +98,7 @@ def _mapa_ilegible(entrada: Entrada) -> dict[str, str]:
 
 def _reglas_anuncio(
     entrada: Entrada,
+    previo: Previo,
     anuncio: Anuncio,
     destino: Destino,
     abiertas: set[tuple[str, str, str]],
@@ -104,6 +111,7 @@ def _reglas_anuncio(
 ) -> None:
     """Inclusion, movimiento y prueba de UNA publicacion (motivos incluidos)."""
     item_id = anuncio.item_id
+    regla_incluir = REGLAS[("incluir_publicacion", "item")]
     clave = ("incluir_publicacion", "item", item_id)
     if destino.accion in ("activar_aqui", "mover_y_activar"):
         if clave in abiertas:
@@ -111,7 +119,8 @@ def _reglas_anuncio(
         elif campanas.en_cooldown(entrada, *clave):
             motivos[f"incluir_publicacion:{item_id}"] = "cooldown"
         else:
-            propuesta, motivo = campanas.incluir_publicacion(entrada, anuncio, 0, destino=destino)
+            pedido = Pedido(destino.campaign_id, destino.grupo)
+            propuesta, motivo = intenta(regla_incluir, entrada, item_id, pedido, previo)
             if propuesta is not None:
                 candidatas_incluir.append((impacto_inclusion(entrada, anuncio), item_id, propuesta))
             else:
@@ -144,7 +153,9 @@ def _reglas_anuncio(
         motivos[f"iniciar_prueba:{item_id}"] = "abierta"
     elif item_id in fechas_prueba:
         motivos[f"iniciar_prueba:{item_id}"] = "prueba_ya_hecha"
-    elif campanas._vencida(entrada, item_id):  # las "demas condiciones" incluyen los 90 dias
+    elif campanas.en_anti_ping_pong(
+        entrada, item_id
+    ):  # las "demas condiciones" incluyen los 90 dias
         motivos[f"iniciar_prueba:{item_id}"] = "anti_ping_pong"
     elif campanas.en_cooldown(entrada, *clave_prueba):
         motivos[f"iniciar_prueba:{item_id}"] = "cooldown"
@@ -173,6 +184,7 @@ def _con_mapa(
     pruebas_abiertas: int,
     en_prueba: frozenset[str],
     fechas_prueba: Mapping[str, dt.date],
+    previo: Previo,
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Reglas con el mapa vigente: inclusion, movimiento y pruebas."""
     propuestas: list[PropuestaNueva] = []
@@ -188,6 +200,7 @@ def _con_mapa(
     for anuncio in entrada.anuncios:
         _reglas_anuncio(
             entrada,
+            previo,
             anuncio,
             destinos[anuncio.item_id],
             abiertas,
@@ -234,12 +247,13 @@ def de_campana(
     abiertas: set[tuple[str, str, str]],
     incluir_abiertas: int,
     pruebas_abiertas: int,
+    previo: Previo,
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Propuestas de campana y motivos, segun el mapa vigente."""
     if not entrada.mapa_disponible:
         return [], _mapa_ilegible(entrada)
     if entrada.mapa is None:
-        return _sin_mapa(entrada, abiertas, incluir_abiertas)
+        return _sin_mapa(entrada, abiertas, incluir_abiertas, previo)
     return _con_mapa(
         entrada,
         entrada.mapa,
@@ -248,4 +262,5 @@ def de_campana(
         pruebas_abiertas,
         pruebas.items_en_prueba(entrada),
         pruebas.inicios_prueba(entrada.historial_pruebas),
+        previo,
     )

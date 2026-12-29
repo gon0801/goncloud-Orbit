@@ -188,27 +188,6 @@ def aplica_mapa_en_config(nuevo: dict, cambios: list[str], crudo: Mapping | None
         nuevo[CLAVE_MAPA] = blob
 
 
-def _campana_actual(entrada: Entrada, anuncio: Anuncio, destino: Destino | None) -> str | None:
-    """Nombre real de la campana donde corre el anuncio, si hay que moverlo.
-
-    MELI CAMPANAS 02 (detalle 10): solo se guarda cuando las cuatro condiciones
-    se cumplen: no es `idle`, su `campaign_id` existe y es distinto del destino,
-    la campana esta en la foto y tiene nombre no vacio. Asi nunca se muestra el
-    numero de una campana fantasma (`301621274`).
-    """
-    if destino is None or destino.campaign_id is None or anuncio.campaign_id is None:
-        return None
-    if anuncio.ad_status == "idle":
-        return None
-    if anuncio.campaign_id == destino.campaign_id:
-        return None
-    campana = campana_de(entrada, anuncio.campaign_id)
-    if campana is None:
-        return None
-    nombre = (campana.nombre or "").strip()
-    return nombre or None
-
-
 def en_cooldown(entrada: Entrada, tipo: str, nivel: str, entidad_id: str) -> bool:
     hoy = entrada.fecha_corte + dt.timedelta(days=1)
     for cierre in entrada.cierres_recientes:
@@ -265,7 +244,7 @@ def requisitos(entrada: Entrada, anuncio: Anuncio) -> Requisitos:
     return Requisitos(margen, ordenes, indeterminado, None)
 
 
-def _vencida(entrada: Entrada, item_id: str) -> bool:
+def en_anti_ping_pong(entrada: Entrada, item_id: str) -> bool:
     """Anti-ping-pong de 90 dias: pausada por fuga, margen o fin de prueba.
 
     MELI CAMPANAS 02 (detalle 2): `terminar_prueba` tambien cuenta como pausa,
@@ -395,74 +374,6 @@ def _propuesta(
         snapshot_antes=snapshot,
         valores_sugeridos=valores,
         contexto=contexto,
-    )
-
-
-def incluir_publicacion(
-    entrada: Entrada,
-    anuncio: Anuncio,
-    abiertas_incluir: int,
-    *,
-    destino: Destino | None = None,
-) -> tuple[PropuestaNueva | None, str | None]:
-    req = requisitos(entrada, anuncio)
-    if req.rechazo is not None:
-        return None, req.rechazo
-    if req.ordenes is not None and req.ordenes < 1:
-        return None, "sin_ventas_90d"
-    if abiertas_incluir >= TOPE_INCLUIR_ABIERTAS:
-        return None, "tope_abiertas"
-    if _vencida(entrada, anuncio.item_id):
-        return None, "anti_ping_pong"
-    if req.indeterminado is not None:
-        return None, req.indeterminado
-    if req.margen is None or req.ordenes is None:
-        return None, "dato_faltante"
-    if destino is not None and not campana_activa(entrada, destino.campaign_id):
-        return None, "campana_destino_no_activa"
-    campana = None if destino is None else etiqueta_campana(entrada, destino.campaign_id)
-    campana_actual = _campana_actual(entrada, anuncio, destino)
-    accion_humana = "Activa esta publicación en Mercado Libre Ads"
-    if campana_actual is not None:
-        accion_humana = f"Muévela a la campaña {campana} y actívala en Mercado Libre Ads"
-    contexto: dict[str, Any] = {
-        "margen_pct": str(req.margen),
-        "ordenes_90d": req.ordenes,
-        "stock": anuncio.stock,
-        "permalink": anuncio.permalink,
-    }
-    if campana_actual is not None:
-        contexto["campana_actual"] = campana_actual
-    valores: dict[str, Any] = {"ad_status": "active"}
-    if destino is not None:
-        contexto.update(
-            {"campana_id": destino.campaign_id, "campana": campana, "grupo": destino.grupo}
-        )
-        valores["campaign_id"] = destino.campaign_id
-        valores["grupo"] = destino.grupo
-    resumen = (
-        f"Publicación activa con stock {anuncio.stock} y margen {req.margen} %:"
-        f" {req.ordenes} órdenes en 90 días y sin publicidad."
-    )
-    if campana is not None:
-        resumen += f" Va a la campaña {campana}."
-    return (
-        _propuesta(
-            "incluir_publicacion",
-            anuncio,
-            titulo=f"Activar publicación: {anuncio.titulo or anuncio.item_id}",
-            accion_humana=accion_humana,
-            resumen=resumen,
-            dinero=None,
-            snapshot={
-                "ad_status": anuncio.ad_status,
-                "catalogo_estado": anuncio.catalogo_estado,
-                "stock": anuncio.stock,
-            },
-            valores=valores,
-            contexto=contexto,
-        ),
-        None,
     )
 
 
