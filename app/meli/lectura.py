@@ -84,9 +84,8 @@ def reintentar[T](
             espera = max(politica.base_s * 2**intento, anunciada)
             if not corta:
                 espera = min(espera, politica.tope_s)
-            if presupuesto is not None:
-                if presupuesto.gastado_s + espera > presupuesto.total_s:
-                    raise SinPresupuesto from None
+            if presupuesto is not None and presupuesto.gastado_s + espera > presupuesto.total_s:
+                raise SinPresupuesto from None
             dormir(espera)
             if presupuesto is not None:
                 presupuesto.gastado_s += espera

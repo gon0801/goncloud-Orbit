@@ -281,9 +281,7 @@ class LectorMeli:
             if exc.estado == 200:
                 raise PromosError(f"contrato roto en {path}: {causa}") from None
             if exc.definitiva:
-                raise PromosError(
-                    f"peticion rechazada ({exc.estado}) en {path}: {causa}"
-                ) from None
+                raise PromosError(f"peticion rechazada ({exc.estado}) en {path}: {causa}") from None
             raise PromosError(
                 f"agotados {self._politica.intentos} intentos en {path}"
                 f" (ultimo estado {exc.estado}): {causa}"
