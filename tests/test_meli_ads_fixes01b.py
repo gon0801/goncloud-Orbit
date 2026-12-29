@@ -241,7 +241,8 @@ def test_refresca_los_siete_tipos_y_sin_fuentes_dice_sin_dato_actual():
     assert refrescos[5].contexto["stock"] is None
     assert refrescos[5].contexto["margen_pct"] is None
     assert refrescos[5].contexto["ordenes_90d"] is None
-    assert refrescos[4].acos_objetivo_pct is None
+    # MELI FIXES 03 1.1: sin dato nuevo se conserva lo pedido al abrir.
+    assert refrescos[4].acos_objetivo_pct == Decimal("17.00")
     assert refrescos[1].contexto["margen_ponderado"] is None
 
 

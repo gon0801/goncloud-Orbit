@@ -194,14 +194,12 @@ def test_dia_viejo_sin_conciliar_y_sin_fila_previa_sale_de_contabilidad(tmp_path
 
 
 @_skip_db
-def test_campana_de_la_api_sin_ad_entity_aparece_tras_la_ingesta_de_contabilidad(
-    tmp_path, monkeypatch
-):
-    """Nota P2 de la revision del plan: `ad_entity` de MeLi solo la crea contabilidad."""
+def test_campana_de_la_api_se_ve_sin_contabilidad_y_luego_suma_su_historia(tmp_path, monkeypatch):
+    """MELI FIXES 03 1.5: la ingesta de la API da de alta la campana en `ad_entity`."""
     with _base("orbit_gasto_sin_entidad", monkeypatch) as (conn, cliente):
         ingestar_meli_ads(conn, _api({(_hace(0), "C9"): ("8", "80")}), ahora=AHORA, dias=1)
-        assert conn.execute("SELECT count(*) FROM v_meli_campana_dia").fetchone()[0] == 0
-        assert _resumen(cliente, _hace(0), _hace(0))["totals"]["cost"] is None
+        assert conn.execute("SELECT count(*) FROM v_meli_campana_dia").fetchone()[0] == 1
+        assert _resumen(cliente, _hace(0), _hace(0))["totals"]["cost"] == "8.0000"
 
         _contabilidad(conn, tmp_path, {(_hace(3), "C9"): ("1", "10")})
 

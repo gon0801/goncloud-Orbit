@@ -144,20 +144,24 @@ def _sugeridos(fila: dict) -> dict:
     return sugeridos if isinstance(sugeridos, dict) else {}
 
 
-def _acos_sugerido(apertura: dict, refresco: dict | None) -> str | None:
-    """ACoS objetivo que la tarjeta pide configurar; `None` = no hay numero.
+def _objetivo_sugerido(apertura: dict, refresco: dict | None) -> dict[str, str | None]:
+    """El ROAS que la tarjeta pide teclear y su ACoS; `None` = no hay numero.
 
-    Solo existe para el ajuste de campana. Pedir pausa, o no tener dato, deja
-    el campo sin pintar (regla 3).
+    Solo existe para el ajuste de campana. Pedir pausa deja los campos sin
+    pintar (regla 3).
     """
-    if apertura["tipo"] != "ajustar_acos_margen" or apertura["nivel"] != "campaign":
-        return None
-    antes = (apertura.get("snapshot_antes") or {}).get("acos_target")
-    if refresco is None:
-        mostrado = acos.mostrado_en_apertura(_sugeridos(apertura), antes)
-    else:
-        mostrado = acos.mostrado_en_refresco(refresco, antes)
-    return None if mostrado is None else _texto(mostrado.objetivo)
+    mostrado = None
+    if apertura["tipo"] == "ajustar_acos_margen" and apertura["nivel"] == "campaign":
+        antes = (apertura.get("snapshot_antes") or {}).get("acos_target")
+        ultimo = None if refresco is None else acos.mostrado_en_refresco(refresco, antes)
+        mostrado = acos.mostrado_vigente(ultimo, _sugeridos(apertura), antes)
+    objetivo = None if mostrado is None else mostrado.objetivo
+    roas = None if objetivo is None else acos.roas_para(objetivo)
+    return {
+        "acos_objetivo_pct": _texto(objetivo),
+        "roas_objetivo": _texto(roas),
+        "acos_equivalente_pct": None if roas is None else _texto(acos.acos_de_roas(roas)),
+    }
 
 
 def _contexto(fila: dict) -> dict:
@@ -252,7 +256,7 @@ def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
-        "acos_objetivo_pct": _acos_sugerido(apertura, refresco),
+        **_objetivo_sugerido(apertura, refresco),
         "permalink": _permalink_seguro(permalink),
         "abierta_el": fila["abierta_el"].isoformat() if fila["abierta_el"] else None,
         "datos_actualizados": refresco is not None,
