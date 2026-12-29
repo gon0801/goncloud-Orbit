@@ -180,4 +180,14 @@ Auditoría del conjunto de la Etapa 2 por Opus, `desplegar.sh --ensayo`, `desple
 
 ## 5. Revisión independiente
 
-Pendiente: Opus revisa este plan contra la matriz antes de programar y su veredicto se escribe aquí.
+**Revisor:** Claude Opus (`claude-code / opus`).
+
+**Ronda 1** (sobre `1bf215034a62c6d4b74b8b8963869cd1263b1881`, corrida `5971a983-954b-40c0-a2be-3d929bedc0c1`): **Aprobado, sin cambios requeridos** (0 P0/P1 abiertos). Confirmó que los tres bucles de reintento, los siete paginadores y la matriz de fallos coinciden con el código y conservan intentos, esperas y topes.
+
+Sugerencias opcionales para el PR de código (no bloquean):
+
+1. Dejar escrito en `reintentar` que `cortar` no aplica con un solo intento, y que con más intentos se evalúa antes del agotamiento.
+2. Cubrir en la prueba de estructura también los bucles `while` (como el de `_reviews_completas`), no solo `range(...)`.
+3. Conservar los retornos propios de `_reviews_completas` y de envíos.
+
+Nota operativa: la sesión de Opus en Windows tuvo un rechazo de permiso en `gh api` y `ao review submit`; el veredicto se tomó textual de su salida.
