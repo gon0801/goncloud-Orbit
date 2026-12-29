@@ -243,4 +243,14 @@ Van al issue de seguimiento y al `PENDIENTE` del cierre.
 
 ## 6. Veredicto de revisión independiente (Opus)
 
-_Pendiente. Reservado para el revisor del plan; el código no empieza sin este veredicto._
+**APROBADO en ronda 1, sin P0/P1 ni cambios requeridos.**
+
+- Revisor: Opus. Corrida `dd11ff7f-119a-4c9f-a6bd-8ac4b4e7694b`.
+- Commit revisado: `fe0ed66dbcc813b3d12d83338d16bfbdc0cfbd47`.
+
+**Nota operativa.** Al revisor se le denegó el permiso de `gh api` y `ao review submit` en Windows. El veredicto se tomó textual de su salida y lo registra aquí el autor del plan por encargo del coordinador.
+
+**Notas opcionales de Opus** (no bloquean):
+
+1. En el PR de código, Amazon México y Amazon Estados Unidos comparten la misma instancia de `_CarrilAmazon`: un solo cliente de comisiones por corrida.
+2. Anotar en el issue de seguimiento del encargo que un 401/403 en la estimación hoy no detiene la corrida. Es conducta preexistente que el refactor conserva (sección 5, nota 2).
