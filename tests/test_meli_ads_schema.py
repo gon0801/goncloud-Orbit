@@ -32,6 +32,8 @@ from test_schema import _test_dsn
 ROOT = Path(__file__).resolve().parent.parent
 IDA = ROOT / "migrations" / "0106_meli_ads_01.sql"
 REVERSA = ROOT / "migrations" / "0106_reversa_meli_ads_01.sql"
+# v_meli_campana_dia (0114) depende de las vistas de 0106: se revierte antes.
+REVERSA_0114 = ROOT / "migrations" / "0114_reversa_meli_gasto_unico.sql"
 
 TABLAS_APPEND = (
     "meli_ads_campana_obs",
@@ -327,6 +329,7 @@ def test_0106_sonda_append_only_permisos_y_reversa():
         conn.execute("RESET ROLE")
 
         # La reversa retira todo aun con filas, converge y deja reaplicar.
+        conn.execute(REVERSA_0114.read_text(encoding="utf-8"))
         for _intento in range(2):
             conn.execute(REVERSA.read_text(encoding="utf-8"))
             assert conn.execute(_sonda()).fetchone()[0] is False

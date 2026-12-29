@@ -79,6 +79,7 @@ from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_POR_DEF
 from app.dashboard_resumen import (
     DIAS_PERIODO_DEFAULT,
     acos_texto,
+    fuente_campana,
     hoy_resumen,
     ventana_resumen,
 )
@@ -139,12 +140,12 @@ DIAS_VENTANA_CAMPANAS = 30
 LIMITE_FEED_MAX = 200
 LIMITE_FEED_DEFAULT = 50
 
-_SQL_CAMPANAS_30D = """
+_PLANTILLA_CAMPANAS_30D = """
 SELECT e.id, e.name, e.platform, s.acos_target, s.status,
        CASE WHEN bool_and(v.cost IS NOT NULL) THEN sum(v.cost) END,
        CASE WHEN bool_and(v.ad_revenue IS NOT NULL) THEN sum(v.ad_revenue) END,
        CASE WHEN bool_and(v.clicks IS NOT NULL) THEN sum(v.clicks)::bigint END
-  FROM v_metric_latest v
+  FROM {fuente} v
   JOIN ad_entity e ON e.id = v.ad_entity_id
   LEFT JOIN ad_entity_state s ON s.ad_entity_id = e.id
  WHERE e.kind = 'campaign'
@@ -153,6 +154,7 @@ SELECT e.id, e.name, e.platform, s.acos_target, s.status,
  GROUP BY e.id, e.name, e.platform, s.acos_target, s.status
  ORDER BY e.id
 """
+_SQL_CAMPANAS_30D = _PLANTILLA_CAMPANAS_30D.format(fuente="v_metric_latest")
 
 _SQL_GOALS_DASHBOARD = """
 SELECT scope, ad_entity_id, platform, target_acos_pct, bid_floor, bid_ceiling,
@@ -379,7 +381,10 @@ def campanas(
     for plataforma in plataformas:
         es_meli = plataforma == "meli"
         congelados = {} if es_meli else _congelados_por_campana(conn, plataforma)
-        for fila in conn.execute(_SQL_CAMPANAS_30D, (plataforma, desde, hasta)).fetchall():
+        sql_campanas = _PLANTILLA_CAMPANAS_30D.format(
+            fuente=fuente_campana(plataforma, "v_metric_latest")
+        )
+        for fila in conn.execute(sql_campanas, (plataforma, desde, hasta)).fetchall():
             items.append(
                 _fila_campana(
                     fila,
