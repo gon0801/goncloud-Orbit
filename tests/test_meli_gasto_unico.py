@@ -21,6 +21,7 @@ from test_meli_ads_ingesta import ApiFalsa, ClienteConFallos, _metricas
 from test_schema import _test_dsn
 
 from app import api_dashboard as dash
+from app import dashboard_resumen
 from app.dia_cerrado import dia_local
 from app.main import app
 from app.meli.ads_ingest import ingest_meli_ads
@@ -30,6 +31,8 @@ from app.meli_ads.ingesta import ingestar_meli_ads
 RAIZ = Path(__file__).resolve().parents[1]
 MIGRACION = RAIZ / "migrations" / "0114_meli_gasto_unico.sql"
 REVERSA = RAIZ / "migrations" / "0114_reversa_meli_gasto_unico.sql"
+MIGRACION_PLAN = RAIZ / "migrations" / "0115_meli_gasto_unico_plan.sql"
+REVERSA_PLAN = RAIZ / "migrations" / "0115_reversa_meli_gasto_unico_plan.sql"
 
 # Reloj real: la ingesta de contabilidad no acepta un dia que aun no cerro.
 AHORA = dt.datetime.now(dt.UTC).replace(microsecond=0)
@@ -233,8 +236,8 @@ def test_la_fila_de_la_api_gana_completa_aunque_traiga_el_gasto_nulo(tmp_path, m
         assert total["ad_revenue"] == "100.0000"
 
 
-def _sonda(conn) -> bool:
-    cabecera = MIGRACION.read_text(encoding="utf-8").splitlines()[:10]
+def _sonda(conn, migracion: Path = MIGRACION) -> bool:
+    cabecera = migracion.read_text(encoding="utf-8").splitlines()[:10]
     consulta = next(
         linea.removeprefix("-- sonda-aplicada: ")
         for linea in cabecera
@@ -256,3 +259,96 @@ def test_0114_reversa_y_reaplicada_con_permiso_de_lectura():
 
         conn.execute(MIGRACION.read_text(encoding="utf-8"))
         assert _sonda(conn) is True
+
+
+def _sembrar_observaciones(conn, plataforma: str, campana: str, dias: int, moneda: str) -> int:
+    """`dias` dias de una campana, con dos observaciones por dia (gana la ultima)."""
+    entidad = conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id, name)"
+        " VALUES (%s, 'campaign', %s, %s) RETURNING id",
+        (plataforma, campana, campana),
+    ).fetchone()[0]
+    run = conn.execute(
+        "INSERT INTO ingest_run (source, ok, finished_at) VALUES ('t', true, now()) RETURNING id"
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO ads_metric_observation (ad_entity_id, metric_date, observed_at,"
+        " metric_currency, cost, ingest_run_id)"
+        " SELECT %s, DATE '2020-01-01' + d, DATE '2020-01-01' + d + make_interval(days => v),"
+        " %s, d + v, %s"
+        " FROM generate_series(0, %s - 1) d, generate_series(1, 2) v",
+        (entidad, moneda, run, dias),
+    )
+    return dias * 2
+
+
+def _lecturas(nodo: dict, tabla: str) -> float:
+    propias = 0
+    if nodo.get("Relation Name") == tabla:
+        propias = nodo["Actual Loops"] * (
+            nodo["Actual Rows"] + nodo.get("Rows Removed by Filter", 0)
+        )
+    return propias + sum(_lecturas(hijo, tabla) for hijo in nodo.get("Plans", ()))
+
+
+@_skip_db
+def test_max_metric_date_de_meli_no_lee_las_observaciones_de_amazon():
+    with db_desde_template("orbit_gasto_plan", base=_test_dsn(), autocommit=True) as (conn, _):
+        ajenas = sum(
+            _sembrar_observaciones(conn, "amazon_us", f"A{n}", 50, "USD") for n in range(400)
+        )
+        propias = sum(_sembrar_observaciones(conn, "meli", f"C{n}", 30, "MXN") for n in range(4))
+        conn.execute("ANALYZE")
+        consulta = dashboard_resumen._PLANTILLA_MAX_METRIC_DATE.format(
+            fuente=dashboard_resumen.fuente_campana("meli", "ads_metric_observation")
+        )
+
+        plan = conn.execute("EXPLAIN (ANALYZE, FORMAT JSON) " + consulta, ("meli",)).fetchone()[0][
+            0
+        ]["Plan"]
+
+        leidas = _lecturas(plan, "ads_metric_observation")
+        assert 0 < leidas < ajenas, f"leyo {leidas} filas; las de meli son {propias}"
+
+
+def _filas(conn) -> list[tuple]:
+    conn.execute("SET ROLE app_read")
+    filas = conn.execute("SELECT * FROM v_meli_campana_dia ORDER BY 1, 2").fetchall()
+    conn.execute("RESET ROLE")
+    return filas
+
+
+@_skip_db
+def test_0115_reversa_y_reaplicada_da_las_mismas_filas_que_0114():
+    with db_desde_template("orbit_gasto_0115", base=_test_dsn(), autocommit=True) as (conn, _):
+        _sembrar_observaciones(conn, "amazon_us", "A1", 3, "USD")
+        _sembrar_observaciones(conn, "meli", "C1", 3, "MXN")
+        _sembrar_observaciones(conn, "meli", "C2", 2, "MXN")
+        run = conn.execute(
+            "INSERT INTO ingest_run (source, ok, finished_at)"
+            " VALUES ('meli_ads_detalle', true, now()) RETURNING id"
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO meli_ads_campana_obs"
+            " (campaign_id, metric_date, observed_at, cost, ingest_run_id, huella_fila)"
+            " VALUES ('C1', '2020-01-02', '2020-01-05', 99, %s, %s)",
+            (run, "a" * 64),
+        )
+        assert _sonda(conn, MIGRACION_PLAN) is True
+        con_0115 = _filas(conn)
+        assert [(f[1].day, int(f[2]), f[9]) for f in con_0115] == [
+            (1, 2, "contabilidad"),
+            (2, 99, "api"),
+            (3, 4, "contabilidad"),
+            (1, 2, "contabilidad"),
+            (2, 3, "contabilidad"),
+        ]
+
+        conn.execute(REVERSA_PLAN.read_text(encoding="utf-8"))
+        assert _sonda(conn, MIGRACION_PLAN) is False
+        assert _sonda(conn) is True
+        assert _filas(conn) == con_0115
+
+        conn.execute(MIGRACION_PLAN.read_text(encoding="utf-8"))
+        assert _sonda(conn, MIGRACION_PLAN) is True
+        assert _filas(conn) == con_0115
