@@ -35,6 +35,7 @@ from typing import Any
 import psycopg
 import psycopg.errors
 
+from app.estimacion_reader import MargenVigente, leer_margenes_vigentes
 from app.precio.config import leer_fraccion as config_fraccion
 from app.precio.config import leer_numero as config_numero
 from app.precio.puerto import UnidadPrecio
@@ -48,6 +49,7 @@ from app.precio.siembra import (
     PedidoValor,
     PedidoValores,
     PlanGoals,
+    SinMargen,
     planear,
 )
 
@@ -362,14 +364,6 @@ _SQL_VIGENTES_LOTE = (
     "SELECT listing_id, goal_id, margen_goal_pct, mode::text"
     " FROM v_precio_goal_vigente WHERE platform = %s AND listing_id = ANY(%s)"
 )
-_SQL_ESCENARIOS_LOTE = (
-    "SELECT DISTINCT ON (listing_id)"
-    " listing_id, id, contribucion_pct, componentes, fee_observation_id,"
-    " oferta_observation_id, moneda, canal, fee_variable, fee_fijo"
-    " FROM estimacion_escenario"
-    " WHERE platform = %s AND listing_id = ANY(%s) AND estado = 'disponible'"
-    " ORDER BY listing_id, observed_at DESC"
-)
 _SQL_OFERTAS_LOTE = (
     "SELECT id, price_amount, price_currency FROM estimacion_oferta_observation WHERE id = ANY(%s)"
 )
@@ -400,8 +394,9 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
     """Unidades pedidas con su goal vigente y su lectura de hoy (solo base).
 
     Lectura por lote (O(1) consultas por plataforma, en vez de 5N):
-    `listing` + `v_precio_goal_vigente` + ultimo `estimacion_escenario`
-    disponible + sus ofertas y fees en bloque.
+    `listing` + `v_precio_goal_vigente` + margen vigente
+    (`leer_margenes_vigentes`) + sus ofertas y fees en bloque. Un margen
+    vencido o invalidado no arma lectura: el plan sale con su motivo.
     """
     if not isinstance(filtro, PorIds):
         raise TypeError(f"filtro desconocido: {type(filtro).__name__}")
@@ -426,7 +421,8 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
     unidades = _unidades_por_listing(conn, filtro.pares, vitrina)
     listings_map: dict[tuple[int, str], tuple] = {}
     vigentes_map: dict[tuple[int, str], GoalVigente] = {}
-    escenarios_map: dict[tuple[int, str], tuple] = {}
+    margenes_map: dict[tuple[int, str], MargenVigente] = {}
+    ahora = conn.execute("SELECT now()").fetchone()[0]
     for plat, lids in por_plataforma.items():
         for fila in conn.execute(_SQL_LISTINGS_LOTE, (plat, lids)).fetchall():
             listings_map[(int(fila[0]), plat)] = fila
@@ -434,10 +430,13 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
             vigentes_map[(int(fila[0]), plat)] = GoalVigente(
                 id=int(fila[1]), goal=fila[2], mode=fila[3]
             )
-        for fila in conn.execute(_SQL_ESCENARIOS_LOTE, (plat, lids)).fetchall():
-            escenarios_map[(int(fila[0]), plat)] = fila[1:]
-    oferta_ids = sorted({esc[4] for esc in escenarios_map.values() if esc[4] is not None})
-    fee_ids = sorted({esc[3] for esc in escenarios_map.values() if esc[3] is not None})
+        for lid, margen in leer_margenes_vigentes(conn, lids, as_of=ahora).items():
+            margenes_map[(lid, plat)] = margen
+    vigentes = [m for m in margenes_map.values() if m.situacion == "vigente"]
+    oferta_ids = sorted(
+        {m.oferta_observation_id for m in vigentes if m.oferta_observation_id is not None}
+    )
+    fee_ids = sorted({m.fee_observation_id for m in vigentes if m.fee_observation_id is not None})
     ofertas_map = (
         {int(f[0]): (f[1], f[2]) for f in conn.execute(_SQL_OFERTAS_LOTE, (oferta_ids,)).fetchall()}
         if oferta_ids
@@ -455,24 +454,30 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
             raise PrecioGoalAusente(f"listing {lid} inexistente en {plat}: sin listing no hay goal")
         _id, _plat, _product_id, _externo, sku = fila
         vigente = vigentes_map.get((lid, plat))
-        esc = escenarios_map.get((lid, plat))
+        margen = margenes_map.get((lid, plat))
         lectura: LecturaHoy | None = None
         canal: str | None = None
-        if esc is not None:
-            canal = esc[6]
-            oferta = ofertas_map.get(esc[4]) if esc[4] is not None else None
-            fee = fees_map.get(esc[3]) if esc[3] is not None else None
-            lectura = LecturaHoy(
-                m_pct=esc[1],
-                p_actual=None if oferta is None else oferta[0],
-                moneda=None if oferta is None else oferta[1],
-                componentes=esc[2],
-                fee_total=None if fee is None else fee[0],
-                fee_quoted=None if fee is None else fee[1],
-                fee_variable=esc[7],
-                fee_fijo=esc[8],
-                fee_estado=None if fee is None else fee[2],
-            )
+        sin_margen: SinMargen | None = None
+        if margen is not None:
+            canal = margen.canal
+            if margen.situacion == "vigente":
+                oferta = ofertas_map.get(margen.oferta_observation_id)
+                fee = fees_map.get(margen.fee_observation_id)
+                lectura = LecturaHoy(
+                    m_pct=margen.contribucion_pct,
+                    p_actual=None if oferta is None else oferta[0],
+                    moneda=None if oferta is None else oferta[1],
+                    componentes=margen.componentes,
+                    fee_total=None if fee is None else fee[0],
+                    fee_quoted=None if fee is None else fee[1],
+                    fee_variable=margen.fee_variable,
+                    fee_fijo=margen.fee_fijo,
+                    fee_estado=None if fee is None else fee[2],
+                )
+            else:
+                sin_margen = (
+                    "margen_vencido" if margen.situacion == "vencido" else "margen_invalidado"
+                )
         unidad = unidades.get((lid, plat))
         if unidad is None:
             raise PrecioGoalAusente(f"listing {lid} inexistente en {plat}: sin listing no hay goal")
@@ -482,6 +487,7 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
                 seller_sku=sku,
                 goal_vigente=vigente,
                 lectura=lectura,
+                sin_margen=sin_margen,
             )
         )
     return tuple(candidatos)

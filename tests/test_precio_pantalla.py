@@ -3224,12 +3224,12 @@ def _g3_escenario(
 ):
     """Como `_escenario` de G.1 pero con `logistica_origen` en el INSERT
     (el escenario es append-only: no se UPDATEa)."""
-    from datetime import UTC, datetime, timedelta
+    from datetime import UTC, datetime
     from decimal import Decimal
 
     from test_precio_goals import _componentes
 
-    observed = datetime.now(UTC) + timedelta(seconds=120)
+    observed = datetime.now(UTC)
     valoracion = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
     return conn.execute(
         "INSERT INTO estimacion_escenario (listing_id, platform, seller_sku, asin, canal,"

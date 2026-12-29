@@ -15,6 +15,11 @@ from fastapi import APIRouter, HTTPException
 
 from app.api import ConexionLectura
 from app.api_common import _dec_str
+from app.estimacion_reader import (
+    MOTIVOS_SIN_NOTICIA,
+    MargenVigente,
+    leer_margenes_vigentes,
+)
 from app.etiquetas import etiqueta
 from app.formato import dinero
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -445,27 +450,19 @@ def _con_goal_precio(
 
 # G.3: una fila por listing de la plataforma, con lo que el dueno mira
 # antes de sembrar (margen de hoy, goal, precio objetivo, origen del
-# envio). Granos fijados: el margen sale del escenario
-# `disponible` mas reciente (lo mismo que copia "margen de hoy" en
-# G.2); el objetivo, de la decision de hoy (sin decision no hay
-# objetivo: None, nunca un invento); el origen, del escenario
-# (`logistica_origen` de la 0054). El TACoS es de la plataforma y del mes
+# envio). Granos fijados: el margen y el origen salen de
+# `leer_margenes_vigentes` (lo mismo que copia "margen de hoy" en G.2);
+# el objetivo, de la decision de hoy (sin decision no hay objetivo:
+# None, nunca un invento). El TACoS es de la plataforma y del mes
 # (`v_tacos` del mes del corte maduro, hoy - 15): va una vez por
 # plataforma (`_tacos_precio`, CLARIDAD 01 E.5), no en cada fila.
 _SQL_UNIDADES_G3 = """
 SELECT l.id, l.seller_sku,
        v.margen_goal_pct, v.mode::text,
-       e.contribucion_pct, e.logistica_origen, e.canal::text,
        d.p_objetivo
   FROM listing l
   LEFT JOIN v_precio_goal_vigente v
     ON v.listing_id = l.id AND v.platform = l.platform
-  LEFT JOIN LATERAL (
-      SELECT contribucion_pct, logistica_origen, canal
-        FROM estimacion_escenario
-       WHERE listing_id = l.id AND platform = l.platform AND estado = 'disponible'
-       ORDER BY observed_at DESC LIMIT 1
-  ) e ON true
   LEFT JOIN precio_decision d
     ON d.listing_id = l.id AND d.platform = l.platform AND d.decision_date = %s
  WHERE l.platform = %s::platform
@@ -509,25 +506,39 @@ def _tacos_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> dict 
     }
 
 
+def _motivo_sin_margen(margen: MargenVigente) -> str | None:
+    """El motivo que invalido el margen, en pantalla (los de refresco no cuentan)."""
+    reales = [m for m in margen.motivos if m not in MOTIVOS_SIN_NOTICIA]
+    codigos = reales or list(margen.motivos)
+    return etiqueta(codigos[0], "motivo_estimacion") if codigos else None
+
+
 def _unidades_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> list[dict]:
     """Bloque G.3: una fila por unidad con margen de hoy (tanto por uno),
     goal vigente, precio objetivo de hoy y origen del envio. `None` donde
-    no hay dato (regla 3)."""
+    no hay dato (regla 3). `margen_hoy` solo sale con el margen `vigente`."""
+    unidades = conn.execute(_SQL_UNIDADES_G3, (hoy, plataforma)).fetchall()
+    ahora = conn.execute("SELECT now()").fetchone()[0]
+    margenes = leer_margenes_vigentes(conn, [fila[0] for fila in unidades], as_of=ahora)
     filas = []
-    for lid, sku, goal, goal_mode, m_pct, origen, canal, p_obj in conn.execute(
-        _SQL_UNIDADES_G3, (hoy, plataforma)
-    ).fetchall():
+    for lid, sku, goal, goal_mode, p_obj in unidades:
+        margen = margenes.get(lid)
+        estado = margen.situacion if margen is not None else None
+        pct = margen.contribucion_pct if estado == "vigente" else None
         filas.append(
             {
                 "listing_id": lid,
                 "sku": sku,
-                "canal": canal,
+                "canal": margen.canal if margen is not None else None,
                 "tiene_goal": goal is not None,
-                "margen_hoy": _dec_str(m_pct / 100) if m_pct is not None else None,
+                "margen_hoy": _dec_str(pct / 100) if pct is not None else None,
+                "margen_estado": estado,
+                "margen_fecha": margen.observada_en.isoformat() if margen is not None else None,
+                "margen_motivo": _motivo_sin_margen(margen) if estado == "invalidado" else None,
                 "goal": _dec_str(goal),
                 "goal_mode": goal_mode,
                 "precio_objetivo": _dec_str(p_obj),
-                "envio_origen": origen,
+                "envio_origen": margen.logistica_origen if margen is not None else None,
             }
         )
     return filas

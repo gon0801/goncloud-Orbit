@@ -46,17 +46,6 @@ _SQL_MIEMBROS_UNIDAD = (
     " WHERE listing_id = %s ORDER BY seller_sku"
 )
 
-_MOTIVOS_TRANSICION_NEGATIVA = frozenset(
-    {
-        "oferta_ausente",
-        "identidad_ambigua",
-        "oferta_futura",
-        "oferta_desactualizada",
-        "logistica_fbm_pendiente",
-        "variantes_sin_mapear",
-    }
-)
-
 
 @dataclass(frozen=True)
 class CostoFxEscenario:
@@ -209,6 +198,14 @@ def _construir_source_event_id(canonical: dict[str, Any]) -> str:
     return f"escenario:{digest}"
 
 
+# Rechazos del producto: invalidan el margen. Cualquier otro fallo al cotizar
+# (timeout, red, 401/403, 429, 5xx, cuerpo ilegible, codigo nuevo) es
+# `fee_no_disponible`: no dice nada del producto y el margen anterior sigue.
+RECHAZOS_DE_FEE = frozenset(
+    {"fee_incompatible", "fee_universo_no_soportado", "fee_item_InvalidParameterValue"}
+)
+
+
 def validar_fee_compatible(
     oferta: dict[str, Any],
     fee: dict[str, Any],
@@ -227,7 +224,9 @@ def validar_fee_compatible(
     if fee["quoted_price_currency"] != oferta["price_currency"]:
         return "fee_incompatible"
     if fee["estado"] != "success":
-        codigo = fee.get("error_code") or "fee_ausente"
+        codigo = fee.get("error_code")
+        if codigo not in RECHAZOS_DE_FEE:
+            return "fee_no_disponible"
         return codigo if codigo in MOTIVOS_ESTIMACION else "fee_incompatible"
     if fee["fees_estimated_at"] is not None and fee["fees_estimated_at"] < oferta["fetched_at"]:
         return "fee_incompatible"
@@ -780,7 +779,7 @@ def sembrar_negativo_desde_contexto(
     observed_at: datetime,
 ) -> EscenarioPersistible:
     """Arma `EscenarioPersistible` append-only de transicion negativa."""
-    if motivo not in _MOTIVOS_TRANSICION_NEGATIVA:
+    if motivo not in MOTIVOS_ESTIMACION:
         raise ValueError(f"motivo no soportado para transicion negativa: {motivo}")
     resultado = _resultado_vacio((motivo,))
     formula_version = "S3"

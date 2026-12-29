@@ -113,6 +113,10 @@ class LecturaHoy:
     fee_estado: str | None
 
 
+SinMargen = Literal["margen_vencido", "margen_invalidado"]
+_SIN_MARGEN = frozenset({"margen_vencido", "margen_invalidado"})
+
+
 @dataclass(frozen=True)
 class Candidato:
     """Una unidad a la que se le puede poner goal, con su cuenta de hoy."""
@@ -121,6 +125,8 @@ class Candidato:
     seller_sku: str | None
     goal_vigente: GoalVigente | None
     lectura: LecturaHoy | None
+    # Por que no hay lectura aunque exista una cuenta calculada.
+    sin_margen: SinMargen | None = None
 
 
 @dataclass(frozen=True)
@@ -340,6 +346,10 @@ def _huella(pedido: Pedido, filas: tuple[FilaPlan, ...]) -> str:
     # seguimiento; meterlo rompe el formato congelado).
     partes = []
     for fila in filas:
+        # Vencer o invalidarse el margen entre mirar y aceptar cambia la
+        # huella: la confirmacion anterior no se aplica.
+        if fila.accion in ("sembrar", "reemplazar") and fila.motivo in _SIN_MARGEN:
+            partes.append(f"sin_margen:{fila.listing_id}:{fila.plataforma}:{fila.motivo}")
         if fila.accion == "cerrar":
             partes.append(f"cerrar:{fila.listing_id}:{fila.plataforma}:{fila.goal_id}")
         elif fila.accion == "nada":
@@ -467,6 +477,8 @@ def _fila(
     else:
         propuesto = None if natural is None else _cuantizar_goal(natural)
     estrella, p_actual, motivo = _referencia(cand.lectura, propuesto)
+    if cand.sin_margen is not None:
+        motivo = cand.sin_margen
     m_hoy = _m_hoy_de(cand.lectura)
     if (
         propuesto is not None
