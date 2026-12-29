@@ -35,7 +35,7 @@ from psycopg.types.json import Json
 
 from app.dia_cerrado import dia_local, fin_del_dia
 from app.estimacion_reader import leer_margenes_meli_para_ads
-from app.meli_ads import campanas, politica, pruebas
+from app.meli_ads import acos, campanas, politica, pruebas
 from app.meli_ads.modo import SQL_CANDADO_MODO, modo_vigente
 
 FUENTE_INGESTA = "meli_ads_detalle"
@@ -224,12 +224,14 @@ def _lee_catalogo(
 ) -> tuple[dict[str, tuple[str | None, int | None]], bool]:
     catalogo: dict[str, tuple[str | None, int | None]] = {}
     ultimo: dt.datetime | None = None
+    limite = ahora - dt.timedelta(hours=HORAS_CATALOGO)
     for item_id, estado, stock, variantes, observed_at in conn.execute(_SQL_CATALOGO):
-        catalogo[item_id] = (estado, stock_vendible(stock, variantes))
+        # La vigencia es de cada publicacion: una reciente no revive a las demas.
+        vigente = observed_at >= limite
+        catalogo[item_id] = (estado, stock_vendible(stock, variantes)) if vigente else (None, None)
         if ultimo is None or observed_at > ultimo:
             ultimo = observed_at
-    disponible = ultimo is not None and ultimo >= ahora - dt.timedelta(hours=HORAS_CATALOGO)
-    return catalogo, disponible
+    return catalogo, ultimo is not None and ultimo >= limite
 
 
 def _lee_ledger(
@@ -295,16 +297,15 @@ def _lee_dias_prueba(
     return {item_id: tuple(dias) for item_id, dias in salida.items()}
 
 
-def _lee_ultimo_acos_mostrado(conn: psycopg.Connection, modo: str) -> dict[int, Decimal | None]:
-    """Objetivo que mostro la evaluacion anterior de este modo, por propuesta."""
+def _lee_ultimo_mostrado(
+    conn: psycopg.Connection, modo: str, abiertas: tuple[politica.PropuestaAbierta, ...]
+) -> dict[int, acos.AccionAcos | None]:
+    """Lo que mostro la evaluacion anterior de este modo, por propuesta."""
     fila = conn.execute(_SQL_REFRESCOS_PREVIOS, (modo,)).fetchone()
     refrescos = (fila[0] if fila is not None else None) or {}
+    antes = {p.id: p.snapshot_antes.get("acos_target") for p in abiertas}
     return {
-        int(propuesta_id): (
-            None
-            if refresco["acos_objetivo_pct"] is None
-            else Decimal(refresco["acos_objetivo_pct"])
-        )
+        int(propuesta_id): acos.mostrado_en_refresco(refresco, antes.get(int(propuesta_id)))
         for propuesta_id, refresco in refrescos.items()
     }
 
@@ -437,7 +438,7 @@ def _lee_entrada(
         mapa_disponible=mapa_disponible,
         historial_pruebas=historial_pruebas,
         historial_disponible=historial_disponible,
-        ultimo_acos_mostrado=_lee_ultimo_acos_mostrado(conn, modo),
+        ultimo_mostrado=_lee_ultimo_mostrado(conn, modo, abiertas),
     )
 
 

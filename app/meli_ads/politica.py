@@ -26,8 +26,8 @@ Reglas (diseno aprobado, seccion 3.3; decisiones del dueno del 2026-11-28/29):
 - `ganadoras_sin_stock`: bloque informativo de anuncios detenidos en MeLi con
   ventas 30d >= $1,000; JAMAS abre propuesta de Ads.
 - Cierres: `aplicada_observada` cuando el efecto se observa (presupuesto +10 %,
-  anuncio retirado o ausente, `acos_target` reducido >= 1 pp, anuncio
-  activado) y `obsoleta` (`condicion_ya_no_se_cumple`) cuando la condicion dejo
+  anuncio retirado o ausente, lo que la tarjeta pidio en el ACoS de campana,
+  anuncio activado) y `obsoleta` (`condicion_ya_no_se_cumple`) cuando la condicion dejo
   de cumplirse con las dependencias frescas. Nunca caduca por un dato ausente.
 - Cooldown: 30 dias tras `descartada`; 14 dias tras `aplicada_observada`.
 - Medicion 14d: 14 dias cerrados antes contra 14 despues, >= 10 por lado.
@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
+from app.meli_ads import acos as acos_campana
 from app.meli_ads import campanas, campanas_cierre, pruebas
 from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS, PropuestaNueva
 from app.optimizer.productos import Dinero
@@ -68,7 +69,6 @@ DIAS_COOLDOWN_APLICADA = 14
 VENTAS_GANADORA = Decimal("1000")
 DIAS_MEDICION = 14
 DIAS_MEDICION_MIN = 10
-PASO_ACOS_TARGET = Decimal("0.85")
 PRECISION = 28
 
 TIPOS = (
@@ -203,9 +203,9 @@ class Entrada:
     # MELI CAMPANAS 02 (detalle 7): `False` si la lectura del historial o de
     # los dias de prueba fallo; las reglas de prueba y la fuga se abstienen.
     historial_disponible: bool = True
-    # `acos_objetivo_pct` que mostro la evaluacion anterior del MISMO modo, por
-    # id de propuesta; `None` = la refresco sin dato.
-    ultimo_acos_mostrado: Mapping[int, Decimal | None] = field(default_factory=dict)
+    # Lo que mostro la evaluacion anterior del MISMO modo, por id de propuesta;
+    # `None` = la refresco sin dato.
+    ultimo_mostrado: Mapping[int, acos_campana.AccionAcos | None] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -218,8 +218,9 @@ class RefrescoAbierta:
     resumen: str
     dinero_en_juego: Decimal | None
     contexto: Mapping[str, Any]
-    datos_completos: bool
     acos_objetivo_pct: Decimal | None
+    # "pausar" o "configurar" en el ajuste de campana; `None` = sin dato.
+    accion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -568,7 +569,7 @@ def _ajustar_acos_anuncio(
                 "acos_30d": str(acos),
                 "margen_pct": str(margen),
             },
-            valores_sugeridos={"acos_objetivo_pct": str(_q(margen * PASO_ACOS_TARGET, "0.01"))},
+            valores_sugeridos={},
             contexto={
                 "cost_30d": str(cost),
                 "ventas_30d": str(ventas),
@@ -602,7 +603,7 @@ def _ajustar_acos_campana(
                 nivel="campaign",
                 entidad_id=campana.campaign_id,
                 titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-                accion_humana="Revisa si conviene pausar esta campaña en Mercado Libre Ads",
+                accion_humana=acos_campana.PEDIR_PAUSA,
                 resumen=(
                     f"La campaña gastó ${cost} MXN en 30 días sin una sola venta"
                     " atribuida: revisa si conviene pausarla."
@@ -637,25 +638,33 @@ def _ajustar_acos_campana(
         return None, "cobertura_margen_baja"
     if acos is not None and acos <= margen:
         return None, "acos_bajo_margen"
-    objetivo = _q(margen * PASO_ACOS_TARGET, "0.01")
+    accion = acos_campana.accion_acos(ventas=ventas, margen=margen, configurado=campana.acos_target)
+    resumen = (
+        f"La campaña gasta ${cost} MXN con ACoS de {acos} %"
+        f" sobre un margen ponderado de {margen} %."
+    )
+    if accion.accion == "configurar":
+        accion_humana = acos_campana.PEDIR_OBJETIVO
+        sugeridos = {"acos_target": str(accion.objetivo)}
+    else:
+        accion_humana = acos_campana.PEDIR_PAUSA
+        sugeridos = {"acos_target": None, "pausar": True}
+        resumen += f" Revisa si conviene pausarla: {acos_campana.motivo_de_pausa(margen)}."
     return (
         PropuestaNueva(
             tipo="ajustar_acos_margen",
             nivel="campaign",
             entidad_id=campana.campaign_id,
             titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-            accion_humana="Ajusta el ACoS objetivo de esta campaña en Mercado Libre Ads",
-            resumen=(
-                f"La campaña gasta ${cost} MXN con ACoS de {acos} % sobre un margen"
-                f" ponderado de {margen} %."
-            ),
+            accion_humana=accion_humana,
+            resumen=resumen,
             dinero_en_juego=_q(cost),
             snapshot_antes={
                 "acos_target": None if campana.acos_target is None else str(campana.acos_target),
                 "acos_30d": None if acos is None else str(acos),
                 "margen_ponderado": str(margen),
             },
-            valores_sugeridos={"acos_target": str(objetivo)},
+            valores_sugeridos=sugeridos,
             contexto={
                 "cost_30d": str(cost),
                 "ventas_30d": str(ventas),
