@@ -35,6 +35,7 @@ import psycopg
 from app.db import cursor_dict
 from app.dia_cerrado import dia_local
 from app.etiquetas import etiqueta
+from app.meli_ads import acos
 from app.meli_ads import campanas as campanas_meli
 from app.meli_ads.modo import modo_vigente
 from app.redaction import install_scrub_filter, scrub
@@ -57,8 +58,8 @@ SELECT fecha_corte
 """
 _SQL_ABIERTAS = """
 SELECT id, tipo, nivel, entidad_id, titulo, accion_humana, resumen,
-       dinero_en_juego, moneda::text AS moneda, valores_sugeridos, contexto,
-       abierta_el
+       dinero_en_juego, moneda::text AS moneda, valores_sugeridos, snapshot_antes,
+       contexto, abierta_el
   FROM meli_ads_propuesta
  WHERE estado = 'abierta' AND modo = 'live'
  ORDER BY abierta_el DESC, id DESC
@@ -148,17 +149,20 @@ def _sugeridos(fila: dict) -> dict:
     return sugeridos if isinstance(sugeridos, dict) else {}
 
 
-def _acos_sugerido(fila: dict) -> str | None:
-    """ACoS objetivo que el operador debe configurar, si la propuesta lo trae.
+def _acos_sugerido(apertura: dict, refresco: dict | None) -> str | None:
+    """ACoS objetivo que la tarjeta pide configurar; `None` = no hay numero.
 
-    Solo la propuesta de campana lo guarda (`politica._ajustar_acos_campana`);
-    la variante sin ventas pide revisar una pausa y deja `acos_target` en
-    `None`, asi que aqui tambien queda `None` y la pantalla no inventa un
-    porcentaje que no existe (regla 3).
+    Solo existe para el ajuste de campana. Pedir pausa, o no tener dato, deja
+    el campo sin pintar (regla 3).
     """
-    if fila["tipo"] != "ajustar_acos_margen" or fila["nivel"] != "campaign":
+    if apertura["tipo"] != "ajustar_acos_margen" or apertura["nivel"] != "campaign":
         return None
-    return _texto(_sugeridos(fila).get("acos_target"))
+    antes = (apertura.get("snapshot_antes") or {}).get("acos_target")
+    if refresco is None:
+        mostrado = acos.mostrado_en_apertura(_sugeridos(apertura), antes)
+    else:
+        mostrado = acos.mostrado_en_refresco(refresco, antes)
+    return None if mostrado is None else _texto(mostrado.objetivo)
 
 
 def _contexto(fila: dict) -> dict:
@@ -270,14 +274,11 @@ def _refrescos(resultado: Any) -> dict:
 def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
     """La tarjeta con los datos del ultimo ciclo; sin refresco, los de apertura."""
     fila = apertura
-    if refresco is None:
-        acos_objetivo = _acos_sugerido(apertura)
-    else:
+    if refresco is not None:
         fila = apertura | {
             campo: refresco[campo]
             for campo in ("titulo", "accion_humana", "resumen", "dinero_en_juego", "contexto")
         }
-        acos_objetivo = refresco["acos_objetivo_pct"]
     permalink = _contexto(fila).get("permalink") or _contexto(apertura).get("permalink")
     return {
         "id": int(fila["id"]),
@@ -291,7 +292,7 @@ def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
-        "acos_objetivo_pct": acos_objetivo,
+        "acos_objetivo_pct": _acos_sugerido(apertura, refresco),
         "permalink": _permalink_seguro(permalink),
         "abierta_el": fila["abierta_el"].isoformat() if fila["abierta_el"] else None,
         "datos_actualizados": refresco is not None,

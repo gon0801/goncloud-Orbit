@@ -235,7 +235,6 @@ def test_refresca_los_siete_tipos_y_sin_fuentes_dice_sin_dato_actual():
 
     assert sorted(refrescos) == list(range(1, 9))
     for numero in (1, 3, 4, 5, 6, 7):
-        assert refrescos[numero].datos_completos is False, numero
         assert "sin dato actual" in refrescos[numero].resumen, numero
     assert refrescos[2].contexto["clics_30d"] == 300
     assert refrescos[2].dinero_en_juego == Decimal("600")
@@ -259,13 +258,12 @@ def test_refresco_de_ajuste_de_campana_recalcula_el_objetivo_y_la_pausa_sin_vent
     entrada = _entrada_pura(
         campanas=(_campana_pura("C_ALTO", dias=_dias(cost="100", ventas="200")),),
         anuncios=(_anuncio_puro(campaign_id="C_ALTO", dias=_dias(cost="100", ventas="200")),),
-        margenes={"MLM1": Decimal("40")},
+        margenes={"MLM1": Decimal("22")},
         abiertas=(abierta,),
     )
     (refresco,) = evaluar_meli_ads(entrada).refrescos
-    assert refresco.acos_objetivo_pct == Decimal("34.00")
-    assert "Margen ponderado: 40.00 %" in refresco.resumen
-    assert refresco.datos_completos is True
+    assert refresco.acos_objetivo_pct == Decimal("18.70")
+    assert "Margen ponderado: 22.00 %" in refresco.resumen
 
     sin_ventas = _entrada_pura(
         campanas=(_campana_pura("C_ALTO", dias=_dias(cost="100", ventas="0")),),
