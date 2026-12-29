@@ -38,7 +38,8 @@ PAUSAR = AccionAcos("pausar")
 def roas_para(objetivo: Decimal) -> Decimal:
     """El menor ROAS (en pasos de `PASO_ROAS`) cuyo ACoS no supera `objetivo`."""
     pasos = (Decimal(100) / objetivo / PASO_ROAS).to_integral_value(rounding=ROUND_CEILING)
-    return max(ROAS_MINIMO, pasos * PASO_ROAS)
+    # Sin `quantize`, 10 y 20 salen como «1E+1» y «2E+1».
+    return max(ROAS_MINIMO, pasos * PASO_ROAS).quantize(PASO_ROAS)
 
 
 def acos_de_roas(roas: Decimal) -> Decimal:

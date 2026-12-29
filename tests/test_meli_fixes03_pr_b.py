@@ -344,3 +344,24 @@ def test_el_backfill_da_de_alta_la_campana_que_no_existia():
 @pytest.mark.parametrize("guardado", ["0", "-4.25"])
 def test_objetivo_viejo_en_cero_o_negativo_pide_pausar_sin_romper(guardado):
     assert acos.mostrado_en_apertura({"acos_target": guardado}, "20") == acos.PAUSAR
+
+
+@pytest.mark.parametrize(
+    ("objetivo", "roas"), [("10.00", "10.0"), ("10", "10.0"), ("5.00", "20.0")]
+)
+def test_roas_redondo_no_sale_en_notacion_cientifica(objetivo, roas):
+    assert str(acos.roas_para(Decimal(objetivo))) == roas
+    assert f" en {roas} (equivale a ACoS " in acos.pedir_roas(Decimal(objetivo))
+
+
+@pytest.mark.parametrize("paso", ["0.01", "0.05", "0.1"])
+def test_todo_roas_del_rango_se_escribe_en_decimal(monkeypatch, paso):
+    monkeypatch.setattr(acos, "PASO_ROAS", Decimal(paso))
+    vistos = set()
+    # Todo objetivo de dos decimales que cabe entre 1x y 35x.
+    for centesimas in range(286, 10001):
+        roas = acos.roas_para(Decimal(centesimas).scaleb(-2))
+        vistos.add(str(roas))
+        assert str(acos.acos_de_roas(roas)).count("E") == 0
+    assert [texto for texto in vistos if "E" in texto] == []
+    assert {Decimal(1), Decimal(10), Decimal(20), Decimal(25)} <= {Decimal(t) for t in vistos}
