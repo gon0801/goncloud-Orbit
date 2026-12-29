@@ -3373,6 +3373,7 @@ vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
   await docEvents.DOMContentLoaded();
   const enviar = async (resp) => {
     respuestaActual = resp;
+    fAprobar.boton.disabled = false; // cada caso parte de una pagina recargada
     fAprobar.events.submit({ preventDefault() {} });
     await new Promise(r => setImmediate(r));
     await new Promise(r => setImmediate(r));

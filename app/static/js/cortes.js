@@ -28,25 +28,45 @@ function fechaLegible(iso) {
   );
 }
 
-function vetar(form) {
+// Un envío a la vez por formulario: el botón queda bloqueado mientras viaja y
+// tras un éxito; solo un fallo lo libera. Recargar la página reinicia.
+function enviarUnaVez(form, enviar) {
   var estado = form.querySelector("[data-estado]");
+  var boton = form.querySelector("button[type=submit]");
+  if (boton.disabled) return;
+  boton.disabled = true;
   estado.textContent = "Enviando…";
+  enviar(form).then(function (salida) {
+    estado.textContent = salida.texto;
+    boton.disabled = salida.ok;
+  });
+}
+
+function resultado(peticion, textoExito, textoDeRed, textoError) {
+  return peticion
+    .then(function (r) {
+      if (r.ok) return { ok: true, texto: textoExito(r.data) };
+      var error = textoError ? textoError(r) : mensajeError(r.data, r.status);
+      return { ok: false, texto: "Error: " + error + "." };
+    })
+    .catch(function () {
+      return { ok: false, texto: textoDeRed };
+    });
+}
+
+function vetar(form) {
   var cuerpo = {
     queue_id: Number(form.dataset.veto),
     actor: form.elements.actor.value,
     dias: Number(form.elements.dias.value),
   };
-  Orbit.postJson("/api/ads-optimizer/veto", cuerpo, form.elements.token.value)
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Rechazado hasta el " + fechaLegible(r.data.vence_el) + ".";
-      } else {
-        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al rechazar.";
-    });
+  return resultado(
+    Orbit.postJson("/api/ads-optimizer/veto", cuerpo, form.elements.token.value),
+    function (data) {
+      return "Rechazado hasta el " + fechaLegible(data.vence_el) + ".";
+    },
+    "Error de red al rechazar."
+  );
 }
 
 // C.5: descarte de propuesta de campana. El boton abre el mini-form de
@@ -56,54 +76,41 @@ function vetar(form) {
 // El descarte NO toca Amazon: cierra el episodio en Orbit y la campana sigue
 // ENABLED hasta la pausa manual.
 function descartar(form) {
-  var estado = form.querySelector("[data-estado]");
-  estado.textContent = "Enviando…";
   var cuerpo = {
     actor: form.elements.actor.value,
   };
-  Orbit.postJson(
-    "/api/ads-optimizer/propuestas-campana/" + form.dataset.descarte + "/descartar",
-    cuerpo,
-    form.elements.token.value
-  )
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Descartada (propuesta " + (r.data.id || "?") + ").";
-      } else {
-        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al descartar.";
-    });
+  return resultado(
+    Orbit.postJson(
+      "/api/ads-optimizer/propuestas-campana/" + form.dataset.descarte + "/descartar",
+      cuerpo,
+      form.elements.token.value
+    ),
+    function (data) {
+      return "Descartada (propuesta " + (data.id || "?") + ").";
+    },
+    "Error de red al descartar."
+  );
 }
 
 // MELI ADS 01 (M5): descarte de una propuesta de Mercado Libre. Mismo patron
 // que el de campana: el token va en x-orbit-token y el descarte NO toca MeLi.
 // El endpoint es POST /api/ads-optimizer/meli-ads/propuestas/<id>/descartar.
 function descartarMeli(form) {
-  var estado = form.querySelector("[data-estado]");
-  estado.textContent = "Enviando…";
   var cuerpo = {
     actor: form.elements.actor.value,
     dias: Number(form.elements.dias.value),
   };
-  Orbit.postJson(
-    "/api/ads-optimizer/meli-ads/propuestas/" + form.dataset.descarteMeli + "/descartar",
-    cuerpo,
-    form.elements.token.value
-  )
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent =
-          "Descartada (propuesta " + (r.data.id || "?") + "). Mercado Libre no cambió.";
-      } else {
-        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al descartar.";
-    });
+  return resultado(
+    Orbit.postJson(
+      "/api/ads-optimizer/meli-ads/propuestas/" + form.dataset.descarteMeli + "/descartar",
+      cuerpo,
+      form.elements.token.value
+    ),
+    function (data) {
+      return "Descartada (propuesta " + (data.id || "?") + "). Mercado Libre no cambió.";
+    },
+    "Error de red al descartar."
+  );
 }
 
 function motivoBloqueo(codigo) {
@@ -115,10 +122,6 @@ function motivoBloqueo(codigo) {
 }
 
 function postBloqueo(form) {
-  var estado = form.querySelector("[data-estado]");
-  var boton = form.querySelector("button[type=submit]");
-  if (boton) boton.disabled = true;
-  estado.textContent = "Enviando…";
   var cuerpo;
   if (form.dataset.bloqueo === "reanudar") {
     cuerpo = { plataforma: form.dataset.plataforma };
@@ -127,26 +130,21 @@ function postBloqueo(form) {
   } else {
     cuerpo = { senal_id: form.dataset.senal };
   }
-  Orbit.postJson("/api/jev-bloqueo/" + form.dataset.bloqueo, cuerpo, form.elements.token.value)
-    .then(function (r) {
-      if (r.ok) {
-        var paso = r.data.paso ? Orbit.etiqueta(r.data.paso, "paso_bloqueo") : "ok";
-        var motivo = r.data.motivo ? " (" + motivoBloqueo(r.data.motivo) + ")" : "";
-        estado.textContent = paso + motivo + ".";
-      } else {
-        var detalle = r.data && r.data.detail;
-        var error =
-          typeof detalle === "string" && /^[a-z_]+$/.test(detalle)
-            ? motivoBloqueo(detalle)
-            : mensajeError(r.data, r.status);
-        estado.textContent = "Error: " + error + ".";
-        if (boton) boton.disabled = false;
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al enviar el bloqueo.";
-      if (boton) boton.disabled = false;
-    });
+  return resultado(
+    Orbit.postJson("/api/jev-bloqueo/" + form.dataset.bloqueo, cuerpo, form.elements.token.value),
+    function (data) {
+      var paso = data.paso ? Orbit.etiqueta(data.paso, "paso_bloqueo") : "Listo";
+      var motivo = data.motivo ? " (" + motivoBloqueo(data.motivo) + ")" : "";
+      return paso + motivo + ".";
+    },
+    "Error de red al enviar el bloqueo.",
+    function (r) {
+      var detalle = r.data && r.data.detail;
+      return typeof detalle === "string" && /^[a-z_]+$/.test(detalle)
+        ? motivoBloqueo(detalle)
+        : mensajeError(r.data, r.status);
+    }
+  );
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -189,7 +187,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll(par[0]).forEach(function (form) {
       form.addEventListener("submit", function (evento) {
         evento.preventDefault();
-        par[1](form);
+        enviarUnaVez(form, par[1]);
       });
     });
   });
