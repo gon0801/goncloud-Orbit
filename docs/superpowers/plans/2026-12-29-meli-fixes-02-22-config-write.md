@@ -142,4 +142,9 @@ En el prototipo (Windows, sobre `17158e23`) esas pruebas pasaron, con dos salved
 
 ## 5. Revisión independiente
 
-Revisor: Claude Opus (`claude-code / opus`). **Pendiente.** Su veredicto se escribe aquí antes de integrar este plan y antes de escribir código.
+Revisor: Claude Opus (`claude-code / opus`).
+
+**Ronda 1** (sobre `9e1a8f36e6c777ae46ab1f1c8ffbdfa2438a0bbf`, corrida `b90ff4c7-8f7d-4e5d-87cd-7283273c2328`): **Aprobado, sin cambios requeridos** (0 P0/P1 abiertos). Confirmó que se conservan el orden y los mensajes de error, que no hay ciclos de importación, que `config_write.py` sigue como escritor único de `config_version` y que, con 899 líneas, sale de las dos listas de excepciones de `tests/test_architecture.py`.
+
+- **Sugerencia opcional (P2, no bloquea):** al implementar el bloque, agregar los dos `modo_config.py` a una prueba de pureza (que no importen `psycopg` ni `config_write`).
+- **Nota operativa:** a la sesión de Opus en Windows se le rechazó el permiso en `gh api` / `ao review submit`; el veredicto se tomó textual de su salida.
