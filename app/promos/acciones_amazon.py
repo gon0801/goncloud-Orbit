@@ -1,12 +1,11 @@
-"""Escrituras del precio rebajado de Amazon (PROMOCIONES 01 P7).
+"""Reglas del precio rebajado de Amazon (PROMOCIONES 01 P7).
 
-Segunda mitad del camino unico de `app/promos/acciones.py` (Regla 1): el clic
-de David crea la fila `pendiente` (`crea_aceptar_amazon` / `crea_salir_amazon`)
-con INSERT + COMMIT ANTES de tocar la red; `aplicar_accion` (comun, en
-`acciones.py`) manda la operacion por la puerta sellada de Listings Items y
-sella el acuse; y `cerrar_acciones_amazon_por_observacion(conn, run_id)` juzga
-la ULTIMA accion efectiva de cada SKU con la foto de una corrida de
-promociones.
+Segunda plataforma del camino unico (Regla 1). Aqui vive lo propio de Amazon:
+que se valida antes del clic (`crea_aceptar_amazon` / `crea_salir_amazon`),
+como se arma y envia el PATCH (`envia_amazon`, que despacha
+`acciones.aplicar_accion`) y como se juzga con la foto de una corrida
+(`cerrar_acciones_amazon_por_observacion`). Las transacciones de alta, sello y
+cierre son de `app/promos/libro.py`, el unico escritor de `promo_accion`.
 
 Regla 4: los precios son `Decimal`, nunca `float`; la moneda de la plataforma
 sale de `moneda_de` (una sola fuente). La clave constante de la oferta de
@@ -19,62 +18,55 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import Any
 
 import psycopg
 
-from app.db import tx_durable
-from app.promos.acciones import (
-    _SQL_CIERRA_ACCION,
-    _SQL_CIERRA_HUERFANA,
-    _SQL_PENDIENTES_VIEJAS,
-    MARGEN_CIERRE,
-    PLATAFORMAS_AMAZON,
-    AccionDesconocida,
-    AccionDuplicada,
-    AccionNoPermitida,
-    OfertaDesconocida,
-    PrecioFueraDeRango,
-    _ahora_utc,
-    _firma,
-    _prepara_oferta,
-    modo_actual,
-)
 from app.promos.amazon_escritura import (
     HORAS_LISTINGS,
     AceptarAbierto,
+    AcuseAmazon,
     ListingsViejo,
     ListingsVigente,
     SkuDesconocido,
     aceptar_abierto,
+    construir_cuerpo_merge,
+    construir_escritor_promos,
+    ejecutar_merge,
     valida_clic_aceptar,
     validar_precio_y_ventana,
 )
-from app.promos.modelo import Plataforma, moneda_de, valida_tope
+from app.promos.libro import (
+    MARGEN_CIERRE,
+    PLATAFORMAS_AMAZON,
+    Accion,
+    AccionDesconocida,
+    AccionDuplicada,
+    AccionNoPermitida,
+    Alta,
+    Corrida,
+    OfertaDesconocida,
+    PrecioFueraDeRango,
+    Veredicto,
+    ahora_utc,
+    cierra_por_corrida,
+    firma_de,
+    modo_actual,
+    registra,
+)
+from app.promos.modelo import Moneda, Plataforma, moneda_de, valida_tope
 from app.promos.referencia import SinReferencia, precio_de_referencia
 
 __all__ = [
     "cerrar_acciones_amazon_por_observacion",
     "crea_aceptar_amazon",
     "crea_salir_amazon",
+    "envia_amazon",
 ]
 
 # Clave constante de la oferta de Amazon en `promo_accion` (0110).
 PROMO_REF_AMAZON = "discounted_price"
 
-_SQL_INSERTA_AMAZON = """
-INSERT INTO promo_accion
-    (platform, promo_ref, clave_oferta, externo, accion, estado, modo,
-     precio_pedido, precio_pedido_currency, ventana_inicio, ventana_fin, actor)
-VALUES (%s, 'discounted_price', '', %s, %s, 'pendiente', %s, %s, %s, %s, %s, %s)
-RETURNING id
-"""
-_SQL_EFECTIVAS_AMAZON = """
-SELECT id, externo, accion, estado, precio_pedido, ventana_inicio, ventana_fin,
-       sellada_en, creada_en
-  FROM promo_accion
- WHERE platform = %s AND estado IN ('aceptada', 'enviada_sin_acuse')
- ORDER BY id
-"""
 _SQL_OBSERVACIONES_AMAZON = """
 SELECT estado, precio_promo, inicio, fin
   FROM promo_observacion
@@ -112,13 +104,13 @@ def crea_aceptar_amazon(
     """INSERT + COMMIT de un `aceptar` de precio rebajado; exige modo live.
 
     Orden de A4: primero las lecturas de Listings y el tope (no dependen de
-    acciones); despues, dentro de la transaccion, `_prepara_oferta` cierra una
-    `pendiente` huerfana; y solo despues se comprueba un `aceptar` efectivo.
+    acciones); despues, dentro de la transaccion de `registra`, se cierra una
+    `pendiente` huerfana y solo entonces se comprueba un `aceptar` efectivo.
     """
-    firma = _firma(actor)
+    firma = firma_de(actor)
     if plataforma not in PLATAFORMAS_AMAZON:
         raise AccionDesconocida(f"P7 solo escribe en Amazon; llego {plataforma!r}")
-    momento = _ahora_utc(ahora)
+    momento = ahora_utc(ahora)
     try:
         precio, inicio_utc, fin_utc = validar_precio_y_ventana(precio, inicio, fin)
     except ValueError as exc:
@@ -138,40 +130,25 @@ def crea_aceptar_amazon(
         raise
     except ValueError as exc:
         raise PrecioFueraDeRango(str(exc)) from None
-    try:
-        with tx_durable(conn):
-            _prepara_oferta(
-                conn,
-                plataforma,
-                PROMO_REF_AMAZON,
-                "",
-                externo,
-                "aceptar",
-                momento,
-            )
-            try:
-                aceptar_abierto(conn, plataforma=plataforma, externo=externo)
-            except AceptarAbierto as exc:
-                raise AccionDuplicada(str(exc)) from None
-            fila = conn.execute(
-                _SQL_INSERTA_AMAZON,
-                (
-                    plataforma,
-                    externo,
-                    "aceptar",
-                    "live",
-                    precio,
-                    moneda_de(plataforma),
-                    inicio_utc,
-                    fin_utc,
-                    firma,
-                ),
-            ).fetchone()
-    except psycopg.errors.UniqueViolation as exc:
-        raise AccionDuplicada(
-            "ya hay un Aplicar en vuelo o efectivo para este SKU: recarga la pantalla"
-        ) from exc
-    return int(fila[0])
+
+    def _sin_aceptar_abierto() -> None:
+        try:
+            aceptar_abierto(conn, plataforma=plataforma, externo=externo)
+        except AceptarAbierto as exc:
+            raise AccionDuplicada(str(exc)) from None
+
+    alta = Alta(
+        plataforma,
+        PROMO_REF_AMAZON,
+        "",
+        externo,
+        "aceptar",
+        "live",
+        firma,
+        precio,
+        (inicio_utc, fin_utc),
+    )
+    return registra(conn, alta, momento, sujeto="este SKU", guarda=_sin_aceptar_abierto)
 
 
 def crea_salir_amazon(
@@ -182,36 +159,47 @@ def crea_salir_amazon(
     actor: str | None = None,
     ahora: dt.datetime | None = None,
 ) -> int:
-    """INSERT + COMMIT de un `salir` de Amazon; funciona en off y en live.
-
-    `_prepara_oferta` cierra cualquier `pendiente` huerfana y supera una
-    `salir` previa sin acuse, igual que MeLi.
-    """
-    firma = _firma(actor)
+    """INSERT + COMMIT de un `salir` de Amazon; funciona en off y en live."""
+    firma = firma_de(actor)
     if plataforma not in PLATAFORMAS_AMAZON:
         raise AccionDesconocida(f"P7 solo escribe en Amazon; llego {plataforma!r}")
-    momento = _ahora_utc(ahora)
+    momento = ahora_utc(ahora)
     modo = modo_actual(conn, plataforma)
-    try:
-        with tx_durable(conn):
-            _prepara_oferta(
-                conn,
-                plataforma,
-                PROMO_REF_AMAZON,
-                "",
-                externo,
-                "salir",
-                momento,
+    alta = Alta(plataforma, PROMO_REF_AMAZON, "", externo, "salir", modo, firma)
+    return registra(conn, alta, momento, sujeto="este SKU")
+
+
+def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcuseAmazon:
+    """El PATCH de una accion `pendiente` de Amazon por la puerta de Listings."""
+    plataforma = accion.plataforma
+    if accion.accion == "aceptar":
+        if accion.modo != "live":
+            raise AccionNoPermitida(
+                f"modo apagado: Aplicar solo se abre con promos_escritura.{plataforma} = live"
             )
-            fila = conn.execute(
-                _SQL_INSERTA_AMAZON,
-                (plataforma, externo, "salir", modo, None, None, None, None, firma),
-            ).fetchone()
-    except psycopg.errors.UniqueViolation as exc:
-        raise AccionDuplicada(
-            "ya hay un Salir en vuelo o efectivo para este SKU: recarga la pantalla"
-        ) from exc
-    return int(fila[0])
+        if (
+            accion.precio_pedido is None
+            or accion.ventana_inicio is None
+            or accion.ventana_fin is None
+        ):
+            raise PrecioFueraDeRango("aceptar de Amazon sin precio o ventana")
+        cuerpo = construir_cuerpo_merge(
+            platform=accion.plataforma,
+            moneda=moneda,
+            inicio=accion.ventana_inicio,
+            fin=accion.ventana_fin,
+            precio=accion.precio_pedido,
+        )
+    elif accion.accion == "salir":
+        cuerpo = construir_cuerpo_merge(platform=accion.plataforma, moneda=moneda, quitar=True)
+    else:  # pragma: no cover - el CHECK de la tabla ya lo impide
+        raise AccionDesconocida(f"accion invalida: {accion.accion!r}")
+    puerta = (
+        cliente
+        if cliente is not None
+        else construir_escritor_promos(accion.plataforma, accion.modo)
+    )
+    return ejecutar_merge(puerta, accion.externo, cuerpo)
 
 
 def _veredicto_amazon(
@@ -222,7 +210,7 @@ def _veredicto_amazon(
     precio_pedido: Decimal | None,
     observaciones: Sequence[tuple],
     started_at: dt.datetime,
-) -> str:
+) -> Veredicto:
     """Cierre de una accion de Amazon con la foto de la corrida.
 
     - `aceptar`: hay una ventana con el mismo inicio en `pendiente` o `activa`
@@ -255,6 +243,44 @@ def _veredicto_amazon(
     return "observada_no_activa"
 
 
+def _juez_amazon(
+    conn: psycopg.Connection, corrida: Corrida, ultima: Accion, sellada: dt.datetime
+) -> Veredicto | None:
+    """Juzga solo con una lectura de Listings posterior al sello.
+
+    El margen de 2 minutos se mide contra la HORA DE LECTURA DE LISTINGS de ese
+    SKU, no contra el arranque de la corrida: la foto de Listings puede ser
+    anterior al sello (la escribe `spapi-diario` y puede tener hasta 36 h). Una
+    foto previa no prueba ni la presencia ni la ausencia del descuento. Es el
+    espejo de `despues_de` del cierre de MeLi.
+    """
+    leida = conn.execute(
+        _SQL_LECTURA_DEL_SKU, (corrida.plataforma, ultima.externo, corrida.started_at)
+    ).fetchone()
+    leida_en = leida[0] if leida is not None else None
+    if not isinstance(leida_en, dt.datetime):
+        return None  # sin lectura de Listings de ese SKU: no se juzga
+    if leida_en.tzinfo is None:
+        leida_en = leida_en.replace(tzinfo=dt.UTC)
+    # La foto de Listings pudo leerse ANTES del sello (o excluirse de la
+    # corrida por tener mas de 36 h): no prueba el resultado del PATCH.
+    if leida_en < sellada + MARGEN_CIERRE:
+        return None
+    if leida_en < corrida.started_at - dt.timedelta(hours=HORAS_LISTINGS):
+        return None
+    observaciones = conn.execute(
+        _SQL_OBSERVACIONES_AMAZON, (corrida.id, corrida.plataforma, ultima.externo)
+    ).fetchall()
+    return _veredicto_amazon(
+        ultima.accion,
+        ventana_inicio=ultima.ventana_inicio,
+        ventana_fin=ultima.ventana_fin,
+        precio_pedido=ultima.precio_pedido,
+        observaciones=observaciones,
+        started_at=corrida.started_at,
+    )
+
+
 def cerrar_acciones_amazon_por_observacion(
     conn: psycopg.Connection,
     run_id: int,
@@ -263,89 +289,13 @@ def cerrar_acciones_amazon_por_observacion(
 ) -> dict:
     """Cierra acciones de Amazon con la foto de una corrida de promociones.
 
-    La llama `ingesta_promos` de Amazon al final. Solo la ULTIMA accion
-    efectiva de cada SKU se juzga; las anteriores cierran
-    `terminada_sin_observar`.
-
-    El margen de 2 minutos se mide contra la HORA DE LECTURA DE LISTINGS de ese
-    SKU, no contra el arranque de la corrida: la foto de Listings puede ser
-    anterior al sello (la escribe `spapi-diario` y puede tener hasta 36 h). Si
-    la lectura del SKU es anterior al sello + margen, no se juzga nada
-    (`continue`): una foto previa no prueba ni la presencia ni la ausencia del
-    descuento. Es el espejo de `despues_de` del cierre de MeLi.
-
-    Una `pendiente` de mas de 5 minutos la cierra la lectura (huerfana). Todo
-    el cierre va en un `tx_durable`: con `autocommit=False` el resultado se ve
-    desde otra conexion.
+    La llama `ingesta_promos` de Amazon al final.
     """
-    momento = _ahora_utc(ahora)
-    corrida = conn.execute(
-        "SELECT started_at, platform, source FROM ingest_run WHERE id = %s AND ok",
-        (run_id,),
-    ).fetchone()
-    if corrida is None:
-        return {"cerradas": 0, "motivo": "corrida inexistente o no ok"}
-    started_at, platform, source = corrida
-    platform = str(platform)
-    if source not in ("promos_amazon_mx", "promos_amazon_us"):
-        return {"cerradas": 0, "motivo": "no es una corrida de promociones de Amazon"}
-    if not isinstance(started_at, dt.datetime):
-        return {"cerradas": 0, "motivo": "corrida sin started_at"}
-
-    cuenta = {
-        "huerfanas": 0,
-        "observada_activa": 0,
-        "observada_no_activa": 0,
-        "terminada_sin_observar": 0,
-    }
-    with tx_durable(conn):
-        pendientes = conn.execute(_SQL_PENDIENTES_VIEJAS, (platform,)).fetchall()
-        for pid, _creada in pendientes:
-            conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(pid)))
-            cuenta["huerfanas"] += 1
-
-        efectivas = conn.execute(_SQL_EFECTIVAS_AMAZON, (platform,)).fetchall()
-        por_sku: dict[str, list[tuple]] = {}
-        for fila in efectivas:
-            por_sku.setdefault(str(fila[1]), []).append(fila)
-
-        for externo, filas in por_sku.items():
-            ultima = filas[-1]
-            sellada = ultima[7] if isinstance(ultima[7], dt.datetime) else ultima[8]
-            if not isinstance(sellada, dt.datetime):
-                continue
-            if started_at < sellada + MARGEN_CIERRE:
-                continue  # la corrida empezo antes del sello (o justo despues)
-            leida = conn.execute(_SQL_LECTURA_DEL_SKU, (platform, externo, started_at)).fetchone()
-            leida_en = leida[0] if leida is not None else None
-            if not isinstance(leida_en, dt.datetime):
-                continue  # sin lectura de Listings de ese SKU: no se juzga
-            if leida_en.tzinfo is None:
-                leida_en = leida_en.replace(tzinfo=dt.UTC)
-            # La foto de Listings pudo leerse ANTES del sello (o excluirse de la
-            # corrida por tener mas de 36 h): no prueba el resultado del PATCH.
-            if leida_en < sellada + MARGEN_CIERRE:
-                continue
-            if leida_en < started_at - dt.timedelta(hours=HORAS_LISTINGS):
-                continue
-            observaciones = conn.execute(
-                _SQL_OBSERVACIONES_AMAZON, (run_id, platform, externo)
-            ).fetchall()
-            veredicto = _veredicto_amazon(
-                str(ultima[2]),
-                ventana_inicio=ultima[5] if isinstance(ultima[5], dt.datetime) else None,
-                ventana_fin=ultima[6] if isinstance(ultima[6], dt.datetime) else None,
-                precio_pedido=ultima[4] if isinstance(ultima[4], Decimal) else None,
-                observaciones=observaciones,
-                started_at=started_at,
-            )
-            for anterior in filas[:-1]:
-                conn.execute(
-                    _SQL_CIERRA_ACCION,
-                    ("terminada_sin_observar", momento, int(anterior[0])),
-                )
-                cuenta["terminada_sin_observar"] += 1
-            conn.execute(_SQL_CIERRA_ACCION, (veredicto, momento, int(ultima[0])))
-            cuenta[veredicto] += 1
-    cuenta["cerradas"] = sum(cuenta.values())
-    return cuenta
+    return cierra_por_corrida(
+        conn,
+        run_id,
+        fuentes=("promos_amazon_mx", "promos_amazon_us"),
+        fuente_ajena="no es una corrida de promociones de Amazon",
+        juez=_juez_amazon,
+        ahora=ahora,
+    )
