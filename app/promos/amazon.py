@@ -39,6 +39,7 @@ from typing import Any
 import httpx
 import psycopg
 
+from app.http_base import Plazo
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.promos import store
 from app.promos.acciones_amazon import cerrar_acciones_amazon_por_observacion
@@ -65,6 +66,8 @@ TOPE_ESPERA_S = 60.0
 HORAS_LISTINGS = 36
 LIMITE_PAGINA = 100
 MAX_PAGINAS = 100
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 
 RUTA_PROMOCIONES = "/promotions/2025-12-01/promotions"
 RUTA_PROMOCION = RUTA_PROMOCIONES + "/{promotion_id}"
@@ -278,6 +281,11 @@ def _oferta(
     )
 
 
+def _exigir_plazo(plazo: Plazo | None, espera: float = 0.0) -> None:
+    if plazo is not None and plazo.resta() <= espera:
+        raise PromosAmazonError(f"plazo de la corrida vencido ({plazo.total_s:g} s)")
+
+
 class LectorAmazon:
     """Las lecturas de Promotions API con su cubo propio y sus reintentos."""
 
@@ -290,7 +298,9 @@ class LectorAmazon:
         max_intentos: int = MAX_INTENTOS,
         tope_espera: float = TOPE_ESPERA_S,
         max_paginas: int = MAX_PAGINAS,
+        plazo: Plazo | None = None,
     ) -> None:
+        self._plazo = plazo
         self._cliente = cliente
         self._cubo = cubo
         self._dormir = dormir
@@ -305,6 +315,7 @@ class LectorAmazon:
     def _get(self, path: str, params: dict) -> dict:
         """GET de objeto con reintento de 5xx/red; 403 y 401 son fatales."""
         for intento in range(self._max_intentos):
+            _exigir_plazo(self._plazo)
             self.llamadas += 1
             try:
                 respuesta = self._cliente.get(path, params, limitador=self._cubo)  # type: ignore[attr-defined]
@@ -730,8 +741,14 @@ def ingesta_promos(
     with conn.transaction():
         run_id = abrir_run(conn, source, platform=plataforma)
 
+    plazo = Plazo(PLAZO_CORRIDA_S, reloj)
+
+    def dormir_en_plazo(espera: float) -> None:
+        _exigir_plazo(plazo, espera)
+        dormir(espera)
+
     cubo = CuboTasa(
-        sleep=dormir,
+        sleep=dormir_en_plazo,
         clock=reloj,
         capacidad=PROMOCIONES_BURST,
         tasa=PROMOCIONES_TASA,
@@ -743,12 +760,12 @@ def ingesta_promos(
     try:
         try:
             if cliente is None:
-                cliente = SpapiClient(transport=transport, sleep=dormir)
+                cliente = SpapiClient(transport=transport, sleep=dormir_en_plazo)
         except SpapiAuthError as exc:
             raise PromosAmazonError(
                 f"credenciales de SP-API rechazadas: {scrub(str(exc))}"
             ) from None
-        lector = LectorAmazon(cliente, cubo=cubo, dormir=dormir)
+        lector = LectorAmazon(cliente, cubo=cubo, dormir=dormir_en_plazo, plazo=plazo)
         with conn.transaction():
             ultima = conn.execute(_SQL_EDAD_LISTA, (plataforma,)).fetchone()
             _exigir_listings_frescos(ultima[0] if ultima else None, momento)

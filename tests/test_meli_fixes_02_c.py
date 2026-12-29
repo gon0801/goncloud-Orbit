@@ -87,7 +87,9 @@ def _lento(retry_after: str = "3600", status: int = 429) -> httpx.Response:
 
 
 def _cliente(red: Red, **mas) -> ClienteMeli:
-    return ClienteMeli(MeliCredentials("tk"), transport=httpx.MockTransport(red), **mas)
+    return ClienteMeli(
+        MeliCredentials("tk"), transport=httpx.MockTransport(red), **mas, plazo_s=600
+    )
 
 
 def _leer(cliente: ClienteMeli, metodo: str):
@@ -229,7 +231,9 @@ def test_estimacion_espera_agotada_no_golpea_mas_y_amazon_sigue(tmp_path, dormid
             " VALUES (%s, 'amazon_mx', 'B0EST01', 'SS-MX-1')",
             (pid,),
         )
-        cliente = ClienteMeli(MeliCredentials("tk"), transport=httpx.MockTransport(meli))
+        cliente = ClienteMeli(
+            MeliCredentials("tk"), transport=httpx.MockTransport(meli), plazo_s=600
+        )
         conn = psycopg.connect(dsn)
         try:
             resultado = ejecutar_ingesta(
@@ -423,7 +427,8 @@ def test_catalogo_espera_agotada_corta_y_no_escribe(monkeypatch, dormidas, falla
     assert red.rutas[-1] == falla
     assert codigo == 1
     assert observadas == 0
-    assert corridas == 0
+    # MELI FIXES 03 1.5: la corrida se abre antes de la red y queda `ok=false`.
+    assert corridas == 1
 
 
 # ---------------------------------------------------------------------------

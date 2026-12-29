@@ -239,7 +239,9 @@ def test_cliente_meli_guardia_bloquea_post_sin_red(tmp_path):
     def explota(request: httpx.Request) -> httpx.Response:
         raise AssertionError("no debio tocar la red")
 
-    cliente = ClienteMeli(_creds_meli(tmp_path), transport=httpx.MockTransport(explota))
+    cliente = ClienteMeli(
+        _creds_meli(tmp_path), transport=httpx.MockTransport(explota), plazo_s=600
+    )
     with pytest.raises(ReputacionError, match="solo-GET"):
         cliente._request("POST", "/items")
     with pytest.raises(ReputacionError, match="solo-GET"):
@@ -259,7 +261,10 @@ def test_cliente_meli_scan_pagina_doble(tmp_path):
         return httpx.Response(200, json=_SCAN_1)
 
     cliente = ClienteMeli(
-        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+        _creds_meli(tmp_path),
+        transport=httpx.MockTransport(handler),
+        backoff_base=0,
+        plazo_s=600,
     )
     assert cliente.items_seller(135734858) == (["MLM1", "MLM0"], False)
     assert len(llamadas) == 2
@@ -273,7 +278,10 @@ def test_cliente_meli_scan_truncado_cuenta(tmp_path):
         )
 
     cliente = ClienteMeli(
-        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+        _creds_meli(tmp_path),
+        transport=httpx.MockTransport(handler),
+        backoff_base=0,
+        plazo_s=600,
     )
     ids, truncado = cliente.items_seller(1, max_paginas=3)
     # ARREGLOS 03 D-M: la misma pagina repetida no avanza; con 9 pendientes
@@ -300,7 +308,10 @@ def _cliente_scan(tmp_path: Path, paginas: list[dict]) -> tuple[ClienteMeli, lis
         return httpx.Response(200, json=next(turno))
 
     cliente = ClienteMeli(
-        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+        _creds_meli(tmp_path),
+        transport=httpx.MockTransport(handler),
+        backoff_base=0,
+        plazo_s=600,
     )
     return cliente, llamadas
 
@@ -471,7 +482,10 @@ def test_cliente_meli_401_pase_vencido_sin_refresh(tmp_path):
         return httpx.Response(401, json={"error": "expired"})
 
     cliente = ClienteMeli(
-        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+        _creds_meli(tmp_path),
+        transport=httpx.MockTransport(handler),
+        backoff_base=0,
+        plazo_s=600,
     )
     with pytest.raises(ReputacionError, match="pase del bridge vencido"):
         cliente.get("/users/me")
@@ -494,6 +508,7 @@ def test_cliente_meli_429_reintenta_y_aborta(tmp_path):
         transport=httpx.MockTransport(handler),
         backoff_base=0,
         max_intentos=3,
+        plazo_s=600,
     )
     with pytest.raises(ReputacionError, match="agotados 3 intentos"):
         cliente.get("/users/me")
@@ -599,7 +614,10 @@ def test_corre_meli_completo_e_idempotente(tmp_path):
     x2 = 0 nuevas."""
     with db_reputacion() as (conn, _dsn):
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=_mock_meli_completo(), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=_mock_meli_completo(),
+            backoff_base=0,
+            plazo_s=600,
         )
         r1 = _corre_meli(conn, cliente, OBS, OBS.date())
         # 2 snapshots + 3 reviews (MLM1 pagina 2 via offset, XR-1 ALTA-2)
@@ -637,7 +655,10 @@ def test_corre_meli_fallo_sella_sin_autocommit(tmp_path):
 
         prod = psycopg.connect(dsn_db)  # prod-like: sin autocommit
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=httpx.MockTransport(handler),
+            backoff_base=0,
+            plazo_s=600,
         )
         with pytest.raises(ReputacionError, match="pase del bridge vencido"):
             _corre_meli(prod, cliente, OBS, OBS.date())
@@ -656,7 +677,10 @@ def test_corre_meli_exito_persiste_sin_autocommit(tmp_path):
     with db_reputacion() as (conn, dsn_db):
         prod = psycopg.connect(dsn_db)  # prod-like: sin autocommit
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=_mock_meli_completo(), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=_mock_meli_completo(),
+            backoff_base=0,
+            plazo_s=600,
         )
         resultado = _corre_meli(prod, cliente, OBS, OBS.date())
         assert resultado["filas_insertadas"] == 8
@@ -674,7 +698,10 @@ def test_corte_a_mitad_deja_cero_filas_de_hechos(tmp_path):
     """DoD A.2: corte en plena escritura -> rollback total de hechos."""
     with db_reputacion() as (conn, _dsn):
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=_mock_meli_completo(), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=_mock_meli_completo(),
+            backoff_base=0,
+            plazo_s=600,
         )
         original = conn.execute
         llamadas = {"n": 0}
@@ -857,9 +884,12 @@ def test_pagina_truncada_por_max_paginas(tmp_path):
         )
 
     cliente = ClienteMeli(
-        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), backoff_base=0
+        _creds_meli(tmp_path),
+        transport=httpx.MockTransport(handler),
+        backoff_base=0,
+        plazo_s=600,
     )
-    items, truncado = _pagina(cliente, "/x", {}, "data", max_paginas=2)
+    items, truncado, _total = _pagina(cliente, "/x", {}, "data", max_paginas=2)
     assert truncado and len(items) == 100
     cliente.close()
 
@@ -909,7 +939,10 @@ def test_plan_question_descartes_y_answer_no_objeto():
 def test_fetch_seller_una_fila_e_idempotente(tmp_path):
     with db_reputacion() as (conn, _dsn):
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=_mock_meli_completo(), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=_mock_meli_completo(),
+            backoff_base=0,
+            plazo_s=600,
         )
         plan, skips = fetch_seller(cliente)
         assert not skips
@@ -929,7 +962,10 @@ def test_fetch_seller_una_fila_e_idempotente(tmp_path):
 def test_fetch_questions_reobservacion_y_pendientes(tmp_path):
     with db_reputacion() as (conn, _dsn):
         cliente = ClienteMeli(
-            _creds_meli(tmp_path), transport=_mock_meli_completo(), backoff_base=0
+            _creds_meli(tmp_path),
+            transport=_mock_meli_completo(),
+            backoff_base=0,
+            plazo_s=600,
         )
         planes, skips = fetch_questions(cliente)
         assert not skips

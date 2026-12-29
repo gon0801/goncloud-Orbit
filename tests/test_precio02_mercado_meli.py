@@ -251,7 +251,9 @@ def test_cliente_meli_rechaza_put_sin_red():
         llamadas.append(request)
         return httpx.Response(200, json={})
 
-    cli = ClienteMeli(_creds(), transport=httpx.MockTransport(handler), backoff_base=0.0)
+    cli = ClienteMeli(
+        _creds(), transport=httpx.MockTransport(handler), backoff_base=0.0, plazo_s=600
+    )
     with pytest.raises(ReputacionError, match="solo-GET"):
         cli._request("PUT", "/items/MLM1")
     assert llamadas == []
@@ -705,12 +707,15 @@ def _mercado_con_red(handler_ofertas, handler_precios, tmp_path):
     from app.meli.precio_mercado import MercadoMeli
     from app.meli.write_client import MeliWriteClient
 
-    lector = ClienteMeli(_creds(), transport=httpx.MockTransport(handler_ofertas), backoff_base=0.0)
+    lector = ClienteMeli(
+        _creds(), transport=httpx.MockTransport(handler_ofertas), backoff_base=0.0, plazo_s=600
+    )
     fees = CotizadorMeli(
         ClienteMeli(
             _creds(),
             transport=httpx.MockTransport(handler_precios),
             backoff_base=0.0,
+            plazo_s=600,
         )
     )
     escritor = MeliWriteClient(

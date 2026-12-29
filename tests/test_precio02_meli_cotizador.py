@@ -44,7 +44,7 @@ def _oferta(**kwargs) -> OfertaResuelta:
 
 def _cliente(handler, **kwargs) -> ClienteMeli:
     kwargs.setdefault("backoff_base", 0.0)
-    return ClienteMeli(_creds(), transport=httpx.MockTransport(handler), **kwargs)
+    return ClienteMeli(_creds(), transport=httpx.MockTransport(handler), **kwargs, plazo_s=600)
 
 
 RESPUESTA_M0 = {

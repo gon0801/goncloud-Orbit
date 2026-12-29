@@ -70,6 +70,11 @@ def _db(*, sin_0054: bool = False):
             conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
         # Fuera de ORDEN02: sin_0054 y la prueba de la 0054 usan su ultimo elemento.
         conn.execute(SQL_LEDGER_ORIGINAL)
+        if not sin_0054:
+            # MELI FIXES 03 1.6c: el ledger lee `meli_sku_alias`.
+            conn.execute(
+                (RAIZ / "migrations" / "0075_meli_sku_alias.sql").read_text(encoding="utf-8")
+            )
         yield conn
     finally:
         if conn is not None:

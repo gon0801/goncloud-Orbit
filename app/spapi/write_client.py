@@ -31,10 +31,12 @@ from decimal import Decimal
 
 import httpx
 
-from app.http_base import parse_retry_after_finito, validar_ruta_relativa
+from app.http_base import (
+    ESPERA_429_DEFAULT,  # noqa: F401
+    validar_ruta_relativa,
+)
+from app.http_base import espera_429 as _espera_retry_after
 from app.spapi.client import (
-    ESPERA_429_DEFAULT,
-    ESPERA_429_MAX,
     MERCADOS,
     SP_API_BASE,
     VENDEDORES_PROPIOS,
@@ -132,13 +134,6 @@ def _es_merge_de_reversa(cuerpo: object) -> bool:
         if "discounted_price" not in entrada or entrada["discounted_price"] is not None:
             return False
     return True
-
-
-def _espera_retry_after(resp: httpx.Response) -> float:
-    segundos = parse_retry_after_finito(
-        resp.headers.get("Retry-After"), techo=ESPERA_429_MAX, ahora_ts=time.time()
-    )
-    return ESPERA_429_DEFAULT if segundos is None else segundos
 
 
 class SpapiWriteClient:

@@ -20,6 +20,7 @@ import logging
 import os
 import sys
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -67,6 +68,12 @@ logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
 
 SOURCE_MELI = "reputacion_meli"
+# Tope de paginas de 50: reclamos admite `offset + limit` hasta 10,000; las
+# preguntas pasan de 1,000 solo por `scan`.
+MAX_PAGINAS_CLAIMS = 200
+MAX_PAGINAS_SCAN = 200
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 
 # Escritura en Orbit (rol de ingesta), patron de app/disponibilidad.py
 
@@ -259,9 +266,18 @@ ON CONFLICT ON CONSTRAINT meli_question_anti_duplicado DO NOTHING
 
 
 def _pagina(
-    cliente: ClienteMeli, path: str, params: dict, clave: str, max_paginas: int = 20
-) -> tuple[list[dict] | None, bool]:
-    """Paginado limit/offset con guardias. Devuelve (items, truncado).
+    cliente: ClienteMeli,
+    path: str,
+    params: dict,
+    clave: str,
+    max_paginas: int = 20,
+    *,
+    scan: bool = False,
+) -> tuple[list[dict] | None, bool, int | None]:
+    """Paginado con guardias. Devuelve (items, truncado, total anunciado).
+
+    Con `scan` sigue el `scroll_id` en vez de `offset` (la lectura de preguntas
+    que pasa de 1,000).
 
     XR-1.6: el total vive en `paging.total` (claims) o raiz (questions).
     XR-1.7: si se agotan las paginas con datos pendientes, truncado=True
@@ -278,6 +294,8 @@ def _pagina(
 
     def pagina_en(desde: int) -> dict:
         return {**params, "limit": 50, "offset": desde}
+
+    primera = {**params, "search_type": "scan", "limit": 50} if scan else pagina_en(0)
 
     def fin_segun_total() -> Fin:
         faltan = total_anunciado is not None and len(vistos) < total_anunciado
@@ -301,19 +319,37 @@ def _pagina(
             vistos.add(str(pregunta.get("id")))
         items.extend(nuevos)
         offset += len(pagina)
-        if len(pagina) < 50 or (total_anunciado is not None and offset >= total_anunciado):
+        if total_anunciado is not None and offset >= total_anunciado:
+            return fin_segun_total()
+        if scan:
+            scroll = data.get("scroll_id")
+            if not isinstance(scroll, str) or not scroll.strip():
+                return fin_segun_total()
+            return {**primera, "scroll_id": scroll}
+        if len(pagina) < 50:
             return fin_segun_total()
         return pagina_en(offset)
 
     fin = paginar(
         lambda pedido: cliente.get(path, pedido)[0],
-        pagina_en(0),
+        primera,
         paso,
         max_paginas=max_paginas,
     )
     if fin.corte == "sin_dato":
-        return None, False
-    return items, fin.corte is not None
+        return None, False, total_anunciado
+    return items, fin.corte is not None, total_anunciado
+
+
+def _pagina_preguntas(cliente: ClienteMeli, seller_id: int) -> tuple[list[dict] | None, bool]:
+    """Todas las preguntas: por `offset` y, si no alcanza (tope de 1,000), por `scan`."""
+    params = {"seller_id": seller_id}
+    crudas, truncadas, total = _pagina(cliente, "/questions/search", params, "questions")
+    if truncadas and ((total or 0) > 1000 or len(crudas) >= 1000):
+        crudas, truncadas, _ = _pagina(
+            cliente, "/questions/search", params, "questions", MAX_PAGINAS_SCAN, scan=True
+        )
+    return crudas, truncadas
 
 
 def fetch_seller(cliente: ClienteMeli) -> tuple[PlanSeller, Counter]:
@@ -327,11 +363,12 @@ def fetch_seller(cliente: ClienteMeli) -> tuple[PlanSeller, Counter]:
     rep = usuario.get("seller_reputation")
     if not isinstance(rep, dict):
         raise ReputacionError("MeLi /users/{id} sin seller_reputation")
-    disputas, truncadas = _pagina(
+    disputas, truncadas, total = _pagina(
         cliente,
         "/post-purchase/v1/claims/search",
         {"player": seller_id, "stage": "dispute"},
         "data",
+        MAX_PAGINAS_CLAIMS,
     )
     if disputas is None:
         skips["meli: claims sin lista (conteo vacío, no cero)"] += 1
@@ -339,7 +376,12 @@ def fetch_seller(cliente: ClienteMeli) -> tuple[PlanSeller, Counter]:
         # Lo leido no es el total: guardarlo inventaria disputas nuevas despues.
         disputas = None
         skips["meli: claims incompletos (conteo vacío)"] += 1
-    return plan_seller(rep, disputas, fetched), skips
+    plan = plan_seller(rep, disputas, fetched)
+    # Pasado el tope de `offset`, para contar basta `paging.total`; un corte
+    # por otra causa deja el conteo vacio.
+    if truncadas and total is not None and total > MAX_PAGINAS_CLAIMS * 50:
+        plan = replace(plan, disputas_total=total)
+    return plan, skips
 
 
 def fetch_questions(cliente: ClienteMeli) -> tuple[list[PlanQuestion], Counter]:
@@ -349,7 +391,7 @@ def fetch_questions(cliente: ClienteMeli) -> tuple[list[PlanQuestion], Counter]:
     seller_id = yo.get("id")
     if not isinstance(seller_id, int):
         raise ReputacionError("MeLi /users/me sin id entero")
-    crudas, truncadas = _pagina(cliente, "/questions/search", {"seller_id": seller_id}, "questions")
+    crudas, truncadas = _pagina_preguntas(cliente, seller_id)
     if crudas is None:
         # Sin la lista no hay "ninguna pendiente": la lectura entera falla
         # (una sola transaccion en _corre_meli) y avisa cron-avisa de las 09:30.
@@ -500,7 +542,7 @@ def ejecuta_snapshot(
     redact_dsn(dsn)  # registra la password para scrub(), defensa en profundidad
     try:
         creds = MeliCredentials.from_secrets_dir(secrets_dir)
-        cliente = ClienteMeli(creds, transport=transport)
+        cliente = ClienteMeli(creds, transport=transport, plazo_s=PLAZO_CORRIDA_S)
     except Exception as exc:
         if not dry_run:
             _sella_caida_temprana(dsn, exc)
@@ -612,9 +654,7 @@ def _ensayo(
     items, scan_truncado = cliente.items_seller(yo["id"])
     usuario, _ = cliente.get(f"/users/{yo['id']}")
     rep = usuario.get("seller_reputation") or {}
-    preguntas, truncadas = _pagina(
-        cliente, "/questions/search", {"seller_id": yo["id"]}, "questions"
-    )
+    preguntas, truncadas = _pagina_preguntas(cliente, yo["id"])
     return {
         "fuente": "meli",
         "ok": True,

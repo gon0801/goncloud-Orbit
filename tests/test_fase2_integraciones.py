@@ -144,6 +144,7 @@ def test_cliente_meli_bloquea_ssrf_y_envuelve_http_error():
         transport=httpx.MockTransport(handler),
         max_intentos=1,
         backoff_base=0.0,
+        plazo_s=600,
     )
     try:
         with pytest.raises(ReputacionError, match="invalido"):

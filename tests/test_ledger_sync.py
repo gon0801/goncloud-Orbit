@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sqlite3
 from datetime import date
@@ -43,6 +44,15 @@ from app.ledger import (
     plan_eventos,
     sync_ledger,
 )
+
+# MELI FIXES 03 1.6c: el ledger lee `meli_sku_alias`; en una base minima basta la tabla.
+SQL_ALIAS = re.search(
+    r"CREATE TABLE meli_sku_alias .*?;\n",
+    (Path(__file__).resolve().parents[1] / "migrations" / "0075_meli_sku_alias.sql").read_text(
+        encoding="utf-8"
+    ),
+    re.S,
+)[0]
 
 _DSN_EXPLICITO = bool(os.environ.get("ORBIT_TEST_DSN"))
 
@@ -675,6 +685,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
         conn.execute("SET TIME ZONE 'UTC'")
         conn.execute(SQL)
         conn.execute(SQL_LEDGER_ORIGINAL)
+        conn.execute(SQL_ALIAS)
 
         # producto + listing para resolver ASIN
         pid = conn.execute(
@@ -922,6 +933,7 @@ def test_sync_ledger_persiste_sin_autocommit(tmp_path):
         conn.execute("SET TIME ZONE 'UTC'")
         conn.execute(SQL)
         conn.execute(SQL_LEDGER_ORIGINAL)
+        conn.execute(SQL_ALIAS)
         conn.commit()
 
         snap = _snapshot(

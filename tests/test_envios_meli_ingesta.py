@@ -137,7 +137,9 @@ def _sin_esperas(monkeypatch):
 
 def _correr(dsn: str, falso: MeliFalso, *, ahora=AHORA, **mas):
     """Corre como en produccion: rol de ingesta, sin autocommit y con otra zona de sesion."""
-    cliente = ClienteMeli(MeliCredentials("tk-prueba"), transport=httpx.MockTransport(falso))
+    cliente = ClienteMeli(
+        MeliCredentials("tk-prueba"), transport=httpx.MockTransport(falso), plazo_s=600
+    )
     conn = psycopg.connect(dsn)
     try:
         conn.execute("SET ROLE app_ingest")

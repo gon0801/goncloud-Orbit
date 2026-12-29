@@ -28,7 +28,12 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
-from app.meli.client import LecturaFallida, PaseVencidoError, leer_con_reintentos
+from app.meli.client import (
+    LecturaFallida,
+    PaseVencidoError,
+    PlazoVencidoError,
+    leer_con_reintentos,
+)
 from app.meli.lectura import Fin, PoliticaLectura, paginar, total_valido
 
 SITIO = "MLM"
@@ -144,6 +149,8 @@ class FuenteMeliAds:
             raise FuenteMeliAdsError(
                 "Product Ads: 401 (pase del bridge vencido); fail-closed sin reintentar"
             ) from None
+        except PlazoVencidoError as exc:
+            raise FuenteMeliAdsError(f"Product Ads: {exc} en {path}") from None
         except LecturaFallida as exc:
             if exc.estado in (401, 403):
                 raise FuenteMeliAdsError(

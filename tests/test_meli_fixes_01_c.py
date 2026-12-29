@@ -55,7 +55,9 @@ def _fetch_con_paginas(tmp_path, total: int, pagina_en):
             json={"paging": {"total": total}, "reviews": pagina_en(offsets[-1])},
         )
 
-    cliente = ClienteMeli(_creds_meli(tmp_path), transport=httpx.MockTransport(handler))
+    cliente = ClienteMeli(
+        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), plazo_s=600
+    )
     try:
         snapshots, eventos, skips = fetch_meli(cliente)
     finally:
@@ -168,7 +170,9 @@ def _cliente_con_fallos(tmp_path, ruta, fallos, estado=429, retry_after=None, **
             return httpx.Response(estado, headers=cabeceras, json={})
         return httpx.Response(200, json=cuerpo)
 
-    cliente = ClienteMeli(_creds_meli(tmp_path), transport=httpx.MockTransport(handler), **kwargs)
+    cliente = ClienteMeli(
+        _creds_meli(tmp_path), transport=httpx.MockTransport(handler), **kwargs, plazo_s=600
+    )
     return cliente, peticiones
 
 

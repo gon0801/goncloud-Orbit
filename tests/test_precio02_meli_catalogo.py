@@ -293,7 +293,7 @@ def test_alias_solo_admin_escribe_y_reversa_no_toca_producto():
 
 
 @_skip_sin_pg
-def test_alias_contradictorio_aborta_sin_escribir_catalogo_ni_corrida():
+def test_alias_contradictorio_aborta_sin_escribir_catalogo():
     with _db() as conn:
         _producto(conn, "PEZ-LEGADO")
         pid_set = _producto(conn, "COLLAR-PEZ-SET")
@@ -305,7 +305,8 @@ def test_alias_contradictorio_aborta_sin_escribir_catalogo_ni_corrida():
         cliente = _ClienteFalso({"MLM1": _item("MLM1", sku_raiz="PEZ-LEGADO")})
         with pytest.raises(ReputacionError, match="alias.*conflicto"):
             _corre(conn, cliente)
-        for tabla in ("ingest_run", "listing", "listing_miembro", "meli_publicacion_observation"):
+        assert conn.execute("SELECT ok FROM ingest_run").fetchall() == [(False,)]
+        for tabla in ("listing", "listing_miembro", "meli_publicacion_observation"):
             assert conn.execute(f"SELECT count(*) FROM {tabla}").fetchone()[0] == 0
 
 
@@ -638,13 +639,14 @@ def test_item_que_falla_no_tira_a_los_demas_y_el_run_queda_sellado():
         resultado = _corre(conn, _ClienteFalso(items, falla_items=frozenset({"MLM2"})))
         assert resultado.observadas == 2
         assert resultado.skips["meli: item fallo (se reintenta manana)"] == 1
-        assert resultado.ok is True
+        # MELI FIXES 03 1.5: con una publicacion sin leer la corrida es parcial.
+        assert resultado.ok is False
         assert conn.execute("SELECT count(*) FROM listing").fetchone()[0] == 2
         run = conn.execute(
             "SELECT ok, rows_written, rows_skipped, skip_reason FROM ingest_run"
             " WHERE source = 'meli_catalogo'"
         ).fetchone()
-        assert run[0] is True and run[1] == 2 and run[2] == 1
+        assert run[0] is False and run[1] == 2 and run[2] == 1
         assert "item fallo" in (run[3] or "")
 
 
@@ -655,7 +657,7 @@ def test_cinco_fallos_seguidos_abortan_honesto_sin_escribir():
         with pytest.raises(ReputacionError, match="fallos seguidos"):
             _corre(conn, _ClienteFalso(items, falla_items=frozenset(items)))
         assert conn.execute("SELECT count(*) FROM meli_publicacion_observation").fetchone()[0] == 0
-        assert conn.execute("SELECT count(*) FROM ingest_run").fetchone()[0] == 0
+        assert conn.execute("SELECT ok FROM ingest_run").fetchall() == [(False,)]
 
 
 @_skip_sin_pg
@@ -792,7 +794,9 @@ def _cliente_meli_real(paginas: list[dict], items: dict[str, dict], *, visitas: 
         return httpx.Response(200, json=data)
 
     return ClienteMeli(
-        MeliCredentials("TOKEN_FICTICIO_TEST"), transport=httpx.MockTransport(responder)
+        MeliCredentials("TOKEN_FICTICIO_TEST"),
+        transport=httpx.MockTransport(responder),
+        plazo_s=600,
     )
 
 
@@ -829,7 +833,7 @@ def test_arreglos03_dm_scan_parcial_no_da_bajas_ni_exito_ficticio():
             (resultado.run_id,),
         ).fetchone()
         assert resultado.observadas == reales == sello[1] == 1
-        assert resultado.ok is True and sello[0] is True
+        assert resultado.ok is False and sello[0] is False
 
 
 @_skip_sin_pg
@@ -891,7 +895,7 @@ def test_arreglos03_dm_fallo_tras_observar_no_cuenta_la_escritura_revertida():
         assert resultado.observadas == reales == sello[1] == 1
         assert resultado.skips["meli: item fallo (se reintenta manana)"] == 1
         assert sello[2] == 1
-        assert resultado.ok is True and sello[0] is True
+        assert resultado.ok is False and sello[0] is False
         assert (
             conn.execute(
                 "SELECT count(*) FROM meli_publicacion_observation WHERE item_id = 'MLM1'"
@@ -954,7 +958,7 @@ def test_arreglos03_dm_total_heredado_no_autoriza_bajas():
             is True
         )
         assert resultado.observadas == 3
-        assert resultado.ok is True
+        assert resultado.ok is False
 
 
 @_skip_sin_pg
