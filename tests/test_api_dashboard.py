@@ -145,6 +145,9 @@ SQL106 = (Path(__file__).resolve().parent.parent / "migrations" / "0106_meli_ads
 SQL114 = (
     Path(__file__).resolve().parent.parent / "migrations" / "0114_meli_gasto_unico.sql"
 ).read_text(encoding="utf-8")
+SQL115 = (
+    Path(__file__).resolve().parent.parent / "migrations" / "0115_meli_gasto_unico_plan.sql"
+).read_text(encoding="utf-8")
 
 
 def _obs(fecha: dt.date, hora: int = 1) -> dt.datetime:
@@ -185,6 +188,7 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL51)  # ARREGLOS 01 J: acta de listado por plataforma
         conn.execute(SQL106)  # MELI ADS 01: tablas y vistas de la API
         conn.execute(SQL114)  # MELI FIXES 02 2.4: gasto unico de meli
+        conn.execute(SQL115)
         dsn_lectura = make_conninfo(dsn, dbname=db)
         yield conn, dsn_lectura
     finally:

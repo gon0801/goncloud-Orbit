@@ -197,11 +197,14 @@ ingesta.
 ciclo leen de aquí (frescura: ventana termina en `max(metric_date) − 3d`;
 completitud ≥7 fechas por entidad).
 
-**Gasto de Mercado Libre por campaña y día: `v_meli_campana_dia` (0114).**
+**Gasto de Mercado Libre por campaña y día: `v_meli_campana_dia` (0114, plan en 0115).**
 Es el único dueño de la regla. Devuelve la fila de la API
 (`v_meli_ads_campana_latest`, unida a `ad_entity` por `external_id =
 campaign_id`; `ad_revenue = total_amount`, `impressions = prints`) y, donde la API
-no tiene fila, la última de contabilidad (`v_metric_latest`). La columna `fuente`
+no tiene fila, la última de contabilidad. Para eso repite el `DISTINCT ON` de
+`v_metric_latest` sobre `ads_metric_observation` con el filtro de meli/campaña
+adentro (0115): filtrar por fuera obliga a recorrer también todo Amazon. Si
+cambia la regla de `v_metric_latest`, cambia aquí. La columna `fuente`
 dice cuál (`api` o `contabilidad`). La fila que gana lo hace completa: un nulo de
 la API se queda nulo. `orders` es nulo en filas de la API. Una campaña de la API
 sin `ad_entity` (que solo crea la ingesta de contabilidad) no aparece hasta que

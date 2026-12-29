@@ -922,6 +922,11 @@ ingesta de la API falla o se apaga, los días nuevos salen de contabilidad.
 que el código. La reversa (`0114_reversa_meli_gasto_unico.sql`, `DROP VIEW`) se
 corre **solo después** de regresar el código, o el Resumen deja de cargar.
 
+`0115` redefine la vista con las mismas filas: en `0114` el Resumen de meli
+tardaba 6.6 s porque recorría todas las observaciones de Amazon. Su reversa
+(`0115_reversa_meli_gasto_unico_plan.sql`) devuelve la definición de `0114`, no
+quita la vista y se puede correr con el código actual.
+
 ### Encendido controlado (`shadow` → `live`)
 
 El despliegue llega hasta `shadow`. `live` lo enciende el dueño, después de
