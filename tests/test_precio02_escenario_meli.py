@@ -954,6 +954,87 @@ def test_ingesta_meli_punta_a_punta(tmp_path):
 
 
 @_skip_sin_pg
+def test_ingesta_meli_variante_sin_mapear_invalida_la_cuenta_previa(tmp_path):
+    """MELI FIXES 01 falla 5: la ingesta escribe el negativo y la cuenta cae."""
+    import json
+    import sqlite3
+
+    import httpx
+
+    from app.estimacion_ingest import ejecutar_ingesta
+    from app.estimacion_reader import leer_cuentas_para_promos
+    from app.meli.client import ClienteMeli, MeliCredentials
+    from app.promos.evaluacion import SinCuenta
+
+    despues = NOW + timedelta(hours=1)
+    with _db() as conn:
+        pid = _producto(conn, "SKU-M3-A")
+        lid = _publicacion(conn, "MLM1", [("SKU-M3-A", pid)])
+        _costo(conn, pid)
+        _muestra(conn, pid)
+        _politica(conn)
+        snap = tmp_path / "bridge.db"
+        con = sqlite3.connect(snap)
+        con.execute(
+            "CREATE TABLE amazon_listing_prices (seller_sku TEXT, asin TEXT,"
+            " marketplace_id TEXT, marketplace_name TEXT, price REAL,"
+            " fulfillment_channel TEXT, fetched_at TEXT)"
+        )
+        con.commit()
+        con.close()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "currency_id": "MXN",
+                    "sale_fee_amount": 190.93,
+                    "sale_fee_details": {"percentage_fee": 19.5, "fixed_fee": 0},
+                    "listing_fee_amount": 0,
+                },
+            )
+
+        cliente = ClienteMeli(
+            MeliCredentials(access_token="t"),
+            transport=httpx.MockTransport(handler),
+            backoff_base=0.0,
+        )
+
+        def ingesta(ahora):
+            return ejecutar_ingesta(
+                conn,
+                ruta_sqlite=snap,
+                now_utc=ahora,
+                fee_now_utc=lambda: ahora,
+                meli_client=cliente,
+            )
+
+        ingesta(NOW)
+        _observacion(
+            conn,
+            "MLM1",
+            observado=despues - timedelta(minutes=10),
+            variantes=json.dumps(
+                [
+                    {"variante_ext": "v-SKU-M3-A", "seller_sku": "SKU-M3-A", "stock": 1},
+                    {"variante_ext": "v-huerfana", "seller_sku": None, "stock": 2},
+                ]
+            ),
+        )
+
+        ingesta(despues)
+
+        ultima = conn.execute(
+            "SELECT formula_version, estado, motivos FROM estimacion_escenario"
+            " ORDER BY observed_at DESC, id DESC LIMIT 1"
+        ).fetchone()
+        assert ultima == ("S3", "incompleta", ["variantes_sin_mapear"])
+        leida = leer_cuentas_para_promos(conn, [lid], as_of=despues)[lid]
+        assert leida == SinCuenta(estado="incompleta", observada_en=despues)
+        cliente.close()
+
+
+@_skip_sin_pg
 def test_ingesta_meli_sin_cliente_salta_meli_y_sigue(tmp_path):
     """CR-1: sin cliente MeLi, meli va a skip visible, no tumba ingesta.
 

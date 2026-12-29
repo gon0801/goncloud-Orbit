@@ -4,6 +4,9 @@ Separa lectura + overlay de frescura + JOIN de procedencia del camino de
 persistencia en `estimacion_repository`. Desde REPRICING 02 (0.b) tambien
 es el UNICO lugar que conoce la forma del JSON `componentes` del escenario:
 `leer_cuenta` desarma ese JSON y devuelve la cuenta tipada (o su motivo).
+
+MELI FIXES 01: tambien es el unico dueno de la vigencia de 48 h que comparten
+Promociones y MeLi Ads (`_leer_vigentes`).
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import psycopg
+from psycopg.rows import namedtuple_row
 
 from app.estimacion_insumos import FRESHNESS_LIMIT
 from app.estimacion_venta import DetalleFee, detalles_fee_desde_json
@@ -28,6 +32,7 @@ __all__ = [
     "leer_escenarios",
     "leer_cuenta",
     "leer_cuentas_para_promos",
+    "leer_margenes_meli_para_ads",
     "ultimo_contexto",
 ]
 
@@ -400,14 +405,77 @@ def leer_cuenta(
     )
 
 
-_SQL_CUENTAS_PROMOS = (
-    "SELECT DISTINCT ON (e.listing_id)"
-    " e.listing_id, e.estado, e.observed_at, e.moneda,"
-    " e.fee_variable, e.fee_fijo, e.componentes"
-    " FROM estimacion_escenario e"
-    " WHERE e.listing_id = ANY(%s) AND e.observed_at <= %s"
-    " ORDER BY e.listing_id, e.observed_at DESC, e.id DESC"
+# Vigencia compartida: la `desactualizada` de Mercado Libre cuyo unico motivo es
+# la edad de la oferta (cron de las 18:45 y 00:45) no tapa la cuenta anterior.
+# Cualquier otro negativo posterior si manda. Sin fila efectiva queda la cruda.
+_SQL_ESCENARIOS_VIGENTES = """
+WITH candidatas AS (
+    SELECT e.id, e.listing_id, e.estado, e.observed_at, e.moneda, e.fee_variable,
+           e.fee_fijo, e.componentes, e.formula_version, e.contribucion_pct,
+           e.contribucion,
+           (e.platform = 'meli' AND e.estado = 'desactualizada'
+            AND e.motivos = '["oferta_desactualizada"]'::jsonb) AS solo_edad
+      FROM estimacion_escenario e
+     WHERE e.listing_id = ANY(%s) AND e.observed_at <= %s
+),
+ultima_cruda AS (
+    SELECT DISTINCT ON (listing_id) *
+      FROM candidatas
+     ORDER BY listing_id, observed_at DESC, id DESC
+),
+ultima_efectiva AS (
+    SELECT DISTINCT ON (listing_id) *
+      FROM candidatas
+     WHERE NOT solo_edad
+     ORDER BY listing_id, observed_at DESC, id DESC
 )
+SELECT * FROM ultima_efectiva
+ UNION ALL
+SELECT * FROM ultima_cruda cr
+ WHERE NOT EXISTS (SELECT 1 FROM ultima_efectiva ef WHERE ef.listing_id = cr.listing_id)
+"""
+
+
+def _leer_vigentes(
+    conn: psycopg.Connection, listing_ids: list[int], as_of_utc: datetime
+) -> list[Any]:
+    with conn.cursor(row_factory=namedtuple_row) as cursor:
+        return cursor.execute(_SQL_ESCENARIOS_VIGENTES, (list(listing_ids), as_of_utc)).fetchall()
+
+
+def leer_margenes_meli_para_ads(
+    conn: psycopg.Connection,
+    *,
+    as_of: datetime,
+    max_edad: timedelta = EDAD_MAXIMA,
+) -> tuple[dict[str, Decimal | None], dict[str, Decimal | None], bool]:
+    """Margen (pct y contribucion MXN) por `item_id` de MeLi y si hay fuente.
+
+    Cada publicacion tiene margen solo si su fila vigente es `disponible`, S4 y
+    no pasa de `max_edad`. El tercer valor es falso cuando ninguna fila efectiva
+    (no la de pura edad) esta dentro de `max_edad`: la estimacion esta caida.
+    """
+    if as_of.tzinfo is None:
+        raise ValueError("as_of debe incluir zona horaria")
+    as_of_utc = as_of.astimezone(UTC)
+    items = dict(
+        conn.execute("SELECT id, external_id FROM listing WHERE platform = 'meli'").fetchall()
+    )
+    margenes: dict[str, Decimal | None] = {}
+    contribuciones: dict[str, Decimal | None] = {}
+    hay_fuente = False
+    for fila in _leer_vigentes(conn, list(items), as_of_utc):
+        vigente = not es_vieja(fila.observed_at, as_of_utc, max_edad)
+        hay_fuente = hay_fuente or (vigente and not fila.solo_edad)
+        pct = (
+            fila.contribucion_pct
+            if vigente and fila.estado == "disponible" and fila.formula_version == "S4"
+            else None
+        )
+        item_id = items[fila.listing_id]
+        margenes[item_id] = pct
+        contribuciones[item_id] = fila.contribucion if pct is not None else None
+    return margenes, contribuciones, hay_fuente
 
 
 def _importe_componente(partes: dict, nombre: str) -> Decimal | None:
@@ -431,7 +499,7 @@ def leer_cuentas_para_promos(
     as_of: datetime,
     max_edad: timedelta = EDAD_MAXIMA,
 ) -> dict[int, CuentaBase | SinCuenta]:
-    """La cuenta S4 mas reciente por publicacion, en la forma de la seccion 6.2.
+    """La cuenta vigente por publicacion, en la forma de la seccion 6.2.
 
     No filtra por formula: en Amazon una transicion negativa escribe S3 y la
     cuenta tambien sirve. Devuelve la fila cruda (estado, `observed_at` y
@@ -448,10 +516,11 @@ def leer_cuentas_para_promos(
     if as_of.tzinfo is None:
         raise ValueError("as_of debe incluir zona horaria")
     as_of_utc = as_of.astimezone(UTC)
-    filas = conn.execute(_SQL_CUENTAS_PROMOS, (list(listing_ids), as_of_utc)).fetchall()
     cuentas: dict[int, CuentaBase | SinCuenta] = {}
-    for listing_id, estado, observada_en, moneda, fee_variable, fee_fijo, componentes in filas:
-        observada = observada_en if isinstance(observada_en, datetime) else None
+    for fila in _leer_vigentes(conn, listing_ids, as_of_utc):
+        listing_id, estado, moneda = fila.listing_id, fila.estado, fila.moneda
+        fee_variable, fee_fijo, componentes = fila.fee_variable, fila.fee_fijo, fila.componentes
+        observada = fila.observed_at if isinstance(fila.observed_at, datetime) else None
         if estado != "disponible" or observada is None:
             cuentas[int(listing_id)] = SinCuenta(estado=estado, observada_en=observada)
             continue

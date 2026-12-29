@@ -27,7 +27,11 @@ from psycopg.types.json import Json
 from test_fabrica_f2 import _skip_db
 from test_schema import _test_dsn
 
-from app.meli_ads.ciclo import _lee_ledger, ejecutar_ciclo_meli_ads, margen_publicacion
+from app.estimacion_repository import (
+    persistir_escenario,
+    sembrar_escenario_negativo_transicion,
+)
+from app.meli_ads.ciclo import _lee_ledger, ejecutar_ciclo_meli_ads
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
 AYER = dt.date(2026, 11, 28)
@@ -317,26 +321,6 @@ def test_ciclo_abre_propuestas_y_no_duplica_en_la_segunda_corrida():
             "SELECT entrada FROM meli_ads_evaluacion ORDER BY id LIMIT 1"
         ).fetchone()[0]
         assert entrada["fecha_corte"] == AYER.isoformat()
-
-
-def test_margen_publicacion_solo_acepta_la_ultima_fila_disponible_s4():
-    """La P1 de la ronda 2 de Fable: nunca se cae a una `disponible` vieja."""
-    assert margen_publicacion(
-        [("disponible", "S4", Decimal("40")), ("disponible", "S4", Decimal("35"))]
-    ) == Decimal("35")
-    # Un solo miembro con ultima fila desactualizada/incompleta deja SIN margen
-    # a la publicacion entera (aunque otro miembro este disponible).
-    assert (
-        margen_publicacion([("disponible", "S4", Decimal("40")), ("desactualizada", "S4", None)])
-        is None
-    )
-    assert (
-        margen_publicacion([("disponible", "S4", Decimal("40")), ("incompleta", "S4", None)])
-        is None
-    )
-    # Una formula distinta de S4 tampoco sirve.
-    assert margen_publicacion([("disponible", "S3", Decimal("40"))]) is None
-    assert margen_publicacion([]) is None
 
 
 @_skip_db
@@ -843,3 +827,194 @@ def test_ciclo_margen_s4_ignora_legado_s3_y_rechaza_ultima_s4_incompleta():
         ).fetchone()[0]["motivos"]
         assert motivos["subir_presupuesto:C2"] == "margen_campana_no_disponible"
         assert resultado["propuestas"] == 1
+
+
+def _escenario_topado(
+    conn: psycopg.Connection, run_id: int, campaign_id: str, item_id: str
+) -> None:
+    """Campana topada rentable (ACoS 20%): con margen 45% propone subir presupuesto."""
+    _campana(conn, run_id, campaign_id=campaign_id, cost="240", ventas="1200", budget="240")
+    _anuncio(
+        conn,
+        run_id,
+        item_id=item_id,
+        campaign_id=campaign_id,
+        cost="240",
+        ventas="1200",
+        api_cost="240",
+        api_ventas="1200",
+    )
+
+
+def _fila_negativa(
+    conn: psycopg.Connection,
+    item_id: str,
+    *,
+    estado: str,
+    motivo: str,
+    observed_at: dt.datetime,
+    formula: str = "S3",
+) -> None:
+    """Fila posterior sin cuenta, como la escribe la transicion negativa."""
+    listing_id = conn.execute(
+        "SELECT id FROM listing WHERE platform = 'meli' AND external_id = %s", (item_id,)
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO estimacion_escenario (listing_id, platform, seller_sku, asin, canal,"
+        " valoracion_date, observed_at, formula_version, estado, motivos, canonical_input,"
+        " context_fingerprint, source_event_id)"
+        " VALUES (%s, 'meli', %s, %s, 'meli', %s, %s, %s, %s, %s, '{}', %s, %s)",
+        (
+            listing_id,
+            f"SKU-{item_id}",
+            item_id,
+            observed_at.date(),
+            observed_at,
+            formula,
+            estado,
+            Json([motivo]),
+            f"fp-neg-{item_id}-{observed_at.isoformat()}",
+            f"ev-neg-{item_id}-{observed_at.isoformat()}",
+        ),
+    )
+
+
+def _ultima_evaluacion(conn: psycopg.Connection) -> tuple[dict, dict]:
+    return conn.execute(
+        "SELECT entrada, resultado FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+
+
+def _subidas(conn: psycopg.Connection) -> set[str]:
+    return {
+        fila[0]
+        for fila in conn.execute(
+            "SELECT entidad_id FROM meli_ads_propuesta"
+            " WHERE tipo = 'subir_presupuesto' AND estado = 'abierta'"
+        )
+    }
+
+
+@_skip_db
+def test_ciclo_oferta_desactualizada_posterior_no_borra_el_margen_fresco():
+    with db_desde_template("orbit_meli_c_vig_edad", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _escenario_topado(conn, run_id, "C1", "MLM1")
+        _siembra_margen_disponible_meli(conn, "MLM1", observed_at=AHORA - dt.timedelta(hours=8))
+        _fila_negativa(
+            conn,
+            "MLM1",
+            estado="desactualizada",
+            motivo="oferta_desactualizada",
+            observed_at=AHORA - dt.timedelta(hours=1),
+            formula="S4",
+        )
+
+        ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+
+        assert _subidas(conn) == {"C1"}
+
+
+@_skip_db
+def test_ciclo_margen_de_48h_se_mide_por_publicacion():
+    with db_desde_template("orbit_meli_c_vig_item", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _escenario_topado(conn, run_id, "C1", "MLM_VIEJO")
+        _escenario_topado(conn, run_id, "C2", "MLM_NUEVO")
+        _siembra_margen_disponible_meli(
+            conn, "MLM_VIEJO", observed_at=AHORA - dt.timedelta(hours=49), sufijo="viejo"
+        )
+        _siembra_margen_disponible_meli(
+            conn, "MLM_NUEVO", observed_at=AHORA - dt.timedelta(hours=1), sufijo="nuevo"
+        )
+
+        ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+
+        entrada, _resultado = _ultima_evaluacion(conn)
+        assert entrada["margen_disponible"] is True
+        assert entrada["margenes"]["MLM_VIEJO"] is None
+        assert entrada["contribuciones_mxn"]["MLM_VIEJO"] is None
+        assert Decimal(entrada["margenes"]["MLM_NUEVO"]) == Decimal("45")
+        assert _subidas(conn) == {"C2"}
+
+
+@_skip_db
+def test_ciclo_sin_fila_efectiva_fresca_apaga_el_margen():
+    with db_desde_template("orbit_meli_c_vig_apaga", base=_test_dsn(), autocommit=True) as (
+        conn,
+        _,
+    ):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _escenario_topado(conn, run_id, "C1", "MLM1")
+        _siembra_margen_disponible_meli(conn, "MLM1", observed_at=AHORA - dt.timedelta(hours=50))
+        _fila_negativa(
+            conn,
+            "MLM1",
+            estado="desactualizada",
+            motivo="oferta_desactualizada",
+            observed_at=AHORA - dt.timedelta(hours=1),
+            formula="S4",
+        )
+
+        ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+
+        entrada, _resultado = _ultima_evaluacion(conn)
+        assert entrada["margen_disponible"] is False
+
+
+@_skip_db
+def test_ciclo_negativo_real_s3_invalida_el_margen_s4_anterior():
+    with db_desde_template("orbit_meli_c_vig_neg", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _escenario_topado(conn, run_id, "C1", "MLM1")
+        _siembra_margen_disponible_meli(conn, "MLM1", observed_at=AHORA - dt.timedelta(hours=8))
+        _fila_negativa(
+            conn,
+            "MLM1",
+            estado="incompleta",
+            motivo="oferta_ausente",
+            observed_at=AHORA - dt.timedelta(hours=3),
+        )
+        _fila_negativa(
+            conn,
+            "MLM1",
+            estado="desactualizada",
+            motivo="oferta_desactualizada",
+            observed_at=AHORA - dt.timedelta(hours=1),
+        )
+
+        ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+
+        entrada, _resultado = _ultima_evaluacion(conn)
+        assert entrada["margenes"]["MLM1"] is None
+        assert _subidas(conn) == set()
+
+
+@_skip_db
+def test_ciclo_variantes_sin_mapear_quita_el_margen_viejo():
+    with db_desde_template("orbit_meli_c_vig_var", base=_test_dsn(), autocommit=True) as (conn, _):
+        _config(conn)
+        run_id = _ingesta(conn)
+        _escenario_topado(conn, run_id, "C1", "MLM1")
+        listing_id, _product_id = _siembra_margen_disponible_meli(
+            conn, "MLM1", observed_at=AHORA - dt.timedelta(hours=8)
+        )
+        escenario = sembrar_escenario_negativo_transicion(
+            conn,
+            listing_id=listing_id,
+            motivo="variantes_sin_mapear",
+            snapshot_huella="huella-variantes",
+            valoracion_date=AHORA.date(),
+            observed_at=AHORA - dt.timedelta(hours=1),
+        )
+        persistir_escenario(conn, escenario)
+
+        ejecutar_ciclo_meli_ads(conn, ahora=AHORA)
+
+        entrada, _resultado = _ultima_evaluacion(conn)
+        assert entrada["margenes"]["MLM1"] is None
+        assert _subidas(conn) == set()

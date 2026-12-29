@@ -11,11 +11,9 @@ Contrato (diseno aprobado, matriz de fallos filas 2 a 6):
 - Sin una corrida `meli_ads_detalle` `ok = true` que haya terminado despues de
   que cerrara `D-1` en `America/Mexico_City`: se abstiene fail-closed y NO toca
   las propuestas abiertas.
-- Margen por publicacion: ULTIMA fila por `(listing_id, miembro)` en
-  `estimacion_escenario` (`platform = 'meli' AND canal = 'meli'`); la
-  publicacion solo tiene margen si TODAS esas ultimas filas estan
-  `disponible` y en `S4` (jamas cae a una `disponible` vieja) y se toma el
-  `MIN(contribucion_pct)`. Guarda global de frescura de 48 h.
+- Margen por publicacion: `estimacion_reader.leer_margenes_meli_para_ads`
+  (fila vigente `disponible` y S4, 48 h por publicacion). Sin ninguna fila
+  efectiva dentro de 48 h la fuente queda no disponible.
 - Catalogo (`meli_publicacion_observation`, 48 h) y ventas 90d
   (`ledger_event` MeLi, 72 h) con sus guardas: sin ellos se abstienen las
   reglas que los necesitan y las abiertas NO caducan.
@@ -36,6 +34,7 @@ import psycopg
 from psycopg.types.json import Json
 
 from app.dia_cerrado import dia_local, fin_del_dia
+from app.estimacion_reader import leer_margenes_meli_para_ads
 from app.meli_ads import campanas, politica, pruebas
 from app.meli_ads.modo import SQL_CANDADO_MODO, modo_vigente
 
@@ -43,7 +42,6 @@ FUENTE_INGESTA = "meli_ads_detalle"
 DIAS_VENTANA = 30
 DIAS_CONTEXTO = 60
 DIAS_CIERRES_RECIENTES = 90
-HORAS_MARGEN = 48
 HORAS_CATALOGO = 48
 HORAS_LEDGER = 72
 ZONA = "America/Mexico_City"
@@ -78,33 +76,6 @@ SELECT campaign_id, (observed_at AT TIME ZONE 'America/Mexico_City')::date AS di
   FROM meli_ads_campana_estado_obs
  WHERE (observed_at AT TIME ZONE 'America/Mexico_City')::date BETWEEN %s AND %s
  ORDER BY campaign_id, dia, observed_at
-"""
-# Ultima fila S4 por publicacion en `estimacion_escenario` (mismo contrato que
-# `app/estimacion_siembra.py` y `app/estimacion_reader.py`: S4 ya consolida el
-# miembro mas conservador en una fila por `listing_id`, mientras el cron legado
-# S3 sigue escribiendo filas con `miembro_product_id IS NULL` que no deben
-# contaminar S4). Si la ultima fila S4 es `desactualizada`/`incompleta`,
-# `margen_publicacion` devuelve `None` sin caer a una `disponible` S4 vieja.
-_SQL_MARGENES = """
-WITH ultima AS (
-    SELECT DISTINCT ON (e.listing_id)
-           e.listing_id,
-           e.estado,
-           e.formula_version,
-           e.contribucion_pct,
-           e.contribucion,
-           e.observed_at
-      FROM estimacion_escenario e
-     WHERE e.platform = 'meli'
-       AND e.canal = 'meli'
-       AND e.formula_version = 'S4'
-     ORDER BY e.listing_id, e.observed_at DESC, e.id DESC
-)
-SELECT l.external_id, u.estado, u.formula_version, u.contribucion_pct,
-       u.contribucion, u.observed_at
-  FROM ultima u
-  JOIN listing l ON l.id = u.listing_id
- WHERE l.platform = 'meli'
 """
 _SQL_CATALOGO = """
 SELECT DISTINCT ON (item_id) item_id, estado, stock, variantes, observed_at
@@ -190,23 +161,6 @@ SELECT tipo, entidad_id, estado,
 _SQL_SETTINGS = "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
 
 
-def margen_publicacion(
-    filas: list[tuple[str, str, Decimal | None]],
-) -> Decimal | None:
-    """`MIN(contribucion_pct)` solo si TODAS las ultimas filas son disponible/S4.
-
-    `filas` trae `(estado, formula_version, contribucion_pct)` de la ULTIMA
-    fila de cada miembro. Una sola ultima fila `desactualizada` o `incompleta`
-    deja la publicacion SIN margen: nunca se cae a una `disponible` vieja.
-    """
-    if not filas:
-        return None
-    for estado, formula, pct in filas:
-        if estado != "disponible" or formula != "S4" or pct is None:
-            return None
-    return min(pct for _estado, _formula, pct in filas if pct is not None)
-
-
 def _ingesta_cubre(conn: psycopg.Connection, fecha_corte: dt.date) -> bool:
     """Existe una corrida `ok` que termino despues de que cerrara `fecha_corte`."""
     limite = fin_del_dia("meli", fecha_corte)
@@ -246,34 +200,6 @@ def _serie(
         )
         fecha += dt.timedelta(days=1)
     return tuple(dias)
-
-
-def _lee_margenes(
-    conn: psycopg.Connection, ahora: dt.datetime
-) -> tuple[dict[str, Decimal | None], dict[str, Decimal | None], bool]:
-    """Margen por publicacion (pct y contribucion MXN) y frescura (48 h)."""
-    por_item: dict[str, list[tuple[str, str, Decimal | None]]] = {}
-    contribuciones: dict[str, list[Decimal | None]] = {}
-    ultimo: dt.datetime | None = None
-    for item_id, estado, formula, pct, contribucion, observed_at in conn.execute(_SQL_MARGENES):
-        por_item.setdefault(item_id, []).append((estado, formula, pct))
-        contribuciones.setdefault(item_id, []).append(contribucion)
-        if ultimo is None or observed_at > ultimo:
-            ultimo = observed_at
-    margenes = {item_id: margen_publicacion(filas) for item_id, filas in por_item.items()}
-    # Contribucion monetaria por unidad: MIN sobre los miembros (piso
-    # conservador, igual que el porcentaje); el orden del cupo de inclusion usa
-    # pesos, no porcentajes.
-    mxn = {
-        item_id: (
-            min((valor for valor in valores if valor is not None), default=None)
-            if margenes.get(item_id) is not None
-            else None
-        )
-        for item_id, valores in contribuciones.items()
-    }
-    disponible = ultimo is not None and ultimo >= ahora - dt.timedelta(hours=HORAS_MARGEN)
-    return margenes, mxn, disponible
 
 
 def stock_vendible(stock: int | None, variantes: list[dict] | None) -> int | None:
@@ -408,7 +334,7 @@ def _lee_entrada(
             )
         )
 
-    margenes, contribuciones, margen_disponible = _lee_margenes(conn, ahora)
+    margenes, contribuciones, margen_disponible = leer_margenes_meli_para_ads(conn, as_of=ahora)
     catalogo, catalogo_disponible = _lee_catalogo(conn, ahora)
     ordenes, ledger_disponible = _lee_ledger(conn, ahora, fecha_corte)
 

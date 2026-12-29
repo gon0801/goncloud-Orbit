@@ -83,6 +83,7 @@ MOTIVOS_TRANSICION_NEGATIVA = frozenset(
         "oferta_futura",
         "oferta_desactualizada",
         "logistica_fbm_pendiente",
+        "variantes_sin_mapear",
     }
 )
 
