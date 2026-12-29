@@ -247,6 +247,11 @@ def test_estimacion_espera_agotada_no_golpea_mas_y_amazon_sigue(tmp_path, dormid
         sello = admin.execute(
             "SELECT ok, skip_reason FROM ingest_run WHERE id = %s", (resultado.run_id,)
         ).fetchone()
+        motivos = admin.execute(
+            "SELECT DISTINCT unnest(motivos) FROM ("
+            " SELECT ARRAY(SELECT jsonb_array_elements_text(motivos)) AS motivos"
+            " FROM estimacion_escenario) e"
+        ).fetchall()
         admin.close()
 
     assert peticiones["n"] == 2
@@ -254,6 +259,8 @@ def test_estimacion_espera_agotada_no_golpea_mas_y_amazon_sigue(tmp_path, dormid
     assert sello[0] is False and "meli_espera_agotada" in sello[1]
     # Las tres de MeLi quedan cotizadas o con fee_error; Amazon, con su fee bueno.
     assert [f[0] for f in fees] == ["success", "error", "error", "success"]
+    assert ("fee_no_disponible",) in motivos
+    assert ("fee_incompatible",) not in motivos
 
 
 @_skip_db
