@@ -71,7 +71,7 @@ SELECT id, tipo, nivel, entidad_id, titulo, resumen, estado, dinero_en_juego,
  ORDER BY cerrada_el DESC NULLS LAST, id DESC
  LIMIT %s
 """
-_SQL_BLOQUEOS = """
+_SQL_ULTIMO_RESULTADO = """
 SELECT resultado
   FROM meli_ads_evaluacion
  WHERE modo = 'live'
@@ -261,7 +261,24 @@ def _campanas_pausadas(conn: psycopg.Connection, settings: Any) -> list[dict]:
     return pausadas
 
 
-def _propuesta_abierta(fila: dict) -> dict:
+def _refrescos(resultado: Any) -> dict:
+    if not isinstance(resultado, dict):
+        return {}
+    return resultado.get("refrescos") or {}
+
+
+def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
+    """La tarjeta con los datos del ultimo ciclo; sin refresco, los de apertura."""
+    fila = apertura
+    if refresco is None:
+        acos_objetivo = _acos_sugerido(apertura)
+    else:
+        fila = apertura | {
+            campo: refresco[campo]
+            for campo in ("titulo", "accion_humana", "resumen", "dinero_en_juego", "contexto")
+        }
+        acos_objetivo = refresco["acos_objetivo_pct"]
+    permalink = _contexto(fila).get("permalink") or _contexto(apertura).get("permalink")
     return {
         "id": int(fila["id"]),
         "tipo": fila["tipo"],
@@ -274,9 +291,10 @@ def _propuesta_abierta(fila: dict) -> dict:
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
-        "acos_objetivo_pct": _acos_sugerido(fila),
-        "permalink": _permalink_seguro(_contexto(fila).get("permalink")),
+        "acos_objetivo_pct": acos_objetivo,
+        "permalink": _permalink_seguro(permalink),
         "abierta_el": fila["abierta_el"].isoformat() if fila["abierta_el"] else None,
+        "datos_actualizados": refresco is not None,
         "estado": "abierta",
         "estado_texto": etiqueta("abierta", "estado_propuesta_meli"),
     }
@@ -355,11 +373,13 @@ def _proyecta(conn: psycopg.Connection, ahora: dt.datetime) -> dict:
         fecha = cur.execute(_SQL_FECHA_CORTE).fetchone()
         abiertas = cur.execute(_SQL_ABIERTAS).fetchall()
         historial = cur.execute(_SQL_HISTORIAL, (LIMITE_HISTORIAL,)).fetchall()
-        ultima = cur.execute(_SQL_BLOQUEOS).fetchone()
+        ultima = cur.execute(_SQL_ULTIMO_RESULTADO).fetchone()
         ajustes = cur.execute(_SQL_SETTINGS).fetchone()
 
     settings = ajustes["settings"] if ajustes is not None else None
     fecha_corte = fecha["fecha_corte"] if fecha is not None else None
+    resultado = ultima["resultado"] if ultima is not None else None
+    refrescos = _refrescos(resultado)
     atraso, aviso = _frescura(fecha_corte, ahora)
     return {
         "visible": True,
@@ -368,8 +388,8 @@ def _proyecta(conn: psycopg.Connection, ahora: dt.datetime) -> dict:
         "fecha_corte": fecha_corte.isoformat() if fecha_corte is not None else None,
         "atraso_dias": atraso,
         "aviso_atraso": aviso,
-        "abiertas": [_propuesta_abierta(fila) for fila in abiertas],
-        "bloqueos": _bloqueos(ultima["resultado"] if ultima is not None else None),
+        "abiertas": [_propuesta_abierta(fila, refrescos.get(str(fila["id"]))) for fila in abiertas],
+        "bloqueos": _bloqueos(resultado),
         "historial": [_cierre(fila) for fila in historial],
         "campanas_pausadas": _campanas_pausadas(conn, settings),
         "total_abiertas": len(abiertas),

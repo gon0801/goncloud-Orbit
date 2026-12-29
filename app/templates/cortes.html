@@ -278,6 +278,10 @@
             {% if prop.permalink %} · <a href="{{ prop.permalink }}" target="_blank" rel="noopener noreferrer">Ver publicación</a>{% endif %}
           </small>
           <p class="meli-ads-resumen" data-dato-libre>{{ prop.resumen }}</p>
+          <p class="mutado" data-meli-abierta-desde>Abierta desde el {{ prop.abierta_el | fecha_corta }}</p>
+          {% if not prop.datos_actualizados %}
+          <p class="mutado" data-meli-sin-refresco>Estos datos son del día en que se abrió: todavía no hay una revisión más reciente.</p>
+          {% endif %}
           {% if prop.acos_objetivo_pct %}
           <p class="meli-ads-sugerencia" data-meli-acos-sugerido><strong>ACoS objetivo sugerido: {{ prop.acos_objetivo_pct }} %</strong></p>
           {% endif %}

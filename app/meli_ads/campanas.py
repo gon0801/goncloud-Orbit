@@ -475,9 +475,9 @@ def incluir_publicacion(
         return None, "campana_destino_no_activa"
     campana = None if destino is None else _nombre(entrada, destino.campaign_id)
     campana_actual = _campana_actual(entrada, anuncio, destino)
-    accion_humana = "Activa esta publicacion en Mercado Libre Ads"
+    accion_humana = "Activa esta publicación en Mercado Libre Ads"
     if campana_actual is not None:
-        accion_humana = f"Muevela a la campana {campana} y activala en Mercado Libre Ads"
+        accion_humana = f"Muévela a la campaña {campana} y actívala en Mercado Libre Ads"
     contexto: dict[str, Any] = {
         "margen_pct": str(req.margen),
         "ordenes_90d": req.ordenes,
@@ -494,16 +494,16 @@ def incluir_publicacion(
         valores["campaign_id"] = destino.campaign_id
         valores["grupo"] = destino.grupo
     resumen = (
-        f"Publicacion activa con stock {anuncio.stock} y margen {req.margen} %:"
-        f" {req.ordenes} ordenes en 90 dias y sin publicidad."
+        f"Publicación activa con stock {anuncio.stock} y margen {req.margen} %:"
+        f" {req.ordenes} órdenes en 90 días y sin publicidad."
     )
     if campana is not None:
-        resumen += f" Va a la campana {campana}."
+        resumen += f" Va a la campaña {campana}."
     return (
         _propuesta(
             "incluir_publicacion",
             anuncio,
-            titulo=f"Activar publicacion: {anuncio.titulo or anuncio.item_id}",
+            titulo=f"Activar publicación: {anuncio.titulo or anuncio.item_id}",
             accion_humana=accion_humana,
             resumen=resumen,
             dinero=None,
@@ -550,8 +550,8 @@ def propuesta_mover(
     return _propuesta(
         "mover_campana",
         anuncio,
-        titulo=f"Cambiar de campana: {anuncio.titulo or anuncio.item_id}",
-        accion_humana=f"Mueve esta publicacion a la campana {campana} en Mercado Libre Ads",
+        titulo=f"Cambiar de campaña: {anuncio.titulo or anuncio.item_id}",
+        accion_humana=f"Mueve esta publicación a la campaña {campana} en Mercado Libre Ads",
         resumen=f"Corre en {actual} y su margen de {margen} % la pone en {campana}.",
         dinero=None,
         snapshot={

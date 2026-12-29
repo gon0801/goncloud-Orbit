@@ -129,10 +129,10 @@ def propuesta_prueba(
     return campanas._propuesta(
         "iniciar_prueba",
         anuncio,
-        titulo=f"Probar publicacion sin ventas: {anuncio.titulo or anuncio.item_id}",
-        accion_humana=f"Activa esta publicacion en la campana {campana} en Mercado Libre Ads",
+        titulo=f"Probar publicación sin ventas: {anuncio.titulo or anuncio.item_id}",
+        accion_humana=f"Activa esta publicación en la campaña {campana} en Mercado Libre Ads",
         resumen=(
-            f"No vendio en 90 dias, tiene stock {anuncio.stock} y margen {margen} %:"
+            f"No vendió en 90 días, tiene stock {anuncio.stock} y margen {margen} %:"
             " hay presupuesto sin usar."
         ),
         dinero=campanas._q(gasto_ref),
@@ -261,7 +261,7 @@ def propuesta_terminar(
         anuncio,
         titulo=f"Terminar prueba sin ventas: {anuncio.titulo or anuncio.item_id}",
         accion_humana="Pausa este anuncio en Mercado Libre Ads",
-        resumen=f"Recibio {evaluacion.clics} clics desde el inicio de la prueba y no vendio.",
+        resumen=f"Recibió {evaluacion.clics} clics desde el inicio de la prueba y no vendió.",
         dinero=evaluacion.cost,
         snapshot={"ad_status": anuncio.ad_status, "campaign_id": anuncio.campaign_id},
         valores={"ad_status": "paused"},

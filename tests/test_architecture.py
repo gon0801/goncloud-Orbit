@@ -903,13 +903,13 @@ def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
 
 
 def test_meli_ads_campanas_son_puras():
-    """`campanas.py`, `campanas_cierre.py` y `pruebas.py` deciden sin IO.
+    """`campanas.py`, `campanas_cierre.py`, `pruebas.py` y `refresco.py` deciden sin IO.
 
     Mismo candado que la politica: el replay de un ciclo debe ser determinista
     y la lectura (ciclo.py) es la unica puerta a Postgres. `pruebas.py` es el
     dueno de la prueba de publicaciones sin ventas (MELI CAMPANAS 02).
     """
-    for nombre in ("campanas.py", "campanas_cierre.py", "pruebas.py"):
+    for nombre in ("campanas.py", "campanas_cierre.py", "pruebas.py", "refresco.py"):
         ruta = APP / "meli_ads" / nombre
         assert ruta.is_file(), f"falta app/meli_ads/{nombre}"
         fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)

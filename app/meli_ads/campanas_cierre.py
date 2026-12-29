@@ -12,6 +12,9 @@ Si la publicacion se activo en OTRA campana, la inclusion abierta pasa a
 ya no coincide con el mapa vigente pasa a `obsoleta` (`destino_cambio`) y se
 reabre en el mismo ciclo con el destino correcto.
 
+Los tipos sin destino (presupuesto, fuga, ajuste de ACoS e inclusion sin mapa)
+se observan en `aplicada`.
+
 Sin mapa legible no se cierra nada que dependa del destino; un dato ausente
 tampoco caduca una propuesta abierta (regla 3). La decision de a que campana
 va cada publicacion vive en `app.meli_ads.campanas`; este modulo solo observa
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from app.meli_ads import campanas, pruebas
@@ -32,6 +36,11 @@ if TYPE_CHECKING:
 CIERRE_APLICADA = "aplicada_observada"
 OBSOLETA = "obsoleta"
 ACCIONES_INCLUSION = ("activar_aqui", "mover_y_activar")
+# Estados de la foto vigente que significan "ya no corre": el diseno cierra la
+# fuga de un anuncio retirado como `aplicada_observada` con
+# None/idle/paused/deleted (el None es el `ad_status` ausente de la foto).
+ESTADOS_RETIRADOS = ("paused", "hold", "idle", "deleted")
+_SIN_EFECTO: tuple[bool, str, dict] = (False, "", {})
 
 
 @dataclass(frozen=True)
@@ -174,3 +183,53 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
     if propuesta.tipo == "terminar_prueba":
         return _cierre_terminar(entrada, anuncio)
     return None
+
+
+def _aplicada_ajuste_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple:
+    campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
+    if campana is None:
+        return _SIN_EFECTO
+    mostrado = entrada.ultimo_acos_mostrado
+    if propuesta.valores_sugeridos.get("pausar") is True:
+        if campana.status in ESTADOS_RETIRADOS:
+            return True, "campana_pausada", {"status": campana.status}
+        # Volvio a vender y la tarjeta mostro un objetivo: tambien vale configurarlo.
+        objetivo = mostrado.get(propuesta.id)
+    elif propuesta.id in mostrado:
+        objetivo = mostrado[propuesta.id]
+    else:
+        objetivo = propuesta.valores_sugeridos.get("acos_target")
+    if campana.acos_target is None:
+        return _SIN_EFECTO
+    detalle = {"acos_target": str(campana.acos_target)}
+    antes = propuesta.snapshot_antes.get("acos_target")
+    if antes is not None:
+        if campana.acos_target <= Decimal(str(antes)) - Decimal(1):
+            return True, "acos_target_reducido", detalle
+    elif objetivo is not None and campana.acos_target <= Decimal(str(objetivo)):
+        return True, "acos_target_configurado", detalle
+    return _SIN_EFECTO
+
+
+def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, dict]:
+    """Observa el EFECTO en la foto vigente de los tipos sin destino de campana."""
+    if propuesta.tipo == "subir_presupuesto":
+        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
+        antes = propuesta.snapshot_antes.get("budget")
+        if campana is None or campana.budget is None or antes is None:
+            return _SIN_EFECTO
+        if campana.budget >= Decimal(str(antes)) * Decimal("1.10"):
+            return True, "presupuesto_subido", {"budget": str(campana.budget), "antes": str(antes)}
+        return _SIN_EFECTO
+    if propuesta.tipo == "ajustar_acos_margen" and propuesta.nivel == "campaign":
+        return _aplicada_ajuste_campana(entrada, propuesta)
+    anuncio = campanas.anuncio_de(entrada, propuesta.entidad_id)
+    if propuesta.tipo in ("pausar_fuga_30d", "ajustar_acos_margen"):
+        if anuncio is None:
+            return True, "anuncio_ausente", {}
+        if anuncio.ad_status in ESTADOS_RETIRADOS or anuncio.ad_status is None:
+            return True, "anuncio_retirado", {"ad_status": anuncio.ad_status}
+        return _SIN_EFECTO
+    if propuesta.tipo == "incluir_publicacion" and anuncio and anuncio.ad_status == "active":
+        return True, "anuncio_activado", {}
+    return _SIN_EFECTO
