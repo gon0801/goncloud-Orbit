@@ -7,8 +7,23 @@ parseo seguro (finito y acotado) de `Retry-After`.
 from __future__ import annotations
 
 import math
+import time
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
+
+import httpx
+
+# Un 429 de las escrituras de MeLi se reintenta una vez: sin `Retry-After` se
+# espera el default y nunca mas que el tope.
+ESPERA_429_DEFAULT = 1.0
+ESPERA_429_MAX = 60.0
+
+
+def espera_429(resp: httpx.Response) -> float:
+    segundos = parse_retry_after_finito(
+        resp.headers.get("Retry-After"), techo=ESPERA_429_MAX, ahora_ts=time.time()
+    )
+    return ESPERA_429_DEFAULT if segundos is None else segundos
 
 
 def validar_ruta_relativa(

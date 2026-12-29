@@ -33,7 +33,8 @@ from decimal import Decimal
 
 import httpx
 
-from app.http_base import parse_retry_after_finito
+from app.http_base import ESPERA_429_DEFAULT as _ESPERA_429_DEFAULT  # noqa: F401
+from app.http_base import espera_429 as _espera_retry_after
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
 from app.precio.puerto import Acuse
 from app.redaction import install_scrub_filter
@@ -50,8 +51,6 @@ install_scrub_filter(logger)
 _MODO_LIVE = "live"
 _ITEM_ID = re.compile(r"^MLM\d+$")
 _MAX_PRECIO = Decimal(10) ** 10
-_ESPERA_429_DEFAULT = 1.0
-_ESPERA_429_MAX = 60.0
 
 
 class MutationNotAllowedError(ReputacionError):
@@ -101,13 +100,6 @@ def _cuerpo_put_precio(precio_txt: str, variantes: Sequence[str]) -> bytes:
     ids = (v if v.isdigit() else json.dumps(v) for v in variantes)
     vars_txt = ",".join(f'{{"id": {i}, "price": {precio_txt}}}' for i in ids)
     return f'{{"variations": [{vars_txt}]}}'.encode()
-
-
-def _espera_retry_after(resp: httpx.Response) -> float:
-    segundos = parse_retry_after_finito(
-        resp.headers.get("Retry-After"), techo=_ESPERA_429_MAX, ahora_ts=time.time()
-    )
-    return _ESPERA_429_DEFAULT if segundos is None else segundos
 
 
 class MeliWriteClient:
