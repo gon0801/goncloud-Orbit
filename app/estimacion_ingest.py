@@ -77,6 +77,17 @@ SKIP_ESCENARIO_PERSISTENCIA = "escenario_persistencia"
 SKIP_MELI_SIN_CLIENTE = "meli_sin_cliente"
 SKIP_MELI_ESPERA_AGOTADA = "meli_espera_agotada"
 
+# Algo que se calculo o se leyo no se pudo procesar o guardar: la corrida no es
+# sana. Los demas skips (sin oferta, universo no soportado) son normales.
+_SKIPS_FALLA = (
+    SKIP_OFERTA_EXCEPCION,
+    SKIP_OFERTA_PERSISTENCIA,
+    SKIP_FEE_EXCEPCION,
+    SKIP_FEE_PERSISTENCIA,
+    SKIP_ESCENARIO_EXCEPCION,
+    SKIP_ESCENARIO_PERSISTENCIA,
+)
+
 
 @dataclass(frozen=True)
 class ResultadoIngestaEstimacion:
@@ -95,6 +106,8 @@ class ResultadoIngestaEstimacion:
     sin_oferta_fresca: tuple[tuple[str, datetime | None], ...] = ()
     sin_cotizar: tuple[tuple[str, int], ...] = ()
     meli_espera_agotada: bool = False
+    fallas: int = 0
+    sin_escenarios: bool = False
 
 
 @dataclass
@@ -398,6 +411,7 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
             " FROM listing WHERE platform = ANY(%s) ORDER BY id",
             (list(plataformas_con_cotizador()),),
         ).fetchall()
+    habia_publicaciones = bool(listings)
 
     # Sin cliente MeLi, esas publicaciones se omiten con skip visible para
     # que un token roto no detenga la estimacion de Amazon.
@@ -553,7 +567,11 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
         skips[SKIP_MELI_ESPERA_AGOTADA] += 1
     skip_reason = _formato_skip_reason(skips)
     sin_cotizar = plataformas_sin_cotizar(tally.intentadas, tally.cotizadas)
-    ok = not sin_cotizar and not espera_agotada
+    fallas = sum(skips[motivo] for motivo in _SKIPS_FALLA)
+    sin_escenarios = habia_publicaciones and not (
+        tally.escenarios_nuevos or tally.escenarios_reutilizados
+    )
+    ok = not (sin_cotizar or espera_agotada or fallas or sin_escenarios)
     with conn.transaction():
         _sellar_run(
             conn,
@@ -582,6 +600,8 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
         ),
         sin_cotizar=sin_cotizar,
         meli_espera_agotada=espera_agotada,
+        fallas=fallas,
+        sin_escenarios=sin_escenarios,
     )
 
 
@@ -699,6 +719,17 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "estimación: Mercado Libre pidió esperar demasiado y se dejó de consultar;"
             " parte de sus comisiones quedó sin cotizar",
+            file=sys.stderr,
+        )
+    if resultado.fallas:
+        print(
+            f"estimación: {resultado.fallas} publicaciones fallaron al calcular o guardar;"
+            " su margen puede estar desactualizado",
+            file=sys.stderr,
+        )
+    if resultado.sin_escenarios:
+        print(
+            "estimación: no se guardó ningún escenario; los márgenes no se actualizaron",
             file=sys.stderr,
         )
     return 1 if (resultado.sin_oferta_fresca or not resultado.ok) else 0

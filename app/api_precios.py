@@ -506,8 +506,18 @@ def _tacos_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> dict 
     }
 
 
+_TEXTO_CAMBIO = {
+    "precio": "cambió el precio",
+    "costo": "cambió el costo",
+    "sku": "cambió el SKU",
+    "producto": "cambió el producto",
+}
+
+
 def _motivo_sin_margen(margen: MargenVigente) -> str | None:
     """El motivo que invalido el margen, en pantalla (los de refresco no cuentan)."""
+    if margen.cambio is not None:
+        return _TEXTO_CAMBIO[margen.cambio]
     reales = [m for m in margen.motivos if m not in MOTIVOS_SIN_NOTICIA]
     codigos = reales or list(margen.motivos)
     return etiqueta(codigos[0], "motivo_estimacion") if codigos else None
