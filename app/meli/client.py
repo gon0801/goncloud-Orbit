@@ -11,12 +11,25 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
 from app.http_base import parse_retry_after_finito, validar_ruta_relativa
+from app.meli.lectura import (
+    Agotada,
+    Fin,
+    PoliticaLectura,
+    Presupuesto,
+    Reintentable,
+    SinPresupuesto,
+    SobreTope,
+    paginar,
+    reintentar,
+    total_valido,
+)
 from app.redaction import install_scrub_filter, register_secret, scrub
 from app.secrets import directorio_secretos
 
@@ -103,13 +116,6 @@ def _id_item_valido(valor: object) -> str | None:
     return None
 
 
-def _total_valido(valor: object) -> int | None:
-    """`paging.total` util para certificar: entero, no booleano, no negativo."""
-    if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
-        return None
-    return valor
-
-
 class ClienteMeli:
     """GET a api.mercadolibre.com. Cualquier otro metodo levanta sin red.
 
@@ -136,11 +142,8 @@ class ClienteMeli:
         logging.getLogger("httpx").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         self._creds = creds
-        self._max_intentos = max_intentos
-        self._backoff_base = backoff_base
-        self._max_retry_after = max_retry_after
-        self._presupuesto_espera = presupuesto_espera
-        self._espera_acumulada = 0.0
+        self._politica = PoliticaLectura(max_intentos, backoff_base, max_retry_after, "cortar")
+        self._presupuesto = Presupuesto(presupuesto_espera)
         self.espera_agotada = False
         self._client = httpx.Client(base_url=MELI_BASE, transport=transport, timeout=timeout)
         # Ultimo estado HTTP visto y el `Retry-After` que lo acompano (si lo
@@ -163,54 +166,59 @@ class ClienteMeli:
             )
         validar_ruta_relativa(path, error_cls=ReputacionError, etiqueta="cliente MeLi path")
         headers = {"Authorization": "Bearer " + self._creds.access_token}
-        for intento in range(self._max_intentos):
+
+        def intentar() -> httpx.Response:
             self.ultimo_estado = None
             self.ultimo_retry_after = None
-            quedan_intentos = intento + 1 < self._max_intentos
             try:
                 resp = self._client.request("GET", path, params=params, headers=headers)
             except httpx.HTTPError as exc:
-                if not quedan_intentos:
-                    raise ReputacionError(
-                        f"MeLi GET {path}: error de red tras {self._max_intentos} intentos"
-                        f" ({type(exc).__name__}: {scrub(str(exc))})"
-                    ) from None
-            else:
-                self.ultimo_estado = resp.status_code
-                if resp.status_code == 401:
-                    raise PaseVencidoError(
-                        f"MeLi GET {path}: 401 (pase del bridge vencido;"
-                        " Orbit nunca refresca: lo renueva el cron del bridge)"
-                    )
-                if resp.status_code != 429 and resp.status_code < 500:
-                    if resp.status_code != 200:
-                        raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
-                    return resp
-                self.ultimo_retry_after = parse_retry_after_finito(
-                    resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
+                raise Reintentable(None, None, exc) from None
+            self.ultimo_estado = resp.status_code
+            if resp.status_code == 401:
+                raise PaseVencidoError(
+                    f"MeLi GET {path}: 401 (pase del bridge vencido;"
+                    " Orbit nunca refresca: lo renueva el cron del bridge)"
                 )
-                anunciada = self.ultimo_retry_after or 0.0
-                if self._max_intentos > 1 and anunciada > self._max_retry_after:
-                    self.espera_agotada = True
-                    raise EsperaExcesivaError(
-                        f"MeLi GET {path}: {resp.status_code} pide esperar {anunciada:.0f} s,"
-                        f" sobre el tope de {self._max_retry_after:g} s"
-                    )
-                if not quedan_intentos:
-                    raise ReputacionError(
-                        f"MeLi GET {path}: agotados {self._max_intentos} intentos"
-                        f" (ultimo {resp.status_code})"
-                    )
-            espera = max(self._backoff_base * (2**intento), self.ultimo_retry_after or 0.0)
-            if self._espera_acumulada + espera > self._presupuesto_espera:
-                self.espera_agotada = True
-                raise EsperaExcesivaError(
-                    f"MeLi GET {path}: la corrida pasaria de"
-                    f" {self._presupuesto_espera:g} s de espera"
-                )
-            time.sleep(espera)
-            self._espera_acumulada += espera
-        raise ReputacionError(f"MeLi GET {path}: sin respuesta")  # inalcanzable
+            if resp.status_code != 429 and resp.status_code < 500:
+                if resp.status_code != 200:
+                    raise ReputacionError(f"MeLi GET {path} -> {resp.status_code}")
+                return resp
+            self.ultimo_retry_after = parse_retry_after_finito(
+                resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
+            )
+            raise Reintentable(
+                resp.status_code,
+                self.ultimo_retry_after,
+                ReputacionError(f"MeLi GET {path} -> {resp.status_code}"),
+            )
+
+        intentos = self._politica.intentos
+        try:
+            return reintentar(
+                intentar, self._politica, dormir=time.sleep, presupuesto=self._presupuesto
+            )
+        except SobreTope as exc:
+            self.espera_agotada = True
+            raise EsperaExcesivaError(
+                f"MeLi GET {path}: {exc.fallo.estado} pide esperar"
+                f" {exc.fallo.anunciada:.0f} s, sobre el tope de {self._politica.tope_s:g} s"
+            ) from None
+        except SinPresupuesto:
+            self.espera_agotada = True
+            raise EsperaExcesivaError(
+                f"MeLi GET {path}: la corrida pasaria de {self._presupuesto.total_s:g} s de espera"
+            ) from None
+        except Agotada as exc:
+            if exc.fallo.estado is None:
+                causa = exc.fallo.causa
+                raise ReputacionError(
+                    f"MeLi GET {path}: error de red tras {intentos} intentos"
+                    f" ({type(causa).__name__}: {scrub(str(causa))})"
+                ) from None
+            raise ReputacionError(
+                f"MeLi GET {path}: agotados {intentos} intentos (ultimo {exc.fallo.estado})"
+            ) from None
 
     def _request(self, metodo: str, path: str, params: dict | None = None) -> dict:
         if metodo != "GET":
@@ -273,22 +281,23 @@ class ClienteMeli:
         ids: list[str] = []
         vistos: set[str] = set()
         total_certificado: int | None = None
-        params: dict = {"search_type": "scan", "limit": 100}
-        for _ in range(max_paginas):
-            data, _ = self.get(f"/users/{seller_id}/items/search", params)
+        parcial = Fin("parcial")
+
+        def paso(data: dict) -> dict | Fin:
+            nonlocal total_certificado
             resultados = data.get("results")
             if not isinstance(resultados, list):
-                return ids, True
+                return parcial
             pagina: list[str] = []
             for crudo in resultados:
                 item_id = _id_item_valido(crudo)
                 if item_id is None:
-                    return ids, True
+                    return parcial
                 pagina.append(item_id)
             paging = data.get("paging")
             if paging is not None and not isinstance(paging, dict):
-                return ids, True
-            total = _total_valido(paging.get("total")) if paging is not None else None
+                return parcial
+            total = total_valido(paging.get("total")) if paging is not None else None
             nuevos: list[str] = []
             for item_id in pagina:
                 if item_id not in vistos:
@@ -297,19 +306,68 @@ class ClienteMeli:
             ids.extend(nuevos)
             if total is not None:
                 if total_certificado is not None and total != total_certificado:
-                    return ids, True
+                    return parcial
                 total_certificado = total
             if total_certificado is not None:
                 if len(vistos) > total_certificado:
-                    return ids, True
+                    return parcial
                 if total is not None and len(vistos) == total_certificado:
-                    return ids, False
+                    return Fin()
             if not pagina:
-                return ids, True
+                return parcial
             scroll = data.get("scroll_id")
             if not isinstance(scroll, str) or not scroll.strip():
-                return ids, True
+                return parcial
             if not nuevos:
-                return ids, True
-            params = {"search_type": "scan", "scroll_id": scroll}
-        return ids, True
+                return parcial
+            return {"search_type": "scan", "scroll_id": scroll}
+
+        fin = paginar(
+            lambda params: self.get(f"/users/{seller_id}/items/search", params)[0],
+            {"search_type": "scan", "limit": 100},
+            paso,
+            max_paginas=max_paginas,
+        )
+        return ids, fin.corte is not None
+
+
+class LecturaFallida(Exception):
+    """Lectura que no salio: estado HTTP, error del cliente y si se reintento."""
+
+    def __init__(self, estado: int | None, causa: Exception, definitiva: bool) -> None:
+        super().__init__(estado, causa, definitiva)
+        self.estado = estado
+        self.causa = causa
+        self.definitiva = definitiva
+
+
+def leer_con_reintentos[T](
+    cliente: object,
+    pedir: Callable[[], tuple[T, dt.datetime]],
+    politica: PoliticaLectura,
+    *,
+    dormir: Callable[[float], None],
+) -> T:
+    """Reintentos de un lector con politica propia sobre un cliente de un intento.
+
+    El estado y el `Retry-After` se leen de `ultimo_estado` y `ultimo_retry_after`.
+    `PaseVencidoError` pasa tal cual; lo demas sale como `LecturaFallida`.
+    """
+
+    def intentar() -> T:
+        try:
+            datos, _ = pedir()
+        except PaseVencidoError:
+            raise
+        except ReputacionError as exc:
+            estado = getattr(cliente, "ultimo_estado", None)
+            if estado in politica.definitivos:
+                raise LecturaFallida(estado, exc, True) from None
+            anunciada = getattr(cliente, "ultimo_retry_after", None)
+            raise Reintentable(estado, anunciada, exc) from None
+        return datos
+
+    try:
+        return reintentar(intentar, politica, dormir=dormir)
+    except Agotada as exc:
+        raise LecturaFallida(exc.fallo.estado, exc.fallo.causa, False) from None
