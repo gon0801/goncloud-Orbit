@@ -49,6 +49,7 @@ from app.meli.client import (
     PaseVencidoError,
     ReputacionError,
 )
+from app.meli.lectura import Fin, paginar
 from app.redaction import install_scrub_filter, redact_dsn, scrub
 
 logger = logging.getLogger(__name__)
@@ -93,30 +94,33 @@ def _recorrer_busqueda(
     if not isinstance(vendedor, int):
         raise ReputacionError("MeLi /users/me sin id entero")
     leidas: list[object] = []
-    for _pagina in range(max_paginas):
-        datos, _ = cliente.get(
-            "/orders/search",
-            {
-                "seller": vendedor,
-                "sort": "date_desc",
-                "limit": LIMITE_PAGINA,
-                "offset": len(leidas),
-            },
-        )
+
+    def pagina_en(offset: int) -> dict:
+        return {"seller": vendedor, "sort": "date_desc", "limit": LIMITE_PAGINA, "offset": offset}
+
+    def paso(datos: dict) -> dict | Fin:
         pagina = datos.get("results")
         if not isinstance(pagina, list):
             raise ReputacionError("MeLi /orders/search sin lista results")
         leidas.extend(pagina)
         fechas = (creada_el(o) for o in pagina if isinstance(o, dict))
         if any(fecha is not None and fecha < desde for fecha in fechas):
-            return leidas, None
+            return Fin()
         paginado = datos.get("paging")
         total = paginado.get("total") if isinstance(paginado, dict) else None
         if isinstance(total, int) and len(leidas) >= total:
-            return leidas, None
+            return Fin()
         if not pagina:
-            return leidas, "pagina_vacia_antes_del_total" if isinstance(total, int) else None
-    return leidas, "limite_max_paginas"
+            return Fin("pagina_vacia_antes_del_total" if isinstance(total, int) else None)
+        return pagina_en(len(leidas))
+
+    fin = paginar(
+        lambda pedido: cliente.get("/orders/search", pedido)[0],
+        pagina_en(0),
+        paso,
+        max_paginas=max_paginas,
+    )
+    return leidas, fin.corte
 
 
 def descubrir_ordenes(

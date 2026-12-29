@@ -39,7 +39,13 @@ from typing import Any
 import psycopg
 
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
-from app.meli.client import PaseVencidoError, ReputacionError
+from app.meli.client import (
+    LecturaFallida,
+    PaseVencidoError,
+    ReputacionError,
+    leer_con_reintentos,
+)
+from app.meli.lectura import Fin, PoliticaLectura, paginar
 from app.promos import store
 from app.promos.modelo import (
     Financiamiento,
@@ -246,84 +252,70 @@ class LectorMeli:
     ) -> None:
         self._cliente = cliente
         self._dormir = dormir
-        self._max_intentos = max_intentos
-        self._tope_espera = tope_espera
+        # 200: llego respuesta y el cliente la rechazo (contrato roto).
+        self._politica = PoliticaLectura(
+            max_intentos, 2.0, tope_espera, "recortar", frozenset({200, 400, 401, 403, 404})
+        )
         self._max_paginas = max_paginas
         self.llamadas = 0
 
-    def _estado(self) -> int | None:
-        estado = getattr(self._cliente, "ultimo_estado", None)
-        return estado if isinstance(estado, int) else None
+    def _leer[T](self, pedir: Callable[[], tuple[T, dt.datetime]]) -> T:
+        def contado() -> tuple[T, dt.datetime]:
+            self.llamadas += 1
+            return pedir()
 
-    def _espera(self, intento: int) -> None:
-        anunciada = getattr(self._cliente, "ultimo_retry_after", None)
-        base = float(anunciada) if anunciada is not None else 0.0
-        self._dormir(min(self._tope_espera, max(base, float(2 ** (intento + 1)))))
+        return leer_con_reintentos(self._cliente, contado, self._politica, dormir=self._dormir)
 
     def _dict(self, path: str, params: dict) -> dict:
         """GET de objeto; 401/403 y agotamiento son fatales."""
-        for intento in range(self._max_intentos):
-            self.llamadas += 1
-            try:
-                datos, _ = self._cliente.get(path, params)  # type: ignore[attr-defined]
-                return datos
-            except PaseVencidoError:
-                raise PromosError(f"401 en {path}: pase del bridge vencido") from None
-            except ReputacionError as exc:
-                estado = self._estado()
-                if estado in (401, 403):
-                    raise PromosError(
-                        f"acceso rechazado ({estado}) en {path}; fail-closed sin reintentar"
-                    ) from None
-                if estado == 200:
-                    raise PromosError(f"contrato roto en {path}: {scrub(str(exc))}") from None
-                if estado == 400 or estado == 404:
-                    raise PromosError(
-                        f"peticion rechazada ({estado}) en {path}: {scrub(str(exc))}"
-                    ) from None
-                if intento + 1 >= self._max_intentos:
-                    raise PromosError(
-                        f"agotados {self._max_intentos} intentos en {path}"
-                        f" (ultimo estado {estado}): {scrub(str(exc))}"
-                    ) from None
-                self._espera(intento)
-        raise PromosError(f"sin respuesta en {path}")  # inalcanzable
+        try:
+            return self._leer(lambda: self._cliente.get(path, params))  # type: ignore[attr-defined]
+        except PaseVencidoError:
+            raise PromosError(f"401 en {path}: pase del bridge vencido") from None
+        except LecturaFallida as exc:
+            causa = scrub(str(exc.causa))
+            if exc.estado in (401, 403):
+                raise PromosError(
+                    f"acceso rechazado ({exc.estado}) en {path}; fail-closed sin reintentar"
+                ) from None
+            if exc.estado == 200:
+                raise PromosError(f"contrato roto en {path}: {causa}") from None
+            if exc.definitiva:
+                raise PromosError(f"peticion rechazada ({exc.estado}) en {path}: {causa}") from None
+            raise PromosError(
+                f"agotados {self._politica.intentos} intentos en {path}"
+                f" (ultimo estado {exc.estado}): {causa}"
+            ) from None
 
     def _lista(self, path: str, params: dict) -> list[dict]:
         """GET de lista; 401/403 y contrato roto son fatales, el resto se salta."""
-        ultimo: ReputacionError | None = None
-        for intento in range(self._max_intentos):
-            self.llamadas += 1
-            try:
-                datos, _ = self._cliente.get_lista(path, params)  # type: ignore[attr-defined]
-                return datos
-            except PaseVencidoError:
-                raise PromosError(f"401 en {path}: pase del bridge vencido") from None
-            except ReputacionError as exc:
-                ultimo = exc
-                estado = self._estado()
-                if estado in (401, 403):
-                    raise PromosError(
-                        f"acceso rechazado ({estado}) en {path}; fail-closed sin reintentar"
-                    ) from None
-                if estado == 200:
-                    raise PromosError(f"contrato roto en {path}: {scrub(str(exc))}") from None
-                if estado in (400, 404):
-                    raise _NoLeida(f"{estado}: {scrub(str(exc))}") from None
-                if intento + 1 < self._max_intentos:
-                    self._espera(intento)
-        raise _NoLeida(f"sin respuesta: {scrub(str(ultimo)) if ultimo else 'desconocida'}")
+        try:
+            return self._leer(lambda: self._cliente.get_lista(path, params))  # type: ignore[attr-defined]
+        except PaseVencidoError:
+            raise PromosError(f"401 en {path}: pase del bridge vencido") from None
+        except LecturaFallida as exc:
+            causa = scrub(str(exc.causa))
+            if exc.estado in (401, 403):
+                raise PromosError(
+                    f"acceso rechazado ({exc.estado}) en {path}; fail-closed sin reintentar"
+                ) from None
+            if exc.estado == 200:
+                raise PromosError(f"contrato roto en {path}: {causa}") from None
+            if exc.definitiva:
+                raise _NoLeida(f"{exc.estado}: {causa}") from None
+            raise _NoLeida(f"sin respuesta: {causa}") from None
 
     def _promociones(self, seller: int) -> list[dict]:
         path = f"/seller-promotions/users/{seller}"
         filas: list[dict] = []
         total: int | None = None
         offset = 0
-        for _ in range(self._max_paginas):
-            pagina = self._dict(
-                path,
-                {"app_version": "v2", "limit": LIMITE_PAGINA, "offset": offset},
-            )
+
+        def pagina_en(desde: int) -> dict:
+            return {"app_version": "v2", "limit": LIMITE_PAGINA, "offset": desde}
+
+        def paso(pagina: dict) -> dict | Fin:
+            nonlocal total, offset
             resultados = _resultados(pagina, path)
             if any(not isinstance(fila, dict) for fila in resultados):
                 raise PromosError(f"contrato roto en {path}: resultado no-objeto")
@@ -350,8 +342,18 @@ class LectorMeli:
                     raise PromosError(
                         f"paginacion truncada en {path}: {len(filas)} de {total} resultados"
                     )
-                return filas
-        raise PromosError(f"paginacion truncada en {path}: limite de paginas")
+                return Fin()
+            return pagina_en(offset)
+
+        fin = paginar(
+            lambda pedido: self._dict(path, pedido),
+            pagina_en(0),
+            paso,
+            max_paginas=self._max_paginas,
+        )
+        if fin.corte is not None:
+            raise PromosError(f"paginacion truncada en {path}: limite de paginas")
+        return filas
 
     def _items_promocion(self, promocion: Mapping[str, object]) -> list[dict]:
         promo_ref = _texto(promocion.get("id"))
@@ -365,8 +367,8 @@ class LectorMeli:
             "app_version": "v2",
             "limit": LIMITE_PAGINA,
         }
-        for _ in range(self._max_paginas):
-            pagina = self._dict(path, params)
+
+        def paso(pagina: dict) -> dict | Fin:
             resultados = _resultados(pagina, path)
             if any(not isinstance(fila, dict) for fila in resultados):
                 raise PromosError(f"contrato roto en {path}: resultado no-objeto")
@@ -374,11 +376,20 @@ class LectorMeli:
             paging = pagina.get("paging")
             continuacion = paging.get("searchAfter") if isinstance(paging, dict) else None
             if not isinstance(continuacion, str) or not continuacion.strip():
-                return filas
+                return Fin()
             if not resultados:
-                return filas
-            params = {**params, "search_after": continuacion}
-        raise PromosError(f"paginacion truncada en {path}: limite de paginas")
+                return Fin()
+            return {**params, "search_after": continuacion}
+
+        fin = paginar(
+            lambda pedido: self._dict(path, pedido),
+            params,
+            paso,
+            max_paginas=self._max_paginas,
+        )
+        if fin.corte is not None:
+            raise PromosError(f"paginacion truncada en {path}: limite de paginas")
+        return filas
 
     def leer(self, activos: list[str], listings: Mapping[str, int]) -> Lectura:
         """Las tres lecturas; la red no toca la base."""

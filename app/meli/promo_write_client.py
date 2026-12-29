@@ -44,7 +44,8 @@ from typing import Literal
 
 import httpx
 
-from app.http_base import parse_retry_after_finito, validar_ruta_relativa
+from app.http_base import espera_429 as _espera_retry_after
+from app.http_base import validar_ruta_relativa
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
 from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, tipo_de
 from app.redaction import install_scrub_filter, scrub
@@ -67,8 +68,6 @@ _ITEM_ID = re.compile(r"^MLM\d+$")
 _PROMO_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 _PROMO_TIPO = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _MAX_PRECIO = Decimal(10) ** 10
-_ESPERA_429_DEFAULT = 1.0
-_ESPERA_429_MAX = 60.0
 
 
 class ModoPromoNoPermitido(ReputacionError):
@@ -159,13 +158,6 @@ def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
     if isinstance(saneado, dict):
         return saneado
     return {"_valor": saneado}
-
-
-def _espera_retry_after(resp: httpx.Response) -> float:
-    segundos = parse_retry_after_finito(
-        resp.headers.get("Retry-After"), techo=_ESPERA_429_MAX, ahora_ts=time.time()
-    )
-    return _ESPERA_429_DEFAULT if segundos is None else segundos
 
 
 class MeliPromoWriteClient:

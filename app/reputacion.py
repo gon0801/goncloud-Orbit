@@ -39,6 +39,7 @@ from app.meli.client import (
 from app.meli.client import (
     ReputacionError as ReputacionError,
 )
+from app.meli.lectura import Fin, paginar
 from app.redaction import install_scrub_filter, redact_dsn, scrub
 from app.reputacion_plan import (
     PlanQuestion as PlanQuestion,
@@ -167,21 +168,31 @@ def _reviews_completas(
     vistos = {r.get("id") for r in (opiniones.get("reviews") or []) if isinstance(r, dict)}
     combinadas = list(opiniones.get("reviews") or [])
     offset = len(combinadas)
-    paginas = 1
-    while offset < total and paginas < max_paginas:
-        pagina, _ = cliente.get(f"/reviews/item/{item_id}", {"limit": 50, "offset": offset})
-        paginas += 1
+
+    def paso(pagina: dict) -> dict | Fin:
+        nonlocal offset
         lote = pagina.get("reviews") or []
         if not isinstance(lote, list) or not lote:
-            break
+            return Fin()
         antes = len(combinadas)
         for rv in lote:
             if isinstance(rv, dict) and rv.get("id") not in vistos:
                 vistos.add(rv.get("id"))
                 combinadas.append(rv)
-        if len(combinadas) == antes:
-            break
         offset += len(lote)
+        if len(combinadas) == antes or offset >= total:
+            return Fin()
+        return {"limit": 50, "offset": offset}
+
+    if offset < total:
+        # La primera pagina ya se leyo: queda una menos. La completitud sale
+        # del conteo, no del corte.
+        paginar(
+            lambda params: cliente.get(f"/reviews/item/{item_id}", params)[0],
+            {"limit": 50, "offset": offset},
+            paso,
+            max_paginas=max_paginas - 1,
+        )
     opiniones["reviews"] = combinadas
     return opiniones, fetched, len(combinadas) < total
 
@@ -264,26 +275,45 @@ def _pagina(
     vistos: set[str] = set()
     offset = 0
     total_anunciado: int | None = None
-    for numero in range(max_paginas):
-        data, _ = cliente.get(path, {**params, "limit": 50, "offset": offset})
+
+    def pagina_en(desde: int) -> dict:
+        return {**params, "limit": 50, "offset": desde}
+
+    def fin_segun_total() -> Fin:
+        faltan = total_anunciado is not None and len(vistos) < total_anunciado
+        return Fin("faltan" if faltan else None)
+
+    def paso(data: dict) -> dict | Fin:
+        nonlocal total_anunciado, offset
         pagina = data.get(clave)
         if not isinstance(pagina, list):
-            return (None, False) if numero == 0 else (items, True)
+            # Una pagina con items avanza `offset`: en 0 es la primera.
+            return Fin("sin_dato" if offset == 0 else "sin_lista")
         total = (data.get("paging") or {}).get("total", data.get("total"))
         if isinstance(total, int) and (total_anunciado is None or total > total_anunciado):
             total_anunciado = total
         if not pagina:
-            return items, total_anunciado is not None and len(vistos) < total_anunciado
+            return fin_segun_total()
         nuevos = [p for p in pagina if isinstance(p, dict) and str(p.get("id")) not in vistos]
         if not nuevos:
-            return items, True  # sin IDs nuevos no podemos confirmar la lectura completa
+            return Fin("sin_ids_nuevos")  # no podemos confirmar la lectura completa
         for pregunta in nuevos:
             vistos.add(str(pregunta.get("id")))
         items.extend(nuevos)
         offset += len(pagina)
         if len(pagina) < 50 or (total_anunciado is not None and offset >= total_anunciado):
-            return items, total_anunciado is not None and len(vistos) < total_anunciado
-    return items, True
+            return fin_segun_total()
+        return pagina_en(offset)
+
+    fin = paginar(
+        lambda pedido: cliente.get(path, pedido)[0],
+        pagina_en(0),
+        paso,
+        max_paginas=max_paginas,
+    )
+    if fin.corte == "sin_dato":
+        return None, False
+    return items, fin.corte is not None
 
 
 def fetch_seller(cliente: ClienteMeli) -> tuple[PlanSeller, Counter]:

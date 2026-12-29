@@ -28,7 +28,8 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
-from app.meli.client import PaseVencidoError, ReputacionError
+from app.meli.client import LecturaFallida, PaseVencidoError, leer_con_reintentos
+from app.meli.lectura import Fin, PoliticaLectura, paginar, total_valido
 
 SITIO = "MLM"
 RUTA_ADVERTISERS = "/advertising/advertisers"
@@ -107,16 +108,6 @@ def _id_mlm(datos: dict) -> str:
     )
 
 
-def _total_pagina(datos: dict) -> int | None:
-    paging = datos.get("paging")
-    if not isinstance(paging, dict):
-        return None
-    total = paging.get("total")
-    if isinstance(total, bool) or not isinstance(total, int) or total < 0:
-        return None
-    return total
-
-
 class FuenteMeliAds:
     """Lectura paginada de Product Ads con backoff y fail-closed por estado."""
 
@@ -133,47 +124,41 @@ class FuenteMeliAds:
         self._cliente = cliente
         self._sitio = sitio
         self._dormir = dormir
-        self._max_intentos = max_intentos
-        self._tope_espera = tope_espera
+        # 400: peticion mal formada (p. ej. `metrics` ausente), reintentar solo la retrasa.
+        self._politica = PoliticaLectura(
+            max_intentos, 2.0, tope_espera, "recortar", frozenset({400, 401, 403})
+        )
         self._max_paginas = max_paginas
         self._advertiser_id: str | None = None
 
     def _get(self, path: str, params: dict) -> dict:
         """GET con backoff acotado; 400/401/403 o agotamiento -> error sin parciales."""
-        for intento in range(self._max_intentos):
-            try:
-                datos, _ = self._cliente.get(path, params)  # type: ignore[attr-defined]
-                return datos
-            except PaseVencidoError:
+        try:
+            return leer_con_reintentos(
+                self._cliente,
+                lambda: self._cliente.get(path, params),  # type: ignore[attr-defined]
+                self._politica,
+                dormir=self._dormir,
+            )
+        except PaseVencidoError:
+            raise FuenteMeliAdsError(
+                "Product Ads: 401 (pase del bridge vencido); fail-closed sin reintentar"
+            ) from None
+        except LecturaFallida as exc:
+            if exc.estado in (401, 403):
                 raise FuenteMeliAdsError(
-                    "Product Ads: 401 (pase del bridge vencido); fail-closed sin reintentar"
+                    f"Product Ads: acceso rechazado ({exc.estado}) en {path};"
+                    " fail-closed sin reintentar"
                 ) from None
-            except ReputacionError as exc:
-                estado = getattr(self._cliente, "ultimo_estado", None)
-                if estado in (401, 403):
-                    raise FuenteMeliAdsError(
-                        f"Product Ads: acceso rechazado ({estado}) en {path};"
-                        " fail-closed sin reintentar"
-                    ) from None
-                if estado == 400:
-                    # Peticion mal formada (p. ej. `metrics` ausente): reintentar
-                    # cinco veces solo retrasa el mismo 400. Fail-closed ya.
-                    raise FuenteMeliAdsError(
-                        f"Product Ads: peticion rechazada (400) en {path};"
-                        f" fail-closed sin reintentar: {exc}"
-                    ) from None
-                if intento + 1 >= self._max_intentos:
-                    raise FuenteMeliAdsError(
-                        f"Product Ads: agotados {self._max_intentos} intentos en {path}"
-                        f" (ultimo estado {estado}): {exc}"
-                    ) from None
-                retry_after = getattr(self._cliente, "ultimo_retry_after", None)
-                espera = max(
-                    float(retry_after) if retry_after is not None else 0.0,
-                    float(2 ** (intento + 1)),
-                )
-                self._dormir(min(self._tope_espera, espera))
-        raise FuenteMeliAdsError(f"Product Ads: sin respuesta en {path}")  # inalcanzable
+            if exc.definitiva:
+                raise FuenteMeliAdsError(
+                    f"Product Ads: peticion rechazada ({exc.estado}) en {path};"
+                    f" fail-closed sin reintentar: {exc.causa}"
+                ) from None
+            raise FuenteMeliAdsError(
+                f"Product Ads: agotados {self._politica.intentos} intentos en {path}"
+                f" (ultimo estado {exc.estado}): {exc.causa}"
+            ) from None
 
     def _pagina(self, path: str, params: dict) -> list[dict]:
         """Pagina COMPLETA y COHERENTE; cualquier inconsistencia aborta la corrida.
@@ -186,8 +171,12 @@ class FuenteMeliAds:
         resultados: list[dict] = []
         vistos: set[str] = set()
         total: int | None = None
-        for _ in range(self._max_paginas):
-            datos = self._get(path, {**params, "limit": LIMITE_PAGINA, "offset": len(resultados)})
+
+        def pagina_en(offset: int) -> dict:
+            return {**params, "limit": LIMITE_PAGINA, "offset": offset}
+
+        def paso(datos: dict) -> dict | Fin:
+            nonlocal total
             crudos = datos.get("results")
             if not isinstance(crudos, list):
                 raise FuenteMeliAdsError(f"Product Ads {path}: respuesta sin lista de resultados")
@@ -205,7 +194,8 @@ class FuenteMeliAds:
                         f"paginacion con identidad repetida en {path}: {texto}"
                     )
                 vistos.add(texto)
-            paginas_total = _total_pagina(datos)
+            paging = datos.get("paging")
+            paginas_total = total_valido(paging.get("total")) if isinstance(paging, dict) else None
             if paginas_total is None:
                 raise FuenteMeliAdsError(
                     f"paginacion inconsistente en {path}: pagina sin total valido"
@@ -225,12 +215,22 @@ class FuenteMeliAds:
                         f" sobre un total de {total}"
                     )
                 if len(resultados) == total:
-                    return resultados
+                    return Fin()
             if not crudos:
-                break
-        raise FuenteMeliAdsError(
-            f"paginacion truncada en {path}: {len(resultados)} de {total} resultados"
+                return Fin("pagina_vacia")
+            return pagina_en(len(resultados))
+
+        fin = paginar(
+            lambda pedido: self._get(path, pedido),
+            pagina_en(0),
+            paso,
+            max_paginas=self._max_paginas,
         )
+        if fin.corte is not None:
+            raise FuenteMeliAdsError(
+                f"paginacion truncada en {path}: {len(resultados)} de {total} resultados"
+            )
+        return resultados
 
     def advertiser_id(self) -> str:
         if self._advertiser_id is None:
