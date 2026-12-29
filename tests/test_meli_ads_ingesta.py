@@ -350,6 +350,43 @@ def test_ingesta_429_con_retry_after_se_recupera_y_401_es_fail_closed():
 
 
 @_skip_db
+def test_dia_viejo_descuadrado_conserva_lo_guardado_y_no_frena_el_corte():
+    """Produccion 2026-12-24 a 28: un dia ya guardado dejo de conciliar en la
+    relectura y congelo la foto cinco dias."""
+    viejo = AYER - dt.timedelta(days=2)
+    sin_fila = AYER - dt.timedelta(days=3)
+    api = ApiFalsa().campana("C1").anuncio("MLM1")
+    for dia in (sin_fila, viejo, AYER):
+        api.dia("C1", dia, _metricas(cost="10", total="100"))
+        api.dia("MLM1", dia, _metricas(cost="10", total="100"))
+    api.dia("MLM1", sin_fila, _metricas(cost="7", total="100"))
+
+    with db_desde_template("orbit_meli_ads_cuar", base=_test_dsn(), autocommit=True) as (conn, _):
+        ingestar_meli_ads(conn, api, ahora=AHORA, dias=7)
+        api.dia("MLM1", viejo, _metricas(cost="8", total="100"))
+        api.dia("C1", AYER, _metricas(cost="12", total="100"))
+        api.dia("MLM1", AYER, _metricas(cost="12", total="100"))
+
+        resumen = ingestar_meli_ads(conn, api, ahora=AHORA + dt.timedelta(hours=4), dias=7)
+
+        assert resumen["ok"] is True
+        assert resumen["dias_sin_conciliar"] == [sin_fila, viejo]
+        costos = dict(
+            conn.execute(
+                "SELECT metric_date, cost FROM v_meli_ads_anuncio_latest WHERE item_id = 'MLM1'"
+            ).fetchall()
+        )
+        assert costos[viejo] == Decimal("10")
+        assert costos[AYER] == Decimal("12")
+        assert sin_fila not in costos
+        ok, motivo = conn.execute(
+            "SELECT ok, skip_reason FROM ingest_run ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert ok is True
+        assert f"no concilia el cost de {viejo.isoformat()}" in motivo
+
+
+@_skip_db
 def test_ingesta_descuadre_y_respuesta_vacia_hacen_rollback_y_ok_false():
     api = ApiFalsa().campana("C1").anuncio("MLM1")
     api.dia("C1", AYER, _metricas(cost="10", total="100"))

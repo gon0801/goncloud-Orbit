@@ -107,7 +107,7 @@ SELECT l.external_id, u.estado, u.formula_version, u.contribucion_pct,
  WHERE l.platform = 'meli'
 """
 _SQL_CATALOGO = """
-SELECT DISTINCT ON (item_id) item_id, estado, stock, observed_at
+SELECT DISTINCT ON (item_id) item_id, estado, stock, variantes, observed_at
   FROM meli_publicacion_observation
  ORDER BY item_id, observed_at DESC, id DESC
 """
@@ -276,13 +276,23 @@ def _lee_margenes(
     return margenes, mxn, disponible
 
 
+def stock_vendible(stock: int | None, variantes: list[dict] | None) -> int | None:
+    """Juegos que se pueden vender con seguridad: el maximo de las variantes.
+
+    `stock` las suma, pero comparten caja o charola y vender una baja a las demas.
+    """
+    if stock is None or not variantes:
+        return stock
+    return max(variante["stock"] for variante in variantes)
+
+
 def _lee_catalogo(
     conn: psycopg.Connection, ahora: dt.datetime
 ) -> tuple[dict[str, tuple[str | None, int | None]], bool]:
     catalogo: dict[str, tuple[str | None, int | None]] = {}
     ultimo: dt.datetime | None = None
-    for item_id, estado, stock, observed_at in conn.execute(_SQL_CATALOGO):
-        catalogo[item_id] = (estado, stock)
+    for item_id, estado, stock, variantes, observed_at in conn.execute(_SQL_CATALOGO):
+        catalogo[item_id] = (estado, stock_vendible(stock, variantes))
         if ultimo is None or observed_at > ultimo:
             ultimo = observed_at
     disponible = ultimo is not None and ultimo >= ahora - dt.timedelta(hours=HORAS_CATALOGO)

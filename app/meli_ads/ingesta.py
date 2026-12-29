@@ -312,12 +312,16 @@ def _fila_anuncio(item: dict, dia: dt.date) -> FilaAnuncio:
     )
 
 
+class DescuadreError(FuenteMeliAdsError):
+    """Los totales por anuncio y por campana de un dia no coinciden."""
+
+
 def _concilia(dia: dt.date, campanas: list[FilaCampana], anuncios: list[FilaAnuncio]) -> None:
     """SUM(anuncio) == SUM(campana) por metrica de dinero (tolerancia $0.02).
 
     Los ceros no observados no salvan un descuadre: si el API entrega totales
-    distintos por anuncio y por campana, la foto no es confiable y la corrida
-    se revierte completa.
+    distintos por anuncio y por campana, ese dia no es confiable y no se
+    escribe. Si es el dia de corte, la corrida se revierte completa.
     """
     for campo in ("cost", "total_amount"):
         suma_campanas = sum(
@@ -327,7 +331,7 @@ def _concilia(dia: dt.date, campanas: list[FilaCampana], anuncios: list[FilaAnun
             (f.metricas[campo] for f in anuncios if f.metricas[campo] is not None), Decimal(0)
         )
         if abs(suma_anuncios - suma_campanas) > TOLERANCIA_CONCILIACION:
-            raise FuenteMeliAdsError(
+            raise DescuadreError(
                 f"no concilia el {campo} de {dia.isoformat()}:"
                 f" anuncios {suma_anuncios} vs campanas {suma_campanas}"
             )
@@ -414,7 +418,8 @@ def ingestar_meli_ads(
 ) -> dict:
     """Ingesta atomica de metricas diarias (+ foto y 30d en la corrida normal).
 
-    Una sola transaccion para las escrituras: cualquier fallo (descuadre,
+    Un dia anterior al corte que no concilia no se escribe: conserva lo ya
+    guardado y queda en `skip_reason`. Cualquier otro fallo (descuadre del corte,
     respuesta vacia, 401/403, paginacion truncada) deja cero filas y sella la
     `ingest_run` como `ok = false` con su motivo escapado.
     """
@@ -436,6 +441,7 @@ def ingestar_meli_ads(
     filas_anuncio: list[FilaAnuncio] = []
     foto_campanas: list[dict] = []
     foto_anuncios: list[dict] = []
+    sin_conciliar: dict[dt.date, str] = {}
     escritas = saltadas = estado_escritas = 0
     try:
         for indice in range(ventana):
@@ -448,7 +454,13 @@ def ingestar_meli_ads(
                 raise FuenteMeliAdsError("respuesta vacia: 0 anuncios")
             del_dia_campana = [_fila_campana(item, dia) for item in campanas]
             del_dia_anuncio = [_fila_anuncio(item, dia) for item in anuncios]
-            _concilia(dia, del_dia_campana, del_dia_anuncio)
+            try:
+                _concilia(dia, del_dia_campana, del_dia_anuncio)
+            except DescuadreError as exc:
+                if dia == fin:
+                    raise
+                sin_conciliar[dia] = str(exc)
+                continue
             filas_campana.extend(del_dia_campana)
             filas_anuncio.extend(del_dia_anuncio)
             if dia == fin:
@@ -486,7 +498,12 @@ def ingestar_meli_ads(
                 rows_written=escritas + estado_escritas,
                 rows_skipped=saltadas,
                 skip_reason=formato_skip_reason(
-                    +Counter({"huella igual a la vigente (sin cambio)": saltadas})
+                    Counter(
+                        {
+                            "huella igual a la vigente (sin cambio)": saltadas,
+                            **dict.fromkeys(sin_conciliar.values(), 1),
+                        }
+                    )
                 ),
             )
     except BaseException as exc:
@@ -511,6 +528,7 @@ def ingestar_meli_ads(
         "rows_written": escritas + estado_escritas,
         "rows_skipped": saltadas,
         "estado_escritas": estado_escritas,
+        "dias_sin_conciliar": list(sin_conciliar),
     }
 
 
@@ -583,4 +601,7 @@ def main(argv: list[str] | None = None) -> int:
         f" escritas={resumen['rows_written']} saltadas={resumen['rows_skipped']}"
         f" foto={resumen['estado_escritas']}"
     )
+    if resumen["dias_sin_conciliar"]:
+        dias = ", ".join(dia.isoformat() for dia in resumen["dias_sin_conciliar"])
+        print(f"sin conciliar (se conserva lo guardado): {dias}")
     return 0

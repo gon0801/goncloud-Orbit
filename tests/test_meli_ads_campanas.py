@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 from decimal import Decimal
 
 import psycopg
@@ -870,6 +871,55 @@ def test_ciclo_mapa_pausado_no_mueve_y_campana_ausente_espera():
         ).fetchone()[0]["motivos"]
         assert motivos["mover_campana:MLM1"] == "campana_destino_no_activa"
         assert motivos["mover_campana:MLM2"] == "campana_desconocida"
+
+
+def _variantes(conn: psycopg.Connection, item_id: str, stocks: list[int | None]) -> None:
+    """Foto de catalogo mas nueva, con la suma en `stock` como la escribe el catalogo."""
+    conn.execute(
+        "INSERT INTO meli_publicacion_observation (item_id, metric_date, observed_at, estado,"
+        " stock, variantes) VALUES (%s, %s, %s, 'active', %s, %s::jsonb)",
+        (
+            item_id,
+            AYER,
+            AHORA + dt.timedelta(seconds=1),
+            None if None in stocks else sum(s for s in stocks if s is not None),
+            json.dumps(
+                [
+                    {"variante_ext": str(i), "seller_sku": f"{item_id}-{i}", "stock": stock}
+                    for i, stock in enumerate(stocks)
+                ]
+            ),
+        ),
+    )
+
+
+@_skip_db
+def test_ciclo_no_suma_variantes_que_comparten_la_misma_caja():
+    """MLM2737034243 (2026-12-28): 7 variantes con 6 juegos no son 42 juegos."""
+    with db_desde_template("orbit_mc_variantes", base=_test_dsn(), autocommit=True) as (conn, _):
+        run_id = _escenario_mapa(conn)
+        casos = {"MLM_POCOS": [6] * 7, "MLM_SOBRA": [16, 3], "MLM_NULO": [16, None]}
+        for indice, (item_id, stocks) in enumerate(casos.items()):
+            _anuncio(
+                conn, run_id, item_id, campaign_id=None, ad_status="paused", dias=30, catalogo=None
+            )
+            _variantes(conn, item_id, stocks)
+            _margen(conn, item_id)
+            _venta_atribuida(conn, item_id, amount=str(500 + indice))
+
+        _importa_ciclo()(conn, ahora=AHORA)
+
+        assert [item for tipo, item, _ in _abiertas(conn) if tipo == "incluir_publicacion"] == [
+            "MLM_SOBRA"
+        ]
+        motivos, stock = conn.execute(
+            "SELECT e.resultado->'motivos', p.contexto->'stock' FROM meli_ads_evaluacion e"
+            " JOIN meli_ads_propuesta p ON p.evaluacion_id = e.id"
+            " WHERE p.entidad_id = 'MLM_SOBRA' ORDER BY e.id DESC LIMIT 1"
+        ).fetchone()
+        assert stock == 16
+        assert motivos["incluir_publicacion:MLM_POCOS"] == "stock_bajo"
+        assert motivos["incluir_publicacion:MLM_NULO"] == "dato_faltante"
 
 
 @_skip_db
