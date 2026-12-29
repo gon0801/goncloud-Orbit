@@ -31,3 +31,15 @@ Alternativas descartadas: subir la tolerancia de $0.02 (daría por buena una fot
 ## Entrega
 
 Un PR de código con las pruebas fallando antes y pasando después. Despliegue con `tools/despliegue/desplegar.sh`, una corrida real y comparación de `/cortes` contra Mercado Libre.
+
+## Revisión independiente
+
+Claude Fable 5.2, ronda 1 (2026-12-28): **APROBADO**, sin P0/P1. Revisó el código en `83309e8f`; no ejecutó pruebas. P2 anotados:
+
+- Variantes que no comparten piezas (3 de 8) quedan en `stock_bajo`. Tras el despliegue se listan las abiertas que cierren por eso.
+- Los días 23 al 27-dic nunca se guardaron. Tras el despliegue se comprueba que tengan filas; si falta alguno, `--backfill-dias`.
+- Una abierta que sobreviva conserva el texto de stock con que nació.
+- Una `terminar_prueba` abierta puede cerrarse y reabrirse si falta un día.
+- `meli_ads_evaluacion` guarda tres filas al día en vez de una.
+- Un fallo que se recupera el mismo día manda dos avisos.
+- `docs/DEPLOY.md` y el comentario del cron se actualizan en el PR de código.
