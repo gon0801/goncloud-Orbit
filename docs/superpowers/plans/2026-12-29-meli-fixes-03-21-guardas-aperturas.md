@@ -237,4 +237,13 @@ Con la Etapa 1 desplegada y comprobada: `desplegar.sh --ensayo`, `desplegar.sh`,
 
 ## 6. Veredicto de revisión independiente (Opus)
 
-_Reservado para el revisor. El código no empieza sin este veredicto._
+**Aprobado, sin cambios requeridos (0 P0/P1).** Ronda 1, sobre el commit `b2c6df08536cfa01e71513fdde164413d8e6e153`, corrida `d3fd747e-ff7a-4021-ae74-6a05f1c4c925`.
+
+Nota operativa: en Windows se le denegó al revisor el permiso para publicar (`gh api` / `ao review submit`), así que el veredicto no quedó en GitHub y la corrida figura como `failed` (`turn_ended_without_submit`). Se toma textual de su salida: «mi veredicto es **aprobado, sin cambios requeridos**».
+
+Notas opcionales de Opus para el PR de código. Donde difieran de las secciones anteriores, valen estas:
+
+1. **Rutas (1.4).** Las correctas son `app/cycle_hoja.py` y `app/cycle_grupos.py`, no `optimizer/...`.
+2. **`intenta` (2.2).** Recibirá tipo y nivel para construir la propuesta; `Oportunidad.clave` ya los trae.
+3. **Dinero (2.2).** Además de `prueba_fin`, también `prueba_inicio` y `acos_campana` deben redondear el dinero al refrescar.
+4. **Campaña sin nombre (1.3).** En `terminar_prueba`, `contexto.campana` pasa del id a `null`. No se ve en pantalla.
