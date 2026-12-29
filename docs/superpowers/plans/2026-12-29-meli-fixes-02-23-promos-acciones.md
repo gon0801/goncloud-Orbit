@@ -186,4 +186,13 @@ Se conservan mensajes, códigos HTTP, orden de validaciones, estados, forma del 
 
 ## 6. Revisión independiente
 
-Pendiente: Claude Opus (`claude-code / opus`). Veredicto, commit revisado y hallazgos quedan escritos aquí antes de programar.
+Revisor: Claude Opus (`claude-code / opus`).
+
+**Ronda 1** (sobre `7b72e0b2138ba5b4fd5aa416457e9f3b44561975`, corrida `48ce9c9d-3fb2-44dc-b3f7-a273ea1aa538`): **Aprobado, sin cambios requeridos** (0 P0/P1 abiertos). Confirmó el cierre por oferta con guarda de estado, la durabilidad de `tx_durable`, la matriz de fallos contra ambos clientes de escritura y la ausencia de ciclos con `libro.py` como hoja.
+
+**Sugerencias opcionales para el PR de código (no bloquean):**
+1. Mover `MARGEN_CIERRE` y `PLATAFORMAS_AMAZON` a `libro.py` u otra hoja para evitar ciclos.
+2. Declarar los atributos de `Acuse` como propiedades de solo lectura.
+3. Actualizar los docstrings que presentan a `acciones.py` como dueño del protocolo.
+
+**Nota operativa:** a la sesión de Opus en Windows se le rechazó el permiso en `gh api` / `ao review submit`; el veredicto se tomó textual de su salida.
