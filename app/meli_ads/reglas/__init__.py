@@ -5,11 +5,20 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from app.meli_ads.reglas import acos_anuncio, acos_campana, fuga, inclusion, movimiento, presupuesto
+from app.meli_ads.reglas import (
+    acos_anuncio,
+    acos_campana,
+    fuga,
+    inclusion,
+    movimiento,
+    presupuesto,
+    prueba_inicio,
+)
 from app.meli_ads.reglas.base import Regla
 
 REGLAS: Mapping[tuple[str, str], Regla] = MappingProxyType(
     {
+        ("iniciar_prueba", "item"): prueba_inicio.REGLA,
         ("mover_campana", "item"): movimiento.REGLA,
         ("incluir_publicacion", "item"): inclusion.REGLA,
         ("ajustar_acos_margen", "campaign"): acos_campana.REGLA,

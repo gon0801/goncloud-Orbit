@@ -80,19 +80,6 @@ def _cierre_destino(
     return None
 
 
-def _cierre_iniciar(
-    entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
-) -> Observacion | None:
-    # Nota P2 del plan: la prueba empieza cuando la publicacion CORRE, en
-    # cualquier campana (aunque la campana este pausada). No se cierra por eso.
-    if anuncio.ad_status == "active":
-        detalle = {"campaign_id": anuncio.campaign_id}
-        return Observacion(CIERRE_APLICADA, "prueba_iniciada", detalle)
-    if _destino_cambio(propuesta, mapa):
-        return Observacion(OBSOLETA, "destino_cambio")
-    return _cierre_destino(entrada, propuesta, anuncio, mapa, ("prueba",))
-
-
 def _cierre_terminar(entrada: Entrada, anuncio) -> Observacion | None:
     if anuncio.ad_status in ESTADOS_RETIRADOS:
         return Observacion(CIERRE_APLICADA, "anuncio_pausado")
@@ -124,8 +111,6 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
         return None
     if mapa is None:
         return None
-    if propuesta.tipo == "iniciar_prueba":
-        return _cierre_iniciar(entrada, propuesta, anuncio, mapa)
     if propuesta.tipo == "terminar_prueba":
         return _cierre_terminar(entrada, anuncio)
     return None

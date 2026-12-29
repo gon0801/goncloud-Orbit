@@ -116,48 +116,6 @@ def contribucion_prueba(entrada: Entrada, anuncio: Anuncio) -> Decimal:
     return entrada.margenes.get(anuncio.item_id) or Decimal(0)
 
 
-def propuesta_prueba(
-    entrada: Entrada,
-    anuncio: Anuncio,
-    destino: campanas.Destino,
-    margen: Decimal,
-    gasto_ref: Decimal,
-) -> campanas.PropuestaNueva:
-    campana = etiqueta_campana(entrada, destino.campaign_id)
-    return campanas._propuesta(
-        "iniciar_prueba",
-        anuncio,
-        titulo=f"Probar publicación sin ventas: {anuncio.titulo or anuncio.item_id}",
-        accion_humana=f"Activa esta publicación en la campaña {campana} en Mercado Libre Ads",
-        resumen=(
-            f"No vendió en 90 días, tiene stock {anuncio.stock} y margen {margen} %:"
-            " hay presupuesto sin usar."
-        ),
-        dinero=campanas._q(gasto_ref),
-        snapshot={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "catalogo_estado": anuncio.catalogo_estado,
-            "stock": anuncio.stock,
-        },
-        valores={
-            "ad_status": "active",
-            "campaign_id": destino.campaign_id,
-            "grupo": destino.grupo,
-        },
-        contexto={
-            "margen_pct": str(margen),
-            "stock": anuncio.stock,
-            "contribucion_mxn": campanas._texto(contribucion_prueba(entrada, anuncio)),
-            "gasto_referencia_dia": campanas._texto(gasto_ref),
-            "campana_id": destino.campaign_id,
-            "campana": campana,
-            "grupo": destino.grupo,
-            "permalink": anuncio.permalink,
-        },
-    )
-
-
 def inicios_prueba(historial: Sequence[campanas.PruebaHistorial]) -> dict[str, dt.date]:
     """UNICO calculo del inicio observado de una prueba (detalle 9).
 

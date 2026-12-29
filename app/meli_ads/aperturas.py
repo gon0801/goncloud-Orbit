@@ -103,7 +103,6 @@ def _reglas_anuncio(
     destino: Destino,
     abiertas: set[tuple[str, str, str]],
     fechas_prueba: Mapping[str, dt.date],
-    margen: Decimal | None,
     propuestas: list[PropuestaNueva],
     candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]],
     candidatas_prueba: list[tuple[Decimal, str, PropuestaNueva, str]],
@@ -163,21 +162,15 @@ def _reglas_anuncio(
         motivos[f"iniciar_prueba:{item_id}"] = "anti_ping_pong"
     elif campanas.en_cooldown(entrada, *clave_prueba):
         motivos[f"iniciar_prueba:{item_id}"] = "cooldown"
-    elif margen is None:
-        motivos[f"iniciar_prueba:{item_id}"] = "margen_no_disponible"
     else:
-        gasto = pruebas.gasto_referencia(entrada)
-        if gasto is None:
-            motivos[f"iniciar_prueba:{item_id}"] = "gasto_referencia_no_disponible"
+        pedido = Pedido(destino.campaign_id, destino.grupo)
+        regla_prueba = REGLAS[("iniciar_prueba", "item")]
+        propuesta, motivo = intenta(regla_prueba, entrada, item_id, pedido, previo)
+        if propuesta is not None:
+            contribucion = pruebas.contribucion_prueba(entrada, anuncio)
+            candidatas_prueba.append((contribucion, item_id, propuesta, destino.campaign_id or ""))
         else:
-            candidatas_prueba.append(
-                (
-                    pruebas.contribucion_prueba(entrada, anuncio),
-                    item_id,
-                    pruebas.propuesta_prueba(entrada, anuncio, destino, margen, gasto),
-                    destino.campaign_id or "",
-                )
-            )
+            motivos[f"iniciar_prueba:{item_id}"] = motivo or "sin_propuesta"
 
 
 def _con_mapa(
@@ -209,7 +202,6 @@ def _con_mapa(
             destinos[anuncio.item_id],
             abiertas,
             fechas_prueba,
-            entrada.margenes.get(anuncio.item_id),
             propuestas,
             candidatas_incluir,
             candidatas_prueba,

@@ -94,43 +94,6 @@ def _va_a(campana: str | None, campaign_id: str | None) -> str:
     return f" Va a la campaña {campana or SIN_DATO}."
 
 
-def _iniciar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    item_id = propuesta.entidad_id
-    anuncio = anuncio_de(entrada, item_id)
-    campaign_id = propuesta.valores_sugeridos.get("campaign_id")
-    campana = nombre_campana(entrada, campaign_id)
-    stock = _stock(entrada, anuncio)
-    margen = _margen(entrada, item_id)
-    ordenes = _ordenes(entrada, item_id)
-    gasto = pruebas.gasto_referencia(entrada)
-    contribucion = None
-    if margen is not None and anuncio is not None:
-        contribucion = pruebas.contribucion_prueba(entrada, anuncio)
-    return _arma(
-        propuesta,
-        titulo=f"Probar publicación sin ventas: {_titulo_anuncio(anuncio, item_id)}",
-        accion=(
-            f"Activa esta publicación en la campaña {campana or SIN_DATO} en Mercado Libre Ads"
-        ),
-        resumen=(
-            f"Stock: {_num(stock)}. Margen: {_pct(margen)}. Órdenes en 90 días: {_num(ordenes)}."
-            f" Gasto de referencia por día: {_pesos(gasto)}.{_va_a(campana, campaign_id)}"
-        ),
-        dinero=gasto,
-        contexto={
-            "margen_pct": _str(margen),
-            "stock": stock,
-            "ordenes_90d": ordenes,
-            "contribucion_mxn": _str(contribucion),
-            "gasto_referencia_dia": _str(gasto),
-            "campana_id": campaign_id,
-            "campana": campana,
-            "grupo": propuesta.valores_sugeridos.get("grupo"),
-            "permalink": None if anuncio is None else anuncio.permalink,
-        },
-    )
-
-
 def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
     anuncio = anuncio_de(entrada, item_id)
@@ -165,7 +128,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "iniciar_prueba": _iniciar_prueba,
     "terminar_prueba": _terminar_prueba,
 }
 
