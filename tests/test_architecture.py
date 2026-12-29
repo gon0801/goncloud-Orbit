@@ -2746,3 +2746,41 @@ def test_sin_mutacion_global_row_factory():
         "Mutacion global de row_factory prohibida (usa cursor_dict o conn.cursor local): "
         f"{violaciones}"
     )
+
+
+# ---------------------------------------------------------------------------
+# MELI FIXES 02, bloque 2.5: los bucles de reintentos y de paginas viven en
+# `app/meli/lectura.py`; los lectores solo declaran numeros y regla de parada.
+# ---------------------------------------------------------------------------
+
+_LECTORES_MELI = (
+    "meli/client.py",
+    "meli_ads/fuente.py",
+    "promos/meli.py",
+    "reputacion.py",
+    "envios/meli_ingesta.py",
+)
+
+
+def _bucles_de_lectura(ruta: Path) -> list[str]:
+    """`for ... in range(...)` y `while` cuyo tope nombra intentos o paginas."""
+    bucles: list[str] = []
+    for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+        if isinstance(nodo, (ast.For, ast.AsyncFor, ast.comprehension)):
+            control = nodo.iter
+            es_range = isinstance(control, ast.Call) and getattr(control.func, "id", "") == "range"
+            if not es_range:
+                continue
+        elif isinstance(nodo, ast.While):
+            control = nodo.test
+        else:
+            continue
+        texto = ast.unparse(control)
+        if "intento" in texto or "pagina" in texto:
+            bucles.append(f"{ruta.name}: {texto}")
+    return bucles
+
+
+def test_lectores_meli_no_repiten_bucles_de_reintento_ni_de_paginas():
+    """Ningun lector de MeLi vuelve a escribir su propio bucle."""
+    assert [b for rel in _LECTORES_MELI for b in _bucles_de_lectura(APP / rel)] == []
