@@ -182,6 +182,7 @@ def _cliente_meli():
         MeliCredentials(access_token="tok"),
         transport=httpx.MockTransport(handler),
         backoff_base=0.0,
+        plazo_s=600,
     )
 
 

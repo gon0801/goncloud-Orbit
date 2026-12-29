@@ -35,6 +35,7 @@ ORDEN_F1 = (
     "0047_familias.sql",
     "0053_precio02_canal_meli.sql",
     "0054_precio02_base.sql",
+    "0075_meli_sku_alias.sql",
     # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
     "0108_promociones01_lista.sql",
 )

@@ -329,6 +329,7 @@ def _meli_cliente(handler) -> ClienteMeli:
         MeliCredentials(access_token="t"),
         transport=httpx.MockTransport(handler),
         backoff_base=0.0,
+        plazo_s=600,
     )
 
 

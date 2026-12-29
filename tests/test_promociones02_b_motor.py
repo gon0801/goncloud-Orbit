@@ -177,6 +177,7 @@ def _lector(handler) -> ClienteMeli:
         MeliCredentials(access_token="tok-b"),
         transport=httpx.MockTransport(handler),
         backoff_base=0.0,
+        plazo_s=600,
     )
 
 

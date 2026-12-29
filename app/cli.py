@@ -540,7 +540,8 @@ def _clientes_precio(platform: str):
         from app.meli.write_client import MeliWriteClient
 
         creds = MeliCredentials.from_secrets_dir()
-        lector_meli = ClienteMeli(creds)
+        # Corrida observada: 1.4 s como maximo en 448 corridas (precio_corrida).
+        lector_meli = ClienteMeli(creds, plazo_s=1800)
         escritor_meli = MeliWriteClient(modo_confirmado="live", creds=creds)
         return lector_meli, escritor_meli, CotizadorMeli(lector_meli), None
 

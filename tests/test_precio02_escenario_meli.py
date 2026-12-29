@@ -937,7 +937,9 @@ def test_ingesta_meli_punta_a_punta(tmp_path):
             )
 
         creds = MeliCredentials(access_token="t")
-        cliente = ClienteMeli(creds, transport=httpx.MockTransport(handler), backoff_base=0.0)
+        cliente = ClienteMeli(
+            creds, transport=httpx.MockTransport(handler), backoff_base=0.0, plazo_s=600
+        )
         res = ejecutar_ingesta(
             conn,
             ruta_sqlite=snap,
@@ -998,6 +1000,7 @@ def test_ingesta_meli_variante_sin_mapear_invalida_la_cuenta_previa(tmp_path):
             MeliCredentials(access_token="t"),
             transport=httpx.MockTransport(handler),
             backoff_base=0.0,
+            plazo_s=600,
         )
 
         def ingesta(ahora):
@@ -1181,7 +1184,9 @@ def test_ingesta_meli_no_toca_secretos_amazon(monkeypatch, tmp_path):
             )
 
         creds = MeliCredentials(access_token="t")
-        cliente = ClienteMeli(creds, transport=httpx.MockTransport(handler), backoff_base=0.0)
+        cliente = ClienteMeli(
+            creds, transport=httpx.MockTransport(handler), backoff_base=0.0, plazo_s=600
+        )
         res = ejecutar_ingesta(
             conn,
             ruta_sqlite=snap,

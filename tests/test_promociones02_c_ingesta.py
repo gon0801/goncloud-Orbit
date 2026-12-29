@@ -116,6 +116,7 @@ def _cliente_meli(fake: MeliFalso) -> ClienteMeli:
         MeliCredentials(TOKEN),
         transport=httpx.MockTransport(fake),
         max_intentos=1,
+        plazo_s=600,
     )
 
 

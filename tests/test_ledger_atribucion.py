@@ -21,6 +21,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from test_ledger_sync import SQL_ALIAS
 from test_precio02_base import _db, _dsn_base, _dsn_de_db, _producto_listing
 from test_schema import SQL_LEDGER_ORIGINAL, _postgres_obligatorio_ausente
 
@@ -181,6 +182,7 @@ def _db_0085():
                 encoding="utf-8"
             )
         )
+        conn.execute(SQL_ALIAS)
         conn.execute(SQL_LEDGER_ORIGINAL)
         yield conn
     finally:

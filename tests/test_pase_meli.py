@@ -56,7 +56,9 @@ def test_get_funciona_con_el_pase_del_bridge(tmp_path):
         return httpx.Response(200, json={"id": 135734858})
 
     creds = MeliCredentials.from_secrets_dir(_archivo_pase(tmp_path))
-    cliente = ClienteMeli(creds, transport=httpx.MockTransport(handler), backoff_base=0.0)
+    cliente = ClienteMeli(
+        creds, transport=httpx.MockTransport(handler), backoff_base=0.0, plazo_s=600
+    )
     data, _ = cliente.get("/users/me")
     assert data["id"] == 135734858
     assert vistos[0].headers["Authorization"] == "Bearer PASE-BRIDGE"
@@ -75,7 +77,9 @@ def test_401_falla_pase_vencido_sin_intentar_refresh(tmp_path):
 
     creds = MeliCredentials.from_secrets_dir(_archivo_pase(tmp_path))
     antes = (tmp_path / "meli_tokens.json").read_text(encoding="utf-8")
-    cliente = ClienteMeli(creds, transport=httpx.MockTransport(handler), backoff_base=0.0)
+    cliente = ClienteMeli(
+        creds, transport=httpx.MockTransport(handler), backoff_base=0.0, plazo_s=600
+    )
     with pytest.raises(ReputacionError, match="pase del bridge vencido"):
         cliente.get("/users/me")
     assert llamadas == [("GET", "/users/me")]

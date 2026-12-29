@@ -59,6 +59,8 @@ SOURCE = "envios_meli"
 PLATAFORMA = "meli"
 LIMITE_PAGINA = 50
 MAX_PAGINAS_DEFAULT = 100
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 
 
 @dataclass(frozen=True)
@@ -345,7 +347,11 @@ def main(argv: list[str] | None = None, *, transport: httpx.BaseTransport | None
         conn = connect(dsn)
         try:
             try:
-                cliente = ClienteMeli(MeliCredentials.from_secrets_dir(), transport=transport)
+                cliente = ClienteMeli(
+                    MeliCredentials.from_secrets_dir(),
+                    transport=transport,
+                    plazo_s=PLAZO_CORRIDA_S,
+                )
             except Exception as exc:
                 _sella_caida_temprana(conn, exc)
                 raise

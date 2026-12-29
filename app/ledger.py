@@ -15,7 +15,7 @@ Decisiones selladas (plans/orbit-06.md, "Decisiones de la 0.6"):
 3. Acceso `--sqlite` mode=ro.
 4. Signo TAL CUAL; filas que violan ledger_convencion_signos → NO escritas
    (jamas voltear un fee+).
-5. product_id: ASIN→listing (Amazon), SKU→product.odoo_sku (MeLi);
+5. product_id: ASIN→listing (Amazon), SKU→product.odoo_sku o meli_sku_alias (MeLi);
    cogs_at_sale NO se ingiere.
 6. source_event_id=dedupe_key; order_id ''→NULL; ISR sin orden ENTRA;
    ON CONFLICT DO NOTHING en los tres indices de dedupe.
@@ -74,6 +74,7 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     plan_eventos,
 )
 from app.meli.ledger import AtribuidorMeli, atribuidor_meli
+from app.meli.sku_map import mapa_sku_producto
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -391,13 +392,9 @@ def sync_ledger(
                     "SELECT platform, external_id, product_id FROM listing"
                 )
             }
-            productos = {
-                sku.strip(): pid
-                for sku, pid in conn.execute(
-                    "SELECT odoo_sku, id FROM product WHERE odoo_sku IS NOT NULL"
-                )
-                if isinstance(sku, str) and sku.strip()
-            }
+            # Solo ventas de MeLi, y solo filas nuevas: el ledger inserta con
+            # `ON CONFLICT`, asi que un alias nuevo no reescribe historia.
+            productos = mapa_sku_producto(conn)
             eventos, skips, huecos = plan_eventos(origen, listings=listings, productos=productos)
             for ev in eventos:
                 cur = conn.execute(_sql_insert_para(ev), _params(ev, run_id))

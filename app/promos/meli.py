@@ -42,6 +42,7 @@ from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, 
 from app.meli.client import (
     LecturaFallida,
     PaseVencidoError,
+    PlazoVencidoError,
     ReputacionError,
     leer_con_reintentos,
 )
@@ -68,6 +69,8 @@ PLATAFORMA: Plataforma = "meli"
 LIMITE_PAGINA = 50
 MAX_PAGINAS = 200
 MAX_INTENTOS = 3
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 TOPE_ESPERA_S = 90.0
 MAX_FALLOS_SEGUIDOS = 5
 MAX_FRACCION_FALLOS = Decimal("0.20")
@@ -272,6 +275,8 @@ class LectorMeli:
             return self._leer(lambda: self._cliente.get(path, params))  # type: ignore[attr-defined]
         except PaseVencidoError:
             raise PromosError(f"401 en {path}: pase del bridge vencido") from None
+        except PlazoVencidoError as exc:
+            raise PromosError(f"{exc} en {path}") from None
         except LecturaFallida as exc:
             causa = scrub(str(exc.causa))
             if exc.estado in (401, 403):
@@ -293,6 +298,8 @@ class LectorMeli:
             return self._leer(lambda: self._cliente.get_lista(path, params))  # type: ignore[attr-defined]
         except PaseVencidoError:
             raise PromosError(f"401 en {path}: pase del bridge vencido") from None
+        except PlazoVencidoError as exc:
+            raise PromosError(f"{exc} en {path}") from None
         except LecturaFallida as exc:
             causa = scrub(str(exc.causa))
             if exc.estado in (401, 403):
@@ -602,4 +609,5 @@ def _cliente(transport: object | None) -> object:
         MeliCredentials.from_secrets_dir(),
         transport=transport,  # type: ignore[arg-type]
         max_intentos=1,
+        plazo_s=PLAZO_CORRIDA_S,
     )

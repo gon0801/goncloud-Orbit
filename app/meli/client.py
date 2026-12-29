@@ -17,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from app.http_base import parse_retry_after_finito, validar_ruta_relativa
+from app.http_base import Plazo, parse_retry_after_finito, validar_ruta_relativa
 from app.meli.lectura import (
     Agotada,
     Fin,
@@ -62,6 +62,33 @@ class PaseVencidoError(ReputacionError):
 
 class EsperaExcesivaError(ReputacionError):
     """MeLi pide esperar mas de lo que esta corrida puede: no se insiste."""
+
+
+class PlazoVencidoError(EsperaExcesivaError):
+    """Se acabo el plazo de reloj de la corrida: nada mas sale a la red."""
+
+
+class PlazoCorrida(Plazo):
+    """El plazo de un cliente: una vez vencido, sigue vencido."""
+
+    def __init__(
+        self,
+        total_s: float,
+        reloj: Callable[[], float] | None,
+        al_vencer: Callable[[], None],
+    ) -> None:
+        super().__init__(total_s, reloj)
+        self.vencido = False
+        self._al_vencer = al_vencer
+
+    def exigir(self, espera: float = 0.0) -> float:
+        """Segundos que quedan; levanta si no alcanzan para `espera`."""
+        resta = self.resta()
+        if self.vencido or resta <= espera:
+            self.vencido = True
+            self._al_vencer()
+            raise PlazoVencidoError(f"plazo de la corrida vencido ({self.total_s:g} s)")
+        return resta
 
 
 def _load_json(path: Path) -> dict:
@@ -125,7 +152,10 @@ class ClienteMeli:
     Un cliente es una corrida: si MeLi pide una espera sobre `max_retry_after`
     o las esperas pasarian de `presupuesto_espera`, levanta
     `EsperaExcesivaError` y queda cerrado a la red. Con `max_intentos=1` no
-    duerme y nada de esto aplica.
+    duerme y nada de eso aplica.
+
+    `plazo_s` es el plazo de reloj de la corrida (cuenta peticiones y esperas,
+    desde que se construye): al vencer levanta `PlazoVencidoError`.
     """
 
     def __init__(
@@ -137,6 +167,9 @@ class ClienteMeli:
         timeout: float = 30.0,
         max_retry_after: float = 60.0,
         presupuesto_espera: float = 300.0,
+        *,
+        plazo_s: float,
+        reloj: Callable[[], float] | None = None,
     ) -> None:
         register_secret(creds.access_token)
         logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -145,6 +178,8 @@ class ClienteMeli:
         self._politica = PoliticaLectura(max_intentos, backoff_base, max_retry_after, "cortar")
         self._presupuesto = Presupuesto(presupuesto_espera)
         self.espera_agotada = False
+        self._timeout = timeout
+        self.plazo = PlazoCorrida(plazo_s, reloj, lambda: setattr(self, "espera_agotada", True))
         self._client = httpx.Client(base_url=MELI_BASE, transport=transport, timeout=timeout)
         # Ultimo estado HTTP visto y el `Retry-After` que lo acompano (si lo
         # hubo). Los lectores que manejan su propio backoff (MeLi Ads 01)
@@ -160,6 +195,7 @@ class ClienteMeli:
         """El unico camino a la red: devuelve la respuesta 200 o levanta."""
         self.ultimo_estado = None
         self.ultimo_retry_after = None
+        self.plazo.exigir()
         if self.espera_agotada:
             raise EsperaExcesivaError(
                 f"MeLi GET {path}: sin salir a la red, esta corrida ya agoto su espera"
@@ -170,9 +206,17 @@ class ClienteMeli:
         def intentar() -> httpx.Response:
             self.ultimo_estado = None
             self.ultimo_retry_after = None
+            resta = self.plazo.exigir()
             try:
-                resp = self._client.request("GET", path, params=params, headers=headers)
+                resp = self._client.request(
+                    "GET",
+                    path,
+                    params=params,
+                    headers=headers,
+                    timeout=min(self._timeout, resta),
+                )
             except httpx.HTTPError as exc:
+                self.plazo.exigir()
                 raise Reintentable(None, None, exc) from None
             self.ultimo_estado = resp.status_code
             if resp.status_code == 401:
@@ -187,16 +231,21 @@ class ClienteMeli:
             self.ultimo_retry_after = parse_retry_after_finito(
                 resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
             )
+            self.plazo.exigir()
             raise Reintentable(
                 resp.status_code,
                 self.ultimo_retry_after,
                 ReputacionError(f"MeLi GET {path} -> {resp.status_code}"),
             )
 
+        def dormir(espera: float) -> None:
+            self.plazo.exigir(espera)
+            time.sleep(espera)
+
         intentos = self._politica.intentos
         try:
             return reintentar(
-                intentar, self._politica, dormir=time.sleep, presupuesto=self._presupuesto
+                intentar, self._politica, dormir=dormir, presupuesto=self._presupuesto
             )
         except SobreTope as exc:
             self.espera_agotada = True
@@ -351,13 +400,20 @@ def leer_con_reintentos[T](
     """Reintentos de un lector con politica propia sobre un cliente de un intento.
 
     El estado y el `Retry-After` se leen de `ultimo_estado` y `ultimo_retry_after`.
-    `PaseVencidoError` pasa tal cual; lo demas sale como `LecturaFallida`.
+    `PaseVencidoError` y `PlazoVencidoError` pasan tal cual; lo demas sale como
+    `LecturaFallida`. Las esperas respetan el plazo del cliente.
     """
+    plazo = getattr(cliente, "plazo", None)
+
+    def dormir_en_plazo(espera: float) -> None:
+        if plazo is not None:
+            plazo.exigir(espera)
+        dormir(espera)
 
     def intentar() -> T:
         try:
             datos, _ = pedir()
-        except PaseVencidoError:
+        except (PaseVencidoError, PlazoVencidoError):
             raise
         except ReputacionError as exc:
             estado = getattr(cliente, "ultimo_estado", None)
@@ -368,6 +424,6 @@ def leer_con_reintentos[T](
         return datos
 
     try:
-        return reintentar(intentar, politica, dormir=dormir)
+        return reintentar(intentar, politica, dormir=dormir_en_plazo)
     except Agotada as exc:
         raise LecturaFallida(exc.fallo.estado, exc.fallo.causa, False) from None

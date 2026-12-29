@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
 
 SOURCE_DETALLE = "meli_ads_detalle"
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 SOURCE_BACKFILL = "meli_ads_backfill"
 DIAS_AGREGADO_API = 30
 TOLERANCIA_CONCILIACION = Decimal("0.02")
@@ -589,7 +591,9 @@ def main(argv: list[str] | None = None) -> int:
         from app.meli.client import ClienteMeli, MeliCredentials
 
         # max_intentos=1: el backoff con Retry-After lo maneja FuenteMeliAds.
-        cliente = ClienteMeli(MeliCredentials.from_secrets_dir(), max_intentos=1)
+        cliente = ClienteMeli(
+            MeliCredentials.from_secrets_dir(), max_intentos=1, plazo_s=PLAZO_CORRIDA_S
+        )
         conn = connect(dsn)
         try:
             resumen = ingestar_meli_ads(

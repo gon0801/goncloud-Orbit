@@ -20,22 +20,27 @@ from app.meli.client import (
     ClienteMeli,
     EsperaExcesivaError,
     MeliCredentials,
+    PaseVencidoError,
     ReputacionError,
 )
+from app.meli.sku_map import AliasEnConflicto, mapa_sku_producto
 from app.redaction import scrub
 
 SOURCE = "meli_catalogo"
 MONEDAS = ("MXN", "USD")
 MAX_FALLOS_SEGUIDOS = 5
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_CORRIDA_S = 600
 
 SKIP_ITEM = "meli: item fallo (se reintenta manana)"
 SKIP_SCAN = "meli: scan truncado"
 SKIP_VISITAS = "meli: visitas sin dato"
+SKIP_NO_ENCONTRADA = "meli: publicacion no encontrada"
 
 _ERRORES_ITEM = (ReputacionError, ValueError, TypeError, KeyError)
+# Cortan la corrida entera: seguir leyendo no tiene sentido.
+_ERRORES_CORRIDA = (PaseVencidoError, EsperaExcesivaError)
 
-_SQL_PRODUCTOS = "SELECT odoo_sku, id FROM product ORDER BY odoo_sku"
-_SQL_ALIASES = "SELECT seller_sku, product_id FROM meli_sku_alias ORDER BY seller_sku"
 _SQL_EXISTENTES = (
     "SELECT external_id, id, product_id, seller_sku FROM listing WHERE platform = 'meli'"
 )
@@ -206,7 +211,7 @@ def _visitas(cliente: ClienteCatalogo, item_id: str) -> int | None:
         respuesta, _ = cliente.get(
             f"/items/{item_id}/visits/time_window", {"last": 1, "unit": "day"}
         )
-    except EsperaExcesivaError:
+    except _ERRORES_CORRIDA:
         raise
     except _ERRORES_ITEM:
         return None
@@ -267,24 +272,6 @@ def _fetch_item(cliente: ClienteCatalogo, item_id: str) -> PlanItem:
         miembros=miembros,
         sin_sku=sin_sku,
         visitas_ok=estado != "active" or visitas is not None,
-    )
-
-
-def _sella(
-    conn: psycopg.Connection,
-    run_id: int,
-    *,
-    ok: bool,
-    observadas: int,
-    skips: Counter,
-) -> None:
-    sellar_run(
-        conn,
-        run_id,
-        ok=ok,
-        rows_written=observadas,
-        rows_skipped=sum(skips.values()),
-        skip_reason=formato_skip_reason(skips),
     )
 
 
@@ -405,6 +392,41 @@ def _reconcilia_ausentes(
         resultado.reconciliados += 1
 
 
+def _lee_publicaciones(
+    cliente: ClienteCatalogo, skips: Counter, max_fallos_seguidos: int
+) -> tuple[list[str], bool, list[PlanItem]]:
+    """Las lecturas de red, sin base: devuelve (ids, scan truncado, planes)."""
+    datos_me, _ = cliente.get("/users/me")
+    seller = datos_me.get("id")
+    if isinstance(seller, bool) or not isinstance(seller, int):
+        raise ReputacionError("meli: /users/me sin id entero")
+    ids, truncado = cliente.items_seller(seller)
+    ids = list(dict.fromkeys(str(i) for i in ids))
+    if truncado:
+        skips[SKIP_SCAN] += 1
+    planes: list[PlanItem] = []
+    fallos = 0
+    for item_id in ids:
+        try:
+            planes.append(_fetch_item(cliente, item_id))
+        except _ERRORES_CORRIDA:
+            raise
+        except _ERRORES_ITEM as exc:
+            # 404 es una publicacion cerrada o borrada: salto normal.
+            if isinstance(exc, ReputacionError) and getattr(cliente, "ultimo_estado", None) == 404:
+                skips[SKIP_NO_ENCONTRADA] += 1
+                continue
+            skips[SKIP_ITEM] += 1
+            fallos += 1
+            if fallos >= max_fallos_seguidos:
+                raise ReputacionError(
+                    f"meli: {fallos} fallos seguidos, se aborta la corrida"
+                ) from None
+            continue
+        fallos = 0
+    return ids, truncado, planes
+
+
 def sincronizar(
     conn: psycopg.Connection,
     cliente: ClienteCatalogo,
@@ -415,9 +437,14 @@ def sincronizar(
 ) -> ResultadoCatalogo:
     """Baja el scan, trae cada publicacion y escribe identidad + observacion.
 
-    Red primero (sin tocar la base), escritura despues en una transaccion
-    corta con savepoint por publicacion: un item que falla a mitad no tira
-    lo ya escrito. Falla honesto tras `max_fallos_seguidos` seguidos.
+    La corrida se abre antes de la red, asi que toda falla deja su fila
+    `ok = false`. Un 401, un 403 en `/users/me` o el scan y el plazo vencido la
+    detienen sin escribir nada: nada queda marcado como perdido. La red corre sin
+    tocar la base y la escritura va despues en una transaccion corta con
+    savepoint por publicacion. Falla tras `max_fallos_seguidos` seguidos.
+
+    Una publicacion sin leer (salvo 404) o un scan truncado dejan lo leido y
+    sellan `ok = false` («parcial: N sin leer»).
 
     ARREGLOS 03 D-M: los contadores del resultado solo suman escrituras
     confirmadas (el delta de cada item se fusiona al salir de su savepoint
@@ -429,41 +456,15 @@ def sincronizar(
     confunde con un catalogo vacio.
     """
     resultado = ResultadoCatalogo()
-    datos_me, _ = cliente.get("/users/me")
-    seller = datos_me.get("id")
-    if isinstance(seller, bool) or not isinstance(seller, int):
-        raise ReputacionError("meli: /users/me sin id entero")
-    ids, truncado = cliente.items_seller(seller)
-    ids = list(dict.fromkeys(str(i) for i in ids))
-    if truncado:
-        resultado.skips[SKIP_SCAN] += 1
-    planes: list = []
-    fallos = 0
-    for item_id in ids:
-        try:
-            planes.append(_fetch_item(cliente, item_id))
-        except EsperaExcesivaError:
-            raise
-        except _ERRORES_ITEM:
-            resultado.skips[SKIP_ITEM] += 1
-            fallos += 1
-            if fallos >= max_fallos_seguidos:
-                raise ReputacionError(
-                    f"meli: {fallos} fallos seguidos, se aborta la corrida"
-                ) from None
-            continue
-        fallos = 0
     with conn.transaction():
-        mapa: dict = {}
-        for sku, pid in conn.execute(_SQL_PRODUCTOS).fetchall():
-            if isinstance(sku, str) and sku.strip():
-                mapa.setdefault(sku.strip(), pid)
-        for sku, pid in conn.execute(_SQL_ALIASES).fetchall():
-            if sku in mapa and mapa[sku] != pid:
-                raise ReputacionError(f"meli: alias en conflicto con producto canonico: {sku}")
-            mapa[sku] = pid
         resultado.run_id = abrir_run(conn, SOURCE)
     try:
+        ids, truncado, planes = _lee_publicaciones(cliente, resultado.skips, max_fallos_seguidos)
+        try:
+            with conn.transaction():
+                mapa = mapa_sku_producto(conn)
+        except AliasEnConflicto as exc:
+            raise ReputacionError(f"meli: {exc}") from None
         with conn.transaction():
             existentes = {
                 ext: (lid, pid, sku)
@@ -500,16 +501,23 @@ def sincronizar(
                     existentes.update(delta.existentes)
             if not truncado:
                 _reconcilia_ausentes(conn, set(ids), resultado=resultado)
+            sin_leer = resultado.skips[SKIP_ITEM]
+            parcial = truncado or sin_leer > 0
             # ARREGLOS 03 D-M (R2 de la revision): cero IDs solo es exito con el
-            # catalogo vacio CERTIFICADO (scan completo); un scan fallido o
-            # parcial sin observaciones confirmadas no se publica como ok.
-            resultado.ok = (not ids and not truncado) or resultado.observadas > 0
-            _sella(
+            # catalogo vacio CERTIFICADO (scan completo).
+            resultado.ok = not parcial and (
+                not ids or resultado.observadas + resultado.skips[SKIP_NO_ENCONTRADA] > 0
+            )
+            motivo = formato_skip_reason(resultado.skips)
+            if parcial:
+                motivo = f"parcial: {sin_leer} sin leer; {motivo}"
+            sellar_run(
                 conn,
                 resultado.run_id,
                 ok=resultado.ok,
-                observadas=resultado.observadas,
-                skips=resultado.skips,
+                rows_written=resultado.observadas,
+                rows_skipped=sum(resultado.skips.values()),
+                skip_reason=motivo,
             )
     except BaseException as exc:
         sellar_fallo_seguro(
@@ -518,10 +526,17 @@ def sincronizar(
             exc,
             rows_written=0,
             rows_skipped=1,
-            motivo=f"1x error: {type(exc).__name__}",
+            motivo=f"1x error: {type(exc).__name__}: {scrub(str(exc))}",
         )
         raise
     return resultado
+
+
+def _sella_sin_cliente(conn: psycopg.Connection, exc: Exception) -> None:
+    """Sin llave no hay lectura, pero la corrida fallida queda registrada."""
+    with conn.transaction():
+        run_id = abrir_run(conn, SOURCE)
+    sellar_fallo_seguro(conn, run_id, exc, motivo=f"fallo antes de empezar: {type(exc).__name__}")
 
 
 def main(argv: list[str] | None = None, *, cliente: ClienteCatalogo | None = None) -> int:
@@ -538,16 +553,17 @@ def main(argv: list[str] | None = None, *, cliente: ClienteCatalogo | None = Non
         )
         return 2
     propio = False
-    if cliente is None:
-        try:
-            creds = MeliCredentials.from_secrets_dir()
-            cliente = ClienteMeli(creds)
-        except ReputacionError as exc:
-            print(f"no se pudo crear el cliente MeLi: {scrub(str(exc))}", file=sys.stderr)
-            return 1
-        propio = True
     try:
         with connect(dsn) as conn:
+            if cliente is None:
+                try:
+                    creds = MeliCredentials.from_secrets_dir()
+                    cliente = ClienteMeli(creds, plazo_s=PLAZO_CORRIDA_S)
+                except ReputacionError as exc:
+                    _sella_sin_cliente(conn, exc)
+                    print(f"no se pudo crear el cliente MeLi: {scrub(str(exc))}", file=sys.stderr)
+                    return 1
+                propio = True
             ahora = datetime.now(UTC)
             try:
                 resultado = sincronizar(conn, cliente, hoy=ahora.date(), ahora=ahora)
@@ -564,7 +580,7 @@ def main(argv: list[str] | None = None, *, cliente: ClienteCatalogo | None = Non
                 f" run={resultado.run_id} skips={dict(resultado.skips)}"
             )
             if not resultado.ok:
-                print("catalogo meli: corrida sin observaciones confirmadas", file=sys.stderr)
+                print("catalogo meli: corrida parcial o sin observaciones", file=sys.stderr)
                 return 1
             return 0
     except Exception as exc:

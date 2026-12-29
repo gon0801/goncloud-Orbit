@@ -62,8 +62,6 @@ SP_API_HOST = "sellingpartnerapi-na.amazon.com"
 SP_API_BASE = f"https://{SP_API_HOST}"
 LWA_TOKEN_URL = "https://api.amazon.com/auth/o2/token"
 TOKEN_MARGEN_SEGUNDOS = 60.0
-ESPERA_429_DEFAULT = 1.0
-ESPERA_429_MAX = 60.0
 ESPERAS_429 = (2.0, 4.0, 8.0, 16.0, 32.0)
 ESPERA_429_TOTAL_MAX = 120.0
 
@@ -419,16 +417,6 @@ def _retry_after(resp: httpx.Response) -> float | None:
     from app.http_base import parse_retry_after_finito
 
     return parse_retry_after_finito(resp.headers.get("Retry-After"), techo=None)
-
-
-def _espera_retry(resp: httpx.Response) -> float:
-    # Espera simple de un solo reintento; la usan write_client y la sonda.
-    from app.http_base import parse_retry_after_finito
-
-    segundos = parse_retry_after_finito(resp.headers.get("Retry-After"), techo=ESPERA_429_MAX)
-    if segundos is None:
-        return min(ESPERA_429_DEFAULT, ESPERA_429_MAX)
-    return segundos
 
 
 def _espera_429(

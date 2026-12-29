@@ -76,6 +76,8 @@ SKIP_ESCENARIO_EXCEPCION = "escenario_excepcion"
 SKIP_ESCENARIO_PERSISTENCIA = "escenario_persistencia"
 SKIP_MELI_SIN_CLIENTE = "meli_sin_cliente"
 SKIP_MELI_ESPERA_AGOTADA = "meli_espera_agotada"
+# Plazo de reloj de una corrida: peticiones, timeouts y esperas.
+PLAZO_MELI_S = 1800
 
 # Algo que se calculo o se leyo no se pudo procesar o guardar: la corrida no es
 # sana. Los demas skips (sin oferta, universo no soportado) son normales.
@@ -663,7 +665,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         meli_client: ClienteMeli | None = None
         try:
-            meli_client = ClienteMeli(MeliCredentials.from_secrets_dir())
+            meli_client = ClienteMeli(MeliCredentials.from_secrets_dir(), plazo_s=PLAZO_MELI_S)
         except (ReputacionError, OSError) as exc:
             print(f"aviso: sin cliente MeLi ({scrub(str(exc))}); solo Amazon", file=sys.stderr)
     except Exception as exc:

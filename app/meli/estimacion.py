@@ -39,7 +39,7 @@ from app.estimacion_insumos import (
     evaluar_frescura,
 )
 from app.estimacion_venta import DetalleFee
-from app.meli.client import ClienteMeli, ReputacionError
+from app.meli.client import ClienteMeli, PlazoVencidoError, ReputacionError
 from app.redaction import install_scrub_filter
 
 logger = logging.getLogger(__name__)
@@ -369,6 +369,8 @@ class CotizadorMeli:
                     "listing_type_id": tipo,
                 },
             )
+        except PlazoVencidoError:
+            raise
         except ReputacionError as exc:
             logger.warning("cotizacion meli fallo: %s", exc)
             return ResultadoCotizacion(
