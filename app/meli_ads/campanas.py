@@ -23,28 +23,47 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any
 
 from app.config_rastro import antes
+from app.meli_ads.metricas import anuncio_de, campana_activa, campana_de, etiqueta_campana
+from app.meli_ads.tipos import (
+    CIERRE_APLICADA,
+    CIERRE_DESCARTE,
+    HISTERESIS_BAJA,
+    HISTERESIS_SUBE,
+    Accion,
+    Anuncio,
+    Destino,
+    Entrada,
+    EvaluacionTerminar,
+    Grupo,
+    Mapa,
+    PropuestaNueva,
+    PruebaHistorial,
+    Requisitos,
+)
 
-if TYPE_CHECKING:
-    from app.meli_ads.politica import Anuncio, Campana, Entrada
+__all__ = [
+    "MOTIVOS_INDETERMINADOS",
+    "TIPOS_CAMPANA",
+    "TOPE_ANUNCIOS_CAMPANA",
+    "Destino",
+    "EvaluacionTerminar",
+    "Mapa",
+    "PropuestaNueva",
+    "PruebaHistorial",
+    "Requisitos",
+]
 
 CLAVE_MAPA = "meli_campanas"
 GRUPOS = ("alto", "medio")
-Grupo = Literal["alto", "medio"]
-Accion = Literal[
-    "activar_aqui", "mover_y_activar", "mover", "se_queda", "esperar", "prueba", "fuera"
-]
 
 # Numeros con procedencia (seccion 6; una sola fuente por numero). La logica de
 # la prueba (gasto, cupo, inicios, cierre) vive en `app.meli_ads.pruebas`.
 DIAS_ENTRE_MOVIMIENTOS = 30
 TOPE_ANUNCIOS_CAMPANA = 30
-HISTERESIS_SUBE = Decimal("40")
-HISTERESIS_BAJA = Decimal("36")
 ROAS_MIN = Decimal("1")
 ROAS_MAX = Decimal("35")
 STOCK_MIN_INCLUIR = 10
@@ -53,8 +72,6 @@ TOPE_INCLUIR_ABIERTAS = 5
 ANTI_PINGPONG_DIAS = 90
 DIAS_COOLDOWN_DESCARTE = 30
 DIAS_COOLDOWN_APLICADA = 14
-CIERRE_DESCARTE = "descartada"
-CIERRE_APLICADA = "aplicada_observada"
 TIPOS_CAMPANA = ("mover_campana", "iniciar_prueba", "terminar_prueba")
 
 # Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
@@ -108,19 +125,6 @@ def _decimal(valor: Any, campo: str) -> Decimal:
     if not salida.is_finite():
         raise ValueError(f"{campo} no es finito: {valor!r}")
     return salida
-
-
-@dataclass(frozen=True)
-class Mapa:
-    alto: str
-    medio: str
-    roas_alto: Decimal
-    roas_medio: Decimal
-    corte_sube: Decimal = HISTERESIS_SUBE
-    corte_baja: Decimal = HISTERESIS_BAJA
-
-    def campana_de(self, grupo: Grupo) -> str:
-        return self.alto if grupo == "alto" else self.medio
 
 
 def construye_mapa(crudo: Mapping | None) -> Mapa:
@@ -184,64 +188,6 @@ def aplica_mapa_en_config(nuevo: dict, cambios: list[str], crudo: Mapping | None
         nuevo[CLAVE_MAPA] = blob
 
 
-@dataclass(frozen=True)
-class Destino:
-    item_id: str
-    grupo: Grupo | None
-    campaign_id: str | None
-    motivo: str
-    accion: Accion
-
-
-@dataclass(frozen=True)
-class PruebaHistorial:
-    tipo: str
-    entidad_id: str
-    estado: str
-    dia: dt.date | None = None
-
-
-@dataclass(frozen=True)
-class PropuestaNueva:
-    tipo: str
-    nivel: str
-    entidad_id: str
-    titulo: str
-    accion_humana: str
-    resumen: str
-    dinero_en_juego: Decimal | None
-    snapshot_antes: Mapping[str, Any]
-    valores_sugeridos: Mapping[str, Any]
-    contexto: Mapping[str, Any]
-
-
-@dataclass(frozen=True)
-class Requisitos:
-    margen: Decimal | None
-    ordenes: int | None
-    indeterminado: str | None
-    rechazo: str | None
-
-
-@dataclass(frozen=True)
-class EvaluacionTerminar:
-    propone: bool | None
-    motivo: str
-    clics: int | None = None
-    cost: Decimal | None = None
-
-
-def _campana_de(entrada: Entrada, campaign_id: str | None) -> Campana | None:
-    if campaign_id is None:
-        return None
-    return next((c for c in entrada.campanas if c.campaign_id == campaign_id), None)
-
-
-def _nombre(entrada: Entrada, campaign_id: str | None) -> str:
-    campana = _campana_de(entrada, campaign_id)
-    return (campana.nombre if campana is not None and campana.nombre else campaign_id) or "?"
-
-
 def _campana_actual(entrada: Entrada, anuncio: Anuncio, destino: Destino | None) -> str | None:
     """Nombre real de la campana donde corre el anuncio, si hay que moverlo.
 
@@ -256,20 +202,11 @@ def _campana_actual(entrada: Entrada, anuncio: Anuncio, destino: Destino | None)
         return None
     if anuncio.campaign_id == destino.campaign_id:
         return None
-    campana = _campana_de(entrada, anuncio.campaign_id)
+    campana = campana_de(entrada, anuncio.campaign_id)
     if campana is None:
         return None
     nombre = (campana.nombre or "").strip()
     return nombre or None
-
-
-def _activa(entrada: Entrada, campaign_id: str | None) -> bool:
-    campana = _campana_de(entrada, campaign_id)
-    return campana is not None and campana.status == "active"
-
-
-def anuncio_de(entrada: Entrada, item_id: str) -> Anuncio | None:
-    return next((a for a in entrada.anuncios if a.item_id == item_id), None)
 
 
 def en_cooldown(entrada: Entrada, tipo: str, nivel: str, entidad_id: str) -> bool:
@@ -373,7 +310,7 @@ def _espera_destino(entrada: Entrada, item_id: str, grupo: Grupo, target: str) -
     misma ley que el detalle 12 para la campana actual). Si falta de la foto o
     esta pausada, queda `campana_destino_no_activa`, como manda la matriz.
     """
-    campana = _campana_de(entrada, target)
+    campana = campana_de(entrada, target)
     if campana is not None and campana.status is None:
         return Destino(item_id, grupo, target, "dato_faltante", "esperar")
     return Destino(item_id, grupo, target, "campana_destino_no_activa", "esperar")
@@ -383,7 +320,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
     """Clasifica una publicacion: grupo, campana destino, motivo y accion."""
     item_id = anuncio.item_id
     if anuncio.ad_status == "active":
-        campana_actual = _campana_de(entrada, anuncio.campaign_id)
+        campana_actual = campana_de(entrada, anuncio.campaign_id)
         if campana_actual is None:
             return Destino(item_id, None, None, "campana_desconocida", "esperar")
         if campana_actual.status is None:
@@ -405,7 +342,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
         target = mapa.campana_de(grupo)
         if anuncio.campaign_id == target:
             return Destino(item_id, grupo, target, "ya_en_campana", "se_queda")
-        if not _activa(entrada, target):
+        if not campana_activa(entrada, target):
             return _espera_destino(entrada, item_id, grupo, target)
         return Destino(item_id, grupo, target, "grupo_distinto", "mover")
     req = requisitos(entrada, anuncio)
@@ -422,7 +359,7 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
         return Destino(item_id, None, None, "dato_faltante", "esperar")
     grupo = _grupo_objetivo(mapa, anuncio, req.margen)
     target = mapa.campana_de(grupo)
-    if not _activa(entrada, target):
+    if not campana_activa(entrada, target):
         return _espera_destino(entrada, item_id, grupo, target)
     if req.ordenes >= 1:
         accion = "activar_aqui" if anuncio.campaign_id == target else "mover_y_activar"
@@ -490,9 +427,9 @@ def incluir_publicacion(
         return None, req.indeterminado
     if req.margen is None or req.ordenes is None:
         return None, "dato_faltante"
-    if destino is not None and not _activa(entrada, destino.campaign_id):
+    if destino is not None and not campana_activa(entrada, destino.campaign_id):
         return None, "campana_destino_no_activa"
-    campana = None if destino is None else _nombre(entrada, destino.campaign_id)
+    campana = None if destino is None else etiqueta_campana(entrada, destino.campaign_id)
     campana_actual = _campana_actual(entrada, anuncio, destino)
     accion_humana = "Activa esta publicación en Mercado Libre Ads"
     if campana_actual is not None:
@@ -564,8 +501,8 @@ def movido_reciente(entrada: Entrada, item_id: str) -> bool:
 def propuesta_mover(
     entrada: Entrada, anuncio: Anuncio, destino: Destino, margen: Decimal
 ) -> PropuestaNueva:
-    campana = _nombre(entrada, destino.campaign_id)
-    actual = _nombre(entrada, anuncio.campaign_id)
+    campana = etiqueta_campana(entrada, destino.campaign_id)
+    actual = etiqueta_campana(entrada, anuncio.campaign_id)
     return _propuesta(
         "mover_campana",
         anuncio,

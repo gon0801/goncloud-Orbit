@@ -55,15 +55,6 @@ ALLOWLIST_TAMANO = {
         "el registro entero. Partirlo por dominio volveria a los diccionarios "
         "sueltos que H borro — no se parte por partir"
     ),
-    "app/meli_ads/politica.py": (
-        "MELI ADS 01 M3: el motor PURO del modulo (una regla por tipo de "
-        "propuesta con su motivo de abstencion, cierres por dependencia y "
-        "medicion 14d). Cada regla, su motivo y su freeze comparten las mismas "
-        "constantes y el mismo `Entrada`; partir el archivo separaria una regla "
-        "de la razon por la que se abstiene, que es exactamente lo que el "
-        "replay necesita junto. El candado de pureza vive en "
-        "`test_meli_ads_politica_es_pura`"
-    ),
     "app/api_write.py": (
         "MELI ADS 01 M4: la superficie de ESCRITURA del optimizador ya era un "
         "solo modulo (auth `exige_token` + `ORBIT_DSN_ADMIN` + un endpoint por "
@@ -104,11 +95,6 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
     # registro y la entrada del dominio): +14 exacto sobre 1166.
     "app/etiquetas.py": 1180,
-    # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
-    # quito la inclusion (mudo a `app/meli_ads/campanas.py`). MELI CAMPANAS 02:
-    # `MOTIVOS_INDETERMINADOS` se mudo a `campanas.py` y la logica de prueba a
-    # `pruebas.py`: 1010 exacto.
-    "app/meli_ads/politica.py": 1010,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
 }

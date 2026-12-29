@@ -23,33 +23,22 @@ el efecto.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from app.meli_ads import acos, campanas, pruebas
+from app.meli_ads.metricas import anuncio_de
+from app.meli_ads.tipos import (
+    CIERRE_APLICADA,
+    ESTADOS_RETIRADOS,
+    Entrada,
+    Observacion,
+    PropuestaAbierta,
+)
+from app.meli_ads.tipos import CIERRE_OBSOLETA as OBSOLETA
 
-if TYPE_CHECKING:
-    from app.meli_ads.politica import Entrada, PropuestaAbierta
-
-CIERRE_APLICADA = "aplicada_observada"
-OBSOLETA = "obsoleta"
 ACCIONES_INCLUSION = ("activar_aqui", "mover_y_activar")
-# Estados de la foto vigente que significan "ya no corre": el diseno cierra la
-# fuga de un anuncio retirado como `aplicada_observada` con
-# None/idle/paused/deleted (el None es el `ad_status` ausente de la foto).
-ESTADOS_RETIRADOS = ("paused", "hold", "idle", "deleted")
 _SIN_EFECTO: tuple[bool, str, dict] = (False, "", {})
-
-
-@dataclass(frozen=True)
-class Observacion:
-    """Cierre observado de una propuesta abierta (`None` = se conserva)."""
-
-    estado: str
-    motivo: str
-    detalle: Mapping[str, Any] = field(default_factory=dict)
 
 
 def _campana_pedida(propuesta: PropuestaAbierta) -> str | None:
@@ -167,7 +156,7 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
         return None
     if mapa is None and propuesta.tipo not in campanas.TIPOS_CAMPANA:
         return None
-    anuncio = campanas.anuncio_de(entrada, propuesta.entidad_id)
+    anuncio = anuncio_de(entrada, propuesta.entidad_id)
     if anuncio is None:
         return Observacion(OBSOLETA, "anuncio_ausente")
     if anuncio.ad_status is None:
@@ -216,7 +205,7 @@ def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, 
         return _SIN_EFECTO
     if propuesta.tipo == "ajustar_acos_margen" and propuesta.nivel == "campaign":
         return _aplicada_ajuste_campana(entrada, propuesta)
-    anuncio = campanas.anuncio_de(entrada, propuesta.entidad_id)
+    anuncio = anuncio_de(entrada, propuesta.entidad_id)
     if propuesta.tipo in ("pausar_fuga_30d", "ajustar_acos_margen"):
         if anuncio is None:
             return True, "anuncio_ausente", {}

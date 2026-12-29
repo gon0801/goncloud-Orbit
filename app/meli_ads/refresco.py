@@ -17,24 +17,28 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
-from app.meli_ads import campanas, politica, pruebas
-from app.meli_ads.politica import (
-    Anuncio,
-    Campana,
-    Entrada,
-    PropuestaAbierta,
-    RefrescoAbierta,
+from app.meli_ads import politica, pruebas
+from app.meli_ads.metricas import (
+    acos_pct,
+    anuncio_de,
+    campana_de,
+    cuantiza,
+    margen_ponderado_ventas,
+    nombre_campana,
+    observados,
+    suma,
 )
+from app.meli_ads.tipos import Anuncio, Entrada, PropuestaAbierta, RefrescoAbierta
 
 SIN_DATO = "sin dato actual"
 
 
 def _pesos(valor: Decimal | None) -> str:
-    return SIN_DATO if valor is None else f"${politica._q(valor, '0.01')} MXN"
+    return SIN_DATO if valor is None else f"${cuantiza(valor, '0.01')} MXN"
 
 
 def _pct(valor: Decimal | None) -> str:
-    return SIN_DATO if valor is None else f"{politica._q(valor, '0.01')} %"
+    return SIN_DATO if valor is None else f"{cuantiza(valor, '0.01')} %"
 
 
 def _num(valor: int | None) -> str:
@@ -43,18 +47,6 @@ def _num(valor: int | None) -> str:
 
 def _str(valor: Decimal | None) -> str | None:
     return None if valor is None else str(valor)
-
-
-def _campana(entrada: Entrada, campaign_id: str | None) -> Campana | None:
-    return campanas._campana_de(entrada, campaign_id)
-
-
-def _nombre(entrada: Entrada, campaign_id: str | None) -> str | None:
-    """Nombre vigente de la campana; `None` si no esta en la foto o no tiene."""
-    campana = _campana(entrada, campaign_id)
-    if campana is None:
-        return None
-    return (campana.nombre or "").strip() or None
 
 
 def _titulo_anuncio(anuncio: Anuncio | None, entidad_id: str) -> str:
@@ -82,7 +74,7 @@ def _margen_campana(
     """Margen ponderado y cobertura de hoy; sin cobertura suficiente no hay margen."""
     if not entrada.margen_disponible or ventas is None or ventas <= 0:
         return None, None
-    margen, cobertura = politica.margen_ponderado_ventas(
+    margen, cobertura = margen_ponderado_ventas(
         campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
     )
     if margen is None or cobertura < politica.COBERTURA_MARGEN_MIN:
@@ -105,7 +97,7 @@ def _arma(
         titulo=titulo,
         accion_humana=accion,
         resumen=resumen,
-        dinero_en_juego=None if dinero is None else politica._q(dinero),
+        dinero_en_juego=None if dinero is None else cuantiza(dinero),
         contexto=contexto,
         acos_objetivo_pct=None if pedido is None else pedido.objetivo,
         accion=None if pedido is None else pedido.accion,
@@ -113,18 +105,18 @@ def _arma(
 
 
 def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    campana = _campana(entrada, propuesta.entidad_id)
-    observados = [] if campana is None else politica._observados(campana.dias)
-    cost = politica._suma(observados, "cost")
-    ventas = politica._suma(observados, "total_amount")
-    acos = politica._acos(cost, ventas)
+    campana = campana_de(entrada, propuesta.entidad_id)
+    vistos = [] if campana is None else observados(campana.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
+    acos = acos_pct(cost, ventas)
     margen, cobertura = _margen_campana(entrada, propuesta.entidad_id, ventas)
     budget = None if campana is None else campana.budget
     topados = None
-    if budget is not None and observados:
+    if budget is not None and vistos:
         topados = sum(
             1
-            for dia in observados
+            for dia in vistos
             if (tope := budget if dia.budget_dia is None else dia.budget_dia) > 0
             and dia.cost >= politica.TOPADO_PCT * tope
         )
@@ -134,7 +126,7 @@ def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> Refresc
             Decimal("1"), rounding=ROUND_HALF_UP
         )
     acos_texto = "sin ventas" if ventas == 0 else _pct(acos)
-    nombre = _nombre(entrada, propuesta.entidad_id) or propuesta.entidad_id
+    nombre = nombre_campana(entrada, propuesta.entidad_id) or propuesta.entidad_id
     return _arma(
         propuesta,
         titulo=f"Subir presupuesto de {nombre}",
@@ -142,14 +134,14 @@ def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> Refresc
         resumen=(
             f"Gasto en 30 días: {_pesos(cost)}. Ventas: {_pesos(ventas)}. ACoS: {acos_texto}."
             f" Margen ponderado: {_pct(margen)}. Presupuesto actual: {_pesos(budget)};"
-            f" días topados: {_num(topados)} de {len(observados)}."
+            f" días topados: {_num(topados)} de {len(vistos)}."
         ),
         dinero=nuevo,
         contexto={
             "acos_30d": _str(acos),
             "margen_ponderado": _str(margen),
             "cobertura_ventas": _str(cobertura),
-            "dias_observados": len(observados),
+            "dias_observados": len(vistos),
             "dias_topados": topados,
             "cost_30d": _str(cost),
             "ventas_30d": _str(ventas),
@@ -159,11 +151,11 @@ def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> Refresc
 
 
 def _pausar_fuga(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    anuncio = campanas.anuncio_de(entrada, propuesta.entidad_id)
-    observados = [] if anuncio is None else politica._observados(anuncio.dias)
-    cost = politica._suma(observados, "cost")
-    ventas = politica._suma(observados, "total_amount")
-    clics = politica._suma(observados, "clicks")
+    anuncio = anuncio_de(entrada, propuesta.entidad_id)
+    vistos = [] if anuncio is None else observados(anuncio.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
+    clics = suma(vistos, "clicks")
     clics_entero = None if clics is None else int(clics)
     dias_60 = () if anuncio is None else anuncio.dias_60
     api = None if anuncio is None else anuncio.total_amount_30d_api
@@ -181,23 +173,23 @@ def _pausar_fuga(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbier
             "cost_30d": _str(cost),
             "ventas_30d": _str(ventas),
             "clics_30d": clics_entero,
-            "cost_60d": _str(politica._suma(dias_60, "cost")),
-            "ventas_60d": _str(politica._suma(dias_60, "total_amount")),
-            "dias_observados": len(observados),
+            "cost_60d": _str(suma(dias_60, "cost")),
+            "ventas_60d": _str(suma(dias_60, "total_amount")),
+            "dias_observados": len(vistos),
         },
     )
 
 
 def _ajustar_acos_anuncio(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    anuncio = campanas.anuncio_de(entrada, propuesta.entidad_id)
-    observados = [] if anuncio is None else politica._observados(anuncio.dias)
-    cost = politica._suma(observados, "cost")
-    ventas = politica._suma(observados, "total_amount")
-    acos = politica._acos(cost, ventas)
+    anuncio = anuncio_de(entrada, propuesta.entidad_id)
+    vistos = [] if anuncio is None else observados(anuncio.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
+    acos = acos_pct(cost, ventas)
     margen = _margen(entrada, propuesta.entidad_id)
     exceso = None
     if cost is not None and ventas is not None and margen is not None:
-        exceso = politica._q(cost - ventas * margen / Decimal(100))
+        exceso = cuantiza(cost - ventas * margen / Decimal(100))
     acos_texto = "sin ventas" if ventas == 0 else _pct(acos)
     return _arma(
         propuesta,
@@ -223,11 +215,11 @@ def _ajustar_acos_anuncio(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
 
 
 def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    campana = _campana(entrada, propuesta.entidad_id)
-    observados = [] if campana is None else politica._observados(campana.dias)
-    cost = politica._suma(observados, "cost")
-    ventas = politica._suma(observados, "total_amount")
-    acos = politica._acos(cost, ventas)
+    campana = campana_de(entrada, propuesta.entidad_id)
+    vistos = [] if campana is None else observados(campana.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
+    acos = acos_pct(cost, ventas)
     margen, cobertura = _margen_campana(entrada, propuesta.entidad_id, ventas)
     pedido = None
     if cost is not None and ventas is not None:
@@ -247,7 +239,7 @@ def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
         else:
             motivo = acos_campana.motivo_de_pausa(margen)
             resumen += f" Revisa si conviene pausarla: {motivo}."
-    nombre = _nombre(entrada, propuesta.entidad_id) or propuesta.entidad_id
+    nombre = nombre_campana(entrada, propuesta.entidad_id) or propuesta.entidad_id
     return _arma(
         propuesta,
         titulo=f"Revisar ACoS sobre margen: {nombre}",
@@ -260,7 +252,7 @@ def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> Refr
             "acos_30d": _str(acos),
             "margen_ponderado": _str(margen),
             "cobertura_ventas": _str(cobertura),
-            "dias_observados": len(observados),
+            "dias_observados": len(vistos),
         },
         pedido=pedido,
     )
@@ -280,14 +272,14 @@ def _va_a(campana: str | None, campaign_id: str | None) -> str:
 
 def _incluir(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
-    anuncio = campanas.anuncio_de(entrada, item_id)
+    anuncio = anuncio_de(entrada, item_id)
     campaign_id = propuesta.valores_sugeridos.get("campaign_id")
     grupo = propuesta.valores_sugeridos.get("grupo")
-    campana = _nombre(entrada, campaign_id)
+    campana = nombre_campana(entrada, campaign_id)
     actual = None
     corre_en_otra = anuncio is not None and anuncio.campaign_id != campaign_id
     if corre_en_otra and campaign_id is not None and anuncio.ad_status != "idle":
-        actual = _nombre(entrada, anuncio.campaign_id)
+        actual = nombre_campana(entrada, anuncio.campaign_id)
     stock = _stock(entrada, anuncio)
     margen = _margen(entrada, item_id)
     ordenes = _ordenes(entrada, item_id)
@@ -318,10 +310,10 @@ def _incluir(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
 
 def _mover(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
-    anuncio = campanas.anuncio_de(entrada, item_id)
+    anuncio = anuncio_de(entrada, item_id)
     campaign_id = propuesta.valores_sugeridos.get("campaign_id")
-    destino = _nombre(entrada, campaign_id)
-    actual = None if anuncio is None else _nombre(entrada, anuncio.campaign_id)
+    destino = nombre_campana(entrada, campaign_id)
+    actual = None if anuncio is None else nombre_campana(entrada, anuncio.campaign_id)
     margen = _margen(entrada, item_id)
     accion = "Mueve esta publicación a la campaña que le toca por su margen"
     if destino is not None:
@@ -348,9 +340,9 @@ def _mover(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
 
 def _iniciar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
-    anuncio = campanas.anuncio_de(entrada, item_id)
+    anuncio = anuncio_de(entrada, item_id)
     campaign_id = propuesta.valores_sugeridos.get("campaign_id")
-    campana = _nombre(entrada, campaign_id)
+    campana = nombre_campana(entrada, campaign_id)
     stock = _stock(entrada, anuncio)
     margen = _margen(entrada, item_id)
     ordenes = _ordenes(entrada, item_id)
@@ -385,13 +377,13 @@ def _iniciar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAb
 
 def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
-    anuncio = campanas.anuncio_de(entrada, item_id)
+    anuncio = anuncio_de(entrada, item_id)
     filas = ()
     if anuncio is not None and entrada.historial_disponible:
         filas = anuncio.dias_prueba
     legible = bool(filas) and all(f.clicks is not None and f.cost is not None for f in filas)
     clics = sum(fila.clicks for fila in filas) if legible else None
-    cost = politica._suma(filas, "cost") if legible else None
+    cost = suma(filas, "cost") if legible else None
     ordenes = _ordenes(entrada, item_id)
     inicio = pruebas.inicios_prueba(entrada.historial_pruebas).get(item_id)
     campaign_id = None if anuncio is None else anuncio.campaign_id
@@ -409,7 +401,7 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
             "cost_prueba": _str(cost),
             "ordenes_90d": ordenes,
             "iniciada_el": None if inicio is None else inicio.isoformat(),
-            "campana": _nombre(entrada, campaign_id),
+            "campana": nombre_campana(entrada, campaign_id),
             "campana_id": campaign_id,
             "permalink": None if anuncio is None else anuncio.permalink,
         },

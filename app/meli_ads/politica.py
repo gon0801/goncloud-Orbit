@@ -37,24 +37,67 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
-from decimal import ROUND_HALF_UP, Decimal, localcontext
+from dataclasses import replace
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
 from app.meli_ads import campanas, campanas_cierre, pruebas
-from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS, PropuestaNueva
-from app.optimizer.productos import Dinero
+from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
+from app.meli_ads.metricas import (
+    acos_pct,
+    campana_activa,
+    cuantiza,
+    margen_ponderado_ventas,
+    observados,
+    suma,
+    ventas_30d,
+)
+from app.meli_ads.tipos import (
+    CIERRE_APLICADA,
+    CIERRE_OBSOLETA,
+    POLITICA,
+    Anuncio,
+    Bloqueo,
+    Campana,
+    Cierre,
+    CierreReciente,
+    Entrada,
+    Evaluacion,
+    MetricaDia,
+    PropuestaAbierta,
+    PropuestaNueva,
+    RefrescoAbierta,
+)
 
-POLITICA = "meli_ads_v1"
+__all__ = [
+    "DIAS_MEDICION",
+    "POLITICA",
+    "Anuncio",
+    "Bloqueo",
+    "Campana",
+    "Cierre",
+    "CierreReciente",
+    "Entrada",
+    "Evaluacion",
+    "MetricaDia",
+    "PropuestaAbierta",
+    "PropuestaNueva",
+    "RefrescoAbierta",
+    "detectar_cierres",
+    "entrada_como_json",
+    "evaluacion_como_json",
+    "evaluar_meli_ads",
+    "margen_ponderado_ventas",
+    "medir_resultado_14d",
+    "ventas_30d",
+]
 
 # Pasos y umbrales (una sola fuente por numero).
 PASO_PRESUPUESTO = Decimal("0.20")
 TOPADO_PCT = Decimal("0.90")
 TOPADO_DIAS_RATIO = Decimal("0.70")
 TOPADO_DIAS_ULTIMA_SEMANA = 5
-DIAS_VENTANA = 30
-DIAS_VENTANA_CONTEXTO = 60
 DIAS_OBSERVADOS_PRESUPUESTO = 25
 DIAS_OBSERVADOS_FUGA = 25
 COBERTURA_MARGEN_MIN = Decimal("0.80")
@@ -64,282 +107,15 @@ GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
 EXCESO_MIN_ACOS = Decimal("300")
 GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
 TOLERANCIA_API = Decimal("1")
-DIAS_COOLDOWN_DESCARTE = 30
-DIAS_COOLDOWN_APLICADA = 14
 VENTAS_GANADORA = Decimal("1000")
 DIAS_MEDICION = 14
 DIAS_MEDICION_MIN = 10
-PRECISION = 28
-
-TIPOS = (
-    "subir_presupuesto",
-    "pausar_fuga_30d",
-    "ajustar_acos_margen",
-    "incluir_publicacion",
-)
-NIVELES = ("campaign", "item")
 MODOS = ("shadow", "live")
-ESTADOS = ("abierta", "aplicada_observada", "descartada", "obsoleta")
-CIERRE_DESCARTE = "descartada"
-CIERRE_APLICADA = "aplicada_observada"
-CIERRE_OBSOLETA = "obsoleta"
 
 # Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
 # desfase con el API). Una propuesta abierta NO caduca por estos: se espera a
 # que la fuente vuelva a permitir la reevaluacion (regla 3). MELI CAMPANAS 02
 # (detalle 9): el conjunto vive SOLO en `campanas.py`; se importa de ahi.
-
-
-def _q(valor: Decimal, lugares: str = "0.0001") -> Decimal:
-    return valor.quantize(Decimal(lugares), rounding=ROUND_HALF_UP)
-
-
-def _dinero(valor: Decimal) -> Dinero:
-    return Dinero(valor=_q(valor), moneda="MXN")
-
-
-@dataclass(frozen=True)
-class MetricaDia:
-    """Una fecha cerrada de una campana o publicacion. `None` = no observado.
-
-    `budget_dia` es el presupuesto VIGENTE en esa fecha segun
-    `meli_ads_campana_estado_obs` (P2-2a de Fable); si no hay foto de ese dia
-    queda `None` y la regla cae al presupuesto vigente.
-    """
-
-    fecha: dt.date
-    cost: Decimal | None = None
-    total_amount: Decimal | None = None
-    clicks: int | None = None
-    budget_dia: Decimal | None = None
-    prints: int | None = None
-    direct_amount: Decimal | None = None
-
-    @property
-    def observado(self) -> bool:
-        return self.cost is not None
-
-
-@dataclass(frozen=True)
-class Campana:
-    campaign_id: str
-    nombre: str | None
-    status: str | None
-    budget: Decimal | None
-    acos_target: Decimal | None
-    dias: tuple[MetricaDia, ...] = ()
-    dias_60: tuple[MetricaDia, ...] = ()
-
-
-@dataclass(frozen=True)
-class Anuncio:
-    item_id: str
-    campaign_id: str | None
-    titulo: str | None
-    permalink: str | None
-    ad_status: str | None
-    catalogo_estado: str | None = None
-    stock: int | None = None
-    dias: tuple[MetricaDia, ...] = ()
-    dias_60: tuple[MetricaDia, ...] = ()
-    # Filas diarias desde el inicio de la prueba, SIN el corte de 30/60 dias:
-    # una venta indirecta de hace mas de 30 dias sigue contando (seccion 6).
-    dias_prueba: tuple[MetricaDia, ...] = ()
-    cost_30d_api: Decimal | None = None
-    total_amount_30d_api: Decimal | None = None
-
-
-@dataclass(frozen=True)
-class PropuestaAbierta:
-    id: int
-    tipo: str
-    nivel: str
-    entidad_id: str
-    modo: str
-    abierta_el: dt.datetime
-    snapshot_antes: Mapping[str, Any] = field(default_factory=dict)
-    valores_sugeridos: Mapping[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class CierreReciente:
-    """Una propuesta ya cerrada del MISMO modo (cooldown y anti-ping-pong).
-
-    `descartada_hasta` es el vencimiento que fijo el descarte del dueno (puede
-    ser mayor o menor que 30 dias): mientras el dia local del ciclo no lo pase,
-    la propuesta sigue en cooldown. `None` (datos previos al campo) cae al
-    cooldown por omision de 30 dias.
-    """
-
-    tipo: str
-    nivel: str
-    entidad_id: str
-    estado: str
-    cerrada_el: dt.date
-    descartada_hasta: dt.date | None = None
-
-
-@dataclass(frozen=True)
-class Entrada:
-    """Todo lo que la politica decide, ya leido. Congelada para el replay."""
-
-    fecha_corte: dt.date
-    modo: str
-    campanas: tuple[Campana, ...] = ()
-    anuncios: tuple[Anuncio, ...] = ()
-    margenes: Mapping[str, Decimal | None] = field(default_factory=dict)
-    contribuciones_mxn: Mapping[str, Decimal | None] = field(default_factory=dict)
-    ordenes_90d: Mapping[str, int] = field(default_factory=dict)
-    margen_disponible: bool = False
-    catalogo_disponible: bool = False
-    ledger_disponible: bool = False
-    abiertas: tuple[PropuestaAbierta, ...] = ()
-    cierres_recientes: tuple[CierreReciente, ...] = ()
-    # MELI CAMPANAS 01: mapa vigente (`None` = clave ausente), su legibilidad y
-    # el historial COMPLETO de pruebas (sin el corte de 90 dias de los cierres).
-    mapa: campanas.Mapa | None = None
-    mapa_disponible: bool = True
-    historial_pruebas: tuple[campanas.PruebaHistorial, ...] = ()
-    # MELI CAMPANAS 02 (detalle 7): `False` si la lectura del historial o de
-    # los dias de prueba fallo; las reglas de prueba y la fuga se abstienen.
-    historial_disponible: bool = True
-    # Lo que mostro la evaluacion anterior del MISMO modo, por id de propuesta;
-    # `None` = la refresco sin dato.
-    ultimo_mostrado: Mapping[int, acos_campana.AccionAcos | None] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class RefrescoAbierta:
-    """Lo que la tarjeta de una abierta muestra hoy (la apertura no se toca)."""
-
-    propuesta_id: int
-    titulo: str
-    accion_humana: str
-    resumen: str
-    dinero_en_juego: Decimal | None
-    contexto: Mapping[str, Any]
-    acos_objetivo_pct: Decimal | None
-    # "pausar" o "configurar" en el ajuste de campana; `None` = sin dato.
-    accion: str | None = None
-
-
-@dataclass(frozen=True)
-class Cierre:
-    propuesta_id: int
-    estado: str
-    cierre_motivo: str
-    detalle: Mapping[str, Any]
-    tipo: str = ""
-    nivel: str = ""
-    entidad_id: str = ""
-
-
-@dataclass(frozen=True)
-class Bloqueo:
-    """Ganadora detenida en MeLi: informativa, sin propuesta de Ads."""
-
-    item_id: str
-    titulo: str | None
-    permalink: str | None
-    causa: str
-    ventas_30d: Decimal
-    stock: int | None
-    catalogo_estado: str | None
-
-
-@dataclass(frozen=True)
-class Evaluacion:
-    propuestas: tuple[PropuestaNueva, ...]
-    cierres: tuple[Cierre, ...]
-    bloqueos: tuple[Bloqueo, ...]
-    motivos: Mapping[str, str]
-    fecha_corte: dt.date
-    modo: str
-    politica: str = POLITICA
-    refrescos: tuple[RefrescoAbierta, ...] = ()
-
-
-# ---------------------------------------------------------------------------
-# Lecturas puras de una ventana
-# ---------------------------------------------------------------------------
-
-
-def _observados(dias: Sequence[MetricaDia]) -> list[MetricaDia]:
-    return [dia for dia in dias if dia.observado]
-
-
-def _suma(dias: Iterable[MetricaDia], campo: str) -> Decimal | None:
-    valores = [getattr(dia, campo) for dia in dias if getattr(dia, campo) is not None]
-    if not valores:
-        return None
-    return sum(valores, Decimal(0))
-
-
-def _acos(cost: Decimal | None, ventas: Decimal | None) -> Decimal | None:
-    if cost is None or ventas is None or ventas <= 0:
-        return None
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
-        return _q(cost / ventas * Decimal(100))
-
-
-def ventas_30d(anuncio: Anuncio) -> Decimal:
-    """Ventas atribuidas (directas + indirectas) de los 30 dias cerrados."""
-    return _suma(anuncio.dias, "total_amount") or Decimal(0)
-
-
-def margen_ponderado_ventas(
-    campana_id: str,
-    anuncios: Sequence[Anuncio],
-    margenes: Mapping[str, Decimal | None],
-    ventas_campana: Decimal | None = None,
-) -> tuple[Decimal | None, Decimal]:
-    """`Σ(margen_i × ventas_i) / Σ(ventas_i)` con cobertura de ventas.
-
-    Se pondera por VENTAS 30d, no por numero de publicaciones: una campana
-    perdedora con una publicacion que concentra la venta no puede diluirse.
-
-    La COBERTURA se mide contra las ventas de la CAMPANA cuando se conocen
-    (`ventas_campana`): las ventas de un anuncio retirado siguen en las
-    metricas de la campana aunque ya no esten en la foto actual, y medir la
-    cobertura solo entre los anuncios presentes la inflaria hasta el 100 %.
-    """
-    total = Decimal(0)
-    conocido = Decimal(0)
-    ponderado = Decimal(0)
-    for anuncio in anuncios:
-        if anuncio.campaign_id != campana_id:
-            continue
-        ventas = ventas_30d(anuncio)
-        if ventas <= 0:
-            continue
-        total += ventas
-        margen = margenes.get(anuncio.item_id)
-        if margen is None:
-            continue
-        conocido += ventas
-        ponderado += margen * ventas
-    if ventas_campana is not None and ventas_campana > total:
-        total = ventas_campana
-    if total <= 0 or conocido <= 0:
-        return None, Decimal(0)
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
-        return _q(ponderado / conocido), min(Decimal(1), _q(conocido / total))
-
-
-def _hoy_local(entrada: Entrada) -> dt.date:
-    """Dia local de MeLi del ciclo: `fecha_corte` es siempre el dia anterior."""
-    return entrada.fecha_corte + dt.timedelta(days=1)
-
-
-def _campana_activa(entrada: Entrada, campaign_id: str | None) -> bool:
-    if campaign_id is None:
-        return False
-    for campana in entrada.campanas:
-        if campana.campaign_id == campaign_id:
-            return campana.status == "active"
-    return False
 
 
 # ---------------------------------------------------------------------------
@@ -361,24 +137,24 @@ def _subir_presupuesto(
         return None, "campana_no_activa"
     if campana.budget is None or campana.budget <= 0:
         return None, "sin_presupuesto"
-    observados = _observados(campana.dias)
-    if len(observados) < DIAS_OBSERVADOS_PRESUPUESTO:
+    vistos = observados(campana.dias)
+    if len(vistos) < DIAS_OBSERVADOS_PRESUPUESTO:
         return None, "cobertura_insuficiente"
-    cost_sum = _suma(observados, "cost")
-    ventas = _suma(observados, "total_amount")
+    cost_sum = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
     if cost_sum is None or ventas is None:
         return None, "dato_faltante"
     topados = 0
-    for dia in observados:
+    for dia in vistos:
         presupuesto_dia = dia.budget_dia if dia.budget_dia is not None else campana.budget
         if presupuesto_dia <= 0:
             continue
         if dia.cost >= TOPADO_PCT * presupuesto_dia:
             topados += 1
-    if Decimal(topados) / Decimal(len(observados)) < TOPADO_DIAS_RATIO:
+    if Decimal(topados) / Decimal(len(vistos)) < TOPADO_DIAS_RATIO:
         return None, "no_topa_presupuesto"
     # ACoS y margen primero: son rechazos definitivos cuando se pueden medir.
-    acos = _acos(cost_sum, ventas)
+    acos = acos_pct(cost_sum, ventas)
     if acos is None:
         return None, "sin_ventas"
     if campana.acos_target is not None and acos > campana.acos_target:
@@ -398,7 +174,7 @@ def _subir_presupuesto(
     # Los cinco de siete son DIAS CALENDARIO: un hueco reciente no deja que un
     # tope viejo justifique el aumento.
     inicio_semana = entrada.fecha_corte - dt.timedelta(days=6)
-    ultimos_7 = [dia for dia in observados if inicio_semana <= dia.fecha <= entrada.fecha_corte]
+    ultimos_7 = [dia for dia in vistos if inicio_semana <= dia.fecha <= entrada.fecha_corte]
     topados_semana = 0
     for dia in ultimos_7:
         presupuesto_dia = dia.budget_dia if dia.budget_dia is not None else campana.budget
@@ -441,7 +217,7 @@ def _subir_presupuesto(
                 "acos_30d": str(acos),
                 "margen_ponderado": str(margen),
                 "cobertura_ventas": str(cobertura),
-                "dias_observados": len(observados),
+                "dias_observados": len(vistos),
                 "dias_topados": topados,
                 "cost_30d": str(cost_sum),
                 "ventas_30d": str(ventas),
@@ -464,14 +240,14 @@ def _pausar_fuga(
         return None, "en_prueba"
     if anuncio.ad_status != "active":
         return None, "anuncio_no_activo"
-    if not _campana_activa(entrada, anuncio.campaign_id):
+    if not campana_activa(entrada, anuncio.campaign_id):
         return None, "campana_no_activa"
-    observados = _observados(anuncio.dias)
-    if len(observados) < DIAS_OBSERVADOS_FUGA:
+    vistos = observados(anuncio.dias)
+    if len(vistos) < DIAS_OBSERVADOS_FUGA:
         return None, "cobertura_insuficiente"
-    cost = _suma(observados, "cost")
-    ventas = _suma(observados, "total_amount")
-    clics = _suma(observados, "clicks")
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
+    clics = suma(vistos, "clicks")
     if cost is None or ventas is None or clics is None:
         return None, "dato_faltante"
     if clics < CLICS_MIN_FUGA:
@@ -486,8 +262,8 @@ def _pausar_fuga(
         return None, "sin_confirmacion_api"
     if anuncio.total_amount_30d_api > 0:
         return None, "venta_api"
-    cost_60 = _suma(anuncio.dias_60, "cost")
-    ventas_60 = _suma(anuncio.dias_60, "total_amount")
+    cost_60 = suma(anuncio.dias_60, "cost")
+    ventas_60 = suma(anuncio.dias_60, "total_amount")
     return (
         PropuestaNueva(
             tipo="pausar_fuga_30d",
@@ -512,7 +288,7 @@ def _pausar_fuga(
                 "clics_30d": int(clics),
                 "cost_60d": None if cost_60 is None else str(cost_60),
                 "ventas_60d": None if ventas_60 is None else str(ventas_60),
-                "dias_observados": len(observados),
+                "dias_observados": len(vistos),
             },
         ),
         None,
@@ -526,9 +302,9 @@ def _ajustar_acos_anuncio(
         return None, "margen_no_disponible"
     if anuncio.ad_status != "active":
         return None, "anuncio_no_activo"
-    observados = _observados(anuncio.dias)
-    cost = _suma(observados, "cost")
-    ventas = _suma(observados, "total_amount")
+    vistos = observados(anuncio.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
     if cost is None or ventas is None:
         return None, "dato_faltante"
     if cost < GASTO_MIN_ACOS_ANUNCIO:
@@ -538,7 +314,7 @@ def _ajustar_acos_anuncio(
     margen = entrada.margenes.get(anuncio.item_id)
     if margen is None:
         return None, "margen_publicacion_no_disponible"
-    acos = _acos(cost, ventas)
+    acos = acos_pct(cost, ventas)
     if acos is None or acos <= margen:
         return None, "acos_bajo_margen"
     # Contraste con el API: un desfase > $1 MXN es atribucion tardia (> 7d) y
@@ -561,9 +337,9 @@ def _ajustar_acos_anuncio(
             accion_humana="Baja la puja o pausa este anuncio en Mercado Libre Ads",
             resumen=(
                 f"ACoS de {acos} % contra un margen de {margen} %: el exceso de gasto"
-                f" es de ${_q(exceso)} MXN en 30 días."
+                f" es de ${cuantiza(exceso)} MXN en 30 días."
             ),
-            dinero_en_juego=_q(exceso),
+            dinero_en_juego=cuantiza(exceso),
             snapshot_antes={
                 "campaign_id": anuncio.campaign_id,
                 "acos_30d": str(acos),
@@ -573,7 +349,7 @@ def _ajustar_acos_anuncio(
             contexto={
                 "cost_30d": str(cost),
                 "ventas_30d": str(ventas),
-                "exceso_mxn": str(_q(exceso)),
+                "exceso_mxn": str(cuantiza(exceso)),
                 "cost_30d_api": str(anuncio.cost_30d_api),
                 "total_amount_30d_api": str(anuncio.total_amount_30d_api),
             },
@@ -587,9 +363,9 @@ def _ajustar_acos_campana(
 ) -> tuple[PropuestaNueva | None, str | None]:
     if campana.status != "active":
         return None, "campana_no_activa"
-    observados = _observados(campana.dias)
-    cost = _suma(observados, "cost")
-    ventas = _suma(observados, "total_amount")
+    vistos = observados(campana.dias)
+    cost = suma(vistos, "cost")
+    ventas = suma(vistos, "total_amount")
     if cost is None or ventas is None:
         return None, "dato_faltante"
     if cost < GASTO_MIN_ACOS_CAMPANA:
@@ -608,7 +384,7 @@ def _ajustar_acos_campana(
                     f"La campaña gastó ${cost} MXN en 30 días sin una sola venta"
                     " atribuida: revisa si conviene pausarla."
                 ),
-                dinero_en_juego=_q(cost),
+                dinero_en_juego=cuantiza(cost),
                 snapshot_antes={
                     "acos_target": None
                     if campana.acos_target is None
@@ -621,7 +397,7 @@ def _ajustar_acos_campana(
                     "cost_30d": str(cost),
                     "ventas_30d": str(ventas),
                     "cobertura_ventas": "0",
-                    "dias_observados": len(observados),
+                    "dias_observados": len(vistos),
                 },
             ),
             None,
@@ -633,7 +409,7 @@ def _ajustar_acos_campana(
         return None, "margen_campana_no_disponible"
     if not entrada.margen_disponible:
         return None, "margen_no_disponible"
-    acos = _acos(cost, ventas)
+    acos = acos_pct(cost, ventas)
     if cobertura < COBERTURA_MARGEN_MIN:
         return None, "cobertura_margen_baja"
     if acos is not None and acos <= margen:
@@ -658,7 +434,7 @@ def _ajustar_acos_campana(
             titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
             accion_humana=accion_humana,
             resumen=resumen,
-            dinero_en_juego=_q(cost),
+            dinero_en_juego=cuantiza(cost),
             snapshot_antes={
                 "acos_target": None if campana.acos_target is None else str(campana.acos_target),
                 "acos_30d": None if acos is None else str(acos),
@@ -669,7 +445,7 @@ def _ajustar_acos_campana(
                 "cost_30d": str(cost),
                 "ventas_30d": str(ventas),
                 "cobertura_ventas": str(cobertura),
-                "dias_observados": len(observados),
+                "dias_observados": len(vistos),
             },
         ),
         None,
@@ -705,7 +481,7 @@ def _ganadoras_detenidas(entrada: Entrada) -> tuple[Bloqueo, ...]:
                 titulo=anuncio.titulo,
                 permalink=anuncio.permalink,
                 causa=_causa_detenida(anuncio),
-                ventas_30d=_q(ventas),
+                ventas_30d=cuantiza(ventas),
                 stock=anuncio.stock,
                 catalogo_estado=anuncio.catalogo_estado,
             )
@@ -856,19 +632,19 @@ def medir_resultado_14d(
     ordenados = sorted(dias, key=lambda d: d.fecha)
     antes = [d for d in ordenados if d.fecha < cerrada_el][-dias_por_lado:]
     despues = [d for d in ordenados if d.fecha > cerrada_el][:dias_por_lado]
-    if len(_observados(antes)) < minimo or len(_observados(despues)) < minimo:
+    if len(observados(antes)) < minimo or len(observados(despues)) < minimo:
         return None
 
     def _lado(ventana: Sequence[MetricaDia]) -> dict[str, Any]:
-        cost = _suma(ventana, "cost")
-        ventas = _suma(ventana, "total_amount")
-        clics = _suma(ventana, "clicks")
+        cost = suma(ventana, "cost")
+        ventas = suma(ventana, "total_amount")
+        clics = suma(ventana, "clicks")
         return {
             "dias": len(ventana),
-            "cost": None if cost is None else str(_q(cost)),
-            "ventas": None if ventas is None else str(_q(ventas)),
+            "cost": None if cost is None else str(cuantiza(cost)),
+            "ventas": None if ventas is None else str(cuantiza(ventas)),
             "clics": None if clics is None else int(clics),
-            "acos": None if _acos(cost, ventas) is None else str(_acos(cost, ventas)),
+            "acos": None if acos_pct(cost, ventas) is None else str(acos_pct(cost, ventas)),
         }
 
     return {"cerrada_el": cerrada_el.isoformat(), "antes": _lado(antes), "despues": _lado(despues)}

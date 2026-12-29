@@ -19,12 +19,10 @@ import datetime as dt
 import statistics
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import TYPE_CHECKING
 
 from app.meli_ads import campanas
-
-if TYPE_CHECKING:
-    from app.meli_ads.politica import Anuncio, Entrada
+from app.meli_ads.metricas import anuncio_de, etiqueta_campana
+from app.meli_ads.tipos import CIERRE_APLICADA, Anuncio, Entrada
 
 # Numeros con procedencia (seccion 6; una sola fuente por numero). 260 clics:
 # lo que necesita una publicacion que convierte como la mediana de las que ya
@@ -125,7 +123,7 @@ def propuesta_prueba(
     margen: Decimal,
     gasto_ref: Decimal,
 ) -> campanas.PropuestaNueva:
-    campana = campanas._nombre(entrada, destino.campaign_id)
+    campana = etiqueta_campana(entrada, destino.campaign_id)
     return campanas._propuesta(
         "iniciar_prueba",
         anuncio,
@@ -169,11 +167,7 @@ def inicios_prueba(historial: Sequence[campanas.PruebaHistorial]) -> dict[str, d
     """
     inicios: dict[str, dt.date] = {}
     for fila in historial:
-        if (
-            fila.tipo != "iniciar_prueba"
-            or fila.estado != campanas.CIERRE_APLICADA
-            or fila.dia is None
-        ):
+        if fila.tipo != "iniciar_prueba" or fila.estado != CIERRE_APLICADA or fila.dia is None:
             continue
         previo = inicios.get(fila.entidad_id)
         if previo is None or fila.dia < previo:
@@ -196,11 +190,11 @@ def items_en_prueba(entrada: Entrada) -> frozenset[str]:
     terminadas = {
         fila.entidad_id
         for fila in entrada.historial_pruebas
-        if fila.tipo == "terminar_prueba" and fila.estado == campanas.CIERRE_APLICADA
+        if fila.tipo == "terminar_prueba" and fila.estado == CIERRE_APLICADA
     }
     en_prueba: set[str] = set()
     for item_id in iniciadas:
-        anuncio = campanas.anuncio_de(entrada, item_id)
+        anuncio = anuncio_de(entrada, item_id)
         if item_id in terminadas:
             continue
         if anuncio is not None and _vendio(entrada, anuncio, desde=True):
@@ -269,7 +263,7 @@ def propuesta_terminar(
             "clics_prueba": evaluacion.clics,
             "cost_prueba": None if evaluacion.cost is None else str(evaluacion.cost),
             "iniciada_el": None if inicio is None else inicio.isoformat(),
-            "campana": campanas._nombre(entrada, anuncio.campaign_id),
+            "campana": etiqueta_campana(entrada, anuncio.campaign_id),
             "campana_id": anuncio.campaign_id,
         },
     )
