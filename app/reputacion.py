@@ -147,33 +147,40 @@ def _escribe_hechos(
 
 
 def _reviews_completas(
-    cliente: ClienteMeli, item_id: str
-) -> tuple[dict | None, dt.datetime | None]:
+    cliente: ClienteMeli, item_id: str, max_paginas: int = 100
+) -> tuple[dict, dt.datetime, bool]:
     """Todas las paginas de /reviews/item (Grok XR-1 ALTA-2: la primera
     pagina sola dejaba fuera reviews y rompia resena_1; R2-4: primera
     pagina con limit/offset explicitos para no depender del default).
+
+    Una pagina corta antes del total no termina la lectura; la detienen una
+    pagina vacia, una sin ids nuevos o `max_paginas`.
+    Devuelve (opiniones, fetched, incompleta).
     """
     opiniones, fetched = cliente.get(f"/reviews/item/{item_id}", {"limit": 50, "offset": 0})
     total = (opiniones.get("paging") or {}).get("total")
     if not isinstance(total, int) or total <= 0:
-        return opiniones, fetched
+        return opiniones, fetched, False
     vistos = {r.get("id") for r in (opiniones.get("reviews") or []) if isinstance(r, dict)}
     combinadas = list(opiniones.get("reviews") or [])
     offset = len(combinadas)
-    while offset < total:
+    paginas = 1
+    while offset < total and paginas < max_paginas:
         pagina, _ = cliente.get(f"/reviews/item/{item_id}", {"limit": 50, "offset": offset})
+        paginas += 1
         lote = pagina.get("reviews") or []
         if not isinstance(lote, list) or not lote:
             break
+        antes = len(combinadas)
         for rv in lote:
             if isinstance(rv, dict) and rv.get("id") not in vistos:
                 vistos.add(rv.get("id"))
                 combinadas.append(rv)
-        offset += len(lote)
-        if len(lote) < 50:
+        if len(combinadas) == antes:
             break
+        offset += len(lote)
     opiniones["reviews"] = combinadas
-    return opiniones, fetched
+    return opiniones, fetched, len(combinadas) < total
 
 
 def fetch_meli(
@@ -197,7 +204,7 @@ def fetch_meli(
     for item_id in ids_items:
         try:
             item, _ = cliente.get(f"/items/{item_id}")
-            opiniones, fetched = _reviews_completas(cliente, item_id)
+            opiniones, fetched, incompleta = _reviews_completas(cliente, item_id)
         except ReputacionError:
             fallos += 1
             skips["meli: item fallo (se reintenta manana)"] += 1
@@ -205,6 +212,8 @@ def fetch_meli(
                 raise ReputacionError(f"meli: {fallos} fallos seguidos, aborto honesto") from None
             continue
         fallos = 0
+        if incompleta:
+            skips["meli: resenas incompletas (se conservo lo leido)"] += 1
         snap, eventos, skips_item = plan_snapshot_meli(
             item_id, item, opiniones or {}, fetched or dt.datetime.now(dt.UTC)
         )
