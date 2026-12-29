@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal
 
+from app.config_rastro import antes
+
 if TYPE_CHECKING:
     from app.meli_ads.politica import Anuncio, Campana, Entrada
 
@@ -163,6 +165,23 @@ def mapa_como_guardado(mapa: Mapa) -> dict[str, Any]:
         "corte_sube": _texto(mapa.corte_sube),
         "corte_baja": _texto(mapa.corte_baja),
     }
+
+
+def aplica_mapa_en_config(nuevo: dict, cambios: list[str], crudo: Mapping | None) -> None:
+    """MELI CAMPANAS 01: mapa de las dos campanas por margen (global) dentro de
+    `config_version.settings`. `construye_mapa` valida (ValueError): grupos
+    alto/medio, `campaign_id` no vacio ni repetido, ROAS entre 1 y 35 y
+    `corte_baja < corte_sube`. Valores como string (regla 4)."""
+    if crudo is None:
+        return
+    blob = mapa_como_guardado(construye_mapa(crudo))
+    if nuevo.get(CLAVE_MAPA) != blob:
+        previo = antes(nuevo.get(CLAVE_MAPA))
+        cambios.append(
+            f"campanas MeLi {previo} -> {blob['alto']['campaign_id']} (alto)"
+            f" / {blob['medio']['campaign_id']} (medio)"
+        )
+        nuevo[CLAVE_MAPA] = blob
 
 
 @dataclass(frozen=True)

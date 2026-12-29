@@ -21,7 +21,7 @@ from psycopg.types.json import Json
 from test_fabrica_f2 import _skip_db as _skip_db_fabrica
 from test_schema import _test_dsn
 
-from app.config_write import CLAVE_MELI_ADS_MODO, MODOS_MELI_ADS, SettingsInvalido, proxima_config
+from app.config_write import SettingsInvalido, proxima_config
 from app.main import app
 from app.meli_ads.descarte import (
     DescarteInvalido,
@@ -30,6 +30,7 @@ from app.meli_ads.descarte import (
     descartar_propuesta,
 )
 from app.meli_ads.modo import cambia_modo_meli_ads, modo_vigente
+from app.meli_ads.modo_config import CLAVE_MELI_ADS_MODO, MODOS_MELI_ADS
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
 AYER = dt.date(2026, 11, 28)

@@ -57,6 +57,7 @@ from app.precio import cobertura as cobertura_precio
 from app.precio import fuentes as fuentes_precio
 from app.promos import lectura as promos_lectura
 from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, TOPE_DESCUENTO
+from app.promos.modo_config import modo_promos_escritura
 from app.redaction import scrub
 from app.ui_campanas import (  # noqa: F401 - reexport para pruebas y tabla
     COLUMNAS_NUMERICAS,
@@ -801,8 +802,6 @@ def pagina_promociones(
     # `promos_escritura.<plataforma>` es `off` (fail-closed). La lectura la hace
     # app_read sobre config_version; el unico escritor es `python -m app.promos
     # modo`.
-    from app.config_write import modo_promos_escritura
-
     fila_config = conn.execute(
         "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
     ).fetchone()

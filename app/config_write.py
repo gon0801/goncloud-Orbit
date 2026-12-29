@@ -19,10 +19,12 @@ from psycopg.types.json import Json
 
 from app import presupuesto_io
 from app.apply_cuota import KINDS_QUOTA, cap_desde_settings
+from app.config_rastro import antes
 from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_META
 from app.envios.estado import CLAVE_DIAS_CIERRE, dias_cierre_desde_settings
 from app.estimacion_universo import universo_de
 from app.meli_ads import campanas as campanas_meli
+from app.meli_ads import modo_config as modo_meli_ads
 from app.optimizer import goals as g
 from app.optimizer import pausa_economica as regla_pausa
 from app.optimizer import productos
@@ -31,26 +33,10 @@ from app.optimizer import temporada as temporada_mod
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.cortes import LEGACY_NEGATIVE, NEGATIVE_COST_MIN
 from app.precio.config import MODOS as MODOS_PRECIO
+from app.promos import modo_config as modo_promos
 
 ACTOR = "settings-ui"
 CLAVE_RESUMEN_ACOS = "resumen_acos_objetivo"
-
-# MELI ADS 01 (M4): modo del subsistema de propuestas de Mercado Libre Ads.
-# Vive en `config_version.settings` (una sola fuente, como precio_modo_global)
-# y su unico escritor es `meli-ads-modo` via `guarda_config`. `off` = apagado;
-# `shadow` = propuestas de practica; `live` = propuestas revisables en /cortes.
-CLAVE_MELI_ADS_MODO = "meli_ads_propuestas_modo"
-MODOS_MELI_ADS = ("off", "shadow", "live")
-
-# PROMOCIONES 01 P6: permiso de escritura a plataformas de promociones.
-# Vive en `config_version.settings` como objeto por plataforma
-# (`{"meli": "live"}`); su unico escritor es `python -m app.promos modo`, que
-# despacha a `guarda_config`. La AUSENCIA de la clave (o de la plataforma) es
-# `off` por diseno: fail-closed. Solo hay dos valores, `off` y `live`; `off`
-# se escribe QUITANDO la llave, como los demas interruptores.
-CLAVE_PROMOS_ESCRITURA = "promos_escritura"
-MODOS_PROMOS_ESCRITURA = ("off", "live")
-PLATAFORMAS_PROMOS_ESCRITURA = ("meli", "amazon_mx", "amazon_us")
 
 ADVERTENCIA_RESPALDO = (
     "este valor NO gobierna mientras el target por margen este encendido;"
@@ -90,11 +76,6 @@ def _texto(valor: Decimal) -> str:
     return format(valor, "f")
 
 
-def _antes(valor) -> str:
-    """El valor previo en el rastro del label: clave ausente se dice."""
-    return "ausente" if valor is None else str(valor)
-
-
 def _aplica_motor_bid(nuevo: dict, cambios: list[str], platform: str, motor_bid: str) -> None:
     """Rama M.3 de proxima_config. Solo los dos valores sellados viajan:
     `niveles_v3` enciende, `apagado` QUITA la clave (ausente = el motor
@@ -107,7 +88,7 @@ def _aplica_motor_bid(nuevo: dict, cambios: list[str], platform: str, motor_bid:
         return
     if motor_bid == g.POLITICA_BID_VIGENTE:
         if nuevo.get(k_motor) != motor_bid:
-            cambios.append(f"motor bid {_antes(nuevo.get(k_motor))} -> {motor_bid}")
+            cambios.append(f"motor bid {antes(nuevo.get(k_motor))} -> {motor_bid}")
             nuevo[k_motor] = motor_bid
         return
     raise SettingsInvalido(
@@ -166,7 +147,7 @@ def _aplica_precio_global(nuevo: dict, cambios: list[str], modo: str) -> None:
     plataforma (la config es global)."""
     _valida_precio_global(modo, ausente_ok=False)
     if nuevo.get("precio_modo_global") != modo:
-        cambios.append(f"precio modo global {_antes(nuevo.get('precio_modo_global'))} -> {modo}")
+        cambios.append(f"precio modo global {antes(nuevo.get('precio_modo_global'))} -> {modo}")
         nuevo["precio_modo_global"] = modo
 
 
@@ -178,7 +159,7 @@ def _aplica_precio_universo(nuevo: dict, cambios: list[str], entrante: Mapping) 
     fusionado = dict(vigente) if isinstance(vigente, Mapping) else {}
     for universo, modo in entrante.items():
         if fusionado.get(universo) != modo:
-            cambios.append(f"precio modo {universo} {_antes(fusionado.get(universo))} -> {modo}")
+            cambios.append(f"precio modo {universo} {antes(fusionado.get(universo))} -> {modo}")
             fusionado[universo] = modo
     nuevo["precio_modo_universo"] = fusionado
 
@@ -271,7 +252,7 @@ def _aplica_resumen_acos_objetivo(
             texto = _texto(dec)
             if fusionado.get(canal) != texto:
                 cambios.append(
-                    f"acos objetivo resumen {canal} {_antes(fusionado.get(canal))} -> {texto}"
+                    f"acos objetivo resumen {canal} {antes(fusionado.get(canal))} -> {texto}"
                 )
                 fusionado[canal] = texto
     if fusionado:
@@ -310,7 +291,7 @@ def _aplica_producto_modo(
             if clave in nuevo:
                 cambios.append(f"{tipo} por producto {nuevo.pop(clave)} -> ausente")
         elif nuevo.get(clave) != modo:
-            cambios.append(f"{tipo} por producto {_antes(nuevo.get(clave))} -> {modo}")
+            cambios.append(f"{tipo} por producto {antes(nuevo.get(clave))} -> {modo}")
             nuevo[clave] = modo
 
 
@@ -327,7 +308,7 @@ def _aplica_limites_pausa(
     ):
         clave = productos.clave_limite(tipo, platform)
         if nuevo.get(clave) != valor:
-            cambios.append(f"pausa por producto {tipo} {_antes(nuevo.get(clave))} -> {valor}")
+            cambios.append(f"pausa por producto {tipo} {antes(nuevo.get(clave))} -> {valor}")
             nuevo[clave] = valor
 
 
@@ -355,7 +336,7 @@ def _aplica_orbit07(
                 cambios.append(f"{clave} {nuevo.pop(clave)} -> ausente")
             continue
         if nuevo.get(clave) != valor:
-            cambios.append(f"{clave} {_antes(nuevo.get(clave))} -> {valor}")
+            cambios.append(f"{clave} {antes(nuevo.get(clave))} -> {valor}")
             nuevo[clave] = valor
 
 
@@ -445,7 +426,7 @@ def _aplica_campana_topada(nuevo: dict, cambios: list[str], crudo: Mapping | Non
     blob = temporada_mod.campana_topada_guardada(topada)
     if nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA) != blob:
         cambios.append(
-            f"criterio de campana topada {_antes(nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA))}"
+            f"criterio de campana topada {antes(nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA))}"
             f" -> {blob['pct']} % en {blob['dias']} de 7"
         )
         nuevo[temporada_mod.CLAVE_CAMPANA_TOPADA] = blob
@@ -472,7 +453,7 @@ def _aplica_temporada_modo(
                 cambios.append(f"temporada {plataforma} {nuevo.pop(clave)} -> ausente")
         elif modo in temporada_mod.MODOS_MOTOR:
             if nuevo.get(clave) != modo:
-                cambios.append(f"temporada {plataforma} {_antes(nuevo.get(clave))} -> {modo}")
+                cambios.append(f"temporada {plataforma} {antes(nuevo.get(clave))} -> {modo}")
                 nuevo[clave] = modo
         else:
             raise SettingsInvalido(
@@ -500,7 +481,7 @@ def _aplica_meta_alta(
         clave = f"ads_temporada_meta_alta_{plataforma}"
         texto = _texto(valor)
         if nuevo.get(clave) != texto:
-            cambios.append(f"meta de alta {plataforma} {_antes(nuevo.get(clave))} -> {texto}")
+            cambios.append(f"meta de alta {plataforma} {antes(nuevo.get(clave))} -> {texto}")
             nuevo[clave] = texto
 
 
@@ -522,7 +503,7 @@ def _aplica_recuperacion(
                 cambios.append(f"subida rapida {nuevo.pop(clave)} -> ausente")
         elif modo in temporada_mod.MODOS_MOTOR:
             if nuevo.get(clave) != modo:
-                cambios.append(f"subida rapida {_antes(nuevo.get(clave))} -> {modo}")
+                cambios.append(f"subida rapida {antes(nuevo.get(clave))} -> {modo}")
                 nuevo[clave] = modo
         else:
             raise SettingsInvalido(f"la subida rapida debe ser off, shadow o live, llego {modo!r}")
@@ -534,7 +515,7 @@ def _aplica_recuperacion(
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
     if nuevo.get(clave) != valor or type(nuevo.get(clave)) is not int:
-        cambios.append(f"memoria del bid mas alto {_antes(nuevo.get(clave))} -> {valor}")
+        cambios.append(f"memoria del bid mas alto {antes(nuevo.get(clave))} -> {valor}")
         nuevo[clave] = valor
 
 
@@ -549,8 +530,8 @@ def _aplica_envios_dias_cierre(nuevo: dict, cambios: list[str], dias: int | None
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
     if nuevo.get(CLAVE_DIAS_CIERRE) != texto:
-        antes = _antes(nuevo.get(CLAVE_DIAS_CIERRE))
-        cambios.append(f"dias de cierre de envios {antes} -> {texto}")
+        previo = antes(nuevo.get(CLAVE_DIAS_CIERRE))
+        cambios.append(f"dias de cierre de envios {previo} -> {texto}")
         nuevo[CLAVE_DIAS_CIERRE] = texto
 
 
@@ -590,7 +571,7 @@ def _aplica_ubicacion(
             if clave in nuevo:
                 cambios.append(f"ubicaciones {platform} {nuevo.pop(clave)} -> ausente")
         elif nuevo.get(clave) != validado:
-            cambios.append(f"ubicaciones {platform} {_antes(nuevo.get(clave))} -> {validado}")
+            cambios.append(f"ubicaciones {platform} {antes(nuevo.get(clave))} -> {validado}")
             nuevo[clave] = validado
     if solo_bajadas is not None:
         clave = f"ads_ubicacion_solo_bajadas_{platform}"
@@ -600,7 +581,7 @@ def _aplica_ubicacion(
             raise SettingsInvalido(str(exc)) from None
         texto = "true" if validado_b else "false"
         if nuevo.get(clave) != texto:
-            cambios.append(f"solo bajadas {platform} {_antes(nuevo.get(clave))} -> {texto}")
+            cambios.append(f"solo bajadas {platform} {antes(nuevo.get(clave))} -> {texto}")
             nuevo[clave] = texto
     if max_en_espera is not None:
         clave = f"ads_ubicacion_max_en_espera_{platform}"
@@ -609,7 +590,7 @@ def _aplica_ubicacion(
         except ValueError as exc:
             raise SettingsInvalido(str(exc)) from None
         if nuevo.get(clave) != str(validado_n):
-            cambios.append(f"max en espera {platform} {_antes(nuevo.get(clave))} -> {validado_n}")
+            cambios.append(f"max en espera {platform} {antes(nuevo.get(clave))} -> {validado_n}")
             nuevo[clave] = str(validado_n)
 
 
@@ -661,100 +642,6 @@ def _aplica_presupuesto_modo(
         raise SettingsInvalido(str(exc)) from None
 
 
-def _aplica_meli_ads_modo(nuevo: dict, cambios: list[str], modo: str | None) -> None:
-    """MELI ADS 01 M4: modo del subsistema de propuestas (global, como el de
-    precios). `off` apaga el ciclo; `shadow` deja propuestas de practica que
-    nunca ven la UI; `live` las publica en /cortes. El vocabulario es cerrado:
-    cualquier otro valor se rechaza con el mensaje que ve el operador."""
-    if modo is None:
-        return
-    if modo not in MODOS_MELI_ADS:
-        raise SettingsInvalido(f"{CLAVE_MELI_ADS_MODO} debe ser off, shadow o live, llego {modo!r}")
-    if nuevo.get(CLAVE_MELI_ADS_MODO) != modo:
-        cambios.append(f"propuestas MeLi Ads {_antes(nuevo.get(CLAVE_MELI_ADS_MODO))} -> {modo}")
-        nuevo[CLAVE_MELI_ADS_MODO] = modo
-
-
-def _valida_promos_escritura(valor, *, ausente_ok: bool) -> None:
-    """Objeto plataforma -> `off|live` del permiso de escritura de promociones."""
-    if valor is None:
-        if ausente_ok:
-            return
-        raise SettingsInvalido(f"config sin {CLAVE_PROMOS_ESCRITURA}")
-    if not isinstance(valor, Mapping):
-        raise SettingsInvalido(
-            f"{CLAVE_PROMOS_ESCRITURA} debe ser objeto plataforma -> off|live: {valor!r}"
-        )
-    for plataforma, modo in valor.items():
-        if plataforma not in PLATAFORMAS_PROMOS_ESCRITURA:
-            raise SettingsInvalido(
-                f"{CLAVE_PROMOS_ESCRITURA}: plataforma fuera del universo: {plataforma!r}"
-            )
-        if modo not in MODOS_PROMOS_ESCRITURA:
-            raise SettingsInvalido(
-                f"{CLAVE_PROMOS_ESCRITURA}[{plataforma}] debe ser off o live, llego {modo!r}"
-            )
-
-
-def _aplica_promos_escritura(
-    nuevo: dict, cambios: list[str], entrante: Mapping[str, str] | None
-) -> None:
-    """Fusion por plataforma; `off` quita la llave (la ausencia es el apagado)."""
-    if entrante is None:
-        return
-    _valida_promos_escritura(entrante, ausente_ok=False)
-    vigente = nuevo.get(CLAVE_PROMOS_ESCRITURA)
-    fusionado = dict(vigente) if isinstance(vigente, Mapping) else {}
-    for plataforma, modo in entrante.items():
-        if modo == "off":
-            if plataforma in fusionado:
-                cambios.append(
-                    f"escritura de promociones {plataforma} {fusionado.pop(plataforma)} -> ausente"
-                )
-            continue
-        if fusionado.get(plataforma) != modo:
-            cambios.append(
-                f"escritura de promociones {plataforma}"
-                f" {_antes(fusionado.get(plataforma))} -> {modo}"
-            )
-            fusionado[plataforma] = modo
-    if fusionado:
-        nuevo[CLAVE_PROMOS_ESCRITURA] = fusionado
-    else:
-        nuevo.pop(CLAVE_PROMOS_ESCRITURA, None)
-
-
-def modo_promos_escritura(settings: Mapping | None, plataforma: str) -> str:
-    """Modo efectivo de escritura de promociones; ausencia o basura = `off`."""
-    if plataforma not in PLATAFORMAS_PROMOS_ESCRITURA:
-        return "off"
-    crudo = settings.get(CLAVE_PROMOS_ESCRITURA) if isinstance(settings, Mapping) else None
-    mapa = crudo if isinstance(crudo, Mapping) else {}
-    valor = mapa.get(plataforma)
-    return "live" if valor == "live" else "off"
-
-
-def _aplica_meli_campanas(nuevo: dict, cambios: list[str], crudo: Mapping | None) -> None:
-    """MELI CAMPANAS 01: mapa de las dos campanas por margen (global).
-    La validacion y la forma guardada son de `app.meli_ads.campanas` (una sola
-    fuente): grupos alto/medio, `campaign_id` no vacio ni repetido, ROAS entre
-    1 y 35 y `corte_baja < corte_sube`. Valores como string (regla 4).
-    """
-    if crudo is None:
-        return
-    try:
-        blob = campanas_meli.mapa_como_guardado(campanas_meli.construye_mapa(crudo))
-    except ValueError as exc:
-        raise SettingsInvalido(str(exc)) from None
-    if nuevo.get(campanas_meli.CLAVE_MAPA) != blob:
-        antes = _antes(nuevo.get(campanas_meli.CLAVE_MAPA))
-        cambios.append(
-            f"campanas MeLi {antes} -> {blob['alto']['campaign_id']} (alto)"
-            f" / {blob['medio']['campaign_id']} (medio)"
-        )
-        nuevo[campanas_meli.CLAVE_MAPA] = blob
-
-
 def _valida_resultante_config(nuevo: dict, platform: str) -> None:
     """Relee la config RESULTANTE con los lectores del motor (422 si no cuadra)."""
     try:
@@ -775,6 +662,7 @@ def _valida_resultante_config(nuevo: dict, platform: str) -> None:
             cap_desde_settings(nuevo, platform, kind)
         _valida_resultante_temporada(nuevo)
         presupuesto_io.valida_presupuesto_settings(nuevo, platform)
+        modo_promos.valida_modo_en_config(nuevo.get(modo_promos.CLAVE_PROMOS_ESCRITURA))
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
 
@@ -836,8 +724,8 @@ def proxima_config(
             raise SettingsInvalido("margen encendido exige una fraccion en (0, 1]")
         valor = _texto(fraccion)
         if nuevo.get(k_fraccion) != valor:
-            antes = _antes(nuevo.get(k_fraccion))
-            cambios.append(f"margen encendido (fraccion {antes} -> {valor})")
+            previo = antes(nuevo.get(k_fraccion))
+            cambios.append(f"margen encendido (fraccion {previo} -> {valor})")
             nuevo[k_fraccion] = valor
     else:
         if fraccion is not None:
@@ -855,7 +743,7 @@ def proxima_config(
                     f"target manual con el margen encendido: {ADVERTENCIA_RESPALDO}."
                     " Confirma con ack_respaldo para guardarlo como respaldo"
                 )
-            cambios.append(f"target manual {_antes(nuevo.get(k_target))} -> {valor}")
+            cambios.append(f"target manual {antes(nuevo.get(k_target))} -> {valor}")
             nuevo[k_target] = valor
 
     # A3: confianzas del motor (solo cambian si se mandan; ausentes en la
@@ -867,7 +755,7 @@ def proxima_config(
         if entrante is not None:
             valor = _texto(entrante)
             if nuevo.get(clave) != valor:
-                cambios.append(f"confianza {nombre} {_antes(nuevo.get(clave))} -> {valor}")
+                cambios.append(f"confianza {nombre} {antes(nuevo.get(clave))} -> {valor}")
                 nuevo[clave] = valor
 
     # A6: interruptor del motor de bids (None = no tocar).
@@ -899,7 +787,7 @@ def proxima_config(
         valor = _cap_entrante(platform, kind, cap)
         k_cap = clave_cap(platform, kind)
         if nuevo.get(k_cap) != str(valor):
-            cambios.append(f"cap {kind} {_antes(nuevo.get(k_cap))} -> {valor}")
+            cambios.append(f"cap {kind} {antes(nuevo.get(k_cap))} -> {valor}")
             nuevo[k_cap] = str(valor)
 
     _aplica_ubicacion(
@@ -911,9 +799,12 @@ def proxima_config(
         max_en_espera=ubicacion_max_en_espera,
     )
     _aplica_pausa_economica(nuevo, cambios, platform, pausa_economica_modo)
-    _aplica_meli_ads_modo(nuevo, cambios, meli_ads_propuestas_modo)
-    _aplica_meli_campanas(nuevo, cambios, meli_campanas)
-    _aplica_promos_escritura(nuevo, cambios, promos_escritura)
+    try:
+        modo_meli_ads.aplica_modo_en_config(nuevo, cambios, meli_ads_propuestas_modo)
+        campanas_meli.aplica_mapa_en_config(nuevo, cambios, meli_campanas)
+        modo_promos.aplica_modo_en_config(nuevo, cambios, promos_escritura)
+    except ValueError as exc:
+        raise SettingsInvalido(str(exc)) from None
     _aplica_presupuesto_modo(
         nuevo,
         cambios,
@@ -926,7 +817,6 @@ def proxima_config(
     if not cambios:
         raise EdicionVacia("edicion vacia: nada que cambiar")
     _valida_resultante_config(nuevo, platform)
-    _valida_promos_escritura(nuevo.get(CLAVE_PROMOS_ESCRITURA), ausente_ok=True)
     # S.2: la resultante se valida con el vocabulario del motor de precios
     # (una corrupcion previa tambien rechaza, como motor_bid con bandas_v1).
     _valida_precio_global(nuevo.get("precio_modo_global"), ausente_ok=True)

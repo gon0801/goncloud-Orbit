@@ -38,11 +38,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.config_write import (
-    guarda_config,
-    lock_config_version,
-    modo_promos_escritura,
-)
+from app.config_write import guarda_config, lock_config_version
 from app.db import tx_durable
 from app.meli.promo_write_client import AcusePromo, MeliPromoWriteClient
 from app.promos.amazon_escritura import (
@@ -58,6 +54,7 @@ from app.promos.modelo import (
     tipo_de,
     valida_tope,
 )
+from app.promos.modo_config import PLATAFORMAS_PROMOS_ESCRITURA, modo_promos_escritura
 from app.promos.referencia import SinReferencia, precio_de_referencia
 from app.redaction import install_scrub_filter
 
@@ -79,7 +76,6 @@ __all__ = [
     "crea_salir",
 ]
 
-PLATAFORMAS_ESCRITURA: tuple[Plataforma, ...] = ("meli", "amazon_mx", "amazon_us")
 PLATAFORMAS_AMAZON: tuple[Plataforma, ...] = ("amazon_mx", "amazon_us")
 MARGEN_CIERRE = dt.timedelta(minutes=2)
 EDAD_HUERFANA = dt.timedelta(minutes=5)
@@ -578,7 +574,7 @@ def cambia_modo_promos(
     ahora: dt.datetime | None = None,
 ) -> dict:
     """Unico escritor de `promos_escritura.<plataforma>` (via guarda_config)."""
-    if plataforma not in PLATAFORMAS_ESCRITURA:
+    if plataforma not in PLATAFORMAS_PROMOS_ESCRITURA:
         raise AccionDesconocida(f"plataforma fuera del universo: {plataforma!r}")
     if modo not in ("off", "live"):
         raise ValueError(f"modo debe ser off o live, llego {modo!r}")
