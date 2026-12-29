@@ -93,7 +93,7 @@ def test_configurado_menor_que_el_calculado_baja_un_paso_y_no_sube(monkeypatch):
         _ciclo(conn)
         assert _meli(conn)[propuesta]["acos_objetivo_pct"] == "10.20"
         html = _cliente(conn, monkeypatch).get("/cortes").text
-        assert "ACoS objetivo sugerido: 10.20 %" in html
+        assert "ROAS objetivo sugerido: 9.9 (equivale a ACoS 10.10 %)" in html
         assert "17.00 %" not in html
 
 

@@ -13,7 +13,11 @@ Contrato (diseno aprobado, matriz de fallos fila 1):
 - `HTTP 200` con `0` campanas o `0` anuncios: rollback y `ok = false` (una
   foto vacia jamas cierra propuestas abiertas como ausentes).
 - Conciliacion `SUM(anuncio) == SUM(campana)` por dia y metrica de dinero,
-  tolerancia `$0.02`; un descuadre revierte la corrida completa.
+  tolerancia `$0.02`; un descuadre, o una fila sin `cost` o `total_amount`,
+  revierte la corrida completa.
+- Cada campana de las metricas queda en `ad_entity`, sin depender de la
+  ingesta de contabilidad; un nombre ausente no borra el publicado y el
+  backfill no renombra.
 - Append-only con huella: se inserta una fila nueva solo cuando el SHA-256 de
   los campos metricos difiere de la fila vigente en `v_meli_ads_*_latest`; un
   dia estable no crece y un ciclo `A -> B -> A` si se inserta.
@@ -101,6 +105,19 @@ INSERT INTO meli_ads_anuncio_estado_obs
     (item_id, observed_at, campaign_id, titulo, permalink, ad_status, status_raw,
      recommended, total_amount_30d_api, cost_30d_api, moneda, ingest_run_id)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+"""
+
+_SQL_ALTA_CAMPANA = """
+INSERT INTO ad_entity (platform, kind, external_id, name)
+VALUES ('meli', 'campaign', %s, %s)
+ON CONFLICT (platform, kind, external_id) DO NOTHING
+"""
+
+_SQL_ALTA_O_RENOMBRE_CAMPANA = """
+INSERT INTO ad_entity (platform, kind, external_id, name)
+VALUES ('meli', 'campaign', %s, %s)
+ON CONFLICT (platform, kind, external_id) DO UPDATE SET name = EXCLUDED.name
+ WHERE EXCLUDED.name IS NOT NULL AND ad_entity.name IS DISTINCT FROM EXCLUDED.name
 """
 
 _SQL_ULTIMAS_CAMPANAS = (
@@ -313,23 +330,23 @@ def _fila_anuncio(item: dict, dia: dt.date) -> FilaAnuncio:
 
 
 class DescuadreError(FuenteMeliAdsError):
-    """Los totales por anuncio y por campana de un dia no coinciden."""
+    """El dinero de un dia no es confiable: falta en una fila o no cuadra."""
 
 
 def _concilia(dia: dt.date, campanas: list[FilaCampana], anuncios: list[FilaAnuncio]) -> None:
     """SUM(anuncio) == SUM(campana) por metrica de dinero (tolerancia $0.02).
 
-    Los ceros no observados no salvan un descuadre: si el API entrega totales
-    distintos por anuncio y por campana, ese dia no es confiable y no se
-    escribe. Si es el dia de corte, la corrida se revierte completa.
+    Un importe ausente no es cero: guardado como nulo taparia el gasto ya
+    conocido del dia. Ese dia, o uno con totales distintos, no se escribe; si es
+    el de corte, la corrida se revierte completa.
     """
     for campo in ("cost", "total_amount"):
-        suma_campanas = sum(
-            (f.metricas[campo] for f in campanas if f.metricas[campo] is not None), Decimal(0)
-        )
-        suma_anuncios = sum(
-            (f.metricas[campo] for f in anuncios if f.metricas[campo] is not None), Decimal(0)
-        )
+        sin_dato = [f"campana {f.campaign_id}" for f in campanas if f.metricas[campo] is None]
+        sin_dato += [f"anuncio {f.item_id}" for f in anuncios if f.metricas[campo] is None]
+        if sin_dato:
+            raise DescuadreError(f"fila sin {campo} de {dia.isoformat()}: {sin_dato[0]}")
+        suma_campanas = sum((f.metricas[campo] for f in campanas), Decimal(0))
+        suma_anuncios = sum((f.metricas[campo] for f in anuncios), Decimal(0))
         if abs(suma_anuncios - suma_campanas) > TOLERANCIA_CONCILIACION:
             raise DescuadreError(
                 f"no concilia el {campo} de {dia.isoformat()}:"
@@ -484,6 +501,10 @@ def ingestar_meli_ads(
                     continue
                 conn.execute(_SQL_ANUNCIO, fila.parametros(ahora, run_id))
                 escritas += 1
+            nombres = {fila.campaign_id: fila.nombre for fila in filas_campana}
+            alta = _SQL_ALTA_CAMPANA if backfill else _SQL_ALTA_O_RENOMBRE_CAMPANA
+            for campaign_id in sorted(nombres):
+                conn.execute(alta, (campaign_id, nombres[campaign_id]))
             if not backfill:
                 for parametros in _estado_campanas(foto_campanas, ahora, run_id):
                     conn.execute(_SQL_ESTADO_CAMPANA, parametros)

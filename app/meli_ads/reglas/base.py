@@ -43,10 +43,11 @@ class Previo:
 @dataclass(frozen=True)
 class Pedido:
     """La campana pedida: del `Destino` de hoy al abrir, de
-    `valores_sugeridos` al refrescar."""
+    `valores_sugeridos` al refrescar, junto con la `abierta` refrescada."""
 
     campaign_id: str | None
     grupo: str | None
+    abierta: PropuestaAbierta | None = None
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,9 @@ def refresco_de(
     """Los datos de HOY de una abierta; `snapshot_antes` y `valores_sugeridos`
     solo se leen."""
     pedido = Pedido(
-        propuesta.valores_sugeridos.get("campaign_id"), propuesta.valores_sugeridos.get("grupo")
+        propuesta.valores_sugeridos.get("campaign_id"),
+        propuesta.valores_sugeridos.get("grupo"),
+        propuesta,
     )
     tarjeta = regla.refresca(entrada, regla.mide(entrada, propuesta.entidad_id, pedido, previo))
     return RefrescoAbierta(

@@ -429,8 +429,8 @@ def test_live_muestra_el_acos_objetivo_sugerido_de_la_campana(monkeypatch):
 
         html = cliente.get("/cortes").text
         seccion = html[html.index("data-meli-ads") : html.index('class="oportunidad-detalle"')]
-        assert "ACoS objetivo sugerido: 21.25 %" in seccion
-        assert seccion.count("ACoS objetivo sugerido") == 1
+        assert "ROAS objetivo sugerido: 4.8 (equivale a ACoS 20.83 %)" in seccion
+        assert seccion.count("ROAS objetivo sugerido") == 1
 
 
 @_skip_db

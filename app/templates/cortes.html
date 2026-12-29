@@ -282,8 +282,8 @@
           {% if not prop.datos_actualizados %}
           <p class="mutado" data-meli-sin-refresco>Estos datos son del día en que se abrió: todavía no hay una revisión más reciente.</p>
           {% endif %}
-          {% if prop.acos_objetivo_pct %}
-          <p class="meli-ads-sugerencia" data-meli-acos-sugerido><strong>ACoS objetivo sugerido: {{ prop.acos_objetivo_pct }} %</strong></p>
+          {% if prop.roas_objetivo %}
+          <p class="meli-ads-sugerencia" data-meli-roas-sugerido><strong>ROAS objetivo sugerido: {{ prop.roas_objetivo }} (equivale a ACoS {{ prop.acos_equivalente_pct }} %)</strong></p>
           {% endif %}
         </div>
         <div class="meli-ads-dinero">
