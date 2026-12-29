@@ -236,4 +236,15 @@ Van al issue de seguimiento del encargo y al `PENDIENTE` del cierre.
 
 ## 5. Veredicto de la revisión independiente (Opus)
 
-_Pendiente. Lo escribe la revisión; el código no empieza antes._
+- **Revisor:** Claude Opus.
+- **Ronda 1**, sobre `34ccc80326b63c613d9ac09870c0171ee9043e09` (corrida `99fa9476-b083-45b5-b0bc-46fcefd88c8c`): **aprobado sin cambios obligatorios**, 0 P0/P1 abiertos.
+
+Notas P2 de Opus, no bloqueantes. Aplican al PR de código y al `PENDIENTE` del cierre:
+
+1. Un dia faltante afecta mas de lo que dice el plan: cada manana hasta las 13:35 UTC, el Resumen dejara sin ACoS ni ROAS al grupo MXN (que incluye Amazon MX), anulara la comparacion de MeLi si el periodo anterior esta completo y en Campanas la suma de 30 dias quedara corta (mas tiempo si falla la corrida de la API).
+2. El nombre de la campana podria retroceder: conservar la regla actual de no sobreescribir el nombre si la fila mas nueva viene sin el (al pasar el alta/nombre a la ingesta API en 1.5/2.4).
+3. La reversa pierde utilidad con el tiempo al volver a un SHA anterior: documentar en DEPLOY.md como correr el cargador desde una imagen anterior si hiciera falta.
+
+La nota 2 manda sobre 2.3 donde dice "la fecha más nueva de la corrida que traiga nombre": si la fila más nueva viene sin nombre, no se toca el publicado.
+
+**Nota operativa:** la sesión de Opus en Windows recibió un rechazo de permiso en `gh api` y `ao review submit`. El veredicto se tomó textual de su salida.
