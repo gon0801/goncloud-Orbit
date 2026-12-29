@@ -55,15 +55,6 @@ ALLOWLIST_TAMANO = {
         "el registro entero. Partirlo por dominio volveria a los diccionarios "
         "sueltos que H borro — no se parte por partir"
     ),
-    "app/meli_ads/politica.py": (
-        "MELI ADS 01 M3: el motor PURO del modulo (una regla por tipo de "
-        "propuesta con su motivo de abstencion, cierres por dependencia y "
-        "medicion 14d). Cada regla, su motivo y su freeze comparten las mismas "
-        "constantes y el mismo `Entrada`; partir el archivo separaria una regla "
-        "de la razon por la que se abstiene, que es exactamente lo que el "
-        "replay necesita junto. El candado de pureza vive en "
-        "`test_meli_ads_politica_es_pura`"
-    ),
     "app/api_write.py": (
         "MELI ADS 01 M4: la superficie de ESCRITURA del optimizador ya era un "
         "solo modulo (auth `exige_token` + `ORBIT_DSN_ADMIN` + un endpoint por "
@@ -104,11 +95,6 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
     # registro y la entrada del dominio): +14 exacto sobre 1166.
     "app/etiquetas.py": 1180,
-    # MELI ADS 01 M3: techo del motor puro de propuestas. MELI CAMPANAS 01 le
-    # quito la inclusion (mudo a `app/meli_ads/campanas.py`). MELI CAMPANAS 02:
-    # `MOTIVOS_INDETERMINADOS` se mudo a `campanas.py` y la logica de prueba a
-    # `pruebas.py`: 1010 exacto.
-    "app/meli_ads/politica.py": 1010,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
 }
@@ -887,18 +873,61 @@ def test_candado_meli_ads_politica_caza_fuga_sembrada(tmp_path):
     } <= violaciones
 
 
-def test_meli_ads_campanas_son_puras():
-    """`campanas.py`, `campanas_cierre.py`, `pruebas.py` y `refresco.py` deciden sin IO.
+# Modulos de MeLi Ads que SI hacen IO (base o HTTP). Todo lo demas del paquete,
+# incluido `reglas/`, decide sin IO para que el replay de un ciclo sea
+# determinista.
+MELI_ADS_CON_IO = ("ciclo", "ingesta", "fuente", "lectura", "modo", "descarte")
 
-    Mismo candado que la politica: el replay de un ciclo debe ser determinista
-    y la lectura (ciclo.py) es la unica puerta a Postgres. `pruebas.py` es el
-    dueno de la prueba de publicaciones sin ventas (MELI CAMPANAS 02).
-    """
-    for nombre in ("campanas.py", "campanas_cierre.py", "pruebas.py", "refresco.py"):
-        ruta = APP / "meli_ads" / nombre
-        assert ruta.is_file(), f"falta app/meli_ads/{nombre}"
-        fugas = _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA)
-        assert not fugas, f"app/meli_ads/{nombre} debe ser puro: {fugas}"
+
+def _modulos_puros_de_meli_ads() -> list[Path]:
+    paquete = APP / "meli_ads"
+    return [
+        ruta
+        for ruta in sorted(paquete.rglob("*.py"))
+        if ruta.relative_to(paquete).with_suffix("").as_posix() not in MELI_ADS_CON_IO
+    ]
+
+
+def test_meli_ads_motor_es_puro():
+    """Tipos, metricas, campanas, pruebas, reglas, aperturas y politica sin IO."""
+    fugas = {
+        ruta.relative_to(RAIZ).as_posix(): encontradas
+        for ruta in _modulos_puros_de_meli_ads()
+        if (encontradas := _violaciones(_imports_runtime(ruta), PROHIBIDOS_MELI_ADS_POLITICA))
+    }
+    assert not fugas, f"modulos de MeLi Ads que deben ser puros: {fugas}"
+
+
+def _imports_diferidos_de_meli_ads(ruta: Path) -> list[str]:
+    """Imports de `app.meli_ads` dentro de una funcion y bloques `TYPE_CHECKING`:
+    las dos formas de esconder un ciclo entre modulos del paquete."""
+    hallazgos = []
+    for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+        if _es_bloque_type_checking(nodo):
+            hallazgos.append(f"linea {nodo.lineno}: bloque TYPE_CHECKING")
+        if not isinstance(nodo, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for interno in ast.walk(nodo):
+            if isinstance(interno, ast.ImportFrom):
+                modulos = [f"{interno.module}.{alias.name}" for alias in interno.names]
+            elif isinstance(interno, ast.Import):
+                modulos = [alias.name for alias in interno.names]
+            else:
+                continue
+            hallazgos += [
+                f"linea {interno.lineno}: {m}" for m in modulos if m.startswith("app.meli_ads")
+            ]
+    return hallazgos
+
+
+def test_meli_ads_sin_imports_diferidos():
+    """Las dependencias del motor van en un solo sentido, sin atajos."""
+    fugas = {
+        ruta.relative_to(RAIZ).as_posix(): hallazgos
+        for ruta in _modulos_puros_de_meli_ads()
+        if (hallazgos := _imports_diferidos_de_meli_ads(ruta))
+    }
+    assert not fugas, f"MeLi Ads con imports diferidos o TYPE_CHECKING: {fugas}"
 
 
 PROHIBIDOS_MODO_CONFIG = ("httpx", "psycopg", "app.db", "app.config_write")
@@ -932,8 +961,8 @@ def test_config_version_tiene_un_solo_escritor():
 def test_motivos_indeterminados_viven_en_un_solo_modulo():
     """MELI CAMPANAS 02 (detalle 9): una sola fuente para los motivos.
 
-    `MOTIVOS_INDETERMINADOS` se define SOLO en `campanas.py`; `politica` y
-    `campanas_cierre` lo importan. Dos copias divergen y una propuesta que
+    `MOTIVOS_INDETERMINADOS` se define SOLO en `campanas.py`; las reglas lo
+    importan. Dos copias divergen y una propuesta que
     deberia esperar quedaria cerrada por dato faltante.
     """
     apariciones = [

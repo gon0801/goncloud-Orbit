@@ -38,6 +38,8 @@ from app.etiquetas import etiqueta
 from app.meli_ads import acos
 from app.meli_ads import campanas as campanas_meli
 from app.meli_ads.modo import modo_vigente
+from app.meli_ads.reglas import REGLAS
+from app.meli_ads.reglas.base import nombre_real
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -85,13 +87,6 @@ SELECT campaign_id, nombre, status
   FROM v_meli_ads_campana_estado_actual
  WHERE campaign_id = ANY(%s)
 """
-
-# Texto llano por tipo (bloque C): nombra la campana real del contexto. Sin el
-# dato degrada a una frase que no inventa nombres ni conteos (regla 3).
-_INCLUIR_SIN_CAMPANA = "Activa esta publicación en Mercado Libre Ads"
-_MOVER_SIN_DESTINO = "Mueve esta publicación a la campaña que le toca por su margen"
-_PRUEBA_SIN_CAMPANA = "Pruébala: no ha vendido y hay presupuesto sin usar"
-_TERMINAR_SIN_CLICS = "Pausa este anuncio: no vendió durante la prueba"
 
 
 def _vacio(modo: str, *, visible: bool) -> dict:
@@ -170,47 +165,12 @@ def _contexto(fila: dict) -> dict:
     return contexto if isinstance(contexto, dict) else {}
 
 
-def _nombre(valor: Any) -> str | None:
-    """Nombre real del contexto; vacio o ausente queda `None` (regla 3)."""
-    if not isinstance(valor, str):
-        return None
-    limpio = valor.strip()
-    return limpio or None
-
-
-def _texto_propuesta(fila: dict) -> str:
-    """Frase que ve el dueno: dice la campana y el motivo en lenguaje llano."""
-    contexto = _contexto(fila)
-    tipo = fila["tipo"]
-    if tipo == "incluir_publicacion":
-        campana = _nombre(contexto.get("campana"))
-        actual = _nombre(contexto.get("campana_actual"))
-        if campana is None:
-            return _INCLUIR_SIN_CAMPANA
-        if actual is not None:
-            # MELI CAMPANAS 02 (detalle 10): primero hay que moverla; el aviso
-            # nombra las dos campanas reales.
-            return f"Pásala de {actual} a {campana} y actívala"
-        return f"Activa esta publicación en la campaña {campana}"
-    if tipo == "mover_campana":
-        actual = _nombre(contexto.get("campana_actual"))
-        destino = _nombre(contexto.get("campana_destino")) or _nombre(contexto.get("campana"))
-        if actual is not None and destino is not None:
-            return f"Pásala de {actual} a {destino}"
-        if destino is not None:
-            return f"Mueve esta publicación a la campaña {destino}"
-        return _MOVER_SIN_DESTINO
-    if tipo == "iniciar_prueba":
-        campana = _nombre(contexto.get("campana"))
-        if campana is None:
-            return _PRUEBA_SIN_CAMPANA
-        return f"Pruébala en {campana}: no ha vendido y hay presupuesto sin usar"
-    if tipo == "terminar_prueba":
-        clics = contexto.get("clics_prueba")
-        if isinstance(clics, int) and not isinstance(clics, bool):
-            return f"Pausa este anuncio: recibió {clics} clics y no vendió"
-        return _TERMINAR_SIN_CLICS
-    return fila["accion_humana"]
+def _frase(fila: dict) -> str:
+    """Frase que ve el dueno: la escribe la regla del tipo con su contexto."""
+    regla = REGLAS.get((fila["tipo"], fila["nivel"]))
+    if regla is None:
+        return fila["accion_humana"]
+    return regla.frase(_contexto(fila), fila["accion_humana"])
 
 
 def _roas_texto(valor: Decimal) -> str:
@@ -249,7 +209,7 @@ def _campanas_pausadas(conn: psycopg.Connection, settings: Any) -> list[dict]:
         fila = estados.get(campaign_id)
         if fila is None or fila["status"] != "paused":
             continue
-        nombre = _nombre(fila["nombre"]) or campaign_id
+        nombre = nombre_real(fila["nombre"]) or campaign_id
         roas_texto = _roas_texto(roas)
         pausadas.append(
             {
@@ -288,7 +248,7 @@ def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
         "entidad_id": fila["entidad_id"],
         "titulo": fila["titulo"],
         "accion_humana": fila["accion_humana"],
-        "texto": _texto_propuesta(fila),
+        "texto": _frase(fila),
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
