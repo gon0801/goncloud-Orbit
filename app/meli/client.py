@@ -106,14 +106,27 @@ def _total_valido(valor: object) -> int | None:
     return valor
 
 
-def _retry_after(valor: str | None) -> float | None:
-    """`Retry-After` en segundos (la forma que usa MeLi); fecha HTTP -> None."""
-    if not valor:
-        return None
-    texto = valor.strip()
-    if not texto.isdigit():
-        return None
-    return float(texto)
+def _espera_reintento(
+    path: str,
+    status_code: int,
+    retry_after: float | None,
+    *,
+    backoff: float,
+    maximo: float,
+) -> float:
+    """Segundos a dormir antes de reintentar un 429/5xx.
+
+    Una espera anunciada mayor que el maximo levanta en vez de recortarse:
+    reintentar antes de lo pedido solo gasta el cupo.
+    """
+    if retry_after is None:
+        return backoff
+    if retry_after > maximo:
+        raise ReputacionError(
+            f"MeLi GET {path}: {status_code} pide esperar {retry_after:.0f} s,"
+            f" sobre el tope de {maximo:g} s"
+        )
+    return retry_after
 
 
 class ClienteMeli:
@@ -130,6 +143,7 @@ class ClienteMeli:
         max_intentos: int = 3,
         backoff_base: float = 0.5,
         timeout: float = 30.0,
+        max_retry_after: float = 60.0,
     ) -> None:
         register_secret(creds.access_token)
         logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -137,6 +151,7 @@ class ClienteMeli:
         self._creds = creds
         self._max_intentos = max_intentos
         self._backoff_base = backoff_base
+        self._max_retry_after = max_retry_after
         self._client = httpx.Client(base_url=MELI_BASE, transport=transport, timeout=timeout)
         # Ultimo estado HTTP visto y el `Retry-After` que lo acompano (si lo
         # hubo). Los lectores que manejan su propio backoff (MeLi Ads 01)
@@ -168,7 +183,9 @@ class ClienteMeli:
                 ) from None
             self.ultimo_estado = resp.status_code
             if resp.status_code in (429,) or resp.status_code >= 500:
-                self.ultimo_retry_after = _retry_after(resp.headers.get("Retry-After"))
+                self.ultimo_retry_after = parse_retry_after_finito(
+                    resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
+                )
             if resp.status_code == 401:
                 raise PaseVencidoError(
                     f"MeLi GET {path}: 401 (pase del bridge vencido;"
@@ -176,7 +193,15 @@ class ClienteMeli:
                 )
             if resp.status_code in (429,) or resp.status_code >= 500:
                 if intento + 1 < self._max_intentos:
-                    time.sleep(self._backoff_base * (2**intento))
+                    time.sleep(
+                        _espera_reintento(
+                            path,
+                            resp.status_code,
+                            self.ultimo_retry_after,
+                            backoff=self._backoff_base * (2**intento),
+                            maximo=self._max_retry_after,
+                        )
+                    )
                     continue
                 raise ReputacionError(
                     f"MeLi GET {path}: agotados {self._max_intentos} intentos"
@@ -207,7 +232,8 @@ class ClienteMeli:
         objetos: un objeto donde va una lista, o un elemento suelto, es un
         contrato roto y aborta. Deja `ultimo_estado` y `ultimo_retry_after`
         (parseado con `parse_retry_after_finito`) para que el llamador
-        distinga 401/403 de 429/5xx y honre la espera anunciada.
+        distinga 401/403 de 429/5xx y honre la espera anunciada. Los
+        reintentos propios tambien la honran, hasta `max_retry_after`.
 
         PROMOCIONES 02 C: el estado se limpia ANTES de validar la ruta, para
         que un llamador que rechaza la ruta no lea el estado de la peticion
@@ -242,7 +268,7 @@ class ClienteMeli:
             self.ultimo_estado = resp.status_code
             if resp.status_code == 429 or resp.status_code >= 500:
                 self.ultimo_retry_after = parse_retry_after_finito(
-                    resp.headers.get("Retry-After"), techo=None
+                    resp.headers.get("Retry-After"), techo=None, ahora_ts=time.time()
                 )
             if resp.status_code == 401:
                 raise PaseVencidoError(
@@ -251,7 +277,15 @@ class ClienteMeli:
                 )
             if resp.status_code == 429 or resp.status_code >= 500:
                 if intento + 1 < self._max_intentos:
-                    time.sleep(self._backoff_base * (2**intento))
+                    time.sleep(
+                        _espera_reintento(
+                            path,
+                            resp.status_code,
+                            self.ultimo_retry_after,
+                            backoff=self._backoff_base * (2**intento),
+                            maximo=self._max_retry_after,
+                        )
+                    )
                     continue
                 raise ReputacionError(
                     f"MeLi GET {path}: agotados {self._max_intentos} intentos"
