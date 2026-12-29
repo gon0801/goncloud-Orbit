@@ -5,30 +5,16 @@ ciclo` y aqui solo entran valores ya leidos. Todo monto es `Decimal` (regla 4,
 jamas `float`), todo dato faltante es `None` (regla 3) y cada decision deja su
 motivo cuando se abstiene.
 
-Reglas (diseno aprobado, seccion 3.3; decisiones del dueno del 2026-11-28/29):
+Cada tipo de propuesta (diseno aprobado, seccion 3.3; decisiones del dueno del
+2026-11-28/29) vive en su regla, registrada en `app.meli_ads.reglas.REGLAS`.
+Aqui quedan el ciclo completo y sus guardas:
 
-- `subir_presupuesto` (campana): `active`, `budget > 0`, >= 25 dias con
-  observacion en los ultimos 30, topo >= 90 % del presupuesto del dia en
-  >= 70 % de los dias observados (con el `budget` historico de cada dia cuando
-  existe) y en >= 5 de los ultimos 7 dias, `ACoS 30d` <= `acos_target` (si
-  existe) y `ACoS 30d < margen_ponderado_ventas_30d` con cobertura >= 80 %.
-  Sugiere `+20 %` redondeado a entero MXN.
-- `pausar_fuga_30d` (anuncio): `active` en campana `active`, >= 150 clics,
-  >= $300 MXN de gasto 30d, `$0` ventas 30d CONFIRMADO contra el agregado 30d
-  del API y cobertura >= 25 dias. Muestra 60d como contexto.
-- `ajustar_acos_margen` (anuncio o campana): anuncio con `cost_30d >= $500`,
-  `ACoS 30d > margen` y exceso >= $300, absteniendose si el local difiere mas
-  de $1 MXN del API 30d (atribucion tardia > 7 dias); campana con
-  `cost_30d >= $2,000` y `ACoS 30d > margen_ponderado` o `$0` ventas.
-- `incluir_publicacion`: `ad_status` en (`paused`, `idle`, `None`), catalogo
-  `active`, stock >= 10, margen >= 25 %, >= 1 orden en 90d, fuera del
-  anti-ping-pong de 90 dias y tope de 5 abiertas.
+- `evaluar_meli_ads`: cierres, aperturas en su orden y refresco de abiertas.
 - `ganadoras_sin_stock`: bloque informativo de anuncios detenidos en MeLi con
   ventas 30d >= $1,000; JAMAS abre propuesta de Ads.
-- Cierres: `aplicada_observada` cuando el efecto se observa (presupuesto +10 %,
-  anuncio retirado o ausente, lo que la tarjeta pidio en el ACoS de campana,
-  anuncio activado) y `obsoleta` (`condicion_ya_no_se_cumple`) cuando la condicion dejo
-  de cumplirse con las dependencias frescas. Nunca caduca por un dato ausente.
+- Cierres: `aplicada_observada` cuando el efecto se observa y `obsoleta`
+  cuando la condicion dejo de cumplirse con las dependencias frescas. Nunca
+  caduca por un dato ausente.
 - Cooldown: 30 dias tras `descartada`; 14 dias tras `aplicada_observada`.
 - Medicion 14d: 14 dias cerrados antes contra 14 despues, >= 10 por lado.
 """
@@ -41,7 +27,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from app.meli_ads import aperturas, campanas, campanas_cierre
+from app.meli_ads import aperturas, campanas
 from app.meli_ads.metricas import (
     acos_pct,
     cuantiza,
@@ -51,7 +37,7 @@ from app.meli_ads.metricas import (
     ventas_30d,
 )
 from app.meli_ads.reglas import REGLAS
-from app.meli_ads.reglas.base import intenta, previo_de
+from app.meli_ads.reglas.base import intenta, previo_de, refresco_de
 from app.meli_ads.tipos import (
     POLITICA,
     Anuncio,
@@ -95,17 +81,6 @@ VENTAS_GANADORA = Decimal("1000")
 DIAS_MEDICION = 14
 DIAS_MEDICION_MIN = 10
 MODOS = ("shadow", "live")
-
-# Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
-# desfase con el API). Una propuesta abierta NO caduca por estos: se espera a
-# que la fuente vuelva a permitir la reevaluacion (regla 3). MELI CAMPANAS 02
-# (detalle 9): el conjunto vive SOLO en `campanas.py`; se importa de ahi.
-
-
-# ---------------------------------------------------------------------------
-# Reglas
-# ---------------------------------------------------------------------------
-
 
 CAUSAS_HOLD = {
     "sin_stock": "sin_stock",
@@ -155,10 +130,7 @@ def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
     cierres: list[Cierre] = []
     for propuesta in entrada.abiertas:
         regla = REGLAS.get((propuesta.tipo, propuesta.nivel))
-        if regla is not None:
-            observacion = regla.cierra(entrada, propuesta, previo)
-        else:
-            observacion = campanas_cierre.observa_cierre(entrada, propuesta)
+        observacion = None if regla is None else regla.cierra(entrada, propuesta, previo)
         if observacion is None:
             continue
         cierres.append(
@@ -308,10 +280,10 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
                 motivo or "sin_propuesta"
             )
 
-    from app.meli_ads import refresco
-
     return Evaluacion(
-        refrescos=refresco.refrescar_abiertas(efectiva, vigentes),
+        refrescos=tuple(
+            refresco_de(REGLAS[(p.tipo, p.nivel)], efectiva, p, previo) for p in vigentes
+        ),
         propuestas=tuple(propuestas),
         cierres=cierres,
         bloqueos=_ganadoras_detenidas(efectiva),

@@ -32,6 +32,7 @@ from app.meli_ads.reglas.base import (
     pesos,
     stock_hoy,
     texto,
+    titulo_o_id,
 )
 from app.meli_ads.reglas.destino import (
     cierra_con_destino,
@@ -86,8 +87,7 @@ def evalua(entrada: Entrada, m: Medida) -> str | None:
 
 
 def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
-    nombre = (anuncio.titulo if anuncio is not None else None) or entidad_id
-    return f"Probar publicación sin ventas: {nombre}"
+    return f"Probar publicación sin ventas: {titulo_o_id(anuncio, entidad_id)}"
 
 
 def _accion(campana: str) -> str:

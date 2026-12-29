@@ -21,8 +21,15 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.meli_ads import campanas
-from app.meli_ads.metricas import anuncio_de, etiqueta_campana
-from app.meli_ads.tipos import CIERRE_APLICADA, Anuncio, Entrada
+from app.meli_ads.metricas import anuncio_de, cuantiza
+from app.meli_ads.tipos import (
+    CIERRE_APLICADA,
+    Anuncio,
+    Entrada,
+    EvaluacionTerminar,
+    PropuestaNueva,
+    PruebaHistorial,
+)
 
 # Numeros con procedencia (seccion 6; una sola fuente por numero). 260 clics:
 # lo que necesita una publicacion que convierte como la mediana de las que ya
@@ -116,7 +123,7 @@ def contribucion_prueba(entrada: Entrada, anuncio: Anuncio) -> Decimal:
     return entrada.margenes.get(anuncio.item_id) or Decimal(0)
 
 
-def inicios_prueba(historial: Sequence[campanas.PruebaHistorial]) -> dict[str, dt.date]:
+def inicios_prueba(historial: Sequence[PruebaHistorial]) -> dict[str, dt.date]:
     """UNICO calculo del inicio observado de una prueba (detalle 9).
 
     Es el `iniciar_prueba` en `aplicada_observada` mas antiguo de cada
@@ -180,63 +187,40 @@ def protegidas_por_prueba(entrada: Entrada) -> frozenset[str] | None:
     return items_en_prueba(entrada)
 
 
-def evalua_terminar(entrada: Entrada, anuncio: Anuncio) -> campanas.EvaluacionTerminar:
+def evalua_terminar(entrada: Entrada, anuncio: Anuncio) -> EvaluacionTerminar:
     if not entrada.ledger_disponible:
-        return campanas.EvaluacionTerminar(None, "ledger_no_disponible")
+        return EvaluacionTerminar(None, "ledger_no_disponible")
     inicio = inicios_prueba(entrada.historial_pruebas).get(anuncio.item_id)
     if inicio is None:
-        return campanas.EvaluacionTerminar(None, "historial_no_disponible")
+        return EvaluacionTerminar(None, "historial_no_disponible")
     filas = anuncio.dias_prueba
     if any(fila.clicks is None or fila.cost is None for fila in filas):
-        return campanas.EvaluacionTerminar(None, "historial_no_disponible")
+        return EvaluacionTerminar(None, "historial_no_disponible")
     clics = sum((fila.clicks or 0 for fila in filas), 0)
     cost = sum((fila.cost for fila in filas if fila.cost is not None), Decimal(0))
     if _vendio(entrada, anuncio, desde=True):
-        return campanas.EvaluacionTerminar(False, "vendio", clics, campanas._q(cost))
+        return EvaluacionTerminar(False, "vendio", clics, cuantiza(cost))
     if clics < CLICS_PRUEBA:
-        return campanas.EvaluacionTerminar(False, "pocos_clics", clics, campanas._q(cost))
+        return EvaluacionTerminar(False, "pocos_clics", clics, cuantiza(cost))
     if (entrada.fecha_corte - inicio).days + 1 < DIAS_PRUEBA:
-        return campanas.EvaluacionTerminar(False, "prueba_joven", clics, campanas._q(cost))
+        return EvaluacionTerminar(False, "prueba_joven", clics, cuantiza(cost))
     if anuncio.total_amount_30d_api is None:
-        return campanas.EvaluacionTerminar(None, "sin_confirmacion_api", clics, campanas._q(cost))
+        return EvaluacionTerminar(None, "sin_confirmacion_api", clics, cuantiza(cost))
     if anuncio.total_amount_30d_api > 0:
-        return campanas.EvaluacionTerminar(False, "vendio", clics, campanas._q(cost))
-    return campanas.EvaluacionTerminar(True, "clics_sin_venta", clics, campanas._q(cost))
-
-
-def propuesta_terminar(
-    entrada: Entrada, anuncio: Anuncio, evaluacion: campanas.EvaluacionTerminar
-) -> campanas.PropuestaNueva:
-    inicio = inicios_prueba(entrada.historial_pruebas).get(anuncio.item_id)
-    return campanas._propuesta(
-        "terminar_prueba",
-        anuncio,
-        titulo=f"Terminar prueba sin ventas: {anuncio.titulo or anuncio.item_id}",
-        accion_humana="Pausa este anuncio en Mercado Libre Ads",
-        resumen=f"Recibió {evaluacion.clics} clics desde el inicio de la prueba y no vendió.",
-        dinero=evaluacion.cost,
-        snapshot={"ad_status": anuncio.ad_status, "campaign_id": anuncio.campaign_id},
-        valores={"ad_status": "paused"},
-        contexto={
-            "clics_prueba": evaluacion.clics,
-            "cost_prueba": None if evaluacion.cost is None else str(evaluacion.cost),
-            "iniciada_el": None if inicio is None else inicio.isoformat(),
-            "campana": etiqueta_campana(entrada, anuncio.campaign_id),
-            "campana_id": anuncio.campaign_id,
-        },
-    )
+        return EvaluacionTerminar(False, "vendio", clics, cuantiza(cost))
+    return EvaluacionTerminar(True, "clics_sin_venta", clics, cuantiza(cost))
 
 
 def selecciona_pruebas(
     entrada: Entrada,
-    candidatas: Sequence[tuple[Decimal, str, campanas.PropuestaNueva, str]],
+    candidatas: Sequence[tuple[Decimal, str, PropuestaNueva, str]],
     pruebas_abiertas: int,
-) -> tuple[list[campanas.PropuestaNueva], dict[str, str]]:
+) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Elige las pruebas nuevas segun el cupo de presupuesto y el tope por campana."""
     motivos: dict[str, str] = {}
     gasto_ref = gasto_referencia(entrada)
     cupos, motivo_cupo = cupo_pruebas(entrada, pruebas_abiertas, gasto_ref)
-    elegidas: list[campanas.PropuestaNueva] = []
+    elegidas: list[PropuestaNueva] = []
     if not candidatas:
         return elegidas, motivos
     if cupos is None:

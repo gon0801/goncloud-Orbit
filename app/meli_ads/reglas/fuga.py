@@ -21,6 +21,7 @@ from app.meli_ads.reglas.base import (
     pesos,
     retirado,
     texto,
+    titulo_o_id,
 )
 from app.meli_ads.tipos import (
     Anuncio,
@@ -105,8 +106,7 @@ def evalua(entrada: Entrada, m: Medida) -> str | None:
 
 
 def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
-    nombre = (anuncio.titulo if anuncio is not None else None) or entidad_id
-    return f"Pausar anuncio sin ventas: {nombre}"
+    return f"Pausar anuncio sin ventas: {titulo_o_id(anuncio, entidad_id)}"
 
 
 def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:

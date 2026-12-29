@@ -23,6 +23,7 @@ from app.meli_ads.reglas.base import (
     nombre_real,
     pct,
     texto,
+    titulo_o_id,
 )
 from app.meli_ads.reglas.destino import (
     campana_pedida,
@@ -65,8 +66,7 @@ def evalua(entrada: Entrada, m: Medida) -> str | None:
 
 
 def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
-    nombre = (anuncio.titulo if anuncio is not None else None) or entidad_id
-    return f"Cambiar de campaña: {nombre}"
+    return f"Cambiar de campaña: {titulo_o_id(anuncio, entidad_id)}"
 
 
 def _accion(campana: str) -> str:

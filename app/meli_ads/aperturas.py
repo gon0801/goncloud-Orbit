@@ -13,7 +13,6 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 from app.meli_ads import campanas, pruebas
-from app.meli_ads.metricas import anuncio_de
 from app.meli_ads.reglas import REGLAS
 from app.meli_ads.reglas.base import Pedido, Previo, intenta
 from app.meli_ads.tipos import (
@@ -156,9 +155,8 @@ def _reglas_anuncio(
         motivos[f"iniciar_prueba:{item_id}"] = "abierta"
     elif item_id in fechas_prueba:
         motivos[f"iniciar_prueba:{item_id}"] = "prueba_ya_hecha"
-    elif campanas.en_anti_ping_pong(
-        entrada, item_id
-    ):  # las "demas condiciones" incluyen los 90 dias
+    elif campanas.en_anti_ping_pong(entrada, item_id):
+        # Las "demas condiciones" incluyen los 90 dias.
         motivos[f"iniciar_prueba:{item_id}"] = "anti_ping_pong"
     elif campanas.en_cooldown(entrada, *clave_prueba):
         motivos[f"iniciar_prueba:{item_id}"] = "cooldown"
@@ -222,19 +220,16 @@ def _con_mapa(
     motivos.update(motivos_prueba)
     for item_id in sorted(en_prueba):
         clave = ("terminar_prueba", "item", item_id)
-        anuncio = anuncio_de(entrada, item_id)
         if clave in abiertas:
             motivos[f"terminar_prueba:{item_id}"] = "abierta"
         elif campanas.en_cooldown(entrada, *clave):
             motivos[f"terminar_prueba:{item_id}"] = "cooldown"
-        elif anuncio is None or anuncio.ad_status != "active":
-            motivos[f"terminar_prueba:{item_id}"] = "anuncio_no_activo"
         else:
-            evaluacion = pruebas.evalua_terminar(entrada, anuncio)
-            if evaluacion.propone:
-                propuestas.append(pruebas.propuesta_terminar(entrada, anuncio, evaluacion))
+            propuesta, motivo = intenta(REGLAS[clave[:2]], entrada, item_id, None, previo)
+            if propuesta is not None:
+                propuestas.append(propuesta)
             else:
-                motivos[f"terminar_prueba:{item_id}"] = evaluacion.motivo
+                motivos[f"terminar_prueba:{item_id}"] = motivo or "sin_propuesta"
     return propuestas, motivos
 
 

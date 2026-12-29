@@ -66,6 +66,10 @@ def nombre_real(valor: Any) -> str | None:
     return valor.strip() or None
 
 
+def titulo_o_id(anuncio: Anuncio | None, entidad_id: str) -> str:
+    return (anuncio.titulo if anuncio is not None else None) or entidad_id
+
+
 def margen_hoy(entrada: Entrada, item_id: str) -> Decimal | None:
     return entrada.margenes.get(item_id) if entrada.margen_disponible else None
 

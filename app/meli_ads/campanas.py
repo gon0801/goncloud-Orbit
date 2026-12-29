@@ -1,29 +1,28 @@
 """Campanas de MeLi Ads 01: que publicacion entra a que campana (100 % puro).
 
 MELI CAMPANAS 01, bloques A y B. Unico dueno de "que publicacion entra a que
-campana" (regla 1): la inclusion se muda aqui desde `politica.py`, con la
-histeresis, el movimiento entre campanas y la prueba para publicaciones sin
-ventas. Sin IO, sin reloj ni base: la lectura vive en `app.meli_ads.ciclo`.
-Montos en `Decimal` (regla 4) y faltante en `None` (regla 3).
+campana" (regla 1): el mapa, los requisitos de elegibilidad, la campana destino,
+el cooldown y el anti-ping-pong. Sin IO, sin reloj ni base: la lectura vive en
+`app.meli_ads.ciclo`. Montos en `Decimal` (regla 4) y faltante en `None`
+(regla 3). Las propuestas viven en `app.meli_ads.reglas`.
 
 `Entrada.mapa = None` = clave `meli_campanas` ausente: inclusion como MELI ADS
 01 (sin destino), sin movimientos ni pruebas, motivo `mapa_no_configurado`.
 Mapa configurado e ilegible = `Entrada.mapa_disponible = False`: motivo
-`mapa_no_disponible`, sin abrir ni cerrar nada que dependa del destino. Los
-cierres observados viven en `app.meli_ads.campanas_cierre`, tambien puros.
+`mapa_no_disponible`, sin abrir ni cerrar nada que dependa del destino.
 
 Reglas (diseno, secciones 6 y 7): histeresis 40/36; una publicacion que no
 corre se mueve en cuanto es elegible y una que corre como maximo cada 30 dias.
 La prueba de publicaciones sin ventas (260 clics, 10 dias de maduracion, `$0`
 confirmado contra el agregado 30d del API, una sola prueba por publicacion) vive
-en `app.meli_ads.pruebas`; aqui solo se elige a quien aplica.
+en `app.meli_ads.pruebas`.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.config_rastro import antes
@@ -37,25 +36,14 @@ from app.meli_ads.tipos import (
     Anuncio,
     Destino,
     Entrada,
-    EvaluacionTerminar,
     Grupo,
     Mapa,
-    PropuestaNueva,
     PruebaHistorial,
     Requisitos,
 )
 
-__all__ = [
-    "MOTIVOS_INDETERMINADOS",
-    "TIPOS_CAMPANA",
-    "TOPE_ANUNCIOS_CAMPANA",
-    "Destino",
-    "EvaluacionTerminar",
-    "Mapa",
-    "PropuestaNueva",
-    "PruebaHistorial",
-    "Requisitos",
-]
+# `PruebaHistorial` se reexporta para quien arma la entrada con el mapa.
+__all__ = ["Mapa", "PruebaHistorial"]
 
 CLAVE_MAPA = "meli_campanas"
 GRUPOS = ("alto", "medio")
@@ -75,8 +63,8 @@ DIAS_COOLDOWN_APLICADA = 14
 TIPOS_CAMPANA = ("mover_campana", "iniciar_prueba", "terminar_prueba")
 
 # Motivos de abstencion que significan "no se pudo reevaluar" (dato faltante o
-# desfase con el API). UNICO dueno (detalle 9 de MELI CAMPANAS 02): `politica`
-# y `campanas_cierre` lo importan de aqui. Una propuesta abierta NO caduca por
+# desfase con el API). UNICO dueno (detalle 9 de MELI CAMPANAS 02): las reglas
+# lo importan de aqui. Una propuesta abierta NO caduca por
 # estos motivos (regla 3).
 MOTIVOS_INDETERMINADOS = frozenset(
     {
@@ -102,10 +90,6 @@ MOTIVOS_INDETERMINADOS = frozenset(
 
 def _texto(valor: Decimal) -> str:
     return format(valor, "f")
-
-
-def _q(valor: Decimal) -> Decimal:
-    return valor.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
 def _decimal(valor: Any, campo: str) -> Decimal:
@@ -349,32 +333,6 @@ def destino_de(entrada: Entrada, mapa: Mapa, anuncio: Anuncio) -> Destino:
 def asignar(entrada: Entrada, mapa: Mapa) -> tuple[Destino, ...]:
     """Clasificacion pura de TODA la foto (seccion 7 del diseno)."""
     return tuple(destino_de(entrada, mapa, anuncio) for anuncio in entrada.anuncios)
-
-
-def _propuesta(
-    tipo: str,
-    anuncio: Anuncio,
-    *,
-    titulo: str,
-    accion_humana: str,
-    resumen: str,
-    dinero: Decimal | None,
-    snapshot: Mapping[str, Any],
-    valores: Mapping[str, Any],
-    contexto: Mapping[str, Any],
-) -> PropuestaNueva:
-    return PropuestaNueva(
-        tipo=tipo,
-        nivel="item",
-        entidad_id=anuncio.item_id,
-        titulo=titulo,
-        accion_humana=accion_humana,
-        resumen=resumen,
-        dinero_en_juego=dinero,
-        snapshot_antes=snapshot,
-        valores_sugeridos=valores,
-        contexto=contexto,
-    )
 
 
 def activos_en_campana(entrada: Entrada, campaign_id: str) -> int:

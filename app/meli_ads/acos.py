@@ -1,8 +1,8 @@
 """Accion y ACoS objetivo de una campana de MeLi Ads (100 % puro).
 
-MELI FIXES 02, fallas 1.2 y 1.3. Es el UNICO calculo: lo usan la apertura
-(`politica`) y el refresco (`refresco`), y lo que la tarjeta mostro lo leen de
-aqui el cierre (`campanas_cierre`) y la pantalla (`lectura`). Nunca sale un
+MELI FIXES 02, fallas 1.2 y 1.3. Es el UNICO calculo: lo usan la apertura y
+el refresco de la regla (`reglas.acos_campana`), y lo que la tarjeta mostro lo
+leen de aqui su cierre y la pantalla (`lectura`). Nunca sale un
 objetivo igual o mayor al configurado ni menor o igual a cero.
 """
 
