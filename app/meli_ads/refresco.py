@@ -94,36 +94,6 @@ def _va_a(campana: str | None, campaign_id: str | None) -> str:
     return f" Va a la campaña {campana or SIN_DATO}."
 
 
-def _mover(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    item_id = propuesta.entidad_id
-    anuncio = anuncio_de(entrada, item_id)
-    campaign_id = propuesta.valores_sugeridos.get("campaign_id")
-    destino = nombre_campana(entrada, campaign_id)
-    actual = None if anuncio is None else nombre_campana(entrada, anuncio.campaign_id)
-    margen = _margen(entrada, item_id)
-    accion = "Mueve esta publicación a la campaña que le toca por su margen"
-    if destino is not None:
-        accion = f"Mueve esta publicación a la campaña {destino} en Mercado Libre Ads"
-    return _arma(
-        propuesta,
-        titulo=f"Cambiar de campaña: {_titulo_anuncio(anuncio, item_id)}",
-        accion=accion,
-        resumen=(
-            f"Campaña actual: {actual or SIN_DATO}. Margen: {_pct(margen)}."
-            f" Campaña destino: {destino or SIN_DATO}."
-        ),
-        dinero=None,
-        contexto={
-            "campana_actual": actual,
-            "campana_destino": destino,
-            "campana_id": campaign_id,
-            "grupo": propuesta.valores_sugeridos.get("grupo"),
-            "margen_pct": _str(margen),
-            "permalink": None if anuncio is None else anuncio.permalink,
-        },
-    )
-
-
 def _iniciar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     item_id = propuesta.entidad_id
     anuncio = anuncio_de(entrada, item_id)
@@ -195,7 +165,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "mover_campana": _mover,
     "iniciar_prueba": _iniciar_prueba,
     "terminar_prueba": _terminar_prueba,
 }

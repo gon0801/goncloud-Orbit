@@ -137,10 +137,14 @@ def _reglas_anuncio(
         motivos[f"mover_campana:{item_id}"] = "movido_recientemente"
     elif campanas.en_cooldown(entrada, *clave_mover):
         motivos[f"mover_campana:{item_id}"] = "cooldown"
-    elif margen is None:
-        motivos[f"mover_campana:{item_id}"] = "margen_no_disponible"
     else:
-        propuestas.append(campanas.propuesta_mover(entrada, anuncio, destino, margen))
+        pedido = Pedido(destino.campaign_id, destino.grupo)
+        regla_mover = REGLAS[("mover_campana", "item")]
+        propuesta, motivo = intenta(regla_mover, entrada, item_id, pedido, previo)
+        if propuesta is not None:
+            propuestas.append(propuesta)
+        else:
+            motivos[f"mover_campana:{item_id}"] = motivo or "sin_propuesta"
     clave_prueba = ("iniciar_prueba", "item", item_id)
     if not entrada.historial_disponible:
         # Detalle 7: sin historial legible la regla se abstiene y ninguna

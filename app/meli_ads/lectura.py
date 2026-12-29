@@ -89,7 +89,6 @@ SELECT campaign_id, nombre, status
 
 # Texto llano por tipo (bloque C): nombra la campana real del contexto. Sin el
 # dato degrada a una frase que no inventa nombres ni conteos (regla 3).
-_MOVER_SIN_DESTINO = "Mueve esta publicación a la campaña que le toca por su margen"
 _PRUEBA_SIN_CAMPANA = "Pruébala: no ha vendido y hay presupuesto sin usar"
 _TERMINAR_SIN_CLICS = "Pausa este anuncio: no vendió durante la prueba"
 
@@ -182,14 +181,6 @@ def _texto_propuesta(fila: dict) -> str:
     """Frase que ve el dueno: dice la campana y el motivo en lenguaje llano."""
     contexto = _contexto(fila)
     tipo = fila["tipo"]
-    if tipo == "mover_campana":
-        actual = _nombre(contexto.get("campana_actual"))
-        destino = _nombre(contexto.get("campana_destino")) or _nombre(contexto.get("campana"))
-        if actual is not None and destino is not None:
-            return f"Pásala de {actual} a {destino}"
-        if destino is not None:
-            return f"Mueve esta publicación a la campaña {destino}"
-        return _MOVER_SIN_DESTINO
     if tipo == "iniciar_prueba":
         campana = _nombre(contexto.get("campana"))
         if campana is None:

@@ -27,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from app.config_rastro import antes
-from app.meli_ads.metricas import campana_activa, campana_de, etiqueta_campana
+from app.meli_ads.metricas import campana_activa, campana_de
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
     CIERRE_DESCARTE,
@@ -374,34 +374,6 @@ def _propuesta(
         snapshot_antes=snapshot,
         valores_sugeridos=valores,
         contexto=contexto,
-    )
-
-
-def propuesta_mover(
-    entrada: Entrada, anuncio: Anuncio, destino: Destino, margen: Decimal
-) -> PropuestaNueva:
-    campana = etiqueta_campana(entrada, destino.campaign_id)
-    actual = etiqueta_campana(entrada, anuncio.campaign_id)
-    return _propuesta(
-        "mover_campana",
-        anuncio,
-        titulo=f"Cambiar de campaña: {anuncio.titulo or anuncio.item_id}",
-        accion_humana=f"Mueve esta publicación a la campaña {campana} en Mercado Libre Ads",
-        resumen=f"Corre en {actual} y su margen de {margen} % la pone en {campana}.",
-        dinero=None,
-        snapshot={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "margen_pct": str(margen),
-        },
-        valores={"campaign_id": destino.campaign_id, "grupo": destino.grupo},
-        contexto={
-            "campana_actual": actual,
-            "campana_destino": campana,
-            "campana_id": destino.campaign_id,
-            "grupo": destino.grupo,
-            "margen_pct": str(margen),
-        },
     )
 
 

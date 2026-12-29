@@ -80,18 +80,6 @@ def _cierre_destino(
     return None
 
 
-def _cierre_mover(
-    entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
-) -> Observacion | None:
-    pedida = _campana_pedida(propuesta)
-    if anuncio.ad_status == "active" and pedida is not None and anuncio.campaign_id == pedida:
-        detalle = {"campaign_id": anuncio.campaign_id}
-        return Observacion(CIERRE_APLICADA, "anuncio_en_campana", detalle)
-    if _destino_cambio(propuesta, mapa):
-        return Observacion(OBSOLETA, "destino_cambio")
-    return _cierre_destino(entrada, propuesta, anuncio, mapa, ("mover",))
-
-
 def _cierre_iniciar(
     entrada: Entrada, propuesta: PropuestaAbierta, anuncio, mapa: campanas.Mapa
 ) -> Observacion | None:
@@ -136,8 +124,6 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
         return None
     if mapa is None:
         return None
-    if propuesta.tipo == "mover_campana":
-        return _cierre_mover(entrada, propuesta, anuncio, mapa)
     if propuesta.tipo == "iniciar_prueba":
         return _cierre_iniciar(entrada, propuesta, anuncio, mapa)
     if propuesta.tipo == "terminar_prueba":
