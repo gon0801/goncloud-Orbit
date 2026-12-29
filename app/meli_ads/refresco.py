@@ -13,7 +13,7 @@ el numero de la apertura.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
@@ -28,6 +28,8 @@ from app.meli_ads.metricas import (
     observados,
     suma,
 )
+from app.meli_ads.reglas import REGLAS
+from app.meli_ads.reglas.base import previo_de, refresco_de
 from app.meli_ads.tipos import Anuncio, Entrada, PropuestaAbierta, RefrescoAbierta
 
 SIN_DATO = "sin dato actual"
@@ -101,52 +103,6 @@ def _arma(
         contexto=contexto,
         acos_objetivo_pct=None if pedido is None else pedido.objetivo,
         accion=None if pedido is None else pedido.accion,
-    )
-
-
-def _subir_presupuesto(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    campana = campana_de(entrada, propuesta.entidad_id)
-    vistos = [] if campana is None else observados(campana.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    acos = acos_pct(cost, ventas)
-    margen, cobertura = _margen_campana(entrada, propuesta.entidad_id, ventas)
-    budget = None if campana is None else campana.budget
-    topados = None
-    if budget is not None and vistos:
-        topados = sum(
-            1
-            for dia in vistos
-            if (tope := budget if dia.budget_dia is None else dia.budget_dia) > 0
-            and dia.cost >= politica.TOPADO_PCT * tope
-        )
-    nuevo = None
-    if budget is not None:
-        nuevo = (budget * (Decimal(1) + politica.PASO_PRESUPUESTO)).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
-    acos_texto = "sin ventas" if ventas == 0 else _pct(acos)
-    nombre = nombre_campana(entrada, propuesta.entidad_id) or propuesta.entidad_id
-    return _arma(
-        propuesta,
-        titulo=f"Subir presupuesto de {nombre}",
-        accion="Sube el presupuesto diario en Mercado Libre Ads",
-        resumen=(
-            f"Gasto en 30 días: {_pesos(cost)}. Ventas: {_pesos(ventas)}. ACoS: {acos_texto}."
-            f" Margen ponderado: {_pct(margen)}. Presupuesto actual: {_pesos(budget)};"
-            f" días topados: {_num(topados)} de {len(vistos)}."
-        ),
-        dinero=nuevo,
-        contexto={
-            "acos_30d": _str(acos),
-            "margen_ponderado": _str(margen),
-            "cobertura_ventas": _str(cobertura),
-            "dias_observados": len(vistos),
-            "dias_topados": topados,
-            "cost_30d": _str(cost),
-            "ventas_30d": _str(ventas),
-            "budget": _str(budget),
-        },
     )
 
 
@@ -409,7 +365,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "subir_presupuesto": _subir_presupuesto,
     "pausar_fuga_30d": _pausar_fuga,
     "ajustar_acos_margen": _ajustar_acos,
     "incluir_publicacion": _incluir,
@@ -423,4 +378,10 @@ def refrescar_abiertas(
     entrada: Entrada, vigentes: Sequence[PropuestaAbierta]
 ) -> tuple[RefrescoAbierta, ...]:
     """Un refresco por cada abierta que sigue abierta al terminar el ciclo."""
-    return tuple(_REFRESCOS[propuesta.tipo](entrada, propuesta) for propuesta in vigentes)
+    previo = previo_de(entrada)
+    return tuple(
+        refresco_de(regla, entrada, propuesta, previo)
+        if (regla := REGLAS.get((propuesta.tipo, propuesta.nivel))) is not None
+        else _REFRESCOS[propuesta.tipo](entrada, propuesta)
+        for propuesta in vigentes
+    )

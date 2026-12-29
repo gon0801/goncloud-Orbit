@@ -38,6 +38,7 @@ from app.etiquetas import etiqueta
 from app.meli_ads import acos
 from app.meli_ads import campanas as campanas_meli
 from app.meli_ads.modo import modo_vigente
+from app.meli_ads.reglas import REGLAS
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,13 @@ def _texto_propuesta(fila: dict) -> str:
     return fila["accion_humana"]
 
 
+def _frase(fila: dict) -> str:
+    regla = REGLAS.get((fila["tipo"], fila["nivel"]))
+    if regla is None:
+        return _texto_propuesta(fila)
+    return regla.frase(_contexto(fila), fila["accion_humana"])
+
+
 def _roas_texto(valor: Decimal) -> str:
     """ROAS sin ceros de sobra: 6.0 -> «6», 4.5 -> «4.5»."""
     return format(valor.normalize(), "f") or "0"
@@ -288,7 +296,7 @@ def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
         "entidad_id": fila["entidad_id"],
         "titulo": fila["titulo"],
         "accion_humana": fila["accion_humana"],
-        "texto": _texto_propuesta(fila),
+        "texto": _frase(fila),
         "resumen": fila["resumen"],
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",

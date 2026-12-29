@@ -23,7 +23,6 @@ el efecto.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import acos, campanas, pruebas
@@ -195,14 +194,6 @@ def _aplicada_ajuste_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> t
 
 def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, dict]:
     """Observa el EFECTO en la foto vigente de los tipos sin destino de campana."""
-    if propuesta.tipo == "subir_presupuesto":
-        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-        antes = propuesta.snapshot_antes.get("budget")
-        if campana is None or campana.budget is None or antes is None:
-            return _SIN_EFECTO
-        if campana.budget >= Decimal(str(antes)) * Decimal("1.10"):
-            return True, "presupuesto_subido", {"budget": str(campana.budget), "antes": str(antes)}
-        return _SIN_EFECTO
     if propuesta.tipo == "ajustar_acos_margen" and propuesta.nivel == "campaign":
         return _aplicada_ajuste_campana(entrada, propuesta)
     anuncio = anuncio_de(entrada, propuesta.entidad_id)

@@ -38,7 +38,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
@@ -53,6 +53,8 @@ from app.meli_ads.metricas import (
     suma,
     ventas_30d,
 )
+from app.meli_ads.reglas import REGLAS
+from app.meli_ads.reglas.base import COBERTURA_MARGEN_MIN, intenta, previo_de
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
     CIERRE_OBSOLETA,
@@ -65,6 +67,7 @@ from app.meli_ads.tipos import (
     Entrada,
     Evaluacion,
     MetricaDia,
+    Observacion,
     PropuestaAbierta,
     PropuestaNueva,
     RefrescoAbierta,
@@ -94,13 +97,7 @@ __all__ = [
 ]
 
 # Pasos y umbrales (una sola fuente por numero).
-PASO_PRESUPUESTO = Decimal("0.20")
-TOPADO_PCT = Decimal("0.90")
-TOPADO_DIAS_RATIO = Decimal("0.70")
-TOPADO_DIAS_ULTIMA_SEMANA = 5
-DIAS_OBSERVADOS_PRESUPUESTO = 25
 DIAS_OBSERVADOS_FUGA = 25
-COBERTURA_MARGEN_MIN = Decimal("0.80")
 CLICS_MIN_FUGA = 150
 GASTO_MIN_FUGA = Decimal("300")
 GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
@@ -121,110 +118,6 @@ MODOS = ("shadow", "live")
 # ---------------------------------------------------------------------------
 # Reglas
 # ---------------------------------------------------------------------------
-
-
-def _subir_presupuesto(
-    entrada: Entrada, campana: Campana
-) -> tuple[PropuestaNueva | None, str | None]:
-    # Igual que en la inclusion: un rechazo COMPROBADO (ACoS sobre el objetivo
-    # o sobre el margen) gana sobre un motivo indeterminado (semana incompleta,
-    # margen no disponible). El indeterminado se guarda y solo se devuelve si
-    # no hay nada definitivo.
-    indeterminado: str | None = None
-    if not entrada.margen_disponible:
-        indeterminado = "margen_no_disponible"
-    if campana.status != "active":
-        return None, "campana_no_activa"
-    if campana.budget is None or campana.budget <= 0:
-        return None, "sin_presupuesto"
-    vistos = observados(campana.dias)
-    if len(vistos) < DIAS_OBSERVADOS_PRESUPUESTO:
-        return None, "cobertura_insuficiente"
-    cost_sum = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    if cost_sum is None or ventas is None:
-        return None, "dato_faltante"
-    topados = 0
-    for dia in vistos:
-        presupuesto_dia = dia.budget_dia if dia.budget_dia is not None else campana.budget
-        if presupuesto_dia <= 0:
-            continue
-        if dia.cost >= TOPADO_PCT * presupuesto_dia:
-            topados += 1
-    if Decimal(topados) / Decimal(len(vistos)) < TOPADO_DIAS_RATIO:
-        return None, "no_topa_presupuesto"
-    # ACoS y margen primero: son rechazos definitivos cuando se pueden medir.
-    acos = acos_pct(cost_sum, ventas)
-    if acos is None:
-        return None, "sin_ventas"
-    if campana.acos_target is not None and acos > campana.acos_target:
-        return None, "acos_sobre_target"
-    if entrada.margen_disponible:
-        margen, cobertura = margen_ponderado_ventas(
-            campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
-        )
-        if margen is None:
-            indeterminado = indeterminado or "margen_campana_no_disponible"
-        elif cobertura < COBERTURA_MARGEN_MIN:
-            indeterminado = indeterminado or "cobertura_margen_baja"
-        elif acos >= margen:
-            return None, "acos_sobre_margen"
-    else:
-        margen = None
-    # Los cinco de siete son DIAS CALENDARIO: un hueco reciente no deja que un
-    # tope viejo justifique el aumento.
-    inicio_semana = entrada.fecha_corte - dt.timedelta(days=6)
-    ultimos_7 = [dia for dia in vistos if inicio_semana <= dia.fecha <= entrada.fecha_corte]
-    topados_semana = 0
-    for dia in ultimos_7:
-        presupuesto_dia = dia.budget_dia if dia.budget_dia is not None else campana.budget
-        if presupuesto_dia <= 0:
-            continue
-        if dia.cost >= TOPADO_PCT * presupuesto_dia:
-            topados_semana += 1
-    if topados_semana < TOPADO_DIAS_ULTIMA_SEMANA:
-        # Un dia sin observacion no prueba un tope, pero tampoco lo descarta:
-        # si el maximo posible aun alcanza el umbral, la semana esta
-        # INCOMPLETA (no se abre nada, pero tampoco se caduca).
-        sin_observar = max(0, 7 - len(ultimos_7))
-        if topados_semana + sin_observar >= TOPADO_DIAS_ULTIMA_SEMANA:
-            return None, indeterminado or "semana_incompleta"
-        return None, "no_topa_ultima_semana"
-    if indeterminado is not None or margen is None:
-        return None, indeterminado or "margen_campana_no_disponible"
-    nuevo = (campana.budget * (Decimal(1) + PASO_PRESUPUESTO)).quantize(
-        Decimal("1"), rounding=ROUND_HALF_UP
-    )
-    return (
-        PropuestaNueva(
-            tipo="subir_presupuesto",
-            nivel="campaign",
-            entidad_id=campana.campaign_id,
-            titulo=f"Subir presupuesto de {campana.nombre or campana.campaign_id}",
-            accion_humana="Sube el presupuesto diario en Mercado Libre Ads",
-            resumen=(
-                f"La campaña topa su presupuesto y su ACoS ({acos} %) queda bajo el"
-                f" margen ponderado por ventas ({margen} %)."
-            ),
-            dinero_en_juego=nuevo,
-            snapshot_antes={
-                "budget": str(campana.budget),
-                "acos_target": None if campana.acos_target is None else str(campana.acos_target),
-                "status": campana.status,
-            },
-            valores_sugeridos={"budget": str(nuevo), "paso_pct": str(PASO_PRESUPUESTO * 100)},
-            contexto={
-                "acos_30d": str(acos),
-                "margen_ponderado": str(margen),
-                "cobertura_ventas": str(cobertura),
-                "dias_observados": len(vistos),
-                "dias_topados": topados,
-                "cost_30d": str(cost_sum),
-                "ventas_30d": str(ventas),
-            },
-        ),
-        None,
-    )
 
 
 def _pausar_fuga(
@@ -512,13 +405,6 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     Un dato faltante NUNCA es una condicion incumplida: la propuesta se queda
     abierta hasta que la fuente vuelva a permitir reevaluarla.
     """
-    if propuesta.tipo == "subir_presupuesto":
-        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-        if campana is None:
-            return False
-        if campana.status is None:
-            return None
-        return _resultado_condicion(*_subir_presupuesto(entrada, campana))
     if propuesta.tipo == "pausar_fuga_30d":
         anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
         if anuncio is None:
@@ -556,58 +442,45 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     return None
 
 
+def _observa_sin_regla(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion | None:
+    # MELI CAMPANAS 01: inclusion (con mapa), movimiento y pruebas tienen sus
+    # propias observaciones de cierre; sin mapa legible no se tocan.
+    if propuesta.tipo in campanas.TIPOS_CAMPANA or (
+        propuesta.tipo == "incluir_publicacion"
+        and (entrada.mapa is not None or not entrada.mapa_disponible)
+    ):
+        return campanas_cierre.observa_cierre(entrada, propuesta)
+    aplicada, motivo_aplicada, detalle = campanas_cierre.aplicada(entrada, propuesta)
+    if aplicada:
+        return Observacion(CIERRE_APLICADA, motivo_aplicada, detalle)
+    if _condicion_sigue(entrada, propuesta) is False:
+        return Observacion(CIERRE_OBSOLETA, "condicion_ya_no_se_cumple")
+    return None
+
+
 def detectar_cierres(entrada: Entrada) -> tuple[Cierre, ...]:
     """Cierra lo aplicado y lo que dejo de cumplirse; jamas por dato ausente."""
+    previo = previo_de(entrada)
     cierres: list[Cierre] = []
     for propuesta in entrada.abiertas:
-        # MELI CAMPANAS 01: inclusion (con mapa), movimiento y pruebas tienen
-        # sus propias observaciones de cierre; sin mapa legible no se tocan.
-        es_campana = propuesta.tipo in campanas.TIPOS_CAMPANA
-        if es_campana or (
-            propuesta.tipo == "incluir_publicacion"
-            and (entrada.mapa is not None or not entrada.mapa_disponible)
-        ):
-            observacion = campanas_cierre.observa_cierre(entrada, propuesta)
-            if observacion is not None:
-                cierres.append(
-                    Cierre(
-                        propuesta_id=propuesta.id,
-                        estado=observacion.estado,
-                        cierre_motivo=observacion.motivo,
-                        detalle=observacion.detalle,
-                        tipo=propuesta.tipo,
-                        nivel=propuesta.nivel,
-                        entidad_id=propuesta.entidad_id,
-                    )
-                )
+        regla = REGLAS.get((propuesta.tipo, propuesta.nivel))
+        if regla is not None:
+            observacion = regla.cierra(entrada, propuesta, previo)
+        else:
+            observacion = _observa_sin_regla(entrada, propuesta)
+        if observacion is None:
             continue
-        aplicada, motivo_aplicada, detalle = campanas_cierre.aplicada(entrada, propuesta)
-        if aplicada:
-            cierres.append(
-                Cierre(
-                    propuesta_id=propuesta.id,
-                    estado=CIERRE_APLICADA,
-                    cierre_motivo=motivo_aplicada,
-                    detalle=detalle,
-                    tipo=propuesta.tipo,
-                    nivel=propuesta.nivel,
-                    entidad_id=propuesta.entidad_id,
-                )
+        cierres.append(
+            Cierre(
+                propuesta_id=propuesta.id,
+                estado=observacion.estado,
+                cierre_motivo=observacion.motivo,
+                detalle=observacion.detalle,
+                tipo=propuesta.tipo,
+                nivel=propuesta.nivel,
+                entidad_id=propuesta.entidad_id,
             )
-            continue
-        sigue = _condicion_sigue(entrada, propuesta)
-        if sigue is False:
-            cierres.append(
-                Cierre(
-                    propuesta_id=propuesta.id,
-                    estado=CIERRE_OBSOLETA,
-                    cierre_motivo="condicion_ya_no_se_cumple",
-                    detalle={},
-                    tipo=propuesta.tipo,
-                    nivel=propuesta.nivel,
-                    entidad_id=propuesta.entidad_id,
-                )
-            )
+        )
     return tuple(cierres)
 
 
@@ -692,12 +565,14 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in vigentes}
     incluir_abiertas = sum(1 for p in vigentes if p.tipo == "incluir_publicacion")
     pruebas_abiertas = sum(1 for p in vigentes if p.tipo == "iniciar_prueba")
-    en_prueba = pruebas.protegidas_por_prueba(efectiva)
+    previo = previo_de(efectiva)
+    en_prueba = previo.en_prueba
+    presupuesto = REGLAS[("subir_presupuesto", "campaign")]
     for campana in efectiva.campanas:
         clave = ("subir_presupuesto", "campaign", campana.campaign_id)
         if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
             continue
-        propuesta, motivo = _subir_presupuesto(efectiva, campana)
+        propuesta, motivo = intenta(presupuesto, efectiva, campana.campaign_id, None, previo)
         if propuesta is not None:
             propuestas.append(propuesta)
         else:

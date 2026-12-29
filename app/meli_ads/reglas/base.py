@@ -1,0 +1,148 @@
+"""Forma comun de una regla de oportunidad y lo que varias comparten (puro).
+
+Una `Regla` separa cuatro pasos sobre UNA medida del tipo: `mide` (el unico
+lugar donde se suma), `evalua` (el motivo por el que no se cumple), `abre` y
+`refresca` (como se presenta) y `cierra` (aplicada, obsoleta o se conserva).
+Las guardas del ciclo (abierta, cooldown, cupos) no viven aqui.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from app.meli_ads import acos, pruebas
+from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
+from app.meli_ads.metricas import cuantiza
+from app.meli_ads.tipos import (
+    CIERRE_OBSOLETA,
+    Entrada,
+    Observacion,
+    PropuestaAbierta,
+    PropuestaNueva,
+    RefrescoAbierta,
+)
+
+SIN_DATO = "sin dato actual"
+COBERTURA_MARGEN_MIN = Decimal("0.80")
+
+
+@dataclass(frozen=True)
+class Previo:
+    """Lo que se calcula una vez por `Entrada` recibida."""
+
+    en_prueba: frozenset[str] | None
+    gasto_referencia: Decimal | None
+
+
+@dataclass(frozen=True)
+class Pedido:
+    """La campana pedida: del `Destino` de hoy al abrir, de
+    `valores_sugeridos` al refrescar."""
+
+    campaign_id: str | None
+    grupo: str | None
+
+
+@dataclass(frozen=True)
+class Tarjeta:
+    titulo: str
+    accion_humana: str
+    resumen: str
+    dinero: Decimal | None
+    contexto: Mapping[str, Any]
+    pedido: acos.AccionAcos | None = None
+
+
+def frase_por_omision(contexto: Mapping[str, Any], accion_humana: str) -> str:
+    return accion_humana
+
+
+@dataclass(frozen=True)
+class Regla[M]:
+    mide: Callable[[Entrada, str, Pedido | None, Previo], M]
+    evalua: Callable[[Entrada, M], str | None]
+    abre: Callable[[Entrada, M], PropuestaNueva]
+    refresca: Callable[[Entrada, M], Tarjeta]
+    cierra: Callable[[Entrada, PropuestaAbierta, Previo], Observacion | None]
+    frase: Callable[[Mapping[str, Any], str], str] = frase_por_omision
+
+
+def previo_de(entrada: Entrada) -> Previo:
+    return Previo(pruebas.protegidas_por_prueba(entrada), pruebas.gasto_referencia(entrada))
+
+
+def intenta[M](
+    regla: Regla[M], entrada: Entrada, entidad_id: str, pedido: Pedido | None, previo: Previo
+) -> tuple[PropuestaNueva | None, str | None]:
+    """La propuesta, o el motivo por el que la regla se abstiene."""
+    medida = regla.mide(entrada, entidad_id, pedido, previo)
+    motivo = regla.evalua(entrada, medida)
+    if motivo is not None:
+        return None, motivo
+    return regla.abre(entrada, medida), None
+
+
+def refresco_de(
+    regla: Regla, entrada: Entrada, propuesta: PropuestaAbierta, previo: Previo
+) -> RefrescoAbierta:
+    """Los datos de HOY de una abierta; `snapshot_antes` y `valores_sugeridos`
+    solo se leen."""
+    pedido = Pedido(
+        propuesta.valores_sugeridos.get("campaign_id"), propuesta.valores_sugeridos.get("grupo")
+    )
+    tarjeta = regla.refresca(entrada, regla.mide(entrada, propuesta.entidad_id, pedido, previo))
+    return RefrescoAbierta(
+        propuesta_id=propuesta.id,
+        titulo=tarjeta.titulo,
+        accion_humana=tarjeta.accion_humana,
+        resumen=tarjeta.resumen,
+        dinero_en_juego=None if tarjeta.dinero is None else cuantiza(tarjeta.dinero),
+        contexto=tarjeta.contexto,
+        acos_objetivo_pct=None if tarjeta.pedido is None else tarjeta.pedido.objetivo,
+        accion=None if tarjeta.pedido is None else tarjeta.pedido.accion,
+    )
+
+
+def obsoleta_por_condicion() -> Observacion:
+    return Observacion(CIERRE_OBSOLETA, "condicion_ya_no_se_cumple")
+
+
+def cierra_si_no_se_cumple[M](
+    entrada: Entrada, medida: M, evalua: Callable[[Entrada, M], str | None]
+) -> Observacion | None:
+    """Obsoleta solo con la condicion COMPROBADA como incumplida: un dato
+    faltante conserva la abierta (regla 3)."""
+    motivo = evalua(entrada, medida)
+    if motivo is None or motivo in MOTIVOS_INDETERMINADOS:
+        return None
+    return obsoleta_por_condicion()
+
+
+def margen_de_tarjeta(
+    entrada: Entrada, margen: Decimal | None, cobertura: Decimal | None
+) -> tuple[Decimal | None, Decimal | None]:
+    """Margen ponderado que muestra la tarjeta: sin cobertura suficiente no hay."""
+    if not entrada.margen_disponible:
+        return None, None
+    if margen is None or cobertura is None or cobertura < COBERTURA_MARGEN_MIN:
+        return None, cobertura
+    return margen, cobertura
+
+
+def pesos(valor: Decimal | None) -> str:
+    return SIN_DATO if valor is None else f"${cuantiza(valor, '0.01')} MXN"
+
+
+def pct(valor: Decimal | None) -> str:
+    return SIN_DATO if valor is None else f"{cuantiza(valor, '0.01')} %"
+
+
+def num(valor: int | None) -> str:
+    return SIN_DATO if valor is None else str(valor)
+
+
+def texto(valor: Decimal | None) -> str | None:
+    return None if valor is None else str(valor)
