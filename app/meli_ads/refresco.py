@@ -106,36 +106,6 @@ def _arma(
     )
 
 
-def _pausar_fuga(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    anuncio = anuncio_de(entrada, propuesta.entidad_id)
-    vistos = [] if anuncio is None else observados(anuncio.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    clics = suma(vistos, "clicks")
-    clics_entero = None if clics is None else int(clics)
-    dias_60 = () if anuncio is None else anuncio.dias_60
-    api = None if anuncio is None else anuncio.total_amount_30d_api
-    api_texto = "sin ventas" if api == 0 else _pesos(api)
-    return _arma(
-        propuesta,
-        titulo=f"Pausar anuncio sin ventas: {_titulo_anuncio(anuncio, propuesta.entidad_id)}",
-        accion="Pausa este anuncio en Mercado Libre Ads",
-        resumen=(
-            f"Gasto en 30 días: {_pesos(cost)}. Clics: {_num(clics_entero)}."
-            f" Ventas: {_pesos(ventas)}. Confirmación de Mercado Libre: {api_texto}."
-        ),
-        dinero=cost,
-        contexto={
-            "cost_30d": _str(cost),
-            "ventas_30d": _str(ventas),
-            "clics_30d": clics_entero,
-            "cost_60d": _str(suma(dias_60, "cost")),
-            "ventas_60d": _str(suma(dias_60, "total_amount")),
-            "dias_observados": len(vistos),
-        },
-    )
-
-
 def _ajustar_acos_anuncio(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
     anuncio = anuncio_de(entrada, propuesta.entidad_id)
     vistos = [] if anuncio is None else observados(anuncio.dias)
@@ -365,7 +335,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "pausar_fuga_30d": _pausar_fuga,
     "ajustar_acos_margen": _ajustar_acos,
     "incluir_publicacion": _incluir,
     "mover_campana": _mover,

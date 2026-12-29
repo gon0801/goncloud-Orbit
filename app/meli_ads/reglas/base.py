@@ -17,7 +17,10 @@ from app.meli_ads import acos, pruebas
 from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
 from app.meli_ads.metricas import cuantiza
 from app.meli_ads.tipos import (
+    CIERRE_APLICADA,
     CIERRE_OBSOLETA,
+    ESTADOS_RETIRADOS,
+    Anuncio,
     Entrada,
     Observacion,
     PropuestaAbierta,
@@ -108,6 +111,15 @@ def refresco_de(
 
 def obsoleta_por_condicion() -> Observacion:
     return Observacion(CIERRE_OBSOLETA, "condicion_ya_no_se_cumple")
+
+
+def retirado(anuncio: Anuncio | None) -> Observacion | None:
+    """El efecto de pausar: el anuncio ya no corre o ya no esta en la foto."""
+    if anuncio is None:
+        return Observacion(CIERRE_APLICADA, "anuncio_ausente")
+    if anuncio.ad_status in ESTADOS_RETIRADOS or anuncio.ad_status is None:
+        return Observacion(CIERRE_APLICADA, "anuncio_retirado", {"ad_status": anuncio.ad_status})
+    return None
 
 
 def cierra_si_no_se_cumple[M](

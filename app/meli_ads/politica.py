@@ -42,11 +42,10 @@ from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
-from app.meli_ads import aperturas, campanas, campanas_cierre, pruebas
+from app.meli_ads import aperturas, campanas, campanas_cierre
 from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
 from app.meli_ads.metricas import (
     acos_pct,
-    campana_activa,
     cuantiza,
     margen_ponderado_ventas,
     observados,
@@ -97,9 +96,6 @@ __all__ = [
 ]
 
 # Pasos y umbrales (una sola fuente por numero).
-DIAS_OBSERVADOS_FUGA = 25
-CLICS_MIN_FUGA = 150
-GASTO_MIN_FUGA = Decimal("300")
 GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
 EXCESO_MIN_ACOS = Decimal("300")
 GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
@@ -118,74 +114,6 @@ MODOS = ("shadow", "live")
 # ---------------------------------------------------------------------------
 # Reglas
 # ---------------------------------------------------------------------------
-
-
-def _pausar_fuga(
-    entrada: Entrada, anuncio: Anuncio, en_prueba: frozenset[str] | None = frozenset()
-) -> tuple[PropuestaNueva | None, str | None]:
-    if en_prueba is None:
-        # Detalle 7: sin historial legible la fuga se abstiene y sus abiertas
-        # no se cierran.
-        return None, "historial_no_disponible"
-    if anuncio.item_id in en_prueba:
-        # La fuga no aplica a una publicacion en prueba: su salida es
-        # `terminar_prueba` (seccion 6 del diseno).
-        return None, "en_prueba"
-    if anuncio.ad_status != "active":
-        return None, "anuncio_no_activo"
-    if not campana_activa(entrada, anuncio.campaign_id):
-        return None, "campana_no_activa"
-    vistos = observados(anuncio.dias)
-    if len(vistos) < DIAS_OBSERVADOS_FUGA:
-        return None, "cobertura_insuficiente"
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    clics = suma(vistos, "clicks")
-    if cost is None or ventas is None or clics is None:
-        return None, "dato_faltante"
-    if clics < CLICS_MIN_FUGA:
-        return None, "pocos_clics"
-    if cost < GASTO_MIN_FUGA:
-        return None, "gasto_bajo"
-    if ventas > 0:
-        return None, "vendio"
-    # Confirmacion contra la fuente externa: el $0 local puede ser atribucion
-    # tardia (> 7 dias). Sin el agregado del API, no se propone.
-    if anuncio.total_amount_30d_api is None:
-        return None, "sin_confirmacion_api"
-    if anuncio.total_amount_30d_api > 0:
-        return None, "venta_api"
-    cost_60 = suma(anuncio.dias_60, "cost")
-    ventas_60 = suma(anuncio.dias_60, "total_amount")
-    return (
-        PropuestaNueva(
-            tipo="pausar_fuga_30d",
-            nivel="item",
-            entidad_id=anuncio.item_id,
-            titulo=f"Pausar anuncio sin ventas: {anuncio.titulo or anuncio.item_id}",
-            accion_humana="Pausa este anuncio en Mercado Libre Ads",
-            resumen=(
-                f"Gasto de ${cost} MXN y {int(clics)} clics en 30 días con $0 ventas"
-                " confirmado contra el API."
-            ),
-            dinero_en_juego=cost,
-            snapshot_antes={
-                "ad_status": anuncio.ad_status,
-                "campaign_id": anuncio.campaign_id,
-                "total_amount_30d_api": str(anuncio.total_amount_30d_api),
-            },
-            valores_sugeridos={"ad_status": "paused"},
-            contexto={
-                "cost_30d": str(cost),
-                "ventas_30d": str(ventas),
-                "clics_30d": int(clics),
-                "cost_60d": None if cost_60 is None else str(cost_60),
-                "ventas_60d": None if ventas_60 is None else str(ventas_60),
-                "dias_observados": len(vistos),
-            },
-        ),
-        None,
-    )
 
 
 def _ajustar_acos_anuncio(
@@ -405,19 +333,6 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     Un dato faltante NUNCA es una condicion incumplida: la propuesta se queda
     abierta hasta que la fuente vuelva a permitir reevaluarla.
     """
-    if propuesta.tipo == "pausar_fuga_30d":
-        anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
-        if anuncio is None:
-            return False
-        if anuncio.ad_status is None:
-            return None
-        protegidas = pruebas.protegidas_por_prueba(entrada)
-        # MELI CAMPANAS 02 (detalle 6): la misma regla que impide ABRIR la
-        # fuga sobre una publicacion en prueba impide CERRAR su abierta. La
-        # fuga no aplica, pero la condicion no "dejo de cumplirse": se conserva.
-        if protegidas is None or anuncio.item_id in protegidas:
-            return None
-        return _resultado_condicion(*_pausar_fuga(entrada, anuncio, protegidas))
     if propuesta.tipo == "ajustar_acos_margen":
         if propuesta.nivel == "item":
             anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
@@ -566,7 +481,6 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     incluir_abiertas = sum(1 for p in vigentes if p.tipo == "incluir_publicacion")
     pruebas_abiertas = sum(1 for p in vigentes if p.tipo == "iniciar_prueba")
     previo = previo_de(efectiva)
-    en_prueba = previo.en_prueba
     presupuesto = REGLAS[("subir_presupuesto", "campaign")]
     for campana in efectiva.campanas:
         clave = ("subir_presupuesto", "campaign", campana.campaign_id)
@@ -578,10 +492,11 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
         else:
             motivos[f"subir_presupuesto:{campana.campaign_id}"] = motivo or "sin_propuesta"
 
+    fuga = REGLAS[("pausar_fuga_30d", "item")]
     for anuncio in efectiva.anuncios:
         clave = ("pausar_fuga_30d", "item", anuncio.item_id)
         if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
-            propuesta, motivo = _pausar_fuga(efectiva, anuncio, en_prueba)
+            propuesta, motivo = intenta(fuga, efectiva, anuncio.item_id, None, previo)
             if propuesta is not None:
                 propuestas.append(propuesta)
             else:
