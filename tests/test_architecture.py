@@ -2784,3 +2784,69 @@ def _bucles_de_lectura(ruta: Path) -> list[str]:
 def test_lectores_meli_no_repiten_bucles_de_reintento_ni_de_paginas():
     """Ningun lector de MeLi vuelve a escribir su propio bucle."""
     assert [b for rel in _LECTORES_MELI for b in _bucles_de_lectura(APP / rel)] == []
+
+
+# ---------------------------------------------------------------------------
+# MELI FIXES 02, bloque 2.3: `app/promos/libro.py` es el unico escritor de
+# `promo_accion` y los modulos de `app/promos/` solo se importan nombres
+# publicos entre si.
+# ---------------------------------------------------------------------------
+
+_ESCRITURA_PROMO_ACCION = re.compile(
+    r"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:public\.)?promo_accion\b", re.IGNORECASE
+)
+
+
+def _imports_privados_entre_promos(raiz: Path) -> list[str]:
+    """`from <hermano de app.promos> import _nombre`, absoluto o relativo."""
+    fugas: list[str] = []
+    for ruta in sorted(raiz.glob("*.py")):
+        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+            if not isinstance(nodo, ast.ImportFrom):
+                continue
+            modulo = nodo.module or ""
+            hermano = nodo.level == 1 or (
+                nodo.level == 0 and (modulo == "app.promos" or modulo.startswith("app.promos."))
+            )
+            if hermano:
+                fugas += [f"{ruta.name}: {a.name}" for a in nodo.names if a.name.startswith("_")]
+    return fugas
+
+
+def _escritores_de_promo_accion(raiz: Path) -> list[str]:
+    return sorted(
+        ruta.relative_to(raiz).as_posix()
+        for ruta in raiz.rglob("*.py")
+        if any(
+            isinstance(nodo, ast.Constant)
+            and isinstance(nodo.value, str)
+            and _ESCRITURA_PROMO_ACCION.search(nodo.value)
+            for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8")))
+        )
+    )
+
+
+def test_promos_no_importa_nombres_privados_entre_modulos():
+    assert _imports_privados_entre_promos(APP / "promos") == []
+
+
+def test_candado_privados_de_promos_caza_fuga_sembrada(tmp_path):
+    (tmp_path / "fuga.py").write_text(
+        "from app.promos.acciones import _firma, crea_salir\n"
+        "from .libro import _SQL_SELLO\n"
+        "from app.db import _otro\n",
+        encoding="utf-8",
+    )
+    assert _imports_privados_entre_promos(tmp_path) == ["fuga.py: _firma", "fuga.py: _SQL_SELLO"]
+
+
+def test_solo_el_libro_escribe_promo_accion():
+    assert _escritores_de_promo_accion(APP) == ["promos/libro.py"]
+
+
+def test_candado_escritores_de_promo_accion_caza_fugas_sembradas(tmp_path):
+    (tmp_path / "a.py").write_text('SQL = """\nUPDATE promo_accion\n SET x = 1"""\n', "utf-8")
+    (tmp_path / "b.py").write_text('SQL = "insert into public.promo_accion (a)"\n', "utf-8")
+    (tmp_path / "c.py").write_text('SQL = f"DELETE FROM promo_accion {1}"\n', "utf-8")
+    (tmp_path / "ok.py").write_text('SQL = "SELECT 1 FROM promo_accion"\n', "utf-8")
+    assert _escritores_de_promo_accion(tmp_path) == ["a.py", "b.py", "c.py"]

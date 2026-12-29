@@ -9,9 +9,10 @@ abrir `ORBIT_DSN_ADMIN`; sin token no se toca la base. Por eso este modulo
 importa `exige_token` y `_conexion_escritura` del router de escritura en vez de
 duplicarlos.
 
-El camino de negocio vive en `app/promos/acciones.py`: INSERT + COMMIT
-pendiente, escritura por la puerta sellada de MeLi y sello del acuse. Este
-router solo valida el cuerpo y traduce errores a HTTP.
+El camino de negocio vive en `app/promos/`: `acciones` y `acciones_amazon`
+deciden que se puede pedir y envian por la puerta sellada; `libro` hace el
+INSERT + COMMIT pendiente y sella el acuse. Este router solo valida el cuerpo
+y traduce errores a HTTP.
 """
 
 from __future__ import annotations

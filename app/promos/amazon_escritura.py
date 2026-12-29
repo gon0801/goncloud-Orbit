@@ -17,7 +17,7 @@ Contrato SELLADO por la sonda S7
 Aceptacion: `_estado_aceptado` (2xx con `submissionId` y `status=ACCEPTED`).
 Un 200 con `INVALID` queda `rechazada`; 4xx, `rechazada`; 5xx o timeout,
 `enviada_sin_acuse` sin reintento. Este modulo no escribe en la base: el
-protocolo (`promo_accion`) vive en `app/promos/acciones.py`.
+protocolo (`promo_accion`) vive en `app/promos/libro.py`.
 
 Antes del clic, `valida_clic_aceptar` rechaza las tres causas del diseno
 (seccion 8): Listings ya dice `vigente_o_futuro`, hay un `aceptar` abierto del
@@ -213,7 +213,7 @@ def aceptar_abierto(
 ) -> None:
     """Un `aceptar` efectivo (aceptada o enviada sin acuse) bloquea otro.
 
-    Las `pendiente` NO se miran aqui: son de `_prepara_oferta`, que las cierra
+    Las `pendiente` NO se miran aqui: son de `libro.registra`, que las cierra
     como huerfanas pasados 5 minutos (PROMOCIONES 02 A4).
     """
     if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
@@ -230,8 +230,8 @@ def valida_clic_aceptar(
     """Las lecturas de Listings del clic de "Aplicar" (diseno, seccion 8).
 
     Rechaza SKU sin lectura, descuento `vigente_o_futuro` y lectura de mas de
-    36 h. El `aceptar` abierto vive en `aceptar_abierto`, despues de
-    `_prepara_oferta` (PROMOCIONES 02 A4).
+    36 h. El `aceptar` abierto vive en `aceptar_abierto`, despues de cerrar
+    la huerfana, dentro de `libro.registra` (PROMOCIONES 02 A4).
     """
     fila = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, externo)).fetchone()
     if fila is None:
