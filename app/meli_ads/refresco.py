@@ -17,15 +17,11 @@ from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import acos as acos_campana
-from app.meli_ads import politica, pruebas
+from app.meli_ads import pruebas
 from app.meli_ads.metricas import (
-    acos_pct,
     anuncio_de,
-    campana_de,
     cuantiza,
-    margen_ponderado_ventas,
     nombre_campana,
-    observados,
     suma,
 )
 from app.meli_ads.reglas import REGLAS
@@ -70,20 +66,6 @@ def _ordenes(entrada: Entrada, item_id: str) -> int | None:
     return entrada.ordenes_90d.get(item_id, 0) if entrada.ledger_disponible else None
 
 
-def _margen_campana(
-    entrada: Entrada, campaign_id: str, ventas: Decimal | None
-) -> tuple[Decimal | None, Decimal | None]:
-    """Margen ponderado y cobertura de hoy; sin cobertura suficiente no hay margen."""
-    if not entrada.margen_disponible or ventas is None or ventas <= 0:
-        return None, None
-    margen, cobertura = margen_ponderado_ventas(
-        campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
-    )
-    if margen is None or cobertura < politica.COBERTURA_MARGEN_MIN:
-        return None, cobertura
-    return margen, cobertura
-
-
 def _arma(
     propuesta: PropuestaAbierta,
     *,
@@ -103,50 +85,6 @@ def _arma(
         contexto=contexto,
         acos_objetivo_pct=None if pedido is None else pedido.objetivo,
         accion=None if pedido is None else pedido.accion,
-    )
-
-
-def _ajustar_acos_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoAbierta:
-    campana = campana_de(entrada, propuesta.entidad_id)
-    vistos = [] if campana is None else observados(campana.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    acos = acos_pct(cost, ventas)
-    margen, cobertura = _margen_campana(entrada, propuesta.entidad_id, ventas)
-    pedido = None
-    if cost is not None and ventas is not None:
-        configurado = None if campana is None else campana.acos_target
-        pedido = acos_campana.accion_acos(ventas=ventas, margen=margen, configurado=configurado)
-    accion = acos_campana.PEDIR_OBJETIVO
-    resumen = (
-        f"Gasto en 30 días: {_pesos(cost)}. ACoS: {_pct(acos)}. Margen ponderado: {_pct(margen)}."
-    )
-    if pedido is not None and pedido.accion == "pausar":
-        accion = acos_campana.PEDIR_PAUSA
-        if ventas <= 0:
-            resumen = (
-                f"La campaña gastó {_pesos(cost)} en 30 días sin una sola venta atribuida:"
-                " revisa si conviene pausarla."
-            )
-        else:
-            motivo = acos_campana.motivo_de_pausa(margen)
-            resumen += f" Revisa si conviene pausarla: {motivo}."
-    nombre = nombre_campana(entrada, propuesta.entidad_id) or propuesta.entidad_id
-    return _arma(
-        propuesta,
-        titulo=f"Revisar ACoS sobre margen: {nombre}",
-        accion=accion,
-        resumen=resumen,
-        dinero=cost,
-        contexto={
-            "cost_30d": _str(cost),
-            "ventas_30d": _str(ventas),
-            "acos_30d": _str(acos),
-            "margen_ponderado": _str(margen),
-            "cobertura_ventas": _str(cobertura),
-            "dias_observados": len(vistos),
-        },
-        pedido=pedido,
     )
 
 
@@ -295,7 +233,6 @@ def _terminar_prueba(entrada: Entrada, propuesta: PropuestaAbierta) -> RefrescoA
 
 
 _REFRESCOS: Mapping[str, Callable[[Entrada, PropuestaAbierta], RefrescoAbierta]] = {
-    "ajustar_acos_margen": _ajustar_acos_campana,
     "incluir_publicacion": _incluir,
     "mover_campana": _mover,
     "iniciar_prueba": _iniciar_prueba,

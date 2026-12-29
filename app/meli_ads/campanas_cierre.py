@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.meli_ads import acos, campanas, pruebas
+from app.meli_ads import campanas, pruebas
 from app.meli_ads.metricas import anuncio_de
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
@@ -173,29 +173,8 @@ def observa_cierre(entrada: Entrada, propuesta: PropuestaAbierta) -> Observacion
     return None
 
 
-def _aplicada_ajuste_campana(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple:
-    campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-    if campana is None:
-        return _SIN_EFECTO
-    if propuesta.id in entrada.ultimo_mostrado:
-        mostrado = entrada.ultimo_mostrado[propuesta.id]
-    else:
-        antes = propuesta.snapshot_antes.get("acos_target")
-        mostrado = acos.mostrado_en_apertura(propuesta.valores_sugeridos, antes)
-    if mostrado is None:
-        return _SIN_EFECTO
-    if mostrado.accion == "pausar":
-        if campana.status in ESTADOS_RETIRADOS:
-            return True, "campana_pausada", {"status": campana.status}
-    elif campana.acos_target is not None and campana.acos_target <= mostrado.objetivo:
-        return True, "acos_target_configurado", {"acos_target": str(campana.acos_target)}
-    return _SIN_EFECTO
-
-
 def aplicada(entrada: Entrada, propuesta: PropuestaAbierta) -> tuple[bool, str, dict]:
     """Observa el EFECTO en la foto vigente de los tipos sin destino de campana."""
-    if propuesta.tipo == "ajustar_acos_margen" and propuesta.nivel == "campaign":
-        return _aplicada_ajuste_campana(entrada, propuesta)
     anuncio = anuncio_de(entrada, propuesta.entidad_id)
     if propuesta.tipo == "incluir_publicacion" and anuncio and anuncio.ad_status == "active":
         return True, "anuncio_activado", {}

@@ -41,7 +41,6 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from app.meli_ads import acos as acos_campana
 from app.meli_ads import aperturas, campanas, campanas_cierre
 from app.meli_ads.campanas import MOTIVOS_INDETERMINADOS
 from app.meli_ads.metricas import (
@@ -53,7 +52,7 @@ from app.meli_ads.metricas import (
     ventas_30d,
 )
 from app.meli_ads.reglas import REGLAS
-from app.meli_ads.reglas.base import COBERTURA_MARGEN_MIN, intenta, previo_de
+from app.meli_ads.reglas.base import intenta, previo_de
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
     CIERRE_OBSOLETA,
@@ -96,7 +95,6 @@ __all__ = [
 ]
 
 # Pasos y umbrales (una sola fuente por numero).
-GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
 VENTAS_GANADORA = Decimal("1000")
 DIAS_MEDICION = 14
 DIAS_MEDICION_MIN = 10
@@ -111,100 +109,6 @@ MODOS = ("shadow", "live")
 # ---------------------------------------------------------------------------
 # Reglas
 # ---------------------------------------------------------------------------
-
-
-def _ajustar_acos_campana(
-    entrada: Entrada, campana: Campana
-) -> tuple[PropuestaNueva | None, str | None]:
-    if campana.status != "active":
-        return None, "campana_no_activa"
-    vistos = observados(campana.dias)
-    cost = suma(vistos, "cost")
-    ventas = suma(vistos, "total_amount")
-    if cost is None or ventas is None:
-        return None, "dato_faltante"
-    if cost < GASTO_MIN_ACOS_CAMPANA:
-        return None, "gasto_bajo"
-    if ventas <= 0:
-        # Campana con gasto alto y CERO ventas: se propone revisarla sin
-        # exigir margen (no hay venta que ponderar) y JAMAS se caduca sola.
-        return (
-            PropuestaNueva(
-                tipo="ajustar_acos_margen",
-                nivel="campaign",
-                entidad_id=campana.campaign_id,
-                titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-                accion_humana=acos_campana.PEDIR_PAUSA,
-                resumen=(
-                    f"La campaña gastó ${cost} MXN en 30 días sin una sola venta"
-                    " atribuida: revisa si conviene pausarla."
-                ),
-                dinero_en_juego=cuantiza(cost),
-                snapshot_antes={
-                    "acos_target": None
-                    if campana.acos_target is None
-                    else str(campana.acos_target),
-                    "acos_30d": None,
-                    "margen_ponderado": None,
-                },
-                valores_sugeridos={"acos_target": None, "pausar": True},
-                contexto={
-                    "cost_30d": str(cost),
-                    "ventas_30d": str(ventas),
-                    "cobertura_ventas": "0",
-                    "dias_observados": len(vistos),
-                },
-            ),
-            None,
-        )
-    margen, cobertura = margen_ponderado_ventas(
-        campana.campaign_id, entrada.anuncios, entrada.margenes, ventas_campana=ventas
-    )
-    if margen is None:
-        return None, "margen_campana_no_disponible"
-    if not entrada.margen_disponible:
-        return None, "margen_no_disponible"
-    acos = acos_pct(cost, ventas)
-    if cobertura < COBERTURA_MARGEN_MIN:
-        return None, "cobertura_margen_baja"
-    if acos is not None and acos <= margen:
-        return None, "acos_bajo_margen"
-    accion = acos_campana.accion_acos(ventas=ventas, margen=margen, configurado=campana.acos_target)
-    resumen = (
-        f"La campaña gasta ${cost} MXN con ACoS de {acos} %"
-        f" sobre un margen ponderado de {margen} %."
-    )
-    if accion.accion == "configurar":
-        accion_humana = acos_campana.PEDIR_OBJETIVO
-        sugeridos = {"acos_target": str(accion.objetivo)}
-    else:
-        accion_humana = acos_campana.PEDIR_PAUSA
-        sugeridos = {"acos_target": None, "pausar": True}
-        resumen += f" Revisa si conviene pausarla: {acos_campana.motivo_de_pausa(margen)}."
-    return (
-        PropuestaNueva(
-            tipo="ajustar_acos_margen",
-            nivel="campaign",
-            entidad_id=campana.campaign_id,
-            titulo=f"Revisar ACoS sobre margen: {campana.nombre or campana.campaign_id}",
-            accion_humana=accion_humana,
-            resumen=resumen,
-            dinero_en_juego=cuantiza(cost),
-            snapshot_antes={
-                "acos_target": None if campana.acos_target is None else str(campana.acos_target),
-                "acos_30d": None if acos is None else str(acos),
-                "margen_ponderado": str(margen),
-            },
-            valores_sugeridos=sugeridos,
-            contexto={
-                "cost_30d": str(cost),
-                "ventas_30d": str(ventas),
-                "cobertura_ventas": str(cobertura),
-                "dias_observados": len(vistos),
-            },
-        ),
-        None,
-    )
 
 
 CAUSAS_HOLD = {
@@ -267,13 +171,6 @@ def _condicion_sigue(entrada: Entrada, propuesta: PropuestaAbierta) -> bool | No
     Un dato faltante NUNCA es una condicion incumplida: la propuesta se queda
     abierta hasta que la fuente vuelva a permitir reevaluarla.
     """
-    if propuesta.tipo == "ajustar_acos_margen":
-        campana = next((c for c in entrada.campanas if c.campaign_id == propuesta.entidad_id), None)
-        if campana is None:
-            return False
-        if campana.status is None:
-            return None
-        return _resultado_condicion(*_ajustar_acos_campana(entrada, campana))
     if propuesta.tipo == "incluir_publicacion":
         anuncio = next((a for a in entrada.anuncios if a.item_id == propuesta.entidad_id), None)
         if anuncio is None or anuncio.catalogo_estado is None:
@@ -446,11 +343,12 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     propuestas.extend(de_campanas)
     motivos.update(motivos_campanas)
 
+    acos_de_campana = REGLAS[("ajustar_acos_margen", "campaign")]
     for campana in efectiva.campanas:
         clave = ("ajustar_acos_margen", "campaign", campana.campaign_id)
         if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
             continue
-        propuesta, motivo = _ajustar_acos_campana(efectiva, campana)
+        propuesta, motivo = intenta(acos_de_campana, efectiva, campana.campaign_id, None, previo)
         if propuesta is not None:
             propuestas.append(propuesta)
         else:
