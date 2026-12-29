@@ -249,4 +249,16 @@ Todos existen en `39fff0d0` y este bloque los conserva. Van al issue de seguimie
 
 ## 6. Veredicto de revisión independiente (Opus)
 
-_Reservado para el revisor. El autor no escribe aquí. Sin veredicto no se escribe código._
+**APROBADO en ronda 1, sin P0/P1 ni cambios requeridos.**
+
+- Revisor: Opus. Corrida `3f3737f6-4a19-4ac0-b3e7-1a25703185e8`.
+- Commit revisado: `6e955d97eec1832aac1b56a69a29009be28a918c`.
+- Texto de la salida del revisor que conserva el registro de la corrida (llega truncado): «**El plan del PR 946 está listo por mi parte: lo apruebo sin cambios requeridos.** Pero el veredicto no quedó publicado en GitHub ni registrado en Orchestrator.»
+
+**Nota operativa.** Al revisor se le denegó el permiso de `gh api` y `ao review submit` en Windows, así que el veredicto no está como revisión en GitHub y la corrida figura `failed` (`turn_ended_without_submit`). Se toma textual de su salida. Lo registra el autor del plan por encargo del coordinador.
+
+**Notas opcionales para el PR de código** (resumen transmitido por el coordinador):
+
+1. U0 no puede comprobar `estado_http` entrando solo por `acciones.aplicar_accion`, porque esa función no lo devuelve ni lo guarda. Cubrirlo con el volcado de paridad.
+2. El candado que solo deja a `acuse.py` importar `app.redaction` choca con la opción de tomar el saneado compartido de la Etapa 1. Ajustarlo al implementar.
+3. Agregar `EstadoAcuseAmazon` a la lista de lo que se borra.
