@@ -988,3 +988,158 @@ def test_arreglos03_dm_scan_fallido_no_es_catalogo_vacio(monkeypatch):
             " WHERE source = 'meli_catalogo' ORDER BY id"
         ).fetchall()[-1]
         assert sello_vacio == (True, 0, 0)
+
+
+SENUELO = "SENUELO https://usuario:SECRETO-SENUELO@api.mercadolibre.com/items?token=SECRETO"
+
+
+def _detalle(req: httpx.Request, caso) -> httpx.Response:
+    """Un caso de `/items/{id}`: estado HTTP, cuerpo crudo, excepcion o publicacion."""
+    if isinstance(caso, int):
+        return httpx.Response(caso, text=SENUELO)
+    if isinstance(caso, bytes):
+        return httpx.Response(200, content=caso)
+    if isinstance(caso, type):
+        raise caso(SENUELO, request=req)
+    return httpx.Response(200, json=caso)
+
+
+def _corre_main(monkeypatch, conn, items: dict) -> tuple[int, bool, int, str | None]:
+    """`catalogo.main` con `ClienteMeli` real; devuelve codigo y sello de la corrida."""
+
+    def responder(req: httpx.Request) -> httpx.Response:
+        ruta = req.url.path
+        if ruta == "/users/me":
+            return httpx.Response(200, json={"id": 7})
+        if ruta == "/users/7/items/search":
+            return httpx.Response(
+                200, json={"results": list(items), "paging": {"total": len(items)}}
+            )
+        if ruta.endswith("/visits/time_window"):
+            return httpx.Response(200, json={"total_visits": 3})
+        return _detalle(req, items[ruta.removeprefix("/items/")])
+
+    partes = urlsplit(_dsn_base())
+    db = conn.execute("SELECT current_database()").fetchone()[0]
+    monkeypatch.setenv(
+        "ORBIT_DSN_INGEST", urlunsplit((partes.scheme, partes.netloc, "/" + db, "", ""))
+    )
+    cliente = ClienteMeli(
+        MeliCredentials("TOKEN_FICTICIO_TEST"),
+        transport=httpx.MockTransport(responder),
+        backoff_base=0,
+        plazo_s=600,
+    )
+    try:
+        codigo = catalogo.main([], cliente=cliente)
+    finally:
+        cliente.close()
+    ok, saltadas, motivo = conn.execute(
+        "SELECT ok, rows_skipped, skip_reason FROM ingest_run"
+        " WHERE source = 'meli_catalogo' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    return codigo, ok, saltadas, motivo
+
+
+def _falla_la_base(conn, item_id: str) -> None:
+    conn.execute(
+        "CREATE FUNCTION falla_item() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+        f" IF NEW.item_id = '{item_id}' THEN RAISE unique_violation USING MESSAGE = '{SENUELO}';"
+        " END IF; RETURN NEW; END $$"
+    )
+    conn.execute(
+        "CREATE TRIGGER falla_item BEFORE INSERT ON meli_publicacion_observation"
+        " FOR EACH ROW EXECUTE FUNCTION falla_item()"
+    )
+
+
+def _sin_secretos(motivo: str) -> None:
+    for prohibido in ("SENUELO", "SECRETO", "TOKEN_FICTICIO", "http://", "https://", "Bearer"):
+        assert prohibido not in motivo, motivo
+
+
+def _entradas(motivo: str) -> list[str]:
+    return motivo.split("; sin leer: ")[1].split(" | ")
+
+
+@_skip_sin_pg
+def test_sin_leer_guarda_el_estado_de_cada_publicacion_y_no_hereda_el_anterior(monkeypatch):
+    with _db() as conn:
+        codigo, ok, saltadas, motivo = _corre_main(
+            monkeypatch,
+            conn,
+            {"MLM1": 403, "MLM2": httpx.ReadTimeout, "MLM3": httpx.ConnectError},
+        )
+    assert (codigo, ok, saltadas) == (1, False, 3)
+    assert motivo.startswith("parcial: 3 sin leer; 3x meli: item fallo (se reintenta manana); ")
+    assert _entradas(motivo) == [
+        "MLM1 red HTTP 403",
+        "MLM2 red tiempo agotado",
+        "MLM3 red error de red",
+    ]
+    _sin_secretos(motivo)
+
+
+@_skip_sin_pg
+def test_sin_leer_distingue_estado_respuesta_mal_formada_y_base(monkeypatch):
+    with _db() as conn:
+        _falla_la_base(conn, "MLM3")
+        _, ok, _, motivo = _corre_main(
+            monkeypatch,
+            conn,
+            {
+                "MLM1": 500,
+                "MLM2": b"<html>SENUELO</html>",
+                "MLM3": _item("MLM3", sku_raiz="SKU-X", stock_raiz=1),
+                "MLM4": _item("MLM4", sku_raiz="SKU-X", stock_raiz=1),
+            },
+        )
+        observadas = conn.execute("SELECT item_id FROM meli_publicacion_observation").fetchall()
+    assert ok is False
+    assert observadas == [("MLM4",)]
+    assert _entradas(motivo) == [
+        "MLM1 red HTTP 500",
+        "MLM2 red HTTP 200 respuesta mal formada",
+        "MLM3 base UniqueViolation",
+    ]
+    _sin_secretos(motivo)
+
+
+@_skip_sin_pg
+def test_sin_leer_no_cuenta_el_404(monkeypatch):
+    with _db() as conn:
+        codigo, ok, saltadas, motivo = _corre_main(
+            monkeypatch,
+            conn,
+            {"MLM1": 404, "MLM2": _item("MLM2", sku_raiz="SKU-X", stock_raiz=1)},
+        )
+    assert (codigo, ok, saltadas) == (0, True, 1)
+    assert motivo == "1x meli: publicacion no encontrada"
+
+
+@_skip_sin_pg
+def test_sin_leer_sobrevive_al_aborto_por_fallos_seguidos(monkeypatch):
+    with _db() as conn:
+        codigo, ok, _, motivo = _corre_main(
+            monkeypatch, conn, {f"MLM{n}": 403 for n in range(1, 8)}
+        )
+        observadas = conn.execute("SELECT count(*) FROM meli_publicacion_observation").fetchone()
+    assert (codigo, ok, observadas) == (1, False, (0,))
+    assert "5 fallos seguidos" in motivo
+    assert _entradas(motivo) == [f"MLM{n} red HTTP 403" for n in range(1, 6)]
+    _sin_secretos(motivo)
+
+
+@_skip_sin_pg
+def test_sin_leer_tiene_tope_de_veinte_entradas_e_ids_cortos(monkeypatch):
+    largo = "MLM" + "9" * 40
+    items: dict = {largo: 403}
+    for n in range(1, 32):
+        sano = n % 4 == 0
+        items[f"MLM{n}"] = _item(f"MLM{n}", sku_raiz="SKU-X", stock_raiz=1) if sano else 403
+    with _db() as conn:
+        _, _, _, motivo = _corre_main(monkeypatch, conn, items)
+    entradas = _entradas(motivo)
+    assert motivo.startswith("parcial: 25 sin leer; ")
+    assert entradas[0] == f"{largo[:32]} red HTTP 403"
+    assert len(entradas) == 21 and entradas[-1] == "y 5 mas"

@@ -187,6 +187,8 @@ class ClienteMeli:
         # 429/5xx con estos dos valores, sin abrir un segundo cliente HTTP.
         self.ultimo_estado: int | None = None
         self.ultimo_retry_after: float | None = None
+        # Por que la ultima peticion no obtuvo respuesta; None si la hubo.
+        self.ultimo_error: str | None = None
 
     def close(self) -> None:
         self._client.close()
@@ -195,6 +197,7 @@ class ClienteMeli:
         """El unico camino a la red: devuelve la respuesta 200 o levanta."""
         self.ultimo_estado = None
         self.ultimo_retry_after = None
+        self.ultimo_error = None
         self.plazo.exigir()
         if self.espera_agotada:
             raise EsperaExcesivaError(
@@ -206,6 +209,7 @@ class ClienteMeli:
         def intentar() -> httpx.Response:
             self.ultimo_estado = None
             self.ultimo_retry_after = None
+            self.ultimo_error = None
             resta = self.plazo.exigir()
             try:
                 resp = self._client.request(
@@ -216,6 +220,9 @@ class ClienteMeli:
                     timeout=min(self._timeout, resta),
                 )
             except httpx.HTTPError as exc:
+                self.ultimo_error = (
+                    "tiempo agotado" if isinstance(exc, httpx.TimeoutException) else "error de red"
+                )
                 self.plazo.exigir()
                 raise Reintentable(None, None, exc) from None
             self.ultimo_estado = resp.status_code
