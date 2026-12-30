@@ -20,45 +20,38 @@ Un 200 con `INVALID` queda `rechazada`; 4xx, `rechazada`; 5xx o timeout,
 protocolo (`promo_accion`) vive en `app/promos/libro.py`.
 
 Antes del clic, `valida_clic_aceptar` rechaza las tres causas del diseno
-(seccion 8): Listings ya dice `vigente_o_futuro`, hay un `aceptar` abierto del
-mismo SKU, o la lectura de Listings tiene mas de 36 h.
+(seccion 8): Listings ya dice `vigente_o_futuro` o la lectura de Listings tiene
+mas de 36 h. El `aceptar` ya efectivo del mismo SKU lo rechaza el indice unico
+de `promo_accion`.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
 
 import httpx
 import psycopg
 
 from app.http_base import texto_precio
-from app.redaction import saneado, scrub
+from app.promos.acuse import AcusePromo, ReglasAcuse, acuse_de_respuesta, acuse_sin_respuesta
 from app.spapi.client import MERCADOS, SpapiClient
 from app.spapi.precio_write import _estado_aceptado
 from app.spapi.write_client import SpapiWriteClient, _exigir_cuerpo_serializable
 
 __all__ = [
-    "AcuseAmazon",
-    "AceptarAbierto",
     "ListingsViejo",
     "ListingsVigente",
     "RechazoDeClic",
     "SkuDesconocido",
-    "aceptar_abierto",
     "construir_cuerpo_merge",
     "construir_escritor_promos",
     "ejecutar_merge",
     "valida_clic_aceptar",
     "validar_precio_y_ventana",
 ]
-
-EstadoAcuseAmazon = Literal["aceptada", "rechazada", "enviada_sin_acuse"]
 
 PRODUCT_TYPE_PARCHE = "PRODUCT"
 RUTA_ATRIBUTO = "/attributes/purchasable_offer"
@@ -71,14 +64,6 @@ SELECT observed_at, descuento_estado
   FROM spapi_listing_estado_observation
  WHERE platform = %s AND seller_sku = %s
  ORDER BY observed_at DESC, id DESC
- LIMIT 1
-"""
-_SQL_ACEPTAR_ABIERTO = """
-SELECT 1
-  FROM promo_accion
- WHERE platform = %s AND promo_ref = 'discounted_price' AND clave_oferta = ''
-   AND externo = %s AND accion = 'aceptar'
-   AND estado IN ('aceptada', 'enviada_sin_acuse')
  LIMIT 1
 """
 
@@ -97,21 +82,6 @@ class ListingsVigente(RechazoDeClic):
 
 class ListingsViejo(RechazoDeClic):
     """La ultima lectura de Listings tiene mas de 36 h."""
-
-
-class AceptarAbierto(RechazoDeClic):
-    """Ya hay un `aceptar` del mismo SKU en vuelo o efectivo."""
-
-
-@dataclass(frozen=True)
-class AcuseAmazon:
-    """Respuesta de Listings Items a un PATCH, ya saneada."""
-
-    estado: EstadoAcuseAmazon
-    codigo: str | None
-    motivo: str | None
-    cuerpo: Mapping[str, object]
-    estado_http: int | None
 
 
 def _iso(momento: dt.datetime) -> str:
@@ -195,21 +165,6 @@ def construir_cuerpo_merge(
     return cuerpo
 
 
-def aceptar_abierto(
-    conn: psycopg.Connection,
-    *,
-    plataforma: str,
-    externo: str,
-) -> None:
-    """Un `aceptar` efectivo (aceptada o enviada sin acuse) bloquea otro.
-
-    Las `pendiente` NO se miran aqui: son de `libro.registra`, que las cierra
-    como huerfanas pasados 5 minutos (PROMOCIONES 02 A4).
-    """
-    if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
-        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo}: recarga la pantalla")
-
-
 def valida_clic_aceptar(
     conn: psycopg.Connection,
     *,
@@ -220,8 +175,8 @@ def valida_clic_aceptar(
     """Las lecturas de Listings del clic de "Aplicar" (diseno, seccion 8).
 
     Rechaza SKU sin lectura, descuento `vigente_o_futuro` y lectura de mas de
-    36 h. El `aceptar` abierto vive en `aceptar_abierto`, despues de cerrar
-    la huerfana, dentro de `libro.registra` (PROMOCIONES 02 A4).
+    36 h. El `aceptar` ya efectivo lo rechaza el indice
+    `promo_accion_efectiva_unica` al insertar (`libro.registra`).
     """
     fila = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, externo)).fetchone()
     if fila is None:
@@ -260,17 +215,6 @@ def construir_escritor_promos(
     )
 
 
-def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
-    try:
-        datos = json.loads(resp.text, parse_float=Decimal)
-    except (ValueError, TypeError):
-        return {"_texto": scrub(resp.text or "")}
-    limpio = saneado(datos)
-    if isinstance(limpio, dict):
-        return limpio
-    return {"_valor": limpio}
-
-
 def _motivo_del_cuerpo(cuerpo: Mapping[str, object]) -> str | None:
     issues = cuerpo.get("issues")
     if isinstance(issues, list) and issues:
@@ -285,82 +229,31 @@ def _motivo_del_cuerpo(cuerpo: Mapping[str, object]) -> str | None:
     return None
 
 
-def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseAmazon:
+def _rechazo_2xx(resp: httpx.Response, cuerpo: Mapping[str, object]) -> str | None:
+    aceptado, _ack = _estado_aceptado(resp)
+    if aceptado:
+        return None
+    return _motivo_del_cuerpo(cuerpo) or "Amazon respondió sin confirmar que aceptó el cambio"
+
+
+_SIN_PERMISO = "acceso rechazado: la llave de Amazon no tiene permiso"
+_REGLAS = ReglasAcuse(
+    sin_tiempo="Amazon no respondió a tiempo",
+    sin_red="falló la red antes de recibir respuesta",
+    sin_permiso_401=_SIN_PERMISO,
+    sin_permiso_403=_SIN_PERMISO,
+    limite_429="Amazon sigue limitando el ritmo tras un reintento",
+    fallo_5xx="Amazon falló al responder",
+    no_reconocida="Amazon respondió algo que Orbit no reconoce",
+    rechazo_2xx=_rechazo_2xx,
+    motivo_4xx=lambda cuerpo: _motivo_del_cuerpo(cuerpo) or "Amazon rechazó la acción",
+)
+
+
+def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcusePromo:
     """Manda el `merge` por la puerta sellada y clasifica la respuesta."""
     try:
         resp = escritor.patch_listing(sku, cuerpo)
-    except httpx.TimeoutException:
-        return AcuseAmazon(
-            estado="enviada_sin_acuse",
-            codigo="PATCH listings timeout",
-            motivo="Amazon no respondió a tiempo",
-            cuerpo={},
-            estado_http=None,
-        )
-    except httpx.HTTPError:
-        return AcuseAmazon(
-            estado="enviada_sin_acuse",
-            codigo="PATCH listings red",
-            motivo="falló la red antes de recibir respuesta",
-            cuerpo={},
-            estado_http=None,
-        )
-    aceptado, _ack = _estado_aceptado(resp)
-    cuerpo_resp = _cuerpo_respuesta(resp)
-    codigo = f"PATCH listings {resp.status_code}"
-    if aceptado:
-        return AcuseAmazon(
-            estado="aceptada",
-            codigo=None,
-            motivo=None,
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    if 200 <= resp.status_code < 300:
-        return AcuseAmazon(
-            estado="rechazada",
-            codigo=codigo,
-            motivo=_motivo_del_cuerpo(cuerpo_resp)
-            or "Amazon respondió sin confirmar que aceptó el cambio",
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    if resp.status_code in (401, 403):
-        return AcuseAmazon(
-            estado="rechazada",
-            codigo=codigo,
-            motivo="acceso rechazado: la llave de Amazon no tiene permiso",
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    if resp.status_code == 429:
-        return AcuseAmazon(
-            estado="rechazada",
-            codigo=codigo,
-            motivo="Amazon sigue limitando el ritmo tras un reintento",
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    if 400 <= resp.status_code < 500:
-        return AcuseAmazon(
-            estado="rechazada",
-            codigo=codigo,
-            motivo=_motivo_del_cuerpo(cuerpo_resp) or "Amazon rechazó la acción",
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    if resp.status_code >= 500:
-        return AcuseAmazon(
-            estado="enviada_sin_acuse",
-            codigo=codigo,
-            motivo="Amazon falló al responder",
-            cuerpo=cuerpo_resp,
-            estado_http=resp.status_code,
-        )
-    return AcuseAmazon(
-        estado="enviada_sin_acuse",
-        codigo=codigo,
-        motivo="Amazon respondió algo que Orbit no reconoce",
-        cuerpo=cuerpo_resp,
-        estado_http=resp.status_code,
-    )
+    except httpx.HTTPError as exc:
+        return acuse_sin_respuesta(exc, operacion="PATCH listings", reglas=_REGLAS)
+    return acuse_de_respuesta(resp, operacion="PATCH listings", reglas=_REGLAS)

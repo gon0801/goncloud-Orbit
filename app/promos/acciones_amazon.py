@@ -22,14 +22,12 @@ from typing import Any
 
 import psycopg
 
+from app.promos.acuse import AcusePromo
 from app.promos.amazon_escritura import (
     HORAS_LISTINGS,
-    AceptarAbierto,
-    AcuseAmazon,
     ListingsViejo,
     ListingsVigente,
     SkuDesconocido,
-    aceptar_abierto,
     construir_cuerpo_merge,
     construir_escritor_promos,
     ejecutar_merge,
@@ -41,7 +39,6 @@ from app.promos.libro import (
     PLATAFORMAS_AMAZON,
     Accion,
     AccionDesconocida,
-    AccionDuplicada,
     AccionNoPermitida,
     Alta,
     Corrida,
@@ -83,8 +80,6 @@ SELECT max(observed_at)
 
 def _traduce_rechazo(exc: Exception) -> Exception:
     """Traduce el rechazo del clic de Amazon a la excepcion del camino P6."""
-    if isinstance(exc, AceptarAbierto):
-        return AccionDuplicada(str(exc))
     if isinstance(exc, SkuDesconocido):
         return OfertaDesconocida(str(exc))
     return AccionNoPermitida(str(exc))
@@ -104,8 +99,8 @@ def crea_aceptar_amazon(
     """INSERT + COMMIT de un `aceptar` de precio rebajado; exige modo live.
 
     Orden de A4: primero las lecturas de Listings y el tope (no dependen de
-    acciones); despues, dentro de la transaccion de `registra`, se cierra una
-    `pendiente` huerfana y solo entonces se comprueba un `aceptar` efectivo.
+    acciones); despues `registra` cierra una `pendiente` huerfana e inserta, y
+    el indice unico rechaza si ya hay un `aceptar` efectivo del SKU.
     """
     firma = firma_de(actor)
     if plataforma not in PLATAFORMAS_AMAZON:
@@ -131,12 +126,6 @@ def crea_aceptar_amazon(
     except ValueError as exc:
         raise PrecioFueraDeRango(str(exc)) from None
 
-    def _sin_aceptar_abierto() -> None:
-        try:
-            aceptar_abierto(conn, plataforma=plataforma, externo=externo)
-        except AceptarAbierto as exc:
-            raise AccionDuplicada(str(exc)) from None
-
     alta = Alta(
         plataforma,
         PROMO_REF_AMAZON,
@@ -148,7 +137,7 @@ def crea_aceptar_amazon(
         precio,
         (inicio_utc, fin_utc),
     )
-    return registra(conn, alta, momento, sujeto="este SKU", guarda=_sin_aceptar_abierto)
+    return registra(conn, alta, momento, sujeto=f"el SKU {externo!r}")
 
 
 def crea_salir_amazon(
@@ -169,7 +158,7 @@ def crea_salir_amazon(
     return registra(conn, alta, momento, sujeto="este SKU")
 
 
-def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcuseAmazon:
+def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcusePromo:
     """El PATCH de una accion `pendiente` de Amazon por la puerta de Listings."""
     if accion.accion == "aceptar":
         if accion.modo != "live":

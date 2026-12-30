@@ -2928,3 +2928,38 @@ def test_la_ingesta_de_estimacion_elige_carril_en_una_sola_tabla():
 
     assert _plataforma_fuera_de_la_tabla(APP / "estimacion_ingest.py") == []
     assert set(estimacion_ingest._TIPO_CARRIL) == set(plataformas_con_cotizador())
+
+
+# ---------------------------------------------------------------------------
+# MELI FIXES 03 2.3: la respuesta al escribir una promocion se interpreta en un
+# solo modulo hoja.
+# ---------------------------------------------------------------------------
+
+
+def _constructores_de(clase: str, raiz: Path) -> list[str]:
+    hallados = []
+    for ruta in sorted(raiz.rglob("*.py")):
+        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+            if not isinstance(nodo, ast.Call):
+                continue
+            func = nodo.func
+            nombre = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+            if nombre == clase:
+                hallados.append(ruta.relative_to(RAIZ).as_posix())
+                break
+    return hallados
+
+
+def test_acuse_de_promocion_se_construye_en_un_solo_modulo():
+    assert _constructores_de("AcusePromo", APP) == ["app/promos/acuse.py"]
+    assert _constructores_de("AcusePromo", TOOLS) == []
+
+
+def test_acuse_de_promocion_es_un_modulo_hoja():
+    de_la_app = {
+        modulo
+        for modulo in _imports_runtime(APP / "promos" / "acuse.py")
+        if modulo == "app" or modulo.startswith(("app.", "<import-relativo"))
+    }
+    ajenos = {m for m in de_la_app if m != "app.redaction" and not m.startswith("app.redaction.")}
+    assert ajenos == set()
