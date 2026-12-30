@@ -219,6 +219,42 @@ def test_amazon_salir_solo_en_amazon_listings(base):
     assert 'data-externo="SKU-UI"' in html
 
 
+def test_amazon_dos_ventanas_del_mismo_sku_llevan_su_clave(base):
+    conn, api = base
+    _config(conn)
+    lid = cuenta(
+        conn,
+        platform="amazon_mx",
+        external_id="B0DOS",
+        sku="SKU-DOS",
+        observada_en=HACE_1H,
+        precio="768.90",
+    )
+    run = corrida(conn, platform="amazon_mx", finished_at=HACE_2H, source="promos_amazon_mx")
+    for clave, dias in (("ventana-1", 1), ("ventana-2", 3)):
+        promo(
+            conn,
+            run_id=run,
+            platform="amazon_mx",
+            fuente="amazon_listings",
+            promo_ref="discounted_price",
+            clave_oferta=clave,
+            tipo="PRICE_DISCOUNT",
+            externo="SKU-DOS",
+            listing_id=lid,
+            estado="activa",
+            precio_lista="768.90",
+            precio_promo="700.00",
+            inicio=HACE_1H,
+            fin=AHORA + dt.timedelta(days=dias),
+            observed_at=HACE_2H,
+        )
+    html = api.get("/promociones?plataforma=amazon_mx").text
+    formularios = re.findall(r'<form class="promo-accion-form promo-salir"[^>]*>', html)
+    claves = [re.search(r'data-clave-oferta="([^"]*)"', f) for f in formularios]
+    assert [c and c.group(1) for c in claves] == ["ventana-1", "ventana-2"]
+
+
 def test_invitacion_aceptada_muestra_salir(base):
     conn, api = base
     _config(conn)
