@@ -55,6 +55,7 @@ from app import (
     temporada_io,
 )
 from app import cycle as ciclo_mod
+from app.ads.client import AdsApiError
 from app.optimizer import temporada
 
 _skip_db = pytest.mark.skipif(
@@ -154,6 +155,7 @@ class _AmazonCortes(_Amazon):
         super().__init__(**kwargs)
         self.negativos: list[dict] = []
         self.altas_negative: list[dict] = []
+        self.pierde_delete = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/sp/negativeKeywords/list":
@@ -164,6 +166,8 @@ class _AmazonCortes(_Amazon):
             )
         if request.url.path == "/sp/negativeKeywords/delete":
             self.vistos.append(request)
+            if self.pierde_delete:
+                raise httpx.ReadTimeout("sin respuesta", request=request)
             for negativo in self.negativos:
                 negativo["state"] = "ARCHIVED"
             return httpx.Response(
@@ -477,6 +481,32 @@ def test_p4_la_reversa_de_orbit_lo_vuelve_candidato_de_inmediato():
         ciclo = _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
 
         assert _decidio_bloqueo(conn, mundo, ciclo.cycle_id)
+
+
+@_skip_db
+@pytest.mark.usefixtures("secrets_falsos")
+def test_p4_una_reversa_que_no_se_aplico_deja_el_termino_bloqueado():
+    with _db("orbit_m4_noap") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        fila = _bloquea_de_verdad(conn, mundo, amazon, confirmado=HOY - 9 * DIA)
+        amazon.pierde_delete = True
+        # La segunda llamada lee el bloqueo vivo, sella la primera como no
+        # aplicada y vuelve a perder la respuesta.
+        for _ in range(2):
+            with pytest.raises(AdsApiError):
+                apply.reversa_manual(
+                    conn, tipo="negative", queue_id=fila, transport=httpx.MockTransport(amazon)
+                )
+        assert conn.execute(
+            "SELECT count(*) FROM apply_attempt WHERE tipo = 'reversa'"
+            " AND resultado = 'ok:no_aplicado'"
+        ).fetchone() >= (1,)
+
+        ciclo = _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert not _decidio_bloqueo(conn, mundo, ciclo.cycle_id)
+        assert _skips(conn, ciclo.cycle_id)["ya_bloqueado"] == 1
 
 
 @_skip_db
@@ -1261,7 +1291,8 @@ def test_p3_put_sin_respuesta_que_amazon_aplico_se_concilia_y_completa_el_cache(
         nueva, moneda = _cache_hoja(conn, mundo)
         assert (float(nueva), moneda) == (put["bid"], "USD")
         assert conn.execute(
-            "SELECT count(*) FROM decision_application WHERE decision_id = %s AND confirmed_at IS NOT NULL",
+            "SELECT count(*) FROM decision_application"
+            " WHERE decision_id = %s AND confirmed_at IS NOT NULL",
             (_decision_hoja(conn, mundo),),
         ).fetchone() == (1,)
 

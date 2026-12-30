@@ -123,7 +123,7 @@ SELECT d.ad_entity_id, d.search_term, max(c.confirmado)
    AND NOT EXISTS (
        SELECT 1 FROM apply_attempt r
         WHERE r.decision_id = c.decision_id AND r.tipo = 'reversa'
-          AND r.resultado LIKE 'ok%%'
+          AND r.resultado = 'ok'
           AND r.request_payload ? 'negativeKeywordIdFilter'
    )
  GROUP BY d.ad_entity_id, d.search_term
