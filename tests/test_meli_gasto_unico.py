@@ -1,9 +1,9 @@
 """MELI FIXES 02 2.4: una sola fuente del gasto de anuncios de Mercado Libre.
 
 La fila de la API (`meli_ads_campana_obs`) manda por (campana, dia); donde no la
-hay, queda la de contabilidad (`ads_metric_observation`). Las pruebas escriben con
-las dos ingestas reales (`ingest_meli_ads`, `ingestar_meli_ads`) y leen por las
-entradas reales (`/api/dashboard/resumen` y `/campanas`).
+hay, queda la de contabilidad (`ads_metric_observation`). Ese historial ya no tiene
+cargador (MELI FIXES 03 2.4), asi que las pruebas lo siembran por SQL; la API se
+escribe con `ingestar_meli_ads` y se lee por `/api/dashboard/resumen` y `/campanas`.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers.pg import db_desde_template
 from test_fabrica_f2 import _skip_db
-from test_meli_ads_ingest import _snapshot
 from test_meli_ads_ingesta import ApiFalsa, ClienteConFallos, _metricas
 from test_schema import _test_dsn
 
@@ -24,7 +23,6 @@ from app import api_dashboard as dash
 from app import dashboard_resumen
 from app.dia_cerrado import dia_local
 from app.main import app
-from app.meli.ads_ingest import ingest_meli_ads
 from app.meli.client import PaseVencidoError
 from app.meli_ads.ingesta import ingestar_meli_ads
 
@@ -34,10 +32,8 @@ REVERSA = RAIZ / "migrations" / "0114_reversa_meli_gasto_unico.sql"
 MIGRACION_PLAN = RAIZ / "migrations" / "0115_meli_gasto_unico_plan.sql"
 REVERSA_PLAN = RAIZ / "migrations" / "0115_reversa_meli_gasto_unico_plan.sql"
 
-# Reloj real: la ingesta de contabilidad no acepta un dia que aun no cerro.
 AHORA = dt.datetime.now(dt.UTC).replace(microsecond=0)
 AYER = dia_local("meli", AHORA) - dt.timedelta(days=1)
-AS_OF = (AHORA - dt.timedelta(hours=1)).isoformat()
 
 
 def _hace(dias: int) -> dt.date:
@@ -52,14 +48,26 @@ def _base(prefijo: str, monkeypatch):
         yield conn, TestClient(app)
 
 
-def _contabilidad(conn, tmp_path: Path, gasto: dict[tuple[dt.date, str], tuple]) -> None:
-    """`{(dia, campana): (gasto, venta)}` por la ingesta real de contabilidad."""
-    filas = [
-        (dia.isoformat(), campana, f"Campana {campana}", 1, 10, float(costo), float(venta))
-        for (dia, campana), (costo, venta) in gasto.items()
-    ]
-    nombre = f"contabilidad-{len(list(tmp_path.iterdir()))}.db"
-    ingest_meli_ads(conn, _snapshot(tmp_path / nombre, filas, as_of=AS_OF))
+def _contabilidad(conn, gasto: dict[tuple[dt.date, str], tuple]) -> None:
+    """Historial ya guardado, `{(dia, campana): (gasto, venta)}`, como lo dejo el cargador."""
+    run = conn.execute(
+        "INSERT INTO ingest_run (source, ok, finished_at)"
+        " VALUES ('accounting_meli_ads_campaigns', true, now()) RETURNING id"
+    ).fetchone()[0]
+    for (dia, campana), (costo, venta) in gasto.items():
+        entidad = conn.execute(
+            "INSERT INTO ad_entity (platform, kind, external_id, name)"
+            " VALUES ('meli', 'campaign', %s, %s)"
+            " ON CONFLICT (platform, kind, external_id) DO UPDATE SET name = EXCLUDED.name"
+            " RETURNING id",
+            (campana, f"Campana {campana}"),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO ads_metric_observation (ad_entity_id, metric_date, observed_at,"
+            " metric_currency, cost, ad_revenue, impressions, clicks, ingest_run_id)"
+            " VALUES (%s, %s, now(), 'MXN', %s, %s, 10, 1, %s)",
+            (entidad, dia, costo, venta, run),
+        )
 
 
 def _api(gasto: dict[tuple[dt.date, str], tuple]) -> ApiFalsa:
@@ -94,11 +102,10 @@ def _gasto_por_campana(cliente: TestClient) -> dict[str, str | None]:
 
 
 @_skip_db
-def test_la_api_manda_donde_existe_y_contabilidad_cubre_el_resto(tmp_path, monkeypatch):
+def test_la_api_manda_donde_existe_y_contabilidad_cubre_el_resto(monkeypatch):
     with _base("orbit_gasto_unico", monkeypatch) as (conn, cliente):
         _contabilidad(
             conn,
-            tmp_path,
             {
                 (_hace(10), "C1"): ("5", "50"),
                 (_hace(1), "C1"): ("10", "100"),
@@ -132,11 +139,10 @@ def test_la_api_manda_donde_existe_y_contabilidad_cubre_el_resto(tmp_path, monke
 
 
 @_skip_db
-def test_el_periodo_anterior_usa_la_misma_regla(tmp_path, monkeypatch):
+def test_el_periodo_anterior_usa_la_misma_regla(monkeypatch):
     with _base("orbit_gasto_anterior", monkeypatch) as (conn, cliente):
         _contabilidad(
             conn,
-            tmp_path,
             {(_hace(n), "C1"): ("10", "100") for n in range(4)},
         )
         api = _api({(_hace(n), "C1"): ("12", "100") for n in range(3)})
@@ -148,10 +154,10 @@ def test_el_periodo_anterior_usa_la_misma_regla(tmp_path, monkeypatch):
 
 
 @_skip_db
-def test_campana_que_la_api_no_devolvio_sale_de_contabilidad_sin_duplicar(tmp_path, monkeypatch):
+def test_campana_que_la_api_no_devolvio_sale_de_contabilidad_sin_duplicar(monkeypatch):
     campanas = ("C1", "C2", "C3", "C4")
     with _base("orbit_gasto_incompleto", monkeypatch) as (conn, cliente):
-        _contabilidad(conn, tmp_path, {(_hace(0), c): ("10", "100") for c in campanas})
+        _contabilidad(conn, {(_hace(0), c): ("10", "100") for c in campanas})
         ingestar_meli_ads(
             conn, _api({(_hace(0), c): ("7", "100") for c in campanas[:3]}), ahora=AHORA, dias=1
         )
@@ -166,9 +172,9 @@ def test_campana_que_la_api_no_devolvio_sale_de_contabilidad_sin_duplicar(tmp_pa
 
 
 @_skip_db
-def test_acceso_rechazado_en_la_api_deja_contabilidad(tmp_path, monkeypatch):
+def test_acceso_rechazado_en_la_api_deja_contabilidad(monkeypatch):
     with _base("orbit_gasto_401", monkeypatch) as (conn, cliente):
-        _contabilidad(conn, tmp_path, {(_hace(0), "C1"): ("10", "100")})
+        _contabilidad(conn, {(_hace(0), "C1"): ("10", "100")})
         api = ClienteConFallos(
             _api({(_hace(0), "C1"): ("99", "100")}), [PaseVencidoError("MeLi GET x: 401")]
         )
@@ -179,11 +185,9 @@ def test_acceso_rechazado_en_la_api_deja_contabilidad(tmp_path, monkeypatch):
 
 
 @_skip_db
-def test_dia_viejo_sin_conciliar_y_sin_fila_previa_sale_de_contabilidad(tmp_path, monkeypatch):
+def test_dia_viejo_sin_conciliar_y_sin_fila_previa_sale_de_contabilidad(monkeypatch):
     with _base("orbit_gasto_descuadre", monkeypatch) as (conn, cliente):
-        _contabilidad(
-            conn, tmp_path, {(_hace(1), "C1"): ("10", "100"), (_hace(0), "C1"): ("20", "100")}
-        )
+        _contabilidad(conn, {(_hace(1), "C1"): ("10", "100"), (_hace(0), "C1"): ("20", "100")})
         api = _api({(_hace(1), "C1"): ("11", "100"), (_hace(0), "C1"): ("21", "100")})
         api.dia("MLM-C1", _hace(1), _metricas(cost="99", total="100"))
         resultado = ingestar_meli_ads(conn, api, ahora=AHORA, dias=2)
@@ -194,14 +198,14 @@ def test_dia_viejo_sin_conciliar_y_sin_fila_previa_sale_de_contabilidad(tmp_path
 
 
 @_skip_db
-def test_campana_de_la_api_se_ve_sin_contabilidad_y_luego_suma_su_historia(tmp_path, monkeypatch):
+def test_campana_de_la_api_se_ve_sin_contabilidad_y_luego_suma_su_historia(monkeypatch):
     """MELI FIXES 03 1.5: la ingesta de la API da de alta la campana en `ad_entity`."""
     with _base("orbit_gasto_sin_entidad", monkeypatch) as (conn, cliente):
         ingestar_meli_ads(conn, _api({(_hace(0), "C9"): ("8", "80")}), ahora=AHORA, dias=1)
         assert conn.execute("SELECT count(*) FROM v_meli_campana_dia").fetchone()[0] == 1
         assert _resumen(cliente, _hace(0), _hace(0))["totals"]["cost"] == "8.0000"
 
-        _contabilidad(conn, tmp_path, {(_hace(3), "C9"): ("1", "10")})
+        _contabilidad(conn, {(_hace(3), "C9"): ("1", "10")})
 
         assert _gasto_por_dia(_resumen(cliente, _hace(0), _hace(0))) == {
             _hace(0).isoformat(): "8.0000"
@@ -210,9 +214,9 @@ def test_campana_de_la_api_se_ve_sin_contabilidad_y_luego_suma_su_historia(tmp_p
 
 
 @_skip_db
-def test_la_fila_de_la_api_gana_completa_aunque_traiga_el_gasto_nulo(tmp_path, monkeypatch):
+def test_la_fila_de_la_api_gana_completa_aunque_traiga_el_gasto_nulo(monkeypatch):
     with _base("orbit_gasto_nulo", monkeypatch) as (conn, cliente):
-        _contabilidad(conn, tmp_path, {(_hace(0), "C1"): ("10", "100")})
+        _contabilidad(conn, {(_hace(0), "C1"): ("10", "100")})
         api = _api({(_hace(0), "C1"): ("10", "100")})
         api.campanas["C1"]["dias"].clear()
         api.anuncios["MLM-C1"]["dias"].clear()
@@ -232,6 +236,64 @@ def test_la_fila_de_la_api_gana_completa_aunque_traiga_el_gasto_nulo(tmp_path, m
         total = _resumen(cliente, _hace(0), _hace(0))["totals"]
         assert total["cost"] is None
         assert total["ad_revenue"] == "100.0000"
+
+
+@_skip_db
+def test_acceso_rechazado_sin_historia_deja_el_dia_sin_dato_y_otra_corrida_lo_llena(
+    monkeypatch,
+):
+    with _base("orbit_gasto_401_vacio", monkeypatch) as (conn, cliente):
+        bueno = _api({(_hace(0), "C1"): ("9", "90")})
+        api = ClienteConFallos(bueno, [PaseVencidoError("MeLi GET x: 401")])
+        with pytest.raises(Exception, match="401"):
+            ingestar_meli_ads(conn, api, ahora=AHORA, dias=1, dormir=api.dormido.append)
+
+        bloque = _resumen(cliente, _hace(0), _hace(0))
+        assert bloque["totals"]["cost"] is None
+        assert bloque["coverage"]["completo"] is False
+
+        ingestar_meli_ads(conn, bueno, ahora=AHORA, dias=1)
+        bloque = _resumen(cliente, _hace(0), _hace(0))
+        assert bloque["totals"]["cost"] == "9.0000"
+        assert bloque["coverage"]["completo"] is True
+
+
+@_skip_db
+def test_campana_ausente_en_una_respuesta_la_completa_la_corrida_siguiente(monkeypatch):
+    campanas = ("C1", "C2", "C3", "C4")
+    with _base("orbit_gasto_3de4", monkeypatch) as (conn, cliente):
+        ingestar_meli_ads(
+            conn, _api({(_hace(0), c): ("7", "70") for c in campanas[:3]}), ahora=AHORA, dias=1
+        )
+        assert _resumen(cliente, _hace(0), _hace(0))["totals"]["cost"] == "21.0000"
+
+        ingestar_meli_ads(
+            conn, _api({(_hace(0), c): ("7", "70") for c in campanas}), ahora=AHORA, dias=1
+        )
+        assert _resumen(cliente, _hace(0), _hace(0))["totals"]["cost"] == "28.0000"
+
+
+@_skip_db
+def test_dia_viejo_sin_conciliar_y_sin_historia_queda_sin_dato(monkeypatch):
+    with _base("orbit_gasto_hueco", monkeypatch) as (conn, cliente):
+        api = _api({(_hace(1), "C1"): ("11", "100"), (_hace(0), "C1"): ("21", "100")})
+        api.dia("MLM-C1", _hace(1), _metricas(cost="99", total="100"))
+        resultado = ingestar_meli_ads(conn, api, ahora=AHORA, dias=2)
+        assert resultado["dias_sin_conciliar"] == [_hace(1)]
+
+        por_dia = _gasto_por_dia(_resumen(cliente, _hace(1), _hace(0)))
+        assert por_dia == {_hace(1).isoformat(): None, _hace(0).isoformat(): "21.0000"}
+
+
+@_skip_db
+def test_renombre_en_la_api_muestra_la_campana_una_sola_vez_con_su_historia(monkeypatch):
+    with _base("orbit_gasto_renombre", monkeypatch) as (conn, cliente):
+        _contabilidad(conn, {(_hace(3), "C1"): ("5", "50")})
+        api = _api({(_hace(0), "C1"): ("8", "80")})
+        api.campanas["C1"]["nombre"] = "Renombrada"
+        ingestar_meli_ads(conn, api, ahora=AHORA, dias=1)
+
+        assert _gasto_por_campana(cliente) == {"Renombrada": "13.0000"}
 
 
 def _sonda(conn, migracion: Path = MIGRACION) -> bool:
