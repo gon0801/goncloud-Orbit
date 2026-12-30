@@ -13,7 +13,7 @@ LINEA_PROPUESTAS = (
     '--nombre "Propuestas de Mercado Libre Ads" --cada 24 -- '
     "/bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock "
     '/bin/bash -c "docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle'
-    ' && docker exec orbit-app-1 python -m app.cli meli-ads-evaluar"\' '
+    " && docker exec orbit-app-1 python -m app.cli meli-ads-evaluar\"' "
     ">> /mnt/data/appdata/orbit/logs/meli-ads.log 2>&1"
 )
 
