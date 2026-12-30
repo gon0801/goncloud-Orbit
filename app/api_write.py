@@ -66,7 +66,7 @@ VENCIMIENTO_VETO_DEFAULT_DIAS = 30
 
 # Detalle generico para todos los 503 de configuracion del token: evita
 # exponer el estado interno a callers sin autenticar (el detalle va al log).
-DETAIL_TOKEN_503 = "escrituras no disponibles: configuracion de token incompleta"
+DETAIL_TOKEN_503 = "escrituras no disponibles: configuración de token incompleta"
 
 
 def _lee_token_escritura() -> str:
@@ -105,7 +105,7 @@ def exige_token(request: Request) -> str:
     if recibido is None:
         raise HTTPException(status_code=401, detail=f"falta el header {HEADER_TOKEN}")
     if not hmac.compare_digest(recibido.encode(), token_esperado.encode()):
-        raise HTTPException(status_code=401, detail=f"{HEADER_TOKEN} invalido")
+        raise HTTPException(status_code=401, detail=f"{HEADER_TOKEN} inválido")
     return recibido
 
 
@@ -643,13 +643,13 @@ def _plan_de(conn, campana_id: int, clase: str, ajuste):
 
     vigente = config_vigente(conn, campana_id)
     if vigente is None:
-        raise ValueError(f"campana {campana_id} sin configuracion vigente")
+        raise ValueError(f"campaña {campana_id} sin configuración vigente")
     fila = conn.execute(
         "SELECT platform::text FROM ad_entity WHERE id = %s AND kind = 'campaign'",
         (campana_id,),
     ).fetchone()
     if fila is None:
-        raise ValueError(f"campana {campana_id} no existe")
+        raise ValueError(f"campaña {campana_id} no existe")
     return planea_ajuste(vigente, ajuste, campana_id=campana_id, plataforma=fila[0])
 
 

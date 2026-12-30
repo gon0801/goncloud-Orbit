@@ -574,9 +574,9 @@ def test_a6_pagina_cortes_nombra_hermanas_y_escapa_nombre(monkeypatch):
             ),
         )
         html = _cliente_f2(conn, monkeypatch).get("/cortes").text
-        assert "se negara tambien en:" in html
+        assert "se negará también en:" in html
         assert "Amplia de la categoría" in html and "Por producto" in html
-        assert "Tampoco se negara en:" in html
+        assert "Tampoco se negará en:" in html
         assert "<script>alert('xss')</script>" not in html
         assert "&lt;script&gt;" in html
 

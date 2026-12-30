@@ -34,7 +34,7 @@ function aplicarTema(tema) {
 function syncBoton(tema) {
   var boton = document.getElementById("btn-tema");
   if (!boton) return;
-  boton.textContent = "Tema: " + tema;
+  boton.textContent = "Tema: " + (tema === "dia" ? "día" : tema);
   boton.setAttribute("aria-pressed", tema === TEMA_NOCHE ? "true" : "false");
 }
 

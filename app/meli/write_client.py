@@ -35,6 +35,7 @@ import httpx
 
 from app.http_base import ESPERA_429_DEFAULT as _ESPERA_429_DEFAULT  # noqa: F401
 from app.http_base import espera_429 as _espera_retry_after
+from app.http_base import texto_precio
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
 from app.precio.puerto import Acuse
 from app.redaction import install_scrub_filter
@@ -50,7 +51,6 @@ install_scrub_filter(logger)
 
 _MODO_LIVE = "live"
 _ITEM_ID = re.compile(r"^MLM\d+$")
-_MAX_PRECIO = Decimal(10) ** 10
 
 
 class MutationNotAllowedError(ReputacionError):
@@ -70,17 +70,6 @@ def validar_put_item(path: str, item_id: str) -> str:
     if path != esperada:
         raise ValueError(f"PUT fuera de allowlist: {path!r}")
     return path
-
-
-def _texto_precio(precio: Decimal) -> str:
-    """Centavos exactos como literal (el JSON lleva numero, nunca float)."""
-    if not isinstance(precio, Decimal) or not precio.is_finite():
-        raise ValueError(f"precio invalido: {precio!r}")
-    if precio <= 0 or abs(precio) >= _MAX_PRECIO:
-        raise ValueError(f"precio fuera de rango: {precio!r}")
-    if precio != precio.quantize(Decimal("0.01")):
-        raise ValueError(f"precio excede centavos: {precio!r}")
-    return format(precio, ".2f")
 
 
 def _cuerpo_put_precio(precio_txt: str, variantes: Sequence[str]) -> bytes:
@@ -140,7 +129,7 @@ class MeliWriteClient:
         ruta = validar_put_item(f"/items/{item_id}", item_id)
         if moneda != "MXN":
             raise ValueError(f"moneda fuera del universo meli/meli: {moneda!r}")
-        cuerpo = _cuerpo_put_precio(_texto_precio(precio), variantes)
+        cuerpo = _cuerpo_put_precio(texto_precio(precio), variantes)
         reintentos = 0
         with httpx.Client(
             base_url=MELI_BASE, transport=self._transport, timeout=self._timeout

@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from urllib.parse import urlsplit
 
 from app.meli.client import (
     LecturaFallida,
@@ -43,7 +42,6 @@ LIMITE_PAGINA = 50
 MAX_PAGINAS = 200
 MAX_INTENTOS = 5
 TOPE_ESPERA_S = 90.0
-HOST_PERMALINK = "mercadolibre.com.mx"
 
 # Conjunto EXACTO de metricas que Product Ads v2 acepta en `metrics=`. Se
 # confirmo por GET real en produccion (2026-11-27/26, advertiser 103273):
@@ -71,22 +69,6 @@ _METRICAS_PARAM = ",".join(METRICAS_PRODUCT_ADS)
 
 class FuenteMeliAdsError(Exception):
     """Fallo de la fuente de Product Ads. El mensaje nunca lleva secretos."""
-
-
-def permalink_valido(valor: object) -> str | None:
-    """`https://mercadolibre.com.mx/...` o subdominio; cualquier otro, None."""
-    if not isinstance(valor, str):
-        return None
-    texto = valor.strip()
-    if not texto:
-        return None
-    partes = urlsplit(texto)
-    if partes.scheme != "https" or not partes.hostname:
-        return None
-    host = partes.hostname.lower()
-    if host != HOST_PERMALINK and not host.endswith(f".{HOST_PERMALINK}"):
-        return None
-    return texto
 
 
 def _id_mlm(datos: dict) -> str:

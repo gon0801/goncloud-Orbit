@@ -117,7 +117,7 @@ def crea_aceptar_amazon(
         raise PrecioFueraDeRango(str(exc)) from None
     if modo_actual(conn, plataforma) != "live":
         raise AccionNoPermitida(
-            f"modo apagado: Aplicar solo se abre con promos_escritura.{plataforma} = live"
+            "modo apagado: Aplicar solo funciona con la escritura de promociones encendida"
         )
     try:
         valida_clic_aceptar(conn, plataforma=plataforma, externo=externo, ahora=momento)
@@ -171,11 +171,10 @@ def crea_salir_amazon(
 
 def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcuseAmazon:
     """El PATCH de una accion `pendiente` de Amazon por la puerta de Listings."""
-    plataforma = accion.plataforma
     if accion.accion == "aceptar":
         if accion.modo != "live":
             raise AccionNoPermitida(
-                f"modo apagado: Aplicar solo se abre con promos_escritura.{plataforma} = live"
+                "modo apagado: Aplicar solo funciona con la escritura de promociones encendida"
             )
         if (
             accion.precio_pedido is None

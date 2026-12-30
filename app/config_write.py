@@ -128,7 +128,7 @@ def _valida_precio_universo(valor, *, ausente_ok: bool) -> None:
             )
         if modo not in MODOS_PRECIO:
             raise SettingsInvalido(
-                f"precio_modo_universo: modo invalido para {universo} (off/shadow/live): {modo!r}"
+                f"precio_modo_universo: modo inválido para {universo} (off/shadow/live): {modo!r}"
             )
 
 
@@ -172,13 +172,13 @@ def _cap_entrante(platform: str, kind: str, cap) -> int:
     llave); un entero valido vuelve como int canonico para escribirlo igual en
     toda la base (`"7"`, no `"007"`)."""
     if cap is None:
-        raise SettingsInvalido(f"cap {kind} llego null: omite la cuota para conservar su valor")
+        raise SettingsInvalido(f"cap {kind} llegó null: omite la cuota para conservar su valor")
     try:
         valor = cap_desde_settings({clave_cap(platform, kind): cap}, platform, kind)
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
     if valor is None:
-        raise SettingsInvalido(f"cap {kind} llego null: omite la cuota para conservar su valor")
+        raise SettingsInvalido(f"cap {kind} llegó null: omite la cuota para conservar su valor")
     return valor
 
 
@@ -187,12 +187,12 @@ def _decimal_acos_resumen(canal: str, crudo) -> Decimal | None:
     if crudo is None or (isinstance(crudo, str) and crudo.strip() == ""):
         return None
     if isinstance(crudo, bool):
-        raise SettingsInvalido(f"resumen_acos_objetivo[{canal}] invalido: {crudo!r}")
+        raise SettingsInvalido(f"resumen_acos_objetivo[{canal}] inválido: {crudo!r}")
     try:
         valor = Decimal(str(crudo).strip())
     except (InvalidOperation, ValueError):
         raise SettingsInvalido(
-            f"resumen_acos_objetivo[{canal}] debe ser numero positivo: {crudo!r}"
+            f"resumen_acos_objetivo[{canal}] debe ser número positivo: {crudo!r}"
         ) from None
     if not valor.is_finite() or valor <= 0 or valor > Decimal("1000"):
         raise SettingsInvalido(f"resumen_acos_objetivo[{canal}] debe estar en (0, 1000]: {crudo!r}")
@@ -211,7 +211,7 @@ def _valida_resumen_acos_objetivo(valor, *, ausente_ok: bool) -> None:
         )
     for canal, crudo in valor.items():
         if canal not in CANALES_RESUMEN_META:
-            raise SettingsInvalido(f"{CLAVE_RESUMEN_ACOS}: canal fuera del catalogo: {canal!r}")
+            raise SettingsInvalido(f"{CLAVE_RESUMEN_ACOS}: canal fuera del catálogo: {canal!r}")
         _decimal_acos_resumen(canal, crudo)
 
 
@@ -279,11 +279,11 @@ def _aplica_producto_modo(
         if modo != "off" and modo not in productos.MODOS_POR_TIPO[tipo]:
             permitidos = " o ".join(productos.MODOS_POR_TIPO[tipo])
             raise SettingsInvalido(
-                f"modo de {tipo} por producto debe ser off o {permitidos}, llego {modo!r}"
+                f"modo de {tipo} por producto debe ser off o {permitidos}, llegó {modo!r}"
             )
         if tipo == "pausa" and modo == "live" and not enciende_pausa:
             raise SettingsInvalido(
-                "la pausa por producto solo se enciende con el boton de la pantalla de"
+                "la pausa por producto solo se enciende con el botón de la pantalla de"
                 " productos o con productos-modo --pausa live"
             )
         clave = productos.clave_modo(tipo, platform)
@@ -346,17 +346,17 @@ def valida_limites_pausa(platform: str, limites: productos.LimitesPausa) -> None
     moneda = PLATAFORMAS_MONEDA[platform]
     if isinstance(limites.clics_min, bool) or limites.clics_min < LEGACY_NEGATIVE:
         raise SettingsInvalido(
-            f"clics minimos de la pausa: al menos {LEGACY_NEGATIVE}, llego {limites.clics_min}"
+            f"clics minimos de la pausa: al menos {LEGACY_NEGATIVE}, llegó {limites.clics_min}"
         )
     if limites.gasto_min.moneda != moneda:
         raise SettingsInvalido(
-            f"gasto minimo de la pausa en {moneda}, llego {limites.gasto_min.moneda}"
+            f"gasto mínimo de la pausa en {moneda}, llegó {limites.gasto_min.moneda}"
         )
     piso = NEGATIVE_COST_MIN[platform]
     if not limites.gasto_min.valor.is_finite() or limites.gasto_min.valor < piso:
         raise SettingsInvalido(
-            f"gasto minimo de la pausa: al menos {_texto(piso)} {moneda},"
-            f" llego {limites.gasto_min.valor}"
+            f"gasto mínimo de la pausa: al menos {_texto(piso)} {moneda},"
+            f" llegó {limites.gasto_min.valor}"
         )
 
 
@@ -378,7 +378,7 @@ def exige_limites_guardados(settings: Mapping, platform: str) -> None:
         limites_pausa_guardados(settings, platform)
     ):
         raise SettingsInvalido(
-            f"la pausa en vivo exige guardar antes los limites de clics y gasto de {platform}"
+            f"la pausa en vivo exige guardar antes los límites de clics y gasto de {platform}"
         )
 
 
@@ -426,7 +426,7 @@ def _aplica_campana_topada(nuevo: dict, cambios: list[str], crudo: Mapping | Non
     blob = temporada_mod.campana_topada_guardada(topada)
     if nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA) != blob:
         cambios.append(
-            f"criterio de campana topada {antes(nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA))}"
+            f"criterio de campaña topada {antes(nuevo.get(temporada_mod.CLAVE_CAMPANA_TOPADA))}"
             f" -> {blob['pct']} % en {blob['dias']} de 7"
         )
         nuevo[temporada_mod.CLAVE_CAMPANA_TOPADA] = blob
@@ -457,7 +457,7 @@ def _aplica_temporada_modo(
                 nuevo[clave] = modo
         else:
             raise SettingsInvalido(
-                f"modo de temporada de {plataforma} debe ser off, shadow o live, llego {modo!r}"
+                f"modo de temporada de {plataforma} debe ser off, shadow o live, llegó {modo!r}"
             )
 
 
@@ -500,13 +500,13 @@ def _aplica_recuperacion(
         clave = f"ads_bid_recuperacion_{platform}"
         if modo == "off":
             if clave in nuevo:
-                cambios.append(f"subida rapida {nuevo.pop(clave)} -> ausente")
+                cambios.append(f"subida rápida {nuevo.pop(clave)} -> ausente")
         elif modo in temporada_mod.MODOS_MOTOR:
             if nuevo.get(clave) != modo:
-                cambios.append(f"subida rapida {antes(nuevo.get(clave))} -> {modo}")
+                cambios.append(f"subida rápida {antes(nuevo.get(clave))} -> {modo}")
                 nuevo[clave] = modo
         else:
-            raise SettingsInvalido(f"la subida rapida debe ser off, shadow o live, llego {modo!r}")
+            raise SettingsInvalido(f"la subida rápida debe ser off, shadow o live, llegó {modo!r}")
     if memoria is None:
         return
     clave = f"ads_bid_recuperacion_memoria_dias_{platform}"
@@ -531,7 +531,7 @@ def _aplica_envios_dias_cierre(nuevo: dict, cambios: list[str], dias: int | None
         raise SettingsInvalido(str(exc)) from None
     if nuevo.get(CLAVE_DIAS_CIERRE) != texto:
         previo = antes(nuevo.get(CLAVE_DIAS_CIERRE))
-        cambios.append(f"dias de cierre de envios {previo} -> {texto}")
+        cambios.append(f"días de cierre de envíos {previo} -> {texto}")
         nuevo[CLAVE_DIAS_CIERRE] = texto
 
 

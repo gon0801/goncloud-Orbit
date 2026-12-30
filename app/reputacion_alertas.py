@@ -51,6 +51,18 @@ MAPA_LEVEL = {
     "5_green": 5,
 }
 
+_NIVEL_LLANO = {
+    "1_red": "rojo (nivel 1)",
+    "2_orange": "naranja (nivel 2)",
+    "3_yellow": "amarillo (nivel 3)",
+    "4_light_green": "verde claro (nivel 4)",
+    "5_green": "verde (nivel 5)",
+}
+
+
+def _nivel(level: str) -> str:
+    return _NIVEL_LLANO.get(level, f"«{level}»")
+
 
 @dataclass(frozen=True)
 class AlertaNueva:
@@ -72,7 +84,7 @@ def evalua_rating_bajo(platform: str, external_id: str, rating: float | None) ->
         severidad="aviso",
         platform=platform,
         external_id=external_id,
-        mensaje=f"rating {rating:.1f} < {UMBRAL_RATING_BAJO}",
+        mensaje=f"Calificación de {rating:.1f}, por debajo de {UMBRAL_RATING_BAJO}.",
     )
 
 
@@ -115,7 +127,9 @@ def evalua_reclamos_suben(
         severidad="aviso",
         platform="meli",
         external_id=None,
-        mensaje=f"disputas nuevas 7d: {nuevas} (previas {previas})",
+        mensaje=(
+            f"Reclamos nuevos en los últimos 7 días: {nuevas} (en los 7 anteriores: {previas})."
+        ),
     )
 
 
@@ -134,7 +148,7 @@ def evalua_caida_rating(
         severidad="aviso",
         platform=platform,
         external_id=external_id,
-        mensaje=f"rating {previo:.1f} -> {actual:.1f} (-{previo - actual:.1f})",
+        mensaje=f"La calificación bajó de {previo:.1f} a {actual:.1f}.",
     )
 
 
@@ -150,7 +164,10 @@ def evalua_salud_cuenta(level_actual: str | None, level_previo: str | None) -> A
             severidad="info",
             platform="meli",
             external_id=None,
-            mensaje=f"level no mapeado: {level_actual} (previo {level_previo})",
+            mensaje=(
+                f"Mercado Libre reporta un nivel de reputación que Orbit no reconoce: "
+                f"{_nivel(level_actual)} (antes: {_nivel(level_previo)})."
+            ),
         )
     rango_previo = MAPA_LEVEL.get(level_previo)
     if rango_previo is None or rango_actual >= rango_previo:
@@ -160,7 +177,7 @@ def evalua_salud_cuenta(level_actual: str | None, level_previo: str | None) -> A
         severidad="aviso",
         platform="meli",
         external_id=None,
-        mensaje=f"level {level_previo} -> {level_actual}",
+        mensaje=f"La reputación bajó de {_nivel(level_previo)} a {_nivel(level_actual)}.",
     )
 
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import datetime as dt
 from decimal import Decimal
-from pathlib import Path
 
 import psycopg
 import pytest
@@ -356,15 +355,6 @@ def test_salir_rechazado_avisa_que_la_lectura_confirma(base):
     resultado = acciones.aplicar_accion(conn, salida, cliente=_ClienteRechazaSalir(), ahora=AHORA)
     assert resultado["estado"] == "rechazada"
     assert "puede que ya hayas salido" in (resultado["motivo"] or "")
-
-
-def test_js_muestra_el_motivo_del_sello_en_los_dos_manejadores():
-    fuente = (
-        Path(__file__).resolve().parents[1] / "app" / "static" / "js" / "promociones.js"
-    ).read_text(encoding="utf-8")
-    # A6: enviaAccion (MeLi/corriendo) y enviaAmazon pintan el motivo del 200.
-    assert fuente.count("respuesta.data && respuesta.data.motivo") == 2
-    assert "la siguiente lectura confirma el estado" not in fuente  # el texto lo manda la API
 
 
 def test_sello_sobre_huerfana_no_supera(base):

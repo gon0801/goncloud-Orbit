@@ -216,7 +216,7 @@ def planea_ajuste(
             raise ValueError(f"ubicacion sin ajuste: {ajuste.ubicacion}")
         if vigente.estrategia_puja is None:
             raise ValueError(
-                "campana sin dynamicBidding: V.0 no sello esa forma,"
+                "campaña sin dynamicBidding: V.0 no selló esa forma,"
                 " el ajuste de ubicacion divergiria"
             )
         if not 0 <= ajuste.porcentaje <= _PCT_MAX:

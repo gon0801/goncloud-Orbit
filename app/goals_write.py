@@ -136,7 +136,7 @@ def _valida_limpia_destino_post_lectura(conn: psycopg.Connection, fila: dict) ->
     ).fetchone()
     if en_grupo is None:
         raise GoalInvalido(
-            "harvest_limpia_destino exige que la campana este en campana_grupo_rol:"
+            "harvest_limpia_destino exige que la campaña esté en campana_grupo_rol:"
             " sin grupo el destino quedaria en sin_destino_de_harvest"
         )
 
@@ -178,7 +178,7 @@ def _valida_live_destino_post_lectura(
     if all(v is not None for v in terna):
         return
     raise GoalInvalido(
-        f"live sin destino de harvest: goal {goal_id} (campana {fila['ad_entity_id']})"
+        f"live sin destino de harvest: goal {goal_id} (campaña {fila['ad_entity_id']})"
         f" en grupo(s) {grupos} sin rol category_exact y sin terna completa"
     )
 
@@ -416,7 +416,7 @@ def edita_goal(
     for nombre in ("target_acos_pct", "bid_floor", "bid_ceiling", "harvest_default_bid"):
         valor = cambios.get(nombre)
         if valor is not None and not valor.is_finite():
-            raise GoalInvalido(f"{nombre} no es un numero finito valido")
+            raise GoalInvalido(f"{nombre} no es un número finito válido")
     for nombre in ("harvest_campaign_id", "harvest_ad_group_id"):
         valor = cambios.get(nombre)
         if valor is not None and not valor.strip():
@@ -567,7 +567,7 @@ def crea_goal(
             ).fetchone()
     except psycopg.errors.UniqueViolation as exc:
         conn.rollback()
-        raise GoalInvalido(f"la campana {ad_entity_id} ya tiene goal (goal_unico_campana)") from exc
+        raise GoalInvalido(f"la campaña {ad_entity_id} ya tiene goal (goal_unico_campana)") from exc
     except psycopg.errors.CheckViolation as exc:
         conn.rollback()
         raise GoalInvalido(f"la base rechazo el goal: {exc.diag.message_primary}") from exc

@@ -307,6 +307,6 @@ def test_cortes_pausa_y_negativa_muestran_gasto_clics_y_ventas():
     html = _render(ctx)
     assert "sin evidencia disponible" not in html
     assert "1,020.11 MXN gastados" in html
-    assert "0 ordenes · 413 clics" in html
+    assert "0 órdenes · 413 clics" in html
     assert "129.25 USD gastados" in html
-    assert "1 ordenes · 281 clics · 138.00 USD ventas" in html
+    assert "1 órdenes · 281 clics · 138.00 USD ventas" in html

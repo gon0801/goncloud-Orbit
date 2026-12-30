@@ -28,20 +28,6 @@ function fechaLegible(iso) {
   );
 }
 
-// Un envío a la vez por formulario: el botón queda bloqueado mientras viaja y
-// tras un éxito; solo un fallo lo libera. Recargar la página reinicia.
-function enviarUnaVez(form, enviar) {
-  var estado = form.querySelector("[data-estado]");
-  var boton = form.querySelector("button[type=submit]");
-  if (boton.disabled) return;
-  boton.disabled = true;
-  estado.textContent = "Enviando…";
-  enviar(form).then(function (salida) {
-    estado.textContent = salida.texto;
-    boton.disabled = salida.ok;
-  });
-}
-
 function resultado(peticion, textoExito, textoDeRed, textoError) {
   return peticion
     .then(function (r) {
@@ -187,7 +173,16 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll(par[0]).forEach(function (form) {
       form.addEventListener("submit", function (evento) {
         evento.preventDefault();
-        enviarUnaVez(form, par[1]);
+        Orbit.enviarUnaVez(
+          {
+            llave: form,
+            botones: [form.querySelector("button[type=submit]")],
+            estado: form.querySelector("[data-estado]"),
+          },
+          function () {
+            return par[1](form);
+          }
+        );
       });
     });
   });

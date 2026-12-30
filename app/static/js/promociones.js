@@ -165,7 +165,9 @@
   }
 
   function detalleError(respuesta) {
-    if (respuesta && respuesta.data && respuesta.data.detail) return respuesta.data.detail;
+    if (respuesta && respuesta.data && respuesta.data.detail) {
+      return Orbit.errorTexto(respuesta.data, respuesta.status);
+    }
     return "No se pudo mandar la acción (HTTP " + (respuesta ? respuesta.status : "?") + ").";
   }
 
@@ -190,23 +192,53 @@
       cuerpo.precio = precio.value;
     }
     var estado = accion.querySelector("[data-estado-accion]");
-    if (estado) estado.textContent = "Enviando…";
-    Orbit.postJson(accion.dataset.endpoint, cuerpo, token.value)
-      .then(function (respuesta) {
-        if (respuesta.ok) {
-          var final = (respuesta.data && respuesta.data.estado) || "pendiente";
-          if (estado) estado.textContent = "Pedido enviado: " + final + ".";
-          var motivo = respuesta.data && respuesta.data.motivo;
-          avisoEscritura(
-            motivo || "La plataforma respondió; la próxima lectura confirma el resultado."
-          );
-        } else if (estado) {
-          estado.textContent = detalleError(respuesta);
-        }
-      })
-      .catch(function () {
-        if (estado) estado.textContent = "Error de red al mandar la acción.";
-      });
+    var aplica = accion.dataset.accion === "aplicar";
+    var boton = accion.querySelector(aplica ? "[data-accion-aplicar]" : "[data-accion-salir]");
+    Orbit.enviarUnaVez(
+      {
+        llave: llaveMeli(accion),
+        botones: [boton],
+        estado: estado,
+        errorRed: "Error de red al mandar la acción.",
+      },
+      function () {
+        return Orbit.postJson(accion.dataset.endpoint, cuerpo, token.value).then(function (r) {
+          if (!r.ok) return { ok: false, texto: detalleError(r) };
+          var resultado = leeResultado(r);
+          avisoEscritura(resultado.motivo || resultado.cierre);
+          return {
+            ok: resultado.ok,
+            texto: resultado.motivo
+              ? resultado.etiqueta + ": " + resultado.motivo
+              : resultado.etiqueta + ".",
+          };
+        });
+      }
+    ).then(function () {
+      if (aplica) actualizaTopeMeli(accion);
+    });
+  }
+
+  // Los estados internos se muestran con las frases de ESTADO_ACCION_PROMO; una
+  // rechazada libera el boton.
+  function leeResultado(respuesta) {
+    var datos = respuesta.data || {};
+    var estado = datos.estado || "pendiente";
+    var etiqueta = Orbit.etiqueta(estado, "estado_accion_promo");
+    // La etiqueta de sin acuse ya dice que hace la proxima lectura.
+    var sinAcuse = estado === "enviada_sin_acuse";
+    return {
+      ok: estado !== "rechazada",
+      etiqueta: etiqueta,
+      sinAcuse: sinAcuse,
+      cierre: sinAcuse ? etiqueta + "." : "La próxima lectura confirma el resultado.",
+      motivo: datos.motivo,
+    };
+  }
+
+  function llaveMeli(form) {
+    var d = form.dataset;
+    return ["meli", d.promoRef, d.claveOferta || "", d.externo].join("|");
   }
 
   // PROMOCIONES 02 A1: tope de descuento en el formulario de MeLi. Quien
@@ -217,13 +249,16 @@
     var boton = form.querySelector("[data-accion-aplicar]");
     var aviso = form.querySelector("[data-tope-precio]");
     if (!campo || !boton) return;
+    function pon(bloqueado) {
+      boton.disabled = bloqueado || Orbit.enviado(llaveMeli(form));
+    }
     var referencia = parseFloat(form.dataset.precioReferencia || "");
     var tope = parseFloat(form.dataset.topePct || "30");
     if (!isFinite(referencia) || referencia <= 0) {
       if (aviso) {
         aviso.textContent = "sin precio de referencia reciente: no se puede aplicar desde aquí";
       }
-      boton.disabled = true;
+      pon(true);
       return;
     }
     var valor = parseFloat(campo.value);
@@ -232,7 +267,7 @@
         aviso.textContent =
           "Tope: " + tope + " % de descuento sobre $" + referencia + ".";
       }
-      boton.disabled = campo.disabled;
+      pon(campo.disabled);
       return;
     }
     var descuento = (1 - valor / referencia) * 100;
@@ -245,7 +280,7 @@
         tope +
         " %).";
     }
-    boton.disabled = campo.disabled || valor >= referencia || descuento > tope + 1e-9;
+    pon(campo.disabled || valor >= referencia || descuento > tope + 1e-9);
   }
 
   if (typeof document.querySelectorAll === "function") {
@@ -280,7 +315,13 @@
     var precioAmazon = document.getElementById("promos-amazon-precio");
     var boton = formAmazon.querySelector("[data-accion-aplicar]");
     var aviso = document.getElementById("promos-amazon-tope");
+    var salir = formAmazon.querySelector("[data-accion-salir]");
     if (!productoAmazon || !precioAmazon || !boton || !aviso) return;
+    var enVuelo = Orbit.enviado(llaveAmazon(productoAmazon.value));
+    if (salir) salir.disabled = enVuelo;
+    function pon(bloqueado) {
+      boton.disabled = bloqueado || enVuelo;
+    }
     var tope = parseFloat(formAmazon.dataset.topePct || "30");
     var modoLive = formAmazon.dataset.modoEscritura === "live";
     var opcion =
@@ -291,14 +332,14 @@
     if (!isFinite(referencia) || referencia <= 0) {
       aviso.textContent =
         "sin precio de referencia reciente: no se puede aplicar desde aquí";
-      boton.disabled = true;
+      pon(true);
       return;
     }
     var valor = parseFloat(precioAmazon.value);
     if (!isFinite(valor) || valor <= 0) {
       aviso.textContent =
         "Tope: " + tope + " % de descuento sobre $" + referencia + ".";
-      boton.disabled = !modoLive;
+      pon(!modoLive);
       return;
     }
     var descuento = (1 - valor / referencia) * 100;
@@ -309,8 +350,7 @@
       " (tope " +
       tope +
       " %).";
-    boton.disabled =
-      !modoLive || valor >= referencia || descuento > tope + 1e-9;
+    pon(!modoLive || valor >= referencia || descuento > tope + 1e-9);
   }
 
   function isoDeLocal(valor) {
@@ -353,23 +393,35 @@
       cuerpo.fin = fin;
       url = formAmazon.dataset.endpointAplicar;
     }
-    avisoEscritura("Enviando…");
-    Orbit.postJson(url, cuerpo, token.value)
-      .then(function (respuesta) {
-        if (respuesta.ok) {
-          var final = (respuesta.data && respuesta.data.estado) || "pendiente";
-          var motivo = respuesta.data && respuesta.data.motivo;
-          avisoEscritura(
-            motivo ||
-              "Amazon respondió: " + final + ". La próxima lectura confirma el resultado."
-          );
-        } else {
-          avisoEscritura(detalleError(respuesta));
-        }
-      })
-      .catch(function () {
-        avisoEscritura("Error de red al mandar la acción.");
-      });
+    Orbit.enviarUnaVez(
+      {
+        llave: llaveAmazon(producto.value),
+        botones: [
+          formAmazon.querySelector("[data-accion-aplicar]"),
+          formAmazon.querySelector("[data-accion-salir]"),
+        ],
+        estado: salidaEscritura,
+        errorRed: "Error de red al mandar la acción.",
+      },
+      function () {
+        return Orbit.postJson(url, cuerpo, token.value).then(function (r) {
+          if (!r.ok) return { ok: false, texto: detalleError(r) };
+          var resultado = leeResultado(r);
+          return {
+            ok: resultado.ok,
+            texto: resultado.motivo
+              ? resultado.etiqueta + ": " + resultado.motivo
+              : resultado.sinAcuse
+                ? resultado.cierre
+                : resultado.etiqueta + ". " + resultado.cierre,
+          };
+        });
+      }
+    ).then(actualizaTopeAmazon);
+  }
+
+  function llaveAmazon(sku) {
+    return "amazon|" + sku;
   }
 
   if (formAmazon) {

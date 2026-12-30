@@ -34,6 +34,24 @@ function cambioSelect(sel) {
   return sel.value !== inicial;
 }
 
+function botonDe(form) {
+  return form.querySelector("button[type=submit]");
+}
+
+// Un POST a la vez: con exito recarga la pagina; con fallo libera el boton.
+function guarda(envio, url, cuerpo, textoOk) {
+  Orbit.enviarUnaVez(
+    { llave: envio.llave, botones: [envio.boton], estado: envio.estado, errorRed: envio.errorRed },
+    function () {
+      return postJson(url, cuerpo).then(function (r) {
+        if (!r.ok) return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) };
+        window.location.reload();
+        return { ok: true, texto: textoOk(r) };
+      });
+    }
+  );
+}
+
 function guardarConfig(form) {
   var estado = form.querySelector("[data-estado]");
   var plataforma = form.getAttribute("data-settings-config");
@@ -66,7 +84,7 @@ function guardarConfig(form) {
     estado.textContent =
       "Error: la cuota de " +
       cuotaMala.kind +
-      " debe ser un numero entero sin comas ni decimales (llego " +
+      " debe ser un número entero sin comas ni decimales (llegó " +
       cuotaMala.texto +
       ").";
     return;
@@ -129,19 +147,14 @@ function guardarConfig(form) {
     return;
   }
 
-  estado.textContent = "Enviando…";
-  postJson("/api/ads-optimizer/settings/" + plataforma, cuerpo)
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Guardado: " + (r.data.label || r.data.config_version_id);
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al guardar config.";
-    });
+  guarda(
+    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar config." },
+    "/api/ads-optimizer/settings/" + plataforma,
+    cuerpo,
+    function (r) {
+      return "Guardado: " + (r.data.label || r.data.config_version_id);
+    }
+  );
 }
 
 function guardarGoal(form) {
@@ -158,19 +171,14 @@ function guardarGoal(form) {
     return;
   }
 
-  estado.textContent = "Enviando…";
-  postJson("/api/ads-optimizer/goals/" + goalId, cuerpo)
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Goal #" + goalId + " actualizado.";
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al guardar goal.";
-    });
+  guarda(
+    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar goal." },
+    "/api/ads-optimizer/goals/" + goalId,
+    cuerpo,
+    function () {
+      return "Goal #" + goalId + " actualizado.";
+    }
+  );
 }
 
 // Una plataforma por vista (bloque 7): el rail y la hoja del selector movil
@@ -432,38 +440,36 @@ function guardarTemporada() {
     estado.textContent = "Nada que cambiar.";
     return;
   }
-  estado.textContent = "Enviando…";
-  postJson("/api/ads-optimizer/settings/amazon_mx", temporadaDesdeFormulario())
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = r.data.mensaje || "Guardado: " + (r.data.label || r.data.config_version_id);
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al guardar temporadas.";
-    });
+  guarda(
+    {
+      llave: "temporada",
+      boton: tarjetaTemporada.querySelector("[data-guardar-temporada]"),
+      estado: estado,
+      errorRed: "Error de red al guardar temporadas.",
+    },
+    "/api/ads-optimizer/settings/amazon_mx",
+    temporadaDesdeFormulario(),
+    function (r) {
+      return r.data.mensaje || "Guardado: " + (r.data.label || r.data.config_version_id);
+    }
+  );
 }
 
 function terminarBaja() {
   var estado = tarjetaTemporada.querySelector("[data-estado-baja]");
-  estado.textContent = "Enviando…";
-  postJson("/api/ads-optimizer/temporada/terminar-baja", {
-    base_config_version_id: Number(tarjetaTemporada.getAttribute("data-config-id")),
-  })
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "La baja termina hoy: los bids regresan en el siguiente ciclo.";
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al terminar la baja.";
-    });
+  guarda(
+    {
+      llave: "terminar-baja",
+      boton: tarjetaTemporada.querySelector("[data-terminar-baja]"),
+      estado: estado,
+      errorRed: "Error de red al terminar la baja.",
+    },
+    "/api/ads-optimizer/temporada/terminar-baja",
+    { base_config_version_id: Number(tarjetaTemporada.getAttribute("data-config-id")) },
+    function () {
+      return "La baja termina hoy: los bids regresan en el siguiente ciclo.";
+    }
+  );
 }
 
 function pintarMesAlta(sel) {
@@ -517,20 +523,16 @@ function prepararTemporada() {
 function mantenerPausada(adEntityId, boton) {
   var bloque = boton.closest("[data-temporada-estado]");
   var estado = bloque ? bloque.querySelector("[data-estado-conteo]") : null;
-  if (estado) estado.textContent = "Enviando…";
-  postJson("/api/ads-optimizer/temporada/mantener-pausada", {
-    ad_entity_id: Number(adEntityId),
-    base_config_version_id: Number(tarjetaTemporada.getAttribute("data-config-id")),
-  })
-    .then(function (r) {
-      if (r.ok) {
-        window.location.reload();
-      } else if (estado) {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      if (estado) estado.textContent = "Error de red al guardar.";
-    });
+  guarda(
+    { llave: boton, boton: boton, estado: estado, errorRed: "Error de red al guardar." },
+    "/api/ads-optimizer/temporada/mantener-pausada",
+    {
+      ad_entity_id: Number(adEntityId),
+      base_config_version_id: Number(tarjetaTemporada.getAttribute("data-config-id")),
+    },
+    function () {
+      return "Guardado.";
+    }
+  );
 }
 })();

@@ -644,9 +644,9 @@ def _parse_monto_centavos(valor: object, campo: str) -> Decimal:
         try:
             dec = Decimal(valor.strip())
         except InvalidOperation as exc:
-            raise AutorizacionTotalInvalida(f"{campo}: importe decimal invalido") from exc
+            raise AutorizacionTotalInvalida(f"{campo}: importe decimal inválido") from exc
     else:
-        raise AutorizacionTotalInvalida(f"{campo}: importe decimal invalido")
+        raise AutorizacionTotalInvalida(f"{campo}: importe decimal inválido")
     if not dec.is_finite() or dec <= Decimal("0.00"):
         raise AutorizacionTotalInvalida(f"{campo}: debe ser mayor que cero")
     cuant = dec.quantize(CENTAVO)
@@ -662,7 +662,7 @@ def _parse_clave_campana(clave: object, campo: str) -> int:
         val = int(clave)
         if val > 0 and clave == str(val):
             return val
-    raise AutorizacionTotalInvalida(f"{campo}: campana_id invalido ({clave!r})")
+    raise AutorizacionTotalInvalida(f"{campo}: campana_id inválido ({clave!r})")
 
 
 def _parse_vence_el(valor: object, ahora: dt.datetime) -> dt.datetime:
@@ -676,7 +676,7 @@ def _parse_vence_el(valor: object, ahora: dt.datetime) -> dt.datetime:
     else:
         raise AutorizacionTotalInvalida("vence_el es obligatorio")
     if marca.tzinfo is None or marca.utcoffset() is None:
-        raise AutorizacionTotalInvalida("vence_el debe incluir zona horaria explicita")
+        raise AutorizacionTotalInvalida("vence_el debe incluir zona horaria explícita")
     marca_utc = marca.astimezone(dt.UTC)
     if marca_utc <= ahora.astimezone(dt.UTC):
         raise AutorizacionTotalInvalida("vence_el debe estar en el futuro")
@@ -701,7 +701,7 @@ def registra_autorizacion_total(
     Solo `app_admin` escribe aqui; jamas crea lote, decision, intento ni llama a Amazon.
     """
     if type(confirmacion) is not str or confirmacion != LITERAL_AUTORIZAR_TOTAL:
-        raise AutorizacionTotalInvalida(f"confirmacion invalida: escribe {LITERAL_AUTORIZAR_TOTAL}")
+        raise AutorizacionTotalInvalida(f"confirmación inválida: escribe {LITERAL_AUTORIZAR_TOTAL}")
     if type(actor) is not str or not actor.strip() or len(actor.strip()) > 200:
         raise AutorizacionTotalInvalida("actor obligatorio y no vacio")
     actor_limpio = actor.strip()
@@ -725,22 +725,22 @@ def registra_autorizacion_total(
         )
 
     if not isinstance(destinos, Mapping) or not destinos:
-        raise AutorizacionTotalInvalida("destinos debe ser un objeto no vacio por campana")
+        raise AutorizacionTotalInvalida("destinos debe ser un objeto no vacío por campaña")
     if not isinstance(revisiones, Mapping) or not revisiones:
-        raise AutorizacionTotalInvalida("revisiones debe ser un objeto no vacio por campana")
+        raise AutorizacionTotalInvalida("revisiones debe ser un objeto no vacío por campaña")
 
     dest_int: dict[int, Decimal] = {}
     for k, v in destinos.items():
         cid = _parse_clave_campana(k, "destinos")
         if cid in dest_int:
-            raise AutorizacionTotalInvalida(f"campana duplicada en destinos: {cid}")
+            raise AutorizacionTotalInvalida(f"campaña duplicada en destinos: {cid}")
         dest_int[cid] = _parse_monto_centavos(v, f"destinos[{cid}]")
 
     rev_int: dict[int, str] = {}
     for k, v in revisiones.items():
         cid = _parse_clave_campana(k, "revisiones")
         if cid in rev_int or type(v) is not str or not v.strip():
-            raise AutorizacionTotalInvalida(f"revision invalida para campana {cid}")
+            raise AutorizacionTotalInvalida(f"revisión inválida para campaña {cid}")
         rev_int[cid] = v
 
     filas_act = conn.execute(
@@ -758,7 +758,7 @@ def registra_autorizacion_total(
         (grupo_id,),
     ).fetchall()
     if not filas_act:
-        raise AutorizacionTotalInvalida(f"grupo {grupo_id} sin campanas activas")
+        raise AutorizacionTotalInvalida(f"grupo {grupo_id} sin campañas activas")
 
     activas_info: dict[int, tuple[Decimal, str]] = {}
     total_antes = Decimal("0.00")
@@ -766,7 +766,7 @@ def registra_autorizacion_total(
         cid = int(cid_r)
         if cfg_r is None or pres_r is None or Decimal(pres_r) <= 0 or mon_r != moneda_plat:
             raise AutorizacionTotalInvalida(
-                f"campana {cid} sin presupuesto vigente en {moneda_plat}"
+                f"campaña {cid} sin presupuesto vigente en {moneda_plat}"
             )
         antes = redondea_centavos(Decimal(pres_r))
         rev_act = revision_config_campana(int(cfg_r), antes, moneda_plat)
@@ -776,19 +776,19 @@ def registra_autorizacion_total(
     ids_activos = set(activas_info)
     if set(dest_int) != ids_activos:
         raise AutorizacionTotalInvalida(
-            "destinos debe cubrir exactamente las campanas activas del grupo"
+            "destinos debe cubrir exactamente las campañas activas del grupo"
             " (sin reparto automatico)"
         )
     if set(rev_int) != ids_activos:
         raise AutorizacionTotalInvalida(
-            "revisiones debe cubrir exactamente las campanas activas del grupo"
+            "revisiones debe cubrir exactamente las campañas activas del grupo"
         )
     if sum(dest_int.values(), Decimal("0.00")) != total_dec:
         raise AutorizacionTotalInvalida("la suma de destinos no coincide con total_nuevo")
     for cid, (_antes, rev_act) in activas_info.items():
         if rev_int[cid] != rev_act:
             raise AutorizacionTotalInvalida(
-                f"revision desactualizada para campana {cid}: recarga el plan antes de autorizar"
+                f"revisión desactualizada para campaña {cid}: recarga el plan antes de autorizar"
             )
     if not any(dest_int[cid] != activas_info[cid][0] for cid in ids_activos):
         raise AutorizacionTotalInvalida("sin cambios respecto a los presupuestos vigentes")

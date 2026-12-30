@@ -221,7 +221,7 @@ def test_token_incorrecto_401(tmp_path, monkeypatch):
 # va SOLO al logger.warning (scrubbed): un caller sin autenticar no recibe
 # un oraculo del estado interno del server. El 503 de ORBIT_DSN_ADMIN no se
 # toca (mensaje estandar del repo para DSNs).
-DETAIL_TOKEN_503 = "escrituras no disponibles: configuracion de token incompleta"
+DETAIL_TOKEN_503 = "escrituras no disponibles: configuración de token incompleta"
 
 
 def test_sin_secrets_dir_503_fail_closed_mensaje_generico(monkeypatch):

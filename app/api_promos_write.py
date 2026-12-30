@@ -18,6 +18,8 @@ y traduce errores a HTTP.
 from __future__ import annotations
 
 import datetime as dt
+import logging
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -26,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api_write import _conexion_escritura, exige_token
+from app.meli.client import ReputacionError
 from app.promos import acciones, acciones_amazon
 from app.promos.acciones import (
     AccionDesconocida,
@@ -36,6 +39,11 @@ from app.promos.acciones import (
     OfertaDesconocida,
     PrecioFueraDeRango,
 )
+from app.promos.amazon_escritura import construir_escritor_promos
+from app.redaction import scrub
+from app.spapi.client import SpapiError
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/promos", tags=["promos-write"])
 
@@ -95,6 +103,22 @@ _ERRORES_ACCION: dict[type[Exception], int] = {
 }
 
 
+def _puerta(construye: Callable[[], object]) -> object:
+    """El cliente o escritor de la plataforma, ANTES de registrar la fila.
+
+    Sin llave legible no se envia nada y no queda una fila pendiente que
+    bloquee la oferta 5 minutos.
+    """
+    try:
+        return construye()
+    except (ReputacionError, SpapiError, OSError, ValueError) as exc:
+        logger.warning("promos: no se pudo leer la llave de la plataforma: %s", scrub(str(exc)))
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo leer la llave de la plataforma; no se envió nada",
+        ) from None
+
+
 def _http_de(exc: Exception) -> HTTPException:
     codigo = _ERRORES_ACCION.get(type(exc), 502)
     return HTTPException(status_code=codigo, detail=str(exc))
@@ -108,6 +132,7 @@ def aplicar_promocion(
     cuerpo: CuerpoAplicar,
 ) -> dict:
     """Acepta una invitacion: INSERT pendiente + COMMIT, POST y sello."""
+    puerta = _puerta(acciones.cliente_meli)
     try:
         accion_id = acciones.crea_aceptar(
             conn,
@@ -118,7 +143,7 @@ def aplicar_promocion(
             precio=cuerpo.precio,
             actor=cuerpo.actor,
         )
-        return acciones.aplicar_accion(conn, accion_id)
+        return acciones.aplicar_accion(conn, accion_id, cliente=puerta)
     except tuple(_ERRORES_ACCION) as exc:
         raise _http_de(exc) from None
     except ValueError as exc:
@@ -133,6 +158,7 @@ def salir_promocion(
     cuerpo: CuerpoSalir,
 ) -> dict:
     """Sale de una promocion: la reversa que ya funciona con el modo apagado."""
+    puerta = _puerta(acciones.cliente_meli)
     try:
         accion_id = acciones.crea_salir(
             conn,
@@ -142,7 +168,7 @@ def salir_promocion(
             externo=cuerpo.externo,
             actor=cuerpo.actor,
         )
-        return acciones.aplicar_accion(conn, accion_id)
+        return acciones.aplicar_accion(conn, accion_id, cliente=puerta)
     except tuple(_ERRORES_ACCION) as exc:
         raise _http_de(exc) from None
     except ValueError as exc:
@@ -164,6 +190,7 @@ def aplicar_precio_rebajado(
     cuerpo: CuerpoPrecioRebajado,
 ) -> dict:
     """Pone el precio rebajado de Amazon: INSERT pendiente, PATCH merge y sello."""
+    puerta = _puerta(lambda: construir_escritor_promos(plataforma, "live"))
     try:
         accion_id = acciones_amazon.crea_aceptar_amazon(
             conn,
@@ -174,7 +201,7 @@ def aplicar_precio_rebajado(
             fin=_a_utc(cuerpo.fin, "fin"),
             actor=cuerpo.actor,
         )
-        return acciones.aplicar_accion(conn, accion_id)
+        return acciones.aplicar_accion(conn, accion_id, cliente=puerta)
     except tuple(_ERRORES_ACCION) as exc:
         raise _http_de(exc) from None
     except ValueError as exc:
@@ -189,6 +216,7 @@ def salir_precio_rebajado(
     cuerpo: CuerpoSalirPrecioRebajado,
 ) -> dict:
     """Quita el precio rebajado de Amazon; es la reversa y corre en off."""
+    puerta = _puerta(lambda: construir_escritor_promos(plataforma, "off"))
     try:
         accion_id = acciones_amazon.crea_salir_amazon(
             conn,
@@ -196,7 +224,7 @@ def salir_precio_rebajado(
             externo=cuerpo.externo,
             actor=cuerpo.actor,
         )
-        return acciones.aplicar_accion(conn, accion_id)
+        return acciones.aplicar_accion(conn, accion_id, cliente=puerta)
     except tuple(_ERRORES_ACCION) as exc:
         raise _http_de(exc) from None
     except ValueError as exc:

@@ -100,7 +100,7 @@
       <a href="/settings"{% if seccion == 'configuracion' %} class="nav-activo" aria-current="{{ 'page' if pantalla == 'settings' else 'true' }}"{% endif %}>Configuración</a>
     </nav>
     <div class="ultimo-ciclo">
-      <p class="nav-etiqueta">Ultimo ciclo</p>
+      <p class="nav-etiqueta">Último ciclo</p>
       <div id="ciclo-resumen" role="status"><span class="mutado">Sin consultar</span></div>
       <a href="/salud">Ver salud por plataforma</a>
     </div>
@@ -112,7 +112,7 @@
         {% block cabecera_accion %}
         {% if pantalla == 'campanas' %}<a class="btn-crear" href="/campanas/nuevas">Crear campañas</a>{% endif %}
         {% endblock %}
-        <button type="button" id="btn-tema" aria-pressed="false">Tema: dia</button>
+        <button type="button" id="btn-tema" aria-pressed="false">Tema: día</button>
       </div>
     </header>
     {% set grupo = grupos[seccion] if seccion else none %}

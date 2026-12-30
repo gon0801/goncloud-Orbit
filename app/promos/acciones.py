@@ -36,6 +36,7 @@ import psycopg
 
 from app.config_write import guarda_config, lock_config_version
 from app.db import tx_durable
+from app.etiquetas import etiqueta
 from app.meli.promo_write_client import AcusePromo, MeliPromoWriteClient
 from app.promos.acciones_amazon import envia_amazon
 from app.promos.amazon_escritura import AcuseAmazon
@@ -79,6 +80,7 @@ __all__ = [
     "OfertaDesconocida",
     "PrecioFueraDeRango",
     "aplicar_accion",
+    "cliente_meli",
     "cambia_modo_promos",
     "cerrar_acciones_por_observacion",
     "crea_aceptar",
@@ -125,13 +127,12 @@ def _tipo_de_la_oferta(
     fila = _observacion(conn, plataforma, promo_ref, clave_oferta, externo)
     if fila is None:
         raise OfertaDesconocida(
-            f"no hay observacion de la oferta {plataforma}/"
-            f"{promo_ref}/{clave_oferta!r}/{externo}: no se inventa su tipo"
+            f"no hay una lectura de la oferta de {externo}: no se puede saber su tipo"
         )
     tipo_codigo, estado, minimo, maximo, _precio_promo = fila
     tipo = tipo_de(plataforma, tipo_codigo)  # type: ignore[arg-type]
     if tipo.paga_por_defecto == "desconocido":
-        raise OfertaDesconocida(f"tipo de promocion sin regla en el registro: {tipo_codigo!r}")
+        raise OfertaDesconocida("Orbit no conoce todavía este tipo de promoción")
     return tipo.codigo, minimo, maximo, estado
 
 
@@ -151,11 +152,11 @@ def crea_aceptar(
     if plataforma != "meli":
         raise AccionDesconocida(f"P6 solo escribe en meli; llego {plataforma!r}")
     if not isinstance(precio, Decimal) or not precio.is_finite() or precio <= 0:
-        raise PrecioFueraDeRango(f"precio invalido: {precio!r}")
+        raise PrecioFueraDeRango(f"precio inválido: {precio}")
     momento = ahora_utc(ahora)
     if modo_actual(conn, plataforma) != "live":
         raise AccionNoPermitida(
-            "modo apagado: Aplicar solo se abre con promos_escritura.meli = live"
+            "modo apagado: Aplicar solo funciona con la escritura de promociones encendida"
         )
     tipo_codigo, minimo, maximo, estado = _tipo_de_la_oferta(
         conn, plataforma, promo_ref, clave_oferta, externo
@@ -164,16 +165,17 @@ def crea_aceptar(
         raise AccionNoPermitida(TEXTO_TIPO_NO_APLICABLE)
     if estado != "candidata":
         raise AccionNoPermitida(
-            f"la oferta ya no es una invitacion abierta (estado observado: {estado!r})"
+            "la oferta ya no es una invitación abierta (estado observado: "
+            f"{etiqueta(estado, 'estado_oferta_promo')})"
         )
     if minimo is None or maximo is None:
-        raise PrecioFueraDeRango("la invitacion no trae rango de precio para elegir")
+        raise PrecioFueraDeRango("la invitación no trae rango de precio para elegir")
     if not (minimo <= precio <= maximo):
         raise PrecioFueraDeRango(
-            f"el precio {precio} cae fuera del rango [{minimo}, {maximo}] de la invitacion"
+            f"el precio {precio} cae fuera del rango [{minimo}, {maximo}] de la invitación"
         )
     if precio != precio.quantize(Decimal("0.01")):
-        raise PrecioFueraDeRango(f"precio excede centavos: {precio!r}")
+        raise PrecioFueraDeRango(f"precio excede centavos: {precio}")
     referencia, moneda_ref = precio_de_referencia(conn, plataforma, externo, momento)
     try:
         valida_tope(precio, referencia, moneda_de(plataforma), moneda_ref)
@@ -214,7 +216,8 @@ def crea_salir(
     return registra(conn, alta, momento, sujeto="esta oferta")
 
 
-def _cliente_por_defecto() -> MeliPromoWriteClient:
+def cliente_meli() -> MeliPromoWriteClient:
+    """El cliente de escritura con la llave del bridge; sin ella, `ReputacionError`."""
     from app.meli.client import MeliCredentials
 
     return MeliPromoWriteClient(creds=MeliCredentials.from_secrets_dir())
@@ -226,7 +229,7 @@ def _envia_meli(conn: psycopg.Connection, fila: Accion, cliente: Any | None) -> 
     )
     if not tipo_de(fila.plataforma, tipo_codigo).se_puede_aplicar:  # type: ignore[arg-type]
         raise AccionNoPermitida(TEXTO_TIPO_NO_APLICABLE)
-    puerta = cliente if cliente is not None else _cliente_por_defecto()
+    puerta = cliente if cliente is not None else cliente_meli()
     if fila.accion == "aceptar":
         if fila.precio_pedido is None:
             raise PrecioFueraDeRango("aceptar sin precio pedido")
@@ -256,9 +259,12 @@ def aplicar_accion(
     momento = ahora_utc(ahora)
     fila = lee_accion(conn, accion_id)
     if fila is None:
-        raise AccionDesconocida(f"accion {accion_id} no existe")
+        raise AccionDesconocida(f"la acción {accion_id} no existe")
     if fila.estado != "pendiente":
-        raise AccionYaSellada(f"la accion {accion_id} ya esta {fila.estado!r}: no se repite")
+        raise AccionYaSellada(
+            f"la acción {accion_id} ya está cerrada "
+            f"({etiqueta(fila.estado, 'estado_accion_promo')}): no se repite"
+        )
     acuse: AcusePromo | AcuseAmazon
     if fila.plataforma == "meli":
         acuse = _envia_meli(conn, fila, cliente)

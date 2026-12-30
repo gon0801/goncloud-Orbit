@@ -155,7 +155,7 @@ def aviso_precio_huerfana(huerfana: HuerfanaPrecio) -> str:
             f"plataforma: {huerfana.platform}",
             f"total: {huerfana.total}",
             "la corrida cerro pendientes sin parche: revisar el log"
-            " y revertir si el precio se movio",
+            " y revertir si el precio se movió",
         ]
     )
 
@@ -184,10 +184,10 @@ def aviso_precio_resumen(resumen: ResumenDiarioPrecio) -> str:
     lineas = [
         f"[Orbit] precio: {FRASEO_TIPO_PRECIO[resumen.tipo]}",
         f"plataforma: {resumen.platform}",
-        f"dia: {resumen.dia.isoformat()}",
+        f"día: {resumen.dia.isoformat()}",
     ]
     if resumen.subieron == 0 and resumen.bajaron == 0:
-        lineas.append("hoy no se movio ningun precio")
+        lineas.append("hoy no se movió ningún precio")
     lineas.extend(
         [
             f"subieron: {resumen.subieron} bajaron: {resumen.bajaron}",
@@ -195,7 +195,7 @@ def aviso_precio_resumen(resumen: ResumenDiarioPrecio) -> str:
             f"retenidos: {resumen.retenidos}",
             f"errores: {resumen.errores}",
             f"sin evaluar: {resumen.sin_evaluar}",
-            f"con envio imputado: {resumen.con_envio_imputado}",
+            f"con envío imputado: {resumen.con_envio_imputado}",
         ]
     )
     for sku, antes, despues in tuple(resumen.muestra)[:TOPE_SKUS_PRECIO]:
@@ -226,7 +226,7 @@ def aviso_precio_compuerta(aviso: CompuertaPrecio) -> str:
     lineas = [
         f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
         f"plataforma: {aviso.platform}",
-        f"dia: {aviso.dia.isoformat()}",
+        f"día: {aviso.dia.isoformat()}",
         f"universo: {aviso.platform}/{aviso.canal}",
         f"causa: {_etiqueta(aviso.causa, 'causa_compuerta')}",
     ]
@@ -262,7 +262,7 @@ def aviso_precio_cambio_error(aviso: CambioErrorPrecio) -> str:
     lineas = [
         f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
         f"plataforma: {aviso.platform}",
-        f"dia: {aviso.dia.isoformat()}",
+        f"día: {aviso.dia.isoformat()}",
     ]
     if aviso.sku:
         lineas.append(f"sku: {aviso.sku}")
@@ -296,8 +296,8 @@ def aviso_precio_corte_errores(aviso: CorteErroresPrecio) -> str:
         [
             f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
             f"plataforma: {aviso.platform}",
-            f"dia: {aviso.dia.isoformat()}",
-            f"errores seguidos: {aviso.seguidos} (limite {aviso.limite})",
+            f"día: {aviso.dia.isoformat()}",
+            f"errores seguidos: {aviso.seguidos} (límite {aviso.limite})",
             f"retenidas por el corte: {aviso.retenidas}",
             "no se aplico nada mas en esta corrida",
         ]
@@ -322,7 +322,7 @@ def aviso_precio_reversa(aviso: ReversaPrecio) -> str:
         [
             f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
             f"plataforma: {aviso.platform}",
-            f"dia: {aviso.dia.isoformat()}",
+            f"día: {aviso.dia.isoformat()}",
             f"revertidas: {aviso.revertidas} saltadas: {aviso.saltadas}",
         ]
     )
@@ -346,7 +346,7 @@ def aviso_precio_cohorte(aviso: CohortePrecio) -> str:
         [
             f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
             f"plataforma: {aviso.platform}",
-            f"dia: {aviso.dia.isoformat()}",
+            f"día: {aviso.dia.isoformat()}",
             f"universo: {aviso.platform}/{aviso.canal}",
             f"tratada frente al control: {aviso.diferencia}",
             "lectura de cohorte: solo avisa, no frena ni baja",
@@ -372,7 +372,7 @@ def aviso_precio_corrida_fallida(aviso: CorridaFallidaPrecio) -> str:
         [
             f"[Orbit] precio: {FRASEO_TIPO_PRECIO[aviso.tipo]}",
             f"plataforma: {aviso.platform}",
-            f"dia: {aviso.dia.isoformat()}",
+            f"día: {aviso.dia.isoformat()}",
             "la corrida se cayo y no decidio ni aplico precios;"
             " el siguiente repaso lo vuelve a intentar",
             f"motivo: {aviso.motivo}",

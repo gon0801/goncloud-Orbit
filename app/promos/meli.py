@@ -34,7 +34,6 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any
 
 import psycopg
 
@@ -59,7 +58,7 @@ from app.promos.modelo import (
     moneda_de,
     tipo_de,
 )
-from app.redaction import install_scrub_filter, scrub
+from app.redaction import install_scrub_filter, saneado, scrub
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
@@ -136,21 +135,6 @@ def _entero(valor: object) -> int | None:
     return None
 
 
-def _saneado(valor: Any) -> Any:
-    """JSON seguro para `crudo`: sin NUL, sin secretos y sin `float` (Regla 4)."""
-    if isinstance(valor, str):
-        return scrub(valor).replace("\x00", "")
-    if valor is None or isinstance(valor, (bool, int)):
-        return valor
-    if isinstance(valor, float):
-        return str(Decimal(str(valor)))
-    if isinstance(valor, dict):
-        return {str(clave): _saneado(item) for clave, item in valor.items()}
-    if isinstance(valor, list):
-        return [_saneado(item) for item in valor]
-    return str(valor)
-
-
 def _stock(fila: Mapping[str, object]) -> tuple[int, int] | None:
     crudo = fila.get("stock")
     if not isinstance(crudo, dict):
@@ -216,7 +200,7 @@ def _oferta(
         ),
         stock_requerido=_stock(fila),
         ref_plataforma=ref_id,
-        crudo=_saneado(dict(fila)),
+        crudo=saneado(dict(fila)),
     )
 
 

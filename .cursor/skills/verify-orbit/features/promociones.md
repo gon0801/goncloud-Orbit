@@ -64,7 +64,13 @@ El simulador pide su cuenta por `GET`.
     dentro del tope.
   - «Aplicar» manda `POST /api/promos/meli/aplicar` y «Salir»
     `POST /api/promos/meli/salir`; el cuerpo NO lleva `tipo` (el servidor lo resuelve de la
-    observación). El resultado se pinta en `#promos-write-resultado`.
+    observación). El resultado se pinta en `#promos-write-resultado` con el estado en español
+    (`Orbit.etiqueta`, dominio `estado_accion_promo`); ningún código interno se muestra.
+  - Un solo envío por vez (`Orbit.enviarUnaVez`): mientras viaja y tras un éxito los botones
+    de ESA oferta quedan bloqueados aunque se edite el precio; fallo o rechazo los libera.
+  - Si el servidor no puede leer la llave de la plataforma, las cuatro rutas responden 503
+    «No se pudo leer la llave de la plataforma; no se envió nada» y no dejan fila en
+    `promo_accion`.
   - Una invitación con un `aceptar` en `aceptada` o `enviada_sin_acuse` sin un `salir`
     posterior efectivo muestra «Aplicada, esperando confirmación.» y el botón «Salir» en
     lugar de «Aplicar» (A9). Si el último «Salir» quedó `enviada_sin_acuse`, sigue
@@ -84,6 +90,8 @@ El simulador pide su cuenta por `GET`.
   - «Aplicar» manda `POST /api/promos/<plataforma>/precio-rebajado`; «Salir»
     `POST /api/promos/<plataforma>/precio-rebajado/salir`. `p#promos-salir-aviso` avisa que
     Salir quita también lo puesto en Seller Central.
+  - El candado de envío de Amazon es por SKU: enviar uno no bloquea «Aplicar» ni «Salir» de
+    los demás, y cambiar de producto recalcula los botones.
   - «Corriendo ahora» pinta «Salir» en Amazon SOLO en las filas con
     `fuente == "amazon_listings"` (precio rebajado), hacia
     `.../precio-rebajado/salir`; las filas de `amazon_promociones` (`COUPON`,

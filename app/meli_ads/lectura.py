@@ -28,7 +28,6 @@ import datetime as dt
 import logging
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlsplit
 
 import psycopg
 
@@ -38,6 +37,7 @@ from app.etiquetas import etiqueta
 from app.meli_ads import acos
 from app.meli_ads import campanas as campanas_meli
 from app.meli_ads.modo import modo_vigente
+from app.meli_ads.permalink import permalink_valido
 from app.meli_ads.reglas import REGLAS
 from app.meli_ads.reglas.base import nombre_real
 from app.redaction import install_scrub_filter, scrub
@@ -49,7 +49,6 @@ MODO_VISIBLE = "live"
 ZONA = "meli"
 DIAS_ATRASO_AVISO = 2
 LIMITE_HISTORIAL = 20
-HOST_MELI = "mercadolibre.com.mx"
 
 _SQL_FECHA_CORTE = """
 SELECT fecha_corte
@@ -114,22 +113,6 @@ def _modo_actual(conn: psycopg.Connection) -> str:
     except Exception as exc:  # noqa: BLE001 - la pantalla nunca muere por esto
         logger.warning("cortes: modo de MeLi Ads ilegible: %s", scrub(str(exc)))
         return "off"
-
-
-def _permalink_seguro(valor: Any) -> str | None:
-    """Solo `https://*.mercadolibre.com.mx`; cualquier otro valor es `None`."""
-    if not isinstance(valor, str):
-        return None
-    limpio = valor.strip()
-    if not limpio:
-        return None
-    partes = urlsplit(limpio)
-    if partes.scheme != "https":
-        return None
-    host = (partes.hostname or "").lower()
-    if host == HOST_MELI or host.endswith(f".{HOST_MELI}"):
-        return limpio
-    return None
 
 
 def _texto(valor: Any) -> str | None:
@@ -257,7 +240,7 @@ def _propuesta_abierta(apertura: dict, refresco: dict | None) -> dict:
         "dinero": _texto(fila["dinero_en_juego"]),
         "moneda": fila["moneda"] or "MXN",
         **_objetivo_sugerido(apertura, refresco),
-        "permalink": _permalink_seguro(permalink),
+        "permalink": permalink_valido(permalink),
         "abierta_el": fila["abierta_el"].isoformat() if fila["abierta_el"] else None,
         "datos_actualizados": refresco is not None,
         "estado": "abierta",
@@ -305,7 +288,7 @@ def _bloqueo(crudo: Any) -> dict | None:
     return {
         "item_id": str(crudo.get("item_id") or ""),
         "titulo": crudo.get("titulo"),
-        "permalink": _permalink_seguro(crudo.get("permalink")),
+        "permalink": permalink_valido(crudo.get("permalink")),
         "causa": causa,
         "causa_texto": etiqueta(causa, "causa_retencion_meli"),
         "ventas_30d": _texto(crudo.get("ventas_30d")),

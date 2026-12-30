@@ -410,7 +410,7 @@ def test_origen_meta_mide_y_cae_con_motivo():
         )
         assert familias.origen_meta_familia(conn, "amazon_mx", fid) == (
             None,
-            "usa la meta del país (cobertura de costos bajo el minimo)",
+            "usa la meta del país (cobertura de costos bajo el mínimo)",
         )
 
 
@@ -485,10 +485,10 @@ def test_subfamilia_con_padre_sin_medida_conserva_motivo():
         (nodo,) = familias.arbol(conn, "amazon_mx")
         (sub,) = nodo["hijas"]
         assert sub["target_familia"] is None
-        assert sub["origen_meta"] == "usa la meta del país (pocos dias con venta en la ventana)"
+        assert sub["origen_meta"] == "usa la meta del país (pocos días con venta en la ventana)"
         assert familias.origen_meta_familia(conn, "amazon_mx", hija["id"]) == (
             None,
-            "usa la meta del país (pocos dias con venta en la ventana)",
+            "usa la meta del país (pocos días con venta en la ventana)",
         )
 
 

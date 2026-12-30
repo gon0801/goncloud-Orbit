@@ -14,6 +14,8 @@ import logging
 import re
 import threading
 import traceback
+import unicodedata
+from decimal import Decimal
 from urllib.parse import urlsplit, urlunsplit
 
 _lock = threading.Lock()
@@ -58,6 +60,39 @@ def scrub(text: str) -> str:
         if secret:
             result = result.replace(secret, REDACTED)
     return result
+
+
+def saneado(valor: object) -> object:
+    """JSON seguro para guardar: sin NUL, sin secretos y sin `float` (Regla 4)."""
+    if isinstance(valor, str):
+        return scrub(valor).replace("\x00", "")
+    if isinstance(valor, Decimal):
+        return format(valor, "f")
+    if valor is None or isinstance(valor, (bool, int)):
+        return valor
+    if isinstance(valor, float):
+        return str(Decimal(str(valor)))
+    if isinstance(valor, dict):
+        return {str(clave): saneado(item) for clave, item in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [saneado(item) for item in valor]
+    return scrub(str(valor))
+
+
+def texto_persistible(texto: str | None) -> str | None:
+    """Escapa NUL y controles (C0 y C1) antes de persistir un motivo.
+
+    PostgreSQL rechaza NUL en columnas de texto; si el sello de la corrida
+    falla con el mismo error, la corrida queda abierta. El escape es central:
+    no depende de que cada validacion limpie su propio mensaje. Se usa la
+    categoria Unicode Cc para cubrir tambien los controles C1 (U+0085, etc.).
+    """
+    if texto is None:
+        return None
+    return "".join(
+        f"\\x{ord(caracter):02x}" if unicodedata.category(caracter) == "Cc" else caracter
+        for caracter in texto
+    )
 
 
 def redact_dsn(dsn: str | None) -> str | None:

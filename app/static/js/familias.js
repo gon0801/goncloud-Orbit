@@ -23,6 +23,18 @@ function postFamilias(form, url, cuerpo) {
   return Orbit.postJson(url, cuerpo, tokenFamilias(form));
 }
 
+function enviaFamilias(form, estado, errorRed, enviar) {
+  Orbit.enviarUnaVez(
+    {
+      llave: form,
+      botones: [form.querySelector("button[type=submit]")],
+      estado: estado,
+      errorRed: errorRed,
+    },
+    enviar
+  );
+}
+
 function crearFamilia(form, plataforma) {
   var estado = form.querySelector("[data-estado]");
   var nombre = form.elements.nombre.value.trim();
@@ -33,19 +45,13 @@ function crearFamilia(form, plataforma) {
   }
   var cuerpo = { platform: plataforma, nombre: nombre };
   if (padre) cuerpo.padre_id = Number(padre);
-  estado.textContent = "Enviando…";
-  postFamilias(form, "/api/familias", cuerpo)
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Familia creada: " + r.data.nombre;
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al crear la familia.";
+  enviaFamilias(form, estado, "Error de red al crear la familia.", function () {
+    return postFamilias(form, "/api/familias", cuerpo).then(function (r) {
+      if (!r.ok) return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) };
+      window.location.reload();
+      return { ok: true, texto: "Familia creada: " + r.data.nombre };
     });
+  });
 }
 
 function asignarSeleccionados(form) {
@@ -63,19 +69,14 @@ function asignarSeleccionados(form) {
     estado.textContent = "Selecciona al menos un producto.";
     return;
   }
-  estado.textContent = "Enviando…";
-  postFamilias(form, "/api/familias/asignar", { familia_id: Number(familiaId), product_ids: ids })
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent = "Asignados: " + r.data.asignados;
-        window.location.reload();
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al asignar.";
+  var cuerpo = { familia_id: Number(familiaId), product_ids: ids };
+  enviaFamilias(form, estado, "Error de red al asignar.", function () {
+    return postFamilias(form, "/api/familias/asignar", cuerpo).then(function (r) {
+      if (!r.ok) return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) };
+      window.location.reload();
+      return { ok: true, texto: "Asignados: " + r.data.asignados };
     });
+  });
 }
 
 function cambiarVista(vista) {

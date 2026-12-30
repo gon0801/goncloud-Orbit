@@ -35,7 +35,6 @@ import logging
 import os
 import sys
 import time
-import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -50,9 +49,9 @@ from app.meli_ads.fuente import (
     MAX_PAGINAS,
     FuenteMeliAds,
     FuenteMeliAdsError,
-    permalink_valido,
 )
-from app.redaction import install_scrub_filter, scrub
+from app.meli_ads.permalink import permalink_valido
+from app.redaction import install_scrub_filter, scrub, texto_persistible
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
@@ -126,16 +125,6 @@ _SQL_ULTIMAS_CAMPANAS = (
     "SELECT campaign_id, metric_date, huella_fila FROM v_meli_ads_campana_latest"
 )
 _SQL_ULTIMAS_ANUNCIOS = "SELECT item_id, metric_date, huella_fila FROM v_meli_ads_anuncio_latest"
-
-
-def _texto_persistible(texto: str | None) -> str | None:
-    """Escapa NUL y controles (C0 y C1): PostgreSQL rechaza NUL en TEXT."""
-    if texto is None:
-        return None
-    return "".join(
-        f"\\x{ord(caracter):02x}" if unicodedata.category(caracter) == "Cc" else caracter
-        for caracter in texto
-    )
 
 
 def _decimal(valor: object, campo: str) -> Decimal | None:
@@ -536,7 +525,7 @@ def ingestar_meli_ads(
             exc,
             rows_written=0,
             rows_skipped=0,
-            motivo=_texto_persistible(scrub(str(exc)) or type(exc).__name__),
+            motivo=texto_persistible(scrub(str(exc)) or type(exc).__name__),
         )
         raise
 
