@@ -140,7 +140,7 @@ Tres archivos, nada en `app/`:
    - `test_lectura_temprana_solo_ingesta_bajo_el_mismo_candado`: argumentos exactos (`20 8,10`, nombre, `--cada 24`, `--tras 2`, `flock -n -E 75`, mismo candado, sin `meli-ads-evaluar`). **Roja antes.**
    - `test_cada_linea_tiene_nombre_propio`: dos líneas con `--nombre` distinto. **Roja antes.**
    - `test_la_lectura_temprana_corre_con_ayer_ya_cerrado`: para cada hora de la línea, `dia_local("meli", t) - 1` es el día UTC anterior. **Roja antes.**
-3. `docs/DEPLOY.md`, sección "Cron" de MeLi Ads (`:641-670`) y "Reversa" (`:720-725`): las dos líneas; el día nuevo aparece desde las 08:20 (reintento 10:20, respaldo 13:35); la nota del `evaluar` manual; "quitar las dos líneas". De paso, la estimación corre a las 12:45, no a las 13:10 (`:653`).
+3. `docs/DEPLOY.md`, sección "Cron" de MeLi Ads (`:641-670`) y "Reversa" (`:720-725`): las dos líneas; el día nuevo aparece desde las 08:20 (reintento 10:20, respaldo 13:35); la nota del `evaluar` manual; "quitar las dos líneas". De paso, la estimación corre a las 12:45, no a las 13:10 (`:653`). Y corregir el ejemplo de la línea de 13:35 (`:646-649`): le falta el `/bin/bash -c "..."` interior que sí tiene `crontab-orbit.txt`; tal como está escrito, `meli-ads-evaluar` correría fuera del candado. Debe quedar literal como el crontab.
 
 Orden: cambiar las pruebas, pegar su salida en rojo, cambiar el cron, pegar la salida en verde. Además: `test_despliegue_motor.py`, los `test_*_cron.py`, las pruebas de MeLi Ads y de gasto único, `ruff` y el CI.
 
@@ -155,7 +155,7 @@ Por `ssh goncloud`, según `docs/DEPLOY.md`, con el PR integrado y CI en verde:
 3. El paso 5b instala el bloque de cron (respalda antes). **No se edita el crontab a mano.**
 4. El 2026-12-30 no desplegar entre 06:40-07:05, 08:10-08:30, 10:15-10:30 ni 11:25-11:40 UTC. Con `spapi-diario.sh` (05:00, unos 50 min) sale 75.
 
-Reversa: `tools/despliegue/rollback.sh`, que repone el bloque anterior. No hay datos que deshacer.
+Reversa: `MOTOR_SHA=<sha> bash tools/despliegue/rollback.sh`, con el SHA desplegado; sin `MOTOR_SHA` el script aborta (`rollback.sh:10`). Deshace lo que ese despliegue anotó, incluido el bloque de cron anterior. La lectura temprana no deja datos que deshacer.
 
 ## Comprobación en producción
 
@@ -167,4 +167,8 @@ Reversa: `tools/despliegue/rollback.sh`, que repone el bloque anterior. No hay d
 
 ## Veredicto de la revisión del plan (Opus)
 
-_Pendiente._
+**Aprobado en ronda 1, con 0 P0/P1.** Commit revisado: `df5b3840f82965e85b9cd5b0be294aeeb26f3813`. Corrida: `6b5bb4a3-f7e0-44d0-9710-8c2225790fc2`. Este resumen es el que pasó el coordinador.
+
+- **P2, riesgo abierto:** la lectura temprana puede traer cifras coherentes pero bajas, visibles hasta las 13:35. Se mide como dice "Comprobación en producción".
+- **Sugerencias menores, ya incorporadas:** corregir el ejemplo de la línea de 13:35 en `docs/DEPLOY.md` y aclarar en la reversa que `rollback.sh` exige `MOTOR_SHA`.
+- **Nota operativa:** en Windows el revisor recibió "permiso denegado" al publicar con `gh api` / `ao review submit`, así que el veredicto queda escrito aquí.
