@@ -359,6 +359,22 @@ SELECT count(DISTINCT s.metric_date)
    AND s.metric_date BETWEEN %s AND %s
 """
 
+# Un dia con clics del termino dentro de [desde, hasta], con el mismo colapso.
+_SQL_TERMINO_CON_CLICS = (
+    """
+SELECT EXISTS (
+    SELECT 1 FROM (
+"""
+    + _SQL_COLAPSO_TERMINOS.format(
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = %s"
+    )
+    + """
+    ) colapsado
+     WHERE clicks > 0
+)
+"""
+)
+
 # Fechas distintas de la ENTIDAD (todas las observaciones de terminos dentro
 # de la ventana): la unidad de completitud sellada para hygiene (2.3). Misma
 # razon de max() sin colapso: el conjunto de fechas no cambia con el colapso.
@@ -619,6 +635,20 @@ def pedidos_recientes_terminos(
             observado_al=observado_al,
         )
     return lecturas
+
+
+def termino_con_clics(
+    conn: psycopg.Connection,
+    ad_entity_id: int,
+    termino: str,
+    *,
+    desde: dt.date,
+    hasta: dt.date,
+) -> bool:
+    """True si el termino del grupo tuvo algun clic entre `desde` y `hasta`."""
+    return conn.execute(
+        _SQL_TERMINO_CON_CLICS, (ad_entity_id, desde, hasta, termino)
+    ).fetchone()[0]
 
 
 def watermark_plataforma(conn: psycopg.Connection, platform: str) -> dt.date | None:

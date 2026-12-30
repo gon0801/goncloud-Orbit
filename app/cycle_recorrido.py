@@ -16,6 +16,7 @@ import psycopg
 from app import (
     apply,
     apply_cola,
+    apply_negative,
     cycle_presupuesto,
     pausa_economica_io,
     propuestas_campana,
@@ -193,6 +194,7 @@ def _recorre_plataforma(
         )
     evidencia_ad_groups = windows.ventanas_evidencia_ad_group(conn, platform, decided_at)
     keywords_propias = hygiene.keywords_exactas_por_grupo(conn, platform)
+    bloqueos = apply_negative.bloqueos_confirmados(conn, platform)
     if proteccion_version is not None:
         proteccion_cache = proteccion_venta.lee_cache(
             conn, platform, decided_at, version=proteccion_version
@@ -342,6 +344,7 @@ def _recorre_plataforma(
             tiene_grupos_fabrica=tiene_grupos_fabrica,
             reservas_harvest=salida.reservas_harvest,
             proteccion_version=proteccion_version,
+            bloqueos=bloqueos,
             **comunes,
         )
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":

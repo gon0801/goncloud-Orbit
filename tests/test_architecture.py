@@ -96,7 +96,7 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # registro y la entrada del dominio): +14 exacto sobre 1166.
     # Seis arreglos del motor: textos de los saltos nuevos de /salud
     # (busquedas que vendieron, ya bloqueadas y destino apagado), sobre 1180.
-    "app/etiquetas.py": 1184,
+    "app/etiquetas.py": 1185,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
 }

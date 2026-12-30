@@ -33,6 +33,8 @@ from test_cycle_apply import (
 from test_notifica import _canal
 from test_schema import _postgres_obligatorio_ausente
 
+from app import apply, apply_negative, apply_store
+
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
@@ -118,6 +120,19 @@ class _AmazonCortes(_Amazon):
             return httpx.Response(
                 200,
                 json={"negativeKeywords": self.negativos, "totalResults": len(self.negativos)},
+            )
+        if request.url.path == "/sp/negativeKeywords/delete":
+            self.vistos.append(request)
+            for negativo in self.negativos:
+                negativo["state"] = "ARCHIVED"
+            return httpx.Response(
+                207,
+                json={
+                    "negativeKeywords": {
+                        "error": [],
+                        "success": [{"index": 0, "negativeKeywordId": "n-1"}],
+                    }
+                },
             )
         if request.url.path == "/sp/negativeKeywords" and request.method == "POST":
             self.vistos.append(request)
@@ -317,3 +332,131 @@ def test_p1_dia_sin_descargar_al_liberar_espera_y_luego_aplica_una_vez():
         assert _cola(conn, mundo) == ("applied", None)
         assert [a["keywordText"] for a in amazon.altas_negative] == [TERMINO]
         assert _quota_negative(conn) == 1
+
+
+# ---------------------------------------------------------------------------
+# Punto 4: no volver a bloquear lo ya bloqueado
+# ---------------------------------------------------------------------------
+
+
+def _bloqueo_vivo(conn, mundo: dict, amazon) -> None:
+    amazon.negativos.append(
+        {
+            "keywordId": "n-viejo",
+            "adGroupId": GRUPO,
+            "campaignId": "9001",
+            "keywordText": TERMINO,
+            "matchType": "NEGATIVE_EXACT",
+            "state": "ENABLED",
+        }
+    )
+
+
+def _bloquea_de_verdad(conn, mundo: dict, amazon, *, confirmado: dt.date) -> int:
+    """Decide, libera y confirma el bloqueo por el camino real; devuelve la fila
+    de la cola con la confirmacion fechada en `confirmado`."""
+    _encola_y_deja_solo_el_bloqueo(conn, mundo, amazon)
+    _atiende_cortes(conn, amazon)
+    assert _cola(conn, mundo) == ("applied", None)
+    fila = conn.execute(
+        "SELECT id, decision_id FROM apply_queue WHERE ad_entity_id = %s AND search_term = %s",
+        (mundo["grupo"], TERMINO),
+    ).fetchone()
+    conn.execute(
+        "UPDATE decision_application SET confirmed_at = %s WHERE decision_id = %s",
+        (dt.datetime.combine(confirmado, dt.time(12), dt.UTC), fila[1]),
+    )
+    return fila[0]
+
+
+@_skip_db
+def test_p4_la_fila_en_cola_con_el_bloqueo_ya_vivo_se_descarta_sin_cuota_ni_aviso():
+    """Forma de las decisiones 2997 y 3004."""
+    with _db("orbit_m4_cola") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        _encola_y_deja_solo_el_bloqueo(conn, mundo, amazon)
+        _bloqueo_vivo(conn, mundo, amazon)
+
+        ciclo = _atiende_cortes(conn, amazon)
+
+        assert _cola(conn, mundo) == ("discarded", "ya_bloqueado")
+        assert amazon.altas_negative == []
+        assert _quota_negative(conn) == 0
+        liberados = json.loads(ciclo.notes)["apply"]["cortes_liberados"]
+        assert liberados["fallidas"] == 0
+
+
+@_skip_db
+def test_p4_un_bloqueo_confirmado_no_se_vuelve_a_proponer():
+    with _db("orbit_m4_conf") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        _bloquea_de_verdad(conn, mundo, amazon, confirmado=HOY - 9 * DIA)
+
+        ciclo = _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert not _decidio_bloqueo(conn, mundo, ciclo.cycle_id)
+        assert _skips(conn, ciclo.cycle_id)["ya_bloqueado"] == 1
+
+
+@_skip_db
+@pytest.mark.parametrize(
+    ("clics_hace", "candidato"),
+    [(19, False), (18, True), (4, False)],
+    ids=["dia_de_margen", "clics_maduros", "clics_sin_madurar"],
+)
+def test_p4_bloqueo_quitado_a_mano_vuelve_cuando_los_clics_maduran(clics_hace, candidato):
+    with _db("orbit_m4_mano") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        _bloquea_de_verdad(conn, mundo, amazon, confirmado=HOY - 20 * DIA)
+        amazon.negativos.clear()
+        _clics(conn, mundo, HOY - clics_hace * DIA, clicks=1, cost="0.50")
+
+        ciclo = _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _decidio_bloqueo(conn, mundo, ciclo.cycle_id) is candidato
+
+
+@_skip_db
+@pytest.mark.usefixtures("secrets_falsos")
+def test_p4_la_reversa_de_orbit_lo_vuelve_candidato_de_inmediato():
+    with _db("orbit_m4_rev") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        fila = _bloquea_de_verdad(conn, mundo, amazon, confirmado=HOY - 9 * DIA)
+        resultado = apply.reversa_manual(
+            conn, tipo="negative", queue_id=fila, transport=httpx.MockTransport(amazon)
+        )
+        assert resultado["confirmada"] is True
+
+        ciclo = _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _decidio_bloqueo(conn, mundo, ciclo.cycle_id)
+
+
+@_skip_db
+def test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta():
+    """`apply_negative.bloqueos_confirmados`: la cosecha deja su bloqueo en el
+    ledger aunque el job no haya terminado."""
+    with _db("orbit_m4_cosecha") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        ciclo = _atiende_cortes(conn, _AmazonCortes(**REMOTO_INICIAL))
+        decision = conn.execute(
+            "SELECT id, ad_entity_id, search_term FROM decision"
+            " WHERE cycle_id = %s AND kind = 'harvest'",
+            (ciclo.cycle_id,),
+        ).fetchone()
+        intento = apply_store._ledger(
+            conn,
+            decision[0],
+            "normal",
+            {"adGroupId": "9101", "keywordText": decision[2], "matchType": "NEGATIVE_EXACT"},
+            quota_cobrada=True,
+        )
+        apply_store._sella_ledger(conn, intento, ack={}, resultado="ok")
+
+        bloqueos = apply_negative.bloqueos_confirmados(conn, "amazon_us")
+
+        assert (decision[1], decision[2]) in bloqueos

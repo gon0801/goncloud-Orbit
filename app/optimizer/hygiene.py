@@ -172,6 +172,8 @@ MOTIVO_MIGRACION_PENDIENTE = "migracion_pendiente"
 # dias recientes no estan completos (proteccion_venta.veredictos_de_bloqueo).
 MOTIVO_TERMINO_VENDIO = "termino_vendio_hace_poco"
 MOTIVO_TERMINO_SIN_MEDIR = "termino_venta_sin_medir"
+# El bloqueo exacto ya esta puesto: no se vuelve a proponer ni a enviar.
+MOTIVO_YA_BLOQUEADO = "ya_bloqueado"
 
 _CIEN = Decimal("100")
 

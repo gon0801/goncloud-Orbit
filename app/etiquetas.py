@@ -211,6 +211,7 @@ MOTIVO_SALUD: dict[str, str] = {
     "acos_sobre_tope": "El ACoS de la búsqueda pasa el tope para capturarla",
     "harvest_sin_config": "No hay campaña manual configurada para capturar búsquedas",
     "harvest_duplicado": "La búsqueda ya existe como keyword: no se captura otra vez",
+    "ya_bloqueado": "La búsqueda ya está bloqueada en su grupo: no se repite",
     "termino_vendio_hace_poco": "La búsqueda vendió hace poco: no se bloquea",
     "termino_venta_sin_medir": (
         "Faltan los pedidos de algún día reciente: la búsqueda no se bloquea todavía"

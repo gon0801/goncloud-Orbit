@@ -393,6 +393,7 @@ def _procesa_grupo(
     tiene_grupos_fabrica: bool = True,
     reservas_harvest: ReservasHarvest | None = None,
     proteccion_version: VersionProteccion | None = None,
+    bloqueos: Mapping[tuple[int, str], dt.date] | None = None,
 ) -> None:
     grupo_id, campaign_id, status, status_campana, grupo_external = fila
     reservas = reservas_harvest if reservas_harvest is not None else ReservasHarvest()
@@ -468,7 +469,23 @@ def _procesa_grupo(
         piso_negative=piso_neg.piso_cost,
     )
     tick()
-    a_bloquear = [r.search_term for r in resultados if r.kind == "negative"]
+    ya_puestos = set()
+    for resultado in resultados:
+        confirmado = (bloqueos or {}).get((grupo_id, resultado.search_term))
+        if resultado.kind != "negative" or confirmado is None:
+            continue
+        # Actividad posterior al dia siguiente de la confirmacion (UTC contra la
+        # hora del mercado) dentro de la ventana madura: ese bloqueo ya no actua.
+        desde = max(terminos.window_start, confirmado + dt.timedelta(days=2))
+        if not windows.termino_con_clics(
+            conn, grupo_id, resultado.search_term, desde=desde, hasta=terminos.window_end
+        ):
+            ya_puestos.add(resultado.search_term)
+    a_bloquear = [
+        r.search_term
+        for r in resultados
+        if r.kind == "negative" and r.search_term not in ya_puestos
+    ]
     vetos = (
         proteccion_venta.veredictos_de_bloqueo(
             conn,
@@ -484,6 +501,9 @@ def _procesa_grupo(
         else {}
     )
     for termino, resultado in zip(terminos.terminos, resultados, strict=True):
+        if resultado.kind == "negative" and resultado.search_term in ya_puestos:
+            contadores.skips_termino[hygiene.MOTIVO_YA_BLOQUEADO] += 1
+            continue
         if resultado.kind == "negative" and resultado.search_term in vetos:
             contadores.skips_termino[vetos[resultado.search_term]] += 1
             continue
