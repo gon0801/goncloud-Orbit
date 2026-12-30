@@ -21,11 +21,13 @@ venenosa = None (desconocido, jamas cero).
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import psycopg
 
 from app.lecturas_caso import _completo
+from app.optimizer import hygiene, proteccion, windows
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.caso import (
     VERSION_PROTECCION_VENTA_V2,
@@ -263,3 +265,49 @@ def inserta_transiciones(
             for t in transiciones
         ],
     )
+
+
+def veredictos_de_bloqueo(
+    conn: psycopg.Connection,
+    platform: str,
+    grupo_id: int,
+    terminos: Sequence[str],
+    *,
+    version: VersionProteccion,
+    ventana_desde: dt.date,
+    ventana_hasta: dt.date,
+    ahora: dt.datetime,
+) -> dict[str, str]:
+    """Terminos que NO se pueden bloquear todavia, con su motivo.
+
+    Mira los pedidos del dia siguiente al fin de la ventana madura hasta D-1 y
+    aplica la regla de las pausas sin episodio: el pedido entrara solo en la
+    ventana madura y ahi `decide_hygiene` ya impide el bloqueo."""
+    evaluado_el = ahora.astimezone(dt.UTC).date()
+    lecturas = windows.pedidos_recientes_terminos(
+        conn,
+        platform,
+        grupo_id,
+        terminos,
+        desde=ventana_hasta + dt.timedelta(days=1),
+        hasta=evaluado_el - dt.timedelta(days=1),
+    )
+    vetos = {}
+    for termino, lectura in lecturas.items():
+        resultado = proteccion.evalua(
+            InsumosProteccion(
+                version=version,
+                evaluado_el=evaluado_el,
+                reciente=lectura,
+                ventana_desde=ventana_desde,
+                ventana_hasta=ventana_hasta,
+                episodio=None,
+            )
+        )
+        if resultado.accion != "aplicar":
+            vetos[termino] = (
+                hygiene.MOTIVO_TERMINO_VENDIO
+                if lectura.ancla is not None
+                else hygiene.MOTIVO_TERMINO_SIN_MEDIR
+            )
+    return vetos

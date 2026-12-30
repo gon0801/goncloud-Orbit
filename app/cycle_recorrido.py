@@ -341,6 +341,7 @@ def _recorre_plataforma(
             keywords_propias=keywords_propias,
             tiene_grupos_fabrica=tiene_grupos_fabrica,
             reservas_harvest=salida.reservas_harvest,
+            proteccion_version=proteccion_version,
             **comunes,
         )
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":

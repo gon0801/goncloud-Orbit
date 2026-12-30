@@ -28,6 +28,7 @@ from app.cycle_sombra import _ProductosCiclo
 from app.cycle_target import _FamiliasCiclo, _margen_familia_de_hoja
 from app.optimizer import cortes, harvest_destino, hygiene, temporada, windows
 from app.optimizer import goals as g
+from app.optimizer.caso import VersionProteccion
 
 MOTIVO_SIN_GOAL = "sin_goal"
 MOTIVO_GOAL_DISABLED = "goal_disabled"
@@ -391,6 +392,7 @@ def _procesa_grupo(
     familias_ciclo: _FamiliasCiclo,
     tiene_grupos_fabrica: bool = True,
     reservas_harvest: ReservasHarvest | None = None,
+    proteccion_version: VersionProteccion | None = None,
 ) -> None:
     grupo_id, campaign_id, status, status_campana, grupo_external = fila
     reservas = reservas_harvest if reservas_harvest is not None else ReservasHarvest()
@@ -466,7 +468,25 @@ def _procesa_grupo(
         piso_negative=piso_neg.piso_cost,
     )
     tick()
+    a_bloquear = [r.search_term for r in resultados if r.kind == "negative"]
+    vetos = (
+        proteccion_venta.veredictos_de_bloqueo(
+            conn,
+            platform,
+            grupo_id,
+            a_bloquear,
+            version=proteccion_version,
+            ventana_desde=terminos.window_start,
+            ventana_hasta=terminos.window_end,
+            ahora=decided_at,
+        )
+        if proteccion_version is not None and a_bloquear
+        else {}
+    )
     for termino, resultado in zip(terminos.terminos, resultados, strict=True):
+        if resultado.kind == "negative" and resultado.search_term in vetos:
+            contadores.skips_termino[vetos[resultado.search_term]] += 1
+            continue
         if resultado.kind is None:
             motivo = resultado.motivo
             if motivo_salto is not None and motivo == hygiene.MOTIVO_HARVEST_SIN_CONFIG:

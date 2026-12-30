@@ -487,6 +487,7 @@ def _revalida_negative(
     *,
     evidencia_grupos: dict | None = None,
     temporada_neg=None,
+    proteccion_version: VersionProteccion | None = None,
 ) -> str | None:
     return apply_revalidacion.revalida_negative(
         conn,
@@ -495,6 +496,7 @@ def _revalida_negative(
         ahora,
         evidencia_grupos=evidencia_grupos,
         temporada_neg=temporada_neg,
+        proteccion_version=proteccion_version,
     )
 
 
@@ -542,6 +544,7 @@ def _revalida(
             ahora,
             evidencia_grupos=evidencia_grupos,
             temporada_neg=temporada_neg,
+            proteccion_version=proteccion_cache.version if proteccion_cache else None,
         )
     return apply_harvest.revalida_harvest(conn, platform, fila, ahora)
 

@@ -94,7 +94,9 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # +47 exacto sobre 1119.
     # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
     # registro y la entrada del dominio): +14 exacto sobre 1166.
-    "app/etiquetas.py": 1180,
+    # Seis arreglos del motor: textos de los saltos nuevos de /salud
+    # (busquedas que vendieron, ya bloqueadas y destino apagado), sobre 1180.
+    "app/etiquetas.py": 1184,
     # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
     "app/api_write.py": 912,
 }
