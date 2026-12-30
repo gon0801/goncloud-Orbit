@@ -786,6 +786,12 @@ def test_ciclo_margen_s4_ignora_legado_s3_y_rechaza_ultima_s4_incompleta():
             miembro_sku="SKU-MLM_OK-VIEJO",
             sufijo="s3-viejo",
         )
+        # El catalogo da de baja la variante retirada (`_SQL_BAJA_MIEMBROS`).
+        conn.execute(
+            "UPDATE listing_miembro SET activo = false"
+            " WHERE listing_id = %s AND variante_ext = 's3-viejo'",
+            (listing_ok,),
+        )
         # 4) Fila S4 vieja desactualizada con miembro NULL (como las del 22-nov):
         _margen_incompleta(
             conn,

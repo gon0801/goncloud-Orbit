@@ -241,6 +241,133 @@ await dosClics("soltar compuerta", () => soltar.fire("submit"), {});
     )
 
 
+_PRECIOS = r"""
+const { form, estado } = formulario({ token: "t", actor: "david", go_literal: "",
+  pedido: "hoy", mode: "shadow", sin_goal: "" });
+form.attrs["data-platform"] = "amazon_mx";
+form.elements.sin_goal.checked = true;
+const aplicar = el();
+form.hijos["[data-aplicar]"] = aplicar;
+const vista = el();
+form.parentNode = el({ hijos: { "[data-vista]": vista } });
+listas["form[data-precios-bar]"] = [form];
+cargar();
+const aplicados = () => envios.filter(e => e.url.endsWith("/goals/aplicar"));
+const marcar = (id) => {
+  vista.listas["[data-confirmar]:checked"] = [el({ attrs: { "data-confirmar": id } })];
+};
+async function responder(envio, data) {
+  envio.ok(bien(data));
+  await esperar(); await esperar();
+}
+async function planear(huella) {
+  form.fire("submit");
+  await responder(envios[envios.length - 1], { huella, filas: [] });
+}
+const clic = () => aplicar.fire("click");
+const nada = { sembrados: 0, cerrados: 0, lote: 1 };
+const algo = { sembrados: 1, cerrados: 0, lote: 2 };
+const textoVista = () => JSON.stringify(vista.nodos.map(n => n.textContent));
+"""
+
+
+def test_precios_sin_cambios_lo_dice_y_deja_confirmar(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+await responder(aplicados()[0], nada);
+assert.match(estado.textContent, /No se puso ni se quitó ninguna meta/);
+assert.doesNotMatch(estado.textContent + textoVista(), /Aplicado/);
+assert.equal(aplicar.disabled, false, "se puede aplicar de nuevo");
+marcar("7");
+clic();
+assert.equal(aplicados().length, 2, "marcar y aplicar el mismo plan envia");
+assert.deepEqual(aplicados()[1].cuerpo.confirmados, [7]);
+""",
+    )
+
+
+def test_precios_sin_cambios_y_replanear_la_misma_huella_envia(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+await responder(aplicados()[0], nada);
+await planear("h1");
+clic();
+assert.equal(aplicados().length, 2);
+""",
+    )
+
+
+def test_precios_en_vuelo_manda_una_sola_y_avisa(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+clic();
+assert.equal(aplicados().length, 1, "doble clic: una peticion");
+await planear("h1");
+clic();
+assert.equal(aplicados().length, 1, "replanear en vuelo no repite el envio");
+assert.match(estado.textContent, /ya se está aplicando/);
+""",
+    )
+
+
+def test_precios_con_cambios_no_se_repite_sin_planear(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+await responder(aplicados()[0], algo);
+clic();
+assert.equal(aplicados().length, 1);
+""",
+    )
+
+
+def test_precios_con_cambios_y_la_misma_huella_replaneada_envia(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+await responder(aplicados()[0], algo);
+await planear("h1");
+clic();
+assert.equal(aplicados().length, 2);
+""",
+    )
+
+
+def test_precios_aplicar_una_parte_y_confirmar_el_resto(corre):
+    corre(
+        "precios.js",
+        _PRECIOS
+        + r"""
+await planear("h1");
+clic();
+await responder(aplicados()[0], algo);
+await planear("h2");
+marcar("7");
+clic();
+assert.equal(aplicados().length, 2);
+assert.deepEqual(aplicados()[1].cuerpo.confirmados, [7]);
+""",
+    )
+
+
 def test_productos_guardar_limites(corre):
     corre(
         "productos_pausa.js",

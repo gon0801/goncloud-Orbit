@@ -191,9 +191,14 @@ function aplicar(form) {
     var go = form.elements.go_literal.value;
     if (go.trim() !== "") cuerpo.go_literal = go;
   }
+  var llave = "precios|" + plataforma + "|" + visto.spec.pedido.mode + "|" + visto.huella;
+  if (Orbit.enviado(llave)) {
+    estado.textContent = "Ese plan ya se está aplicando: espera la respuesta.";
+    return;
+  }
   Orbit.enviarUnaVez(
     {
-      llave: "precios|" + plataforma + "|" + visto.spec.pedido.mode + "|" + visto.huella,
+      llave: llave,
       botones: [botonAplicarDe(form)],
       estado: estado,
       enviando: "Aplicando…",
@@ -210,6 +215,13 @@ function aplicar(form) {
 function pintaAplicado(form, plataforma, visto, r) {
   var vista = vistaDe(form);
   if (r.ok) {
+    if (r.data.sembrados + r.data.cerrados === 0) {
+      return {
+        ok: false,
+        texto: "No se puso ni se quitó ninguna meta: todas las filas están bloqueadas " +
+          "o ya estaban así. Si una se puede confirmar, márcala y aplica de nuevo.",
+      };
+    }
     delete planesVistos[plataforma];
     botonAplicarDe(form).disabled = true;
     var nodos = [
@@ -244,7 +256,7 @@ function pintaAplicado(form, plataforma, visto, r) {
     for (var i = nodos.length - 1; i >= 0; i--) {
       vista.insertBefore(nodos[i], vista.firstChild);
     }
-    return { ok: true, texto: "Aplicado." };
+    return { ok: true, libera: true, texto: "Aplicado." };
   } else if (r.status === 409 && r.data.detail && r.data.detail.plan_nuevo) {
     planesVistos[plataforma] = { huella: r.data.detail.plan_nuevo.huella, spec: visto.spec };
     pintarVista(form, r.data.detail.plan_nuevo);

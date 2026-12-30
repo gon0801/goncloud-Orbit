@@ -263,6 +263,7 @@ def promo(
     tipo: str = "DEAL",
     nombre: str | None = "Descuentos Navideños",
     externo: str = "MLM1",
+    clave_oferta: str = "",
     listing_id: int | None = None,
     estado: str = "candidata",
     es_invitacion: bool = True,
@@ -285,13 +286,14 @@ def promo(
         "  precio_lista, precio_promo, precio_min, precio_max, precio_sugerido,"
         "  descuento_pct, cargo_promocion, paga, plataforma_pct, vendedor_pct,"
         "  ref_plataforma, crudo, observed_at)"
-        " VALUES (%s, %s, %s, %s, '', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
         "  %s, %s, %s, NULL, NULL, %s, %s, NULL, NULL, '{}'::jsonb, %s) RETURNING id",
         (
             run_id,
             platform,
             fuente,
             promo_ref,
+            clave_oferta,
             tipo,
             es_invitacion,
             nombre,

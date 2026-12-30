@@ -264,7 +264,7 @@ def registra(
     except psycopg.errors.UniqueViolation as exc:
         verbo = "Aplicar" if alta.accion == "aceptar" else "Salir"
         raise AccionDuplicada(
-            f"ya hay un {verbo} en vuelo o efectivo para {sujeto}: recarga la pantalla"
+            f"Ya se mandó {verbo} para {sujeto}. Recarga la pantalla para ver cómo va."
         ) from exc
     return int(fila[0])
 

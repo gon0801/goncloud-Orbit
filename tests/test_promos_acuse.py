@@ -195,9 +195,46 @@ def test_aplicar_sobre_uno_efectivo_lo_rechaza_el_indice_y_nombra_el_sku(base_am
 
     assert isinstance(rechazo.value.__cause__, psycopg.errors.UniqueViolation)
     assert str(rechazo.value) == (
-        f"ya hay un Aplicar en vuelo o efectivo para el SKU {amazon.SKU!r}: recarga la pantalla"
+        f"Ya se mandó Aplicar para el SKU {amazon.SKU}. Recarga la pantalla para ver cómo va."
     )
     assert conn.execute("SELECT count(*) FROM promo_accion").fetchone()[0] == 1
+
+
+def _salir_repetido(conn, crea) -> str:
+    previa = crea()
+    conn.execute("UPDATE promo_accion SET estado = 'aceptada' WHERE id = %s", (previa,))
+    with pytest.raises(acciones.AccionDuplicada) as rechazo:
+        crea()
+    return str(rechazo.value)
+
+
+def test_salir_repetido_de_amazon_dice_este_sku(base_amazon):
+    conn, _dsn = base_amazon
+
+    def crea() -> int:
+        return acciones_amazon.crea_salir_amazon(
+            conn, actor="prueba", plataforma=amazon.PLATAFORMA, externo=amazon.SKU
+        )
+
+    assert _salir_repetido(conn, crea) == (
+        "Ya se mandó Salir para este SKU. Recarga la pantalla para ver cómo va."
+    )
+
+
+def test_salir_repetido_de_meli_dice_esta_oferta(base_meli):
+    def crea() -> int:
+        return acciones.crea_salir(
+            base_meli,
+            actor="prueba",
+            plataforma="meli",
+            promo_ref=meli.PROMO,
+            clave_oferta="",
+            externo="MLM1",
+        )
+
+    assert _salir_repetido(base_meli, crea) == (
+        "Ya se mandó Salir para esta oferta. Recarga la pantalla para ver cómo va."
+    )
 
 
 def test_dos_clics_de_aplicar_a_la_vez_dejan_una_sola_alta(base_amazon):

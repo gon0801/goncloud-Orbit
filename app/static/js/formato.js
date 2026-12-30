@@ -223,8 +223,9 @@ var Orbit = (function () {
     return enviados.has(llave);
   }
 
-  // `enviar()` devuelve una promesa de {ok, texto}. Con ok queda bloqueado; con
-  // fallo (o promesa rechazada) se libera. Recargar la pagina reinicia.
+  // `enviar()` devuelve una promesa de {ok, texto, libera}. Con ok queda
+  // bloqueado; con fallo (o promesa rechazada) se libera. `libera` suelta la
+  // llave de un envio ok sin reactivar el boton. Recargar la pagina reinicia.
   function enviarUnaVez(opciones, enviar) {
     var llave = opciones.llave;
     if (enviados.has(llave)) return Promise.resolve(null);
@@ -244,10 +245,8 @@ var Orbit = (function () {
       })
       .then(function (salida) {
         if (estado) estado.textContent = salida.texto;
-        if (!salida.ok) {
-          enviados.delete(llave);
-          bloquea(false);
-        }
+        if (!salida.ok || salida.libera) enviados.delete(llave);
+        if (!salida.ok) bloquea(false);
         return salida;
       });
   }

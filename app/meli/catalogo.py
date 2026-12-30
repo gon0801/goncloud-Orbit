@@ -29,6 +29,8 @@ from app.redaction import scrub
 SOURCE = "meli_catalogo"
 MONEDAS = ("MXN", "USD")
 MAX_FALLOS_SEGUIDOS = 5
+# Publicaciones sin leer que se detallan en `ingest_run.skip_reason`.
+MAX_SIN_LEER = 20
 # Plazo de reloj de una corrida: peticiones, timeouts y esperas.
 PLAZO_CORRIDA_S = 600
 
@@ -392,8 +394,31 @@ def _reconcilia_ausentes(
         resultado.reconciliados += 1
 
 
+def _motivo_de_red(cliente: ClienteCatalogo, exc: Exception) -> str:
+    """Lista cerrada: el texto de la excepcion puede traer URL o cuerpo."""
+    estado = getattr(cliente, "ultimo_estado", None)
+    if estado == 200:
+        return "HTTP 200 respuesta mal formada"
+    if estado is not None:
+        return f"HTTP {estado}"
+    return getattr(cliente, "ultimo_error", None) or f"sin respuesta ({type(exc).__name__})"
+
+
+def _sin_leer(item_id: str, etapa: str, motivo: str) -> str:
+    return f"{item_id[:32]} {etapa} {motivo}"
+
+
+def _con_sin_leer(motivo: str | None, sin_leer: list[str]) -> str | None:
+    if not sin_leer:
+        return motivo
+    detalle = sin_leer[:MAX_SIN_LEER]
+    if len(sin_leer) > MAX_SIN_LEER:
+        detalle.append(f"y {len(sin_leer) - MAX_SIN_LEER} mas")
+    return f"{motivo}; sin leer: {' | '.join(detalle)}"
+
+
 def _lee_publicaciones(
-    cliente: ClienteCatalogo, skips: Counter, max_fallos_seguidos: int
+    cliente: ClienteCatalogo, skips: Counter, max_fallos_seguidos: int, sin_leer: list[str]
 ) -> tuple[list[str], bool, list[PlanItem]]:
     """Las lecturas de red, sin base: devuelve (ids, scan truncado, planes)."""
     datos_me, _ = cliente.get("/users/me")
@@ -417,6 +442,7 @@ def _lee_publicaciones(
                 skips[SKIP_NO_ENCONTRADA] += 1
                 continue
             skips[SKIP_ITEM] += 1
+            sin_leer.append(_sin_leer(item_id, "red", _motivo_de_red(cliente, exc)))
             fallos += 1
             if fallos >= max_fallos_seguidos:
                 raise ReputacionError(
@@ -456,10 +482,13 @@ def sincronizar(
     confunde con un catalogo vacio.
     """
     resultado = ResultadoCatalogo()
+    sin_leer: list[str] = []
     with conn.transaction():
         resultado.run_id = abrir_run(conn, SOURCE)
     try:
-        ids, truncado, planes = _lee_publicaciones(cliente, resultado.skips, max_fallos_seguidos)
+        ids, truncado, planes = _lee_publicaciones(
+            cliente, resultado.skips, max_fallos_seguidos, sin_leer
+        )
         try:
             with conn.transaction():
                 mapa = mapa_sku_producto(conn)
@@ -482,11 +511,12 @@ def sincronizar(
                             ahora=ahora,
                             run_id=resultado.run_id,
                         )
-                except psycopg.Error:
+                except psycopg.Error as exc:
                     # El savepoint revirtio las escrituras del item (incluida su
                     # observacion): solo queda el skip de fallo, sin contadores
                     # ni mapas adelantados (ARREGLOS 03 D-M, TN14).
                     resultado.skips[SKIP_ITEM] += 1
+                    sin_leer.append(_sin_leer(plan.item_id, "base", type(exc).__name__))
                 else:
                     # Fusion solo tras salir del savepoint sin error: el item que
                     # sigue parte del mapa confirmado.
@@ -501,8 +531,7 @@ def sincronizar(
                     existentes.update(delta.existentes)
             if not truncado:
                 _reconcilia_ausentes(conn, set(ids), resultado=resultado)
-            sin_leer = resultado.skips[SKIP_ITEM]
-            parcial = truncado or sin_leer > 0
+            parcial = truncado or bool(sin_leer)
             # ARREGLOS 03 D-M (R2 de la revision): cero IDs solo es exito con el
             # catalogo vacio CERTIFICADO (scan completo).
             resultado.ok = not parcial and (
@@ -510,14 +539,14 @@ def sincronizar(
             )
             motivo = formato_skip_reason(resultado.skips)
             if parcial:
-                motivo = f"parcial: {sin_leer} sin leer; {motivo}"
+                motivo = f"parcial: {len(sin_leer)} sin leer; {motivo}"
             sellar_run(
                 conn,
                 resultado.run_id,
                 ok=resultado.ok,
                 rows_written=resultado.observadas,
                 rows_skipped=sum(resultado.skips.values()),
-                skip_reason=motivo,
+                skip_reason=_con_sin_leer(motivo, sin_leer),
             )
     except BaseException as exc:
         sellar_fallo_seguro(
@@ -526,7 +555,7 @@ def sincronizar(
             exc,
             rows_written=0,
             rows_skipped=1,
-            motivo=f"1x error: {type(exc).__name__}: {scrub(str(exc))}",
+            motivo=_con_sin_leer(f"1x error: {type(exc).__name__}: {scrub(str(exc))}", sin_leer),
         )
         raise
     return resultado

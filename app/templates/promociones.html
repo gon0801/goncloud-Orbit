@@ -252,7 +252,7 @@
       {% elif plataforma in ('amazon_mx', 'amazon_us') %}
       {% if fila.fuente == 'amazon_listings' and fila.tipo == 'PRICE_DISCOUNT' %}
       <form class="promo-accion-form promo-salir" data-accion="salir"
-            data-externo="{{ fila.externo }}"
+            data-clave-oferta="{{ fila.clave_oferta }}" data-externo="{{ fila.externo }}"
             data-endpoint="{{ escritura.endpoint }}/{{ plataforma }}/precio-rebajado/salir">
         <button type="submit" data-accion-salir>Salir</button>
         <p class="leyenda">Quita también lo que hayas puesto en Seller Central.</p>

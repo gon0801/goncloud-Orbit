@@ -3237,10 +3237,10 @@ def _g3_escenario(
         " oferta_observation_id, fee_observation_id, sku_cost_id, costo_validation_run_id,"
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
         " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
-        " logistica_origen, envio_muestra_id)"
+        " logistica_origen, envio_muestra_id, miembro_product_id)"
         " VALUES (%s, 'amazon_mx', %s, %s, 'fba', %s, %s, %s, 'vtest', %s, %s, %s, %s,"
         " %s, 'MXN', %s, %s, 'disponible', %s, %s, %s, %s,"
-        " 'ctx-g3', %s, %s, %s) RETURNING id",
+        " 'ctx-g3', %s, %s, %s, (SELECT product_id FROM listing WHERE id = %s)) RETURNING id",
         (
             listing,
             sku,
@@ -3262,6 +3262,7 @@ def _g3_escenario(
             f"esc-{sku}",
             logistica_origen,
             muestra_id,
+            listing,
         ),
     ).fetchone()[0]
 

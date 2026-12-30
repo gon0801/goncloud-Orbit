@@ -137,7 +137,7 @@ def crea_aceptar_amazon(
         precio,
         (inicio_utc, fin_utc),
     )
-    return registra(conn, alta, momento, sujeto=f"el SKU {externo!r}")
+    return registra(conn, alta, momento, sujeto=f"el SKU {externo}")
 
 
 def crea_salir_amazon(
