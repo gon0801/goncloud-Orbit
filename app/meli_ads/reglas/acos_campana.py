@@ -25,6 +25,7 @@ from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     cierra_si_no_se_cumple,
     margen_de_tarjeta,
@@ -40,7 +41,6 @@ from app.meli_ads.tipos import (
     Entrada,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 GASTO_MIN_ACOS_CAMPANA = Decimal("2000")
@@ -125,50 +125,7 @@ def _resumen_sin_ventas(gasto: str) -> str:
     )
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    campana = m.campana
-    sin_ventas = m.ventas <= 0
-    if sin_ventas:
-        accion_humana = acos.PEDIR_PAUSA
-        resumen = _resumen_sin_ventas(f"${m.cost} MXN")
-        sugeridos = {"acos_target": None, "pausar": True}
-    else:
-        pedido = acos.accion_acos(ventas=m.ventas, margen=m.margen, configurado=campana.acos_target)
-        resumen = (
-            f"La campaña gasta ${m.cost} MXN con ACoS de {m.acos} %"
-            f" sobre un margen ponderado de {m.margen} %."
-        )
-        if pedido.accion == "configurar":
-            accion_humana = acos.pedir_roas(pedido.objetivo)
-            sugeridos = {"acos_target": str(pedido.objetivo)}
-        else:
-            accion_humana = acos.PEDIR_PAUSA
-            sugeridos = {"acos_target": None, "pausar": True}
-            resumen += f" Revisa si conviene pausarla: {acos.motivo_de_pausa(m.margen)}."
-    return PropuestaNueva(
-        tipo="ajustar_acos_margen",
-        nivel="campaign",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(campana.nombre or m.entidad_id),
-        accion_humana=accion_humana,
-        resumen=resumen,
-        dinero_en_juego=cuantiza(m.cost),
-        snapshot_antes={
-            "acos_target": texto(campana.acos_target),
-            "acos_30d": None if sin_ventas else texto(m.acos),
-            "margen_ponderado": None if sin_ventas else str(m.margen),
-        },
-        valores_sugeridos=sugeridos,
-        contexto={
-            "cost_30d": str(m.cost),
-            "ventas_30d": str(m.ventas),
-            "cobertura_ventas": "0" if sin_ventas else str(m.cobertura),
-            "dias_observados": m.dias_observados,
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     margen, cobertura = margen_de_tarjeta(entrada, m.margen, m.cobertura)
     nuevo = None
     if m.cost is not None and m.ventas is not None:
@@ -193,7 +150,7 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
         titulo=_titulo(nombre_campana(entrada, m.entidad_id) or m.entidad_id),
         accion_humana=accion,
         resumen=resumen,
-        dinero=m.cost,
+        dinero=None if m.cost is None else cuantiza(m.cost),
         contexto={
             "cost_30d": texto(m.cost),
             "ventas_30d": texto(m.ventas),
@@ -203,6 +160,23 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             "dias_observados": m.dias_observados,
         },
         pedido=pedido,
+    )
+
+
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    sin_ventas = m.ventas <= 0
+    pedido = tarjeta.pedido
+    if pedido.accion == "configurar":
+        sugeridos = {"acos_target": str(pedido.objetivo)}
+    else:
+        sugeridos = {"acos_target": None, "pausar": True}
+    return Sello(
+        snapshot_antes={
+            "acos_target": texto(m.campana.acos_target),
+            "acos_30d": None if sin_ventas else texto(m.acos),
+            "margen_ponderado": None if sin_ventas else str(m.margen),
+        },
+        valores_sugeridos=sugeridos,
     )
 
 
@@ -233,4 +207,4 @@ def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Obser
     return cierra_si_no_se_cumple(entrada, mide(entrada, abierta.entidad_id, None, previo), evalua)
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra)

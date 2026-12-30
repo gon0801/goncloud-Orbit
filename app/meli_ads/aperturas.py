@@ -76,10 +76,7 @@ def evalua_oportunidad(ciclo: Ciclo, o: Oportunidad) -> PropuestaNueva | str | N
         return o.veda
     if campanas.en_cooldown(ciclo.entrada, *clave):
         return None if o.callada else "cooldown"
-    propuesta, motivo = intenta(
-        REGLAS[o.clave], ciclo.entrada, o.entidad_id, o.pedido, ciclo.previo
-    )
-    return motivo if propuesta is None else propuesta
+    return intenta(REGLAS[o.clave], o.clave, ciclo.entrada, o.entidad_id, o.pedido, ciclo.previo)
 
 
 def _clave_de_motivo(o: Oportunidad) -> str:

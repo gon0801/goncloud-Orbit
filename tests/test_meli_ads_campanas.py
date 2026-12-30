@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+from dataclasses import replace
 from decimal import Decimal
 
 import psycopg
@@ -29,6 +30,7 @@ from app.meli_ads.politica import (
     PropuestaAbierta,
     evaluar_meli_ads,
 )
+from app.meli_ads.reglas import REGLAS
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
 AYER = dt.date(2026, 11, 28)
@@ -1806,7 +1808,8 @@ def test_inclusion_guarda_campana_actual_solo_con_campana_real():
         ordenes_90d={"MLM2": 1},
     )
     sin_campana = _propuestas(fantasma)["incluir_publicacion:MLM2"]
-    assert "campana_actual" not in sin_campana.contexto
+    # La apertura pinta la tarjeta del refresco, que trae la clave en null.
+    assert sin_campana.contexto["campana_actual"] is None
     assert "301621274" not in sin_campana.accion_humana
     assert not any(caracter.isdigit() for caracter in sin_campana.accion_humana)
 
@@ -1964,3 +1967,107 @@ def _importa_ciclo():
     from app.meli_ads.ciclo import ejecutar_ciclo_meli_ads
 
     return ejecutar_ciclo_meli_ads
+
+
+# --- MELI FIXES 03 2.1: abrir y refrescar pintan la misma tarjeta --------------
+
+
+def _entradas_que_abren_cada_regla() -> list[Entrada]:
+    con_venta = _dias(cost="240", ventas="1200", clicks=10)
+    fuga = _anuncio_puro(dias=_dias(cost="10", clicks=5), api="0")
+    acos_anuncio = replace(
+        _anuncio_puro(dias=_dias(cost="20", ventas="100", clicks=10), api="3000"),
+        cost_30d_api=Decimal("600"),
+    )
+    idle = _anuncio_puro("MLM2", campaign_id=None, ad_status="idle", stock=20)
+    gasta = _anuncio_puro(dias_60=_dias(cost="10"))
+    return [
+        _entrada_pura(
+            campanas=(replace(_campana_pura("C_ALTO", dias=con_venta), acos_target=None),),
+            anuncios=(_anuncio_puro(campaign_id="C_ALTO", dias=con_venta),),
+            margenes={"MLM1": Decimal("30")},
+        ),
+        _entrada_pura(anuncios=(fuga,), margenes={"MLM1": Decimal("30")}),
+        _entrada_pura(anuncios=(acos_anuncio,), margenes={"MLM1": Decimal("5")}),
+        _entrada_pura(
+            campanas=(_campana_pura("C_MEDIO", dias=_dias(cost="100", ventas="500")),),
+            anuncios=(_anuncio_puro(dias=_dias(cost="0", ventas="500")),),
+            margenes={"MLM1": Decimal("10")},
+        ),
+        _entrada_pura(
+            anuncios=(_anuncio_puro(campaign_id=None, ad_status="paused"),),
+            margenes={"MLM1": Decimal("45")},
+            ordenes_90d={"MLM1": 3},
+        ),
+        _entrada_pura(
+            mapa=None,
+            anuncios=(_anuncio_puro(campaign_id=None, ad_status="paused"),),
+            margenes={"MLM1": Decimal("45")},
+            ordenes_90d={"MLM1": 3},
+        ),
+        _entrada_pura(anuncios=(_anuncio_puro(),), margenes={"MLM1": Decimal("45")}),
+        _entrada_pura(anuncios=(gasta, idle), margenes={"MLM2": Decimal("45")}),
+        _prueba(260),
+    ]
+
+
+def test_la_apertura_y_el_refresco_pintan_la_misma_tarjeta_en_las_ocho_reglas():
+    vistas = set()
+    for entrada in _entradas_que_abren_cada_regla():
+        for propuesta in evaluar_meli_ads(entrada).propuestas:
+            abierta = PropuestaAbierta(
+                id=1,
+                tipo=propuesta.tipo,
+                nivel=propuesta.nivel,
+                entidad_id=propuesta.entidad_id,
+                modo=entrada.modo,
+                abierta_el=AHORA,
+                snapshot_antes=propuesta.snapshot_antes,
+                valores_sugeridos=propuesta.valores_sugeridos,
+            )
+            (refresco,) = evaluar_meli_ads(replace(entrada, abiertas=(abierta,))).refrescos
+            for campo in ("titulo", "accion_humana", "resumen", "contexto"):
+                assert getattr(propuesta, campo) == getattr(refresco, campo), (
+                    propuesta.tipo,
+                    propuesta.nivel,
+                    campo,
+                )
+            vistas.add((propuesta.tipo, propuesta.nivel))
+    assert vistas == set(REGLAS), set(REGLAS) - vistas
+
+
+@_skip_db
+def test_ciclo_la_fila_abierta_es_igual_al_refresco_del_ciclo_siguiente():
+    with db_desde_template("orbit_mc_tarjeta", base=_test_dsn(), autocommit=True) as (conn, _):
+        run_id = _escenario_mapa(conn)
+        _anuncio(
+            conn,
+            run_id,
+            "MLM_A",
+            campaign_id=None,
+            ad_status="paused",
+            dias=30,
+            cost="40",
+            stock=20,
+        )
+        _anuncio(conn, run_id, "MLM_P", campaign_id=None, ad_status="idle", dias=0, stock=20)
+        _margen(conn, "MLM_A")
+        _margen(conn, "MLM_P")
+        _venta_atribuida(conn, "MLM_A")
+        _importa_ciclo()(conn, ahora=AHORA)
+        filas = conn.execute(
+            "SELECT id, titulo, accion_humana, resumen, contexto FROM meli_ads_propuesta"
+        ).fetchall()
+        assert {fila[0] for fila in filas}
+        _importa_ciclo()(conn, ahora=AHORA)
+        refrescos = conn.execute(
+            "SELECT resultado -> 'refrescos' FROM meli_ads_evaluacion ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        for propuesta_id, titulo, accion, resumen, contexto in filas:
+            refresco = refrescos[str(propuesta_id)]
+            assert (titulo, accion, resumen, contexto) == (
+                refresco["titulo"],
+                refresco["accion_humana"],
+                refresco["resumen"],
+                refresco["contexto"],
+            )
