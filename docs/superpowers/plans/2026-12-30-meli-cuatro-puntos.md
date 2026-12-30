@@ -190,7 +190,8 @@ uv run --frozen python -m pytest -q \
   tests/test_estimacion_proyeccion.py tests/test_meli_fixes02_vigencia.py tests/test_meli_fixes03_a.py \
   tests/test_precio02_escenario_meli.py tests/test_meli_ads_ciclo.py tests/test_promociones*.py \
   tests/test_promos*.py tests/test_precio02_meli_catalogo.py tests/test_meli_fixes03_pr_c.py \
-  tests/test_meli_fixes_01_c.py tests/test_architecture.py
+  tests/test_meli_fixes_01_c.py tests/test_architecture.py \
+  tests/test_precio_pantalla.py tests/test_precio_corrida.py
 ruff check app tests tools && ruff format --check app tests tools
 ```
 
@@ -267,4 +268,15 @@ Desde la raíz, con el cambio commiteado (la versión «vieja» es la que tiene 
 
 ## Veredicto de revisión
 
-_Reservado para Opus._
+Opus, corrida `79fa361a-5b66-4278-8b8c-c20adb3611db`, sobre el commit `cd31eab7`. Texto del veredicto:
+
+- Veredicto: aprobado, sin cambios requeridos (0 P0/P1).
+- Punto 1 (Aplicar en /precios): la causa raiz es correcta. Liberar la llave al recibir respuesta no reabre el doble envio, porque el exito borra el plan visto y el servidor recalcula la huella. El arreglo de las filas Corriendo de Amazon tambien es viable.
+- Punto 2 (comparacion de producto): la version simplificada da el mismo resultado con los datos que hoy guarda la siembra.
+- Punto 3 (frase sin jerga): los sujetos y verbos de la tabla coinciden con el codigo.
+- Punto 4 (motivo de lectura fallida): el motivo corresponde siempre a la publicacion que fallo. Tambien se conserva si la corrida aborta.
+- Matriz de fallos: sin huecos P0/P1.
+- Sugerencia opcional: sumar tests/test_precio_pantalla.py y tests/test_precio_corrida.py a la bateria.
+- Limites: revision estatica sin ejecutar pruebas ni Anexo A; no verifico medicion de produccion, cron-avisa ni ventanas de despliegue; de familias.js y danadas.js solo vio la llamada a enviarUnaVez y que no tocan .disabled; ai-review seguia en curso.
+
+La sugerencia opcional queda incorporada en la batería de «Ejecución».
