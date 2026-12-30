@@ -14,13 +14,13 @@
       {% call ux.texto_extensible('action-desc') %}{{ v.frase }}{% endcall %}
       {% if v.economia.aqui %}
       {% set aqui = v.economia.aqui %}
-      {% call ux.texto_extensible('detalle-celda action-desc') %}Aquí en la ventana: {{ aqui.gasto | dinero }} {{ v.economia.moneda }} de gasto, {{ aqui.ordenes | numero }} ordenes ({{ aqui.clics | numero }} clics).{% endcall %}
+      {% call ux.texto_extensible('detalle-celda action-desc') %}Aquí en la ventana: {{ aqui.gasto | dinero }} {{ v.economia.moneda }} de gasto, {{ aqui.ordenes | numero }} órdenes ({{ aqui.clics | numero }} clics).{% endcall %}
       {% endif %}
       {% if v.economia.otros_que_venden %}
-      {% call ux.texto_extensible('detalle-celda action-desc') %}Vende en otros grupos:{% for otro in v.economia.otros_que_venden %} grupo <span data-dato-libre>{{ otro.ad_group_id }}</span> ({{ otro.ordenes | numero }} ordenes){% if not loop.last %},{% endif %}{% endfor %}{% endcall %}
+      {% call ux.texto_extensible('detalle-celda action-desc') %}Vende en otros grupos:{% for otro in v.economia.otros_que_venden %} grupo <span data-dato-libre>{{ otro.ad_group_id }}</span> ({{ otro.ordenes | numero }} órdenes){% if not loop.last %},{% endif %}{% endfor %}{% endcall %}
       {% endif %}
       {% if v.economia.historial %}
-      {% call ux.texto_extensible('detalle-celda action-desc') %}Historial aquí: {{ v.economia.historial.ordenes_conocidas | numero }} ordenes conocidas en {{ v.economia.historial.clics | numero }} clics.{% endcall %}
+      {% call ux.texto_extensible('detalle-celda action-desc') %}Historial aquí: {{ v.economia.historial.ordenes_conocidas | numero }} órdenes conocidas en {{ v.economia.historial.clics | numero }} clics.{% endcall %}
       {% endif %}
       <p class="detalle-celda action-caveat">Jev: {{ v.satisfacen }} de {{ v.evaluados }}</p>
     </div>

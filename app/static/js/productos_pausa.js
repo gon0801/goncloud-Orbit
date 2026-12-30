@@ -234,27 +234,43 @@ function guardarLimites(form, campos) {
       gasto: { valor: gasto.value.trim(), moneda: campos.dataset.moneda },
     },
   };
-  estado.textContent = "Enviando…";
-  Orbit.postJson("/api/ads-optimizer/settings/" + form.dataset.plataforma, cuerpo, form.elements.token.value)
-    .then(function (r) {
-      if (r.ok) {
-        form.elements.token.value = "";
-        estado.textContent = "Guardado: " + (r.data.label || r.data.config_version_id) + ".";
-        window.location.reload();
-        return;
-      }
-      if (r.status === 409) {
-        estado.textContent =
-          "No se guardó: la config cambió mientras editabas (" + mensajeError(r.data, r.status) +
-          "). Recarga la página.";
-        return;
-      }
-      estado.textContent =
-        (r.status === 422 ? "No se guardó: " : "Error: ") + mensajeError(r.data, r.status) + ".";
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al guardar los límites.";
-    });
+  Orbit.enviarUnaVez(
+    {
+      llave: form,
+      botones: [form.querySelector("button[type=submit]")],
+      estado: estado,
+      errorRed: "Error de red al guardar los límites.",
+    },
+    function () {
+      return Orbit.postJson(
+        "/api/ads-optimizer/settings/" + form.dataset.plataforma,
+        cuerpo,
+        form.elements.token.value
+      ).then(function (r) {
+        if (r.ok) {
+          form.elements.token.value = "";
+          window.location.reload();
+          return {
+            ok: true,
+            texto: "Guardado: " + (r.data.label || r.data.config_version_id) + ".",
+          };
+        }
+        if (r.status === 409) {
+          return {
+            ok: false,
+            texto:
+              "No se guardó: la config cambió mientras editabas (" +
+              mensajeError(r.data, r.status) +
+              "). Recarga la página.",
+          };
+        }
+        return {
+          ok: false,
+          texto: (r.status === 422 ? "No se guardó: " : "Error: ") + mensajeError(r.data, r.status) + ".",
+        };
+      });
+    }
+  );
 }
 
 var pasoPausa = null;

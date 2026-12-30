@@ -1,7 +1,7 @@
 {% if error %}
 <p class="alerta" role="alert">Precios ilegibles: {{ error }}</p>
 {% else %}
-<p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del dia · siembra goals con javascript · las frases con margen y precio viven solo aqui</p>
+<p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del día · siembra goals con javascript · las frases con margen y precio viven solo aquí</p>
 {% macro margen(u) -%}
   {%- if u.margen_estado == "vigente" %}{{ u.margen_hoy | porcentaje_ui or "—" }}
   {%- elif u.margen_estado == "vencido" %}Vencido (calculado el {{ u.margen_fecha | fecha_corta }})
@@ -162,9 +162,9 @@
       <p class="mutado">Sin decisiones hoy.</p>
       {% endif %}
       {% if datos.huerfanas > 0 %}
-      <p class="alerta">{{ datos.huerfanas }} cambio{{ "s" if datos.huerfanas != 1 }} hecho{{ "s" if datos.huerfanas != 1 }} pendiente{{ "s" if datos.huerfanas != 1 }} de confirmacion: revisar el log y revertir si el precio se movio</p>
+      <p class="alerta">{{ datos.huerfanas }} cambio{{ "s" if datos.huerfanas != 1 }} hecho{{ "s" if datos.huerfanas != 1 }} pendiente{{ "s" if datos.huerfanas != 1 }} de confirmación: revisar el log y revertir si el precio se movió</p>
       {% else %}
-      <p class="mutado">Sin cambios pendientes de confirmacion.</p>
+      <p class="mutado">Sin cambios pendientes de confirmación.</p>
       {% endif %}
     </div>
   </section>
@@ -178,7 +178,7 @@
       <p data-no-a-la-venta>Con objetivo pero sin estar a la venta: {{ datos.no_a_la_venta | numero }}. El motor no evalúa ni cambia el precio de estas publicaciones.</p>
       {% endif %}
       {% if datos.no_evaluados_filas %}
-      <div class="tabla-scroll" role="region" aria-label="No evaluados del dia" tabindex="0">
+      <div class="tabla-scroll" role="region" aria-label="No evaluados del día" tabindex="0">
       <table class="precios-tabla precios-tabla-no-evaluados">
         <thead><tr><th>SKU</th><th>Motivo</th></tr></thead>
         <tbody>

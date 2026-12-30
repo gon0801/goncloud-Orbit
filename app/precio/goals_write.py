@@ -133,7 +133,7 @@ def fraccion_desde_porcentaje(texto: str) -> Decimal:
             f"--goal-pct {texto!r} parece fraccion: el argumento va en por ciento (30.00 para 30 %)"
         )
     if valor.as_tuple().exponent < -2:
-        raise PrecioGoalInvalido(f"--goal-pct {texto!r}: maximo dos decimales")
+        raise PrecioGoalInvalido(f"--goal-pct {texto!r}: máximo dos decimales")
     return (valor / 100).quantize(Decimal("0.0001"))
 
 
@@ -184,7 +184,7 @@ def _validar_fila(
     settings: Mapping,
 ) -> Decimal:
     if mode not in MODOS_PRECIO_GOAL:
-        raise PrecioGoalInvalido(f"mode invalido: {mode!r} (vocabulario: shadow|live)")
+        raise PrecioGoalInvalido(f"mode inválido: {mode!r} (vocabulario: shadow|live)")
     fraccion = fraccion_desde_porcentaje(goal_pct)
     minimo, maximo = banda_desde_settings(settings)
     if not minimo <= fraccion <= maximo:
@@ -228,11 +228,11 @@ def sembrar_goal(
     """
     if platform not in PLATAFORMAS_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"platform invalida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
+            f"platform inválida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
         )
     if origen is not None and origen not in ORIGENES_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"origen invalido: {origen!r} (vocabulario: manual|margen_de_hoy|cambio_de_modo)"
+            f"origen inválido: {origen!r} (vocabulario: manual|margen_de_hoy|cambio_de_modo)"
         )
     fraccion = _validar_fila(
         goal_pct=goal_pct,
@@ -294,7 +294,7 @@ def cerrar_goal(conn: psycopg.Connection, *, listing_id: int, platform: str) -> 
     admite); devuelve su id. Sin vigente = `PrecioGoalAusente`."""
     if platform not in PLATAFORMAS_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"platform invalida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
+            f"platform inválida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
         )
     fila = conn.execute(
         "SELECT id FROM precio_goal WHERE listing_id = %s AND platform = %s AND valid_to IS NULL",
@@ -404,10 +404,10 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
     por_plataforma: dict[str, list[int]] = {}
     for lid, plat in filtro.pares:
         if isinstance(lid, bool) or not isinstance(lid, int):
-            raise PrecioGoalInvalido(f"listing_id invalido: {lid!r}")
+            raise PrecioGoalInvalido(f"listing_id inválido: {lid!r}")
         if plat not in PLATAFORMAS_PRECIO_GOAL:
             raise PrecioGoalInvalido(
-                f"platform invalida: {plat!r} (vocabulario: amazon_mx|amazon_us|meli)"
+                f"platform inválida: {plat!r} (vocabulario: amazon_mx|amazon_us|meli)"
             )
         if (lid, plat) in vistos:
             raise PrecioGoalInvalido(
@@ -571,7 +571,7 @@ def aplicar_pedido(
         if any(f.accion != "nada" for f in nuevo.filas):
             raise PrecioGoalInvalido(
                 "live sin go: el plan trae filas accionables pero ninguna escribible"
-                " (todas omitidas por bloqueo); sin go no hay exito que pintar"
+                " (todas omitidas por bloqueo); sin go no hay éxito que pintar"
             )
     if go_literal is not None and modo != "live":
         donde = "shadow" if modo == "shadow" else "cerrar"

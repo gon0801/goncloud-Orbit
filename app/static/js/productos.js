@@ -496,8 +496,12 @@ function pasoConLiteral(form, zona, ids, literal, boton, enviar) {
       estado.textContent = "Escribe " + esperada + " para confirmar.";
       return;
     }
-    estado.textContent = "Enviando…";
-    enviar(entrada.value, estado, respuesta);
+    Orbit.enviarUnaVez(
+      { llave: accion, botones: [accion], estado: estado, errorRed: "Error de red al enviar." },
+      function () {
+        return enviar(entrada.value, respuesta);
+      }
+    );
   });
   caja.append(entrada, accion, estado, respuesta);
   zona.appendChild(caja);
@@ -509,7 +513,7 @@ function cierraPaso(form) {
   if (!form.pasosAbiertos) form.elements.token.value = "";
 }
 
-function regresar(form, ids, confirmacion, incluyeAdoptados, estado, zona) {
+function regresar(form, ids, confirmacion, incluyeAdoptados, zona) {
   var cuerpo = {
     retiro_ids: ids,
     confirmacion: confirmacion,
@@ -519,10 +523,8 @@ function regresar(form, ids, confirmacion, incluyeAdoptados, estado, zona) {
   return Orbit.postJson("/api/fabrica/retiro/reponer", cuerpo, form.elements.token.value)
     .then(function (r) {
       if (!r.ok) {
-        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
-        return;
+        return { ok: false, texto: "Error: " + mensajeError(r.data, r.status) + "." };
       }
-      estado.textContent = "Regresados " + r.data.repuestos + " de " + r.data.total + ".";
       pintaAnuncios(zona, r.data.anuncios || [], "resultado_regreso", ["repuesto", "ya_repuesto"]);
       var adoptados = r.data.adoptados || [];
       var archivados = r.data.requieren_recreacion || [];
@@ -533,8 +535,8 @@ function regresar(form, ids, confirmacion, incluyeAdoptados, estado, zona) {
           adoptados,
           "REGRESAR",
           "Regresar también los adoptados",
-          function (literal, estadoPaso, zonaPaso) {
-            regresar(form, adoptados, literal, true, estadoPaso, zonaPaso);
+          function (literal, zonaPaso) {
+            return regresar(form, adoptados, literal, true, zonaPaso);
           }
         );
       }
@@ -545,19 +547,17 @@ function regresar(form, ids, confirmacion, incluyeAdoptados, estado, zona) {
           archivados,
           "RECREAR",
           "Recrear los archivados",
-          function (literal, estadoPaso) {
-            recrear(form, archivados, literal, estadoPaso);
+          function (literal) {
+            return recrear(form, archivados, literal);
           }
         );
       }
       cierraPaso(form);
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al reponer.";
+      return { ok: true, texto: "Regresados " + r.data.repuestos + " de " + r.data.total + "." };
     });
 }
 
-function recrear(form, ids, confirmacion, estado) {
+function recrear(form, ids, confirmacion) {
   return Orbit.postJson(
     "/api/fabrica/retiro/recrear",
     {
@@ -569,8 +569,7 @@ function recrear(form, ids, confirmacion, estado) {
   )
     .then(function (r) {
       if (!r.ok) {
-        estado.textContent = "Error: " + mensajeError(r.data, r.status) + ".";
-        return;
+        return { ok: false, texto: "Error: " + mensajeError(r.data, r.status) + "." };
       }
       var fallidos = (r.data.anuncios || []).filter(function (a) {
         return a.resultado !== "recreado";
@@ -580,11 +579,8 @@ function recrear(form, ids, confirmacion, estado) {
         texto += " " + a.ad_id_externo + ": " + Orbit.etiqueta(a.resultado, "resultado_regreso");
         texto += a.detalle ? " (" + a.detalle + ")." : ".";
       });
-      estado.textContent = texto;
       cierraPaso(form);
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al recrear.";
+      return { ok: true, texto: texto };
     });
 }
 
@@ -596,7 +592,6 @@ function reponer(form) {
     estado.textContent = "Escribe " + esperada + " para confirmar.";
     return;
   }
-  estado.textContent = "Enviando…";
   var ids = form.dataset.retiros
     .split(",")
     .map(function (x) {
@@ -605,8 +600,18 @@ function reponer(form) {
     .filter(function (x) {
       return x > 0;
     });
-  form.pasosAbiertos = 1;
-  regresar(form, ids, confirmacion, false, estado, zonaResultado(form));
+  Orbit.enviarUnaVez(
+    {
+      llave: form,
+      botones: [form.querySelector("button[type=submit]")],
+      estado: estado,
+      errorRed: "Error de red al reponer.",
+    },
+    function () {
+      form.pasosAbiertos = 1;
+      return regresar(form, ids, confirmacion, false, zonaResultado(form));
+    }
+  );
 }
 
 function listingsPorCasilla(selector) {

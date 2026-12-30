@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from app import ui
+from tests.formato_js import con_formato
 
 _GUION = r"""
 const assert = require("node:assert/strict");
@@ -41,10 +42,8 @@ global.document = {
   getElementById() { return null; },
   addEventListener(ev, fn) { docEvents[ev] = fn; },
 };
-global.Orbit = {
-  errorTexto: (data) => data.detail,
-  etiqueta: (codigo) => codigo,
-};
+Orbit.errorTexto = (data) => data.detail;
+Orbit.etiqueta = (codigo) => codigo;
 let envios = 0;
 let responder;
 Orbit.postJson = () => {
@@ -52,7 +51,7 @@ Orbit.postJson = () => {
   return new Promise((ok, falla) => { responder = { ok, falla }; });
 };
 const esperar = () => new Promise(r => setImmediate(r));
-vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
+vm.runInThisContext(fs.readFileSync(process.argv[2], "utf8"));
 (async () => {
   docEvents.DOMContentLoaded();
   for (const form of forms) {
@@ -87,15 +86,17 @@ vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
 """
 
 
-def test_doble_clic_manda_una_sola_peticion_en_los_cuatro_formularios():
+def test_doble_clic_manda_una_sola_peticion_en_los_cuatro_formularios(tmp_path):
     node = shutil.which("node")
     if not node:
         if "CI" in os.environ:
             pytest.fail("Node es obligatorio en CI para verificar cortes.js")
         pytest.skip("Node no disponible")
     archivo = Path(ui.__file__).resolve().parent / "static" / "js" / "cortes.js"
+    arnes = tmp_path / "arnes.js"
+    arnes.write_text(con_formato(_GUION), encoding="utf-8")
     resultado = subprocess.run(
-        [node, "-e", _GUION, str(archivo)],
+        [node, str(arnes), str(archivo)],
         capture_output=True,
         text=True,
         encoding="utf-8",

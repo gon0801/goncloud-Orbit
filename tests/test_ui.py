@@ -1550,7 +1550,7 @@ def test_ui_propuestas_etiquetas_exactas_por_kind():
     assert "Apagar palabra" in html
     assert "Bloquear busqueda" in html
     assert "Capturar termino que vende" in html
-    assert "2 ordenes" in html
+    assert "2 órdenes" in html
     assert "203.20 USD" in html
 
 
@@ -1645,20 +1645,20 @@ def test_ui_cortes_harvest_nombra_hermanas_y_chip_de_motivo():
     """A.6: la fila harvest nombra las hermanas bajo la etiqueta, el chip
     trae el motivo traducido y la confirmacion del rechazo las repite."""
     html = ui.templates.env.get_template("cortes.html").render(**_ctx_cortes_hermanas())
-    assert "se negara tambien en: Auto (Automática), Broad (Amplia de la categoría)" in html
+    assert "se negará también en: Auto (Automática), Broad (Amplia de la categoría)" in html
     assert (
         "Destino tomado de la meta de la campaña (falta pasarlo a un grupo o a una excepción)"
         in html
     )
-    assert "Tampoco se negara en: Auto (Automática), Broad (Amplia de la categoría)" in html
+    assert "Tampoco se negará en: Auto (Automática), Broad (Amplia de la categoría)" in html
 
 
 def test_ui_cortes_sin_hermanas_no_nombra_nada():
     """A.6: sin hermanas ni motivo (el contexto viejo de propuestas), ni
     la lista ni el chip aparecen."""
     html = ui.templates.env.get_template("cortes.html").render(**_ctx_propuestas())
-    assert "se negara tambien en:" not in html
-    assert "Tampoco se negara en:" not in html
+    assert "se negará también en:" not in html
+    assert "Tampoco se negará en:" not in html
 
 
 def test_ui_menu_movil_agrupado():
@@ -2032,7 +2032,7 @@ def test_ui_senal_metrica_ausente_pinta_guion_y_cero_se_conserva():
     assert "None ordenes" not in html
     assert "None clics" not in html
     assert "None MXN" not in html
-    assert "— ordenes" in html
+    assert "— órdenes" in html
     assert "(— clics)" in html
     gasto = _ctx_gasto_ui("tenis blancos")
     gasto["secciones"][0]["filas"][0]["economia"]["aqui"]["gasto"] = None
@@ -2047,7 +2047,7 @@ def test_ui_senal_metrica_ausente_pinta_guion_y_cero_se_conserva():
         "destino_ilegible": False,
     }
     html_cero = ui.templates.env.get_template("cortes.html").render(**ctx)
-    assert "0 ordenes" in html_cero
+    assert "0 órdenes" in html_cero
 
 
 @pytest.mark.skipif(
@@ -3352,11 +3352,12 @@ function crearForm(bloqueo, extra) {
     },
   };
 }
-const fAprobar = crearForm("aprobar", { senal: "s-1" });
+// Un formulario por caso: cada uno parte de una pagina recargada.
+const formas = Array.from({ length: 12 }, () => crearForm("aprobar", { senal: "s-1" }));
 const docEvents = {};
 global.document = {
   querySelectorAll(sel) {
-    if (sel === "form[data-bloqueo]") return [fAprobar];
+    if (sel === "form[data-bloqueo]") return formas;
     return [];
   },
   getElementById() { return null; },
@@ -3371,9 +3372,10 @@ global.fetch = async () => ({
 vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"));
 (async () => {
   await docEvents.DOMContentLoaded();
+  let caso = 0;
   const enviar = async (resp) => {
     respuestaActual = resp;
-    fAprobar.boton.disabled = false; // cada caso parte de una pagina recargada
+    const fAprobar = formas[caso++];
     fAprobar.events.submit({ preventDefault() {} });
     await new Promise(r => setImmediate(r));
     await new Promise(r => setImmediate(r));

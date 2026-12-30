@@ -41,7 +41,6 @@ from app.meli.ads_ingest import (
     SOURCE,
     _marcas_corridas,
     _nombres_vigentes,
-    _texto_persistible,
     ingest_meli_ads,
     main,
 )
@@ -55,6 +54,7 @@ from app.meli.ads_source import (
     leer_origen,
     version_canonica,
 )
+from app.redaction import texto_persistible
 
 # ARREGLOS 03 D-F: una fila entra solo si su dia ya habia cerrado en Mexico cuando el
 # origen escribio el snapshot. Los as_of de estas pruebas van hasta 4 h antes del reloj:
@@ -1863,9 +1863,9 @@ def test_reintento_no_agrega_otra_aceptacion(pg, tmp_path):
 
 
 def test_texto_persistible_escapa_controles_c0_y_c1():
-    assert _texto_persistible("antes\x00despues") == "antes\\x00despues"
-    assert _texto_persistible("antes\x85despues") == "antes\\x85despues"
-    assert _texto_persistible("a\nb") == "a\\x0ab"
+    assert texto_persistible("antes\x00despues") == "antes\\x00despues"
+    assert texto_persistible("antes\x85despues") == "antes\\x85despues"
+    assert texto_persistible("a\nb") == "a\\x0ab"
 
 
 def test_correccion_agrega_observacion_y_v_metric_latest_la_expone(pg, tmp_path):

@@ -34,7 +34,6 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any
 
 import httpx
 import psycopg
@@ -52,7 +51,7 @@ from app.promos.modelo import (
     moneda_de,
     tipo_de,
 )
-from app.redaction import install_scrub_filter, scrub
+from app.redaction import install_scrub_filter, saneado, scrub
 from app.spapi.client import MERCADOS, CuboTasa, SpapiAuthError, SpapiClient, SpapiError
 
 logger = logging.getLogger(__name__)
@@ -191,23 +190,6 @@ def _entero_positivo(valor: object) -> int | None:
     return valor if valor >= 1 else None
 
 
-def _saneado(valor: Any) -> Any:
-    """JSON seguro para `crudo`: sin NUL, sin secretos y sin `float` (Regla 4)."""
-    if isinstance(valor, str):
-        return scrub(valor).replace("\x00", "")
-    if isinstance(valor, Decimal):
-        return str(valor)
-    if valor is None or isinstance(valor, (bool, int)):
-        return valor
-    if isinstance(valor, float):
-        return str(Decimal(str(valor)))
-    if isinstance(valor, dict):
-        return {str(clave): _saneado(item) for clave, item in valor.items()}
-    if isinstance(valor, list):
-        return [_saneado(item) for item in valor]
-    return str(valor)
-
-
 def _monto_moneda(obj: object) -> tuple[Decimal | None, str | None]:
     """Moneda de Promotions (`{amount, currencyCode}`) tal como llega; nunca float.
 
@@ -277,7 +259,7 @@ def _oferta(
         ),
         stock_requerido=None,
         ref_plataforma=ref_plataforma,
-        crudo=_saneado(dict(crudo)),
+        crudo=saneado(dict(crudo)),
     )
 
 

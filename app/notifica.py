@@ -639,9 +639,9 @@ def aviso_propuesta_campana_nueva(aviso: PropuestaCampanaNueva) -> str:
     """Aviso de UNA propuesta de campana nueva: pausa MANUAL en Amazon
     (C.4 es proposal-only; el mensaje jamas sugiere que Orbit pauso)."""
     lineas = [
-        "[Orbit] propuesta de campana — pausar a mano en Amazon",
+        "[Orbit] propuesta de campaña — pausar a mano en Amazon",
         f"plataforma: {aviso.platform}",
-        f"campana: {aviso.campaign_external_id}",
+        f"campaña: {aviso.campaign_external_id}",
     ]
     if aviso.nombre:  # regla 3: nombre ausente no se menciona
         lineas.append(f"nombre: {aviso.nombre}")
@@ -849,7 +849,7 @@ def aviso_destino_grupo(salto: SaltoDestinoGrupo) -> str:
         "[Orbit] ALERTA harvest de grupo sin destino",
         f"plataforma: {salto.platform}",
         f"grupo: {salto.grupo_id}",
-        f"campana: {salto.nombre or salto.campaign_external}"
+        f"campaña: {salto.nombre or salto.campaign_external}"
         f" (#{salto.campaign_ad_entity_id}, rol {salto.rol})",
         f"motivo: {salto.motivo}",
     ]
@@ -864,7 +864,7 @@ def aviso_destino_grupo(salto: SaltoDestinoGrupo) -> str:
             "el grupo no resuelve su exacta (rol category_exact ausente o de otra "
             "plataforma): revisar campana_grupo_rol"
         )
-    lineas.append("El harvest de esta campana queda saltado hasta corregirlo.")
+    lineas.append("El harvest de esta campaña queda saltado hasta corregirlo.")
     return "\n".join(lineas)
 
 

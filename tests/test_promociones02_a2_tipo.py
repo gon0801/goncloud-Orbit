@@ -134,6 +134,7 @@ def _cliente_con_conn(conn, tmp_path, monkeypatch) -> TestClient:
     d = tmp_path / "secrets"
     d.mkdir(exist_ok=True)
     (d / "api_write_token").write_text(TOKEN, encoding="utf-8")
+    (d / "meli_tokens.json").write_text('{"access_token": "tok-falso"}', encoding="utf-8")
     monkeypatch.setenv("ORBIT_SECRETS_DIR", str(d))
     app.dependency_overrides[_conexion_escritura] = lambda: conn
     return TestClient(app)
@@ -174,6 +175,7 @@ def test_aplicar_y_salir_aceptan_el_cuerpo_sin_tipo(tmp_path, monkeypatch):
     _secrets = tmp_path / "secrets"
     _secrets.mkdir(exist_ok=True)
     (_secrets / "api_write_token").write_text(TOKEN, encoding="utf-8")
+    (_secrets / "meli_tokens.json").write_text('{"access_token": "tok-falso"}', encoding="utf-8")
     monkeypatch.setenv("ORBIT_SECRETS_DIR", str(_secrets))
     monkeypatch.setenv("ORBIT_DSN_ADMIN", "postgresql://fake:fake@127.0.0.1:5432/fake")
 
@@ -190,7 +192,7 @@ def test_aplicar_y_salir_aceptan_el_cuerpo_sin_tipo(tmp_path, monkeypatch):
         capturado.update(kwargs)
         return 3
 
-    def _aplica(conn, accion_id):
+    def _aplica(conn, accion_id, *, cliente):
         return {"accion_id": accion_id, "estado": "aceptada"}
 
     monkeypatch.setattr(api_promos_write.acciones, "crea_aceptar", _crea)

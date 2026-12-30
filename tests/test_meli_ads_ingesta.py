@@ -31,8 +31,9 @@ from test_fabrica_f2 import _skip_db
 from test_schema import _test_dsn
 
 from app.meli.client import PaseVencidoError, ReputacionError
-from app.meli_ads.fuente import FuenteMeliAds, FuenteMeliAdsError, permalink_valido
+from app.meli_ads.fuente import FuenteMeliAds, FuenteMeliAdsError
 from app.meli_ads.ingesta import ingestar_meli_ads
+from app.meli_ads.permalink import permalink_valido
 
 AHORA = dt.datetime(2026, 11, 29, 20, 0, tzinfo=dt.UTC)
 AYER = dt.date(2026, 11, 28)

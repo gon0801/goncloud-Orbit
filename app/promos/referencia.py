@@ -122,8 +122,7 @@ def precio_de_referencia(
         raise ValueError(f"plataforma sin referencia: {plataforma!r}")
     if referencia is None:
         raise SinReferencia(
-            f"sin precio de referencia reciente de {plataforma}/{externo}: "
-            "no se puede aplicar desde aquí"
+            f"sin precio de referencia reciente de {externo}: no se puede aplicar desde aquí"
         )
     return referencia
 

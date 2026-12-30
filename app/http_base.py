@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable
+from decimal import Decimal
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
@@ -19,6 +20,20 @@ import httpx
 # instante) ni mas que el tope.
 ESPERA_429_DEFAULT = 1.0
 ESPERA_429_MAX = 60.0
+
+
+MAX_PRECIO = Decimal(10) ** 10  # 10 enteros + 4 decimales = 14 digitos
+
+
+def texto_precio(precio: Decimal) -> str:
+    """Centavos exactos como literal de una escritura (jamas float)."""
+    if not isinstance(precio, Decimal) or not precio.is_finite():
+        raise ValueError(f"precio inválido: {precio!r}")
+    if precio <= 0 or precio >= MAX_PRECIO:
+        raise ValueError(f"precio fuera de rango: {precio!r}")
+    if precio != precio.quantize(Decimal("0.01")):
+        raise ValueError(f"precio excede centavos: {precio!r}")
+    return format(precio, ".2f")
 
 
 def espera_429(resp: httpx.Response) -> float:

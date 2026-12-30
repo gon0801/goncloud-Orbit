@@ -222,10 +222,10 @@ def _prepara_oferta(conn: psycopg.Connection, alta: Alta, momento: dt.datetime) 
     if pendiente is not None:
         creada_en = pendiente[1]
         if not isinstance(creada_en, dt.datetime):
-            raise EsperandoConfirmacion("no se pudo datar la accion en vuelo")
+            raise EsperandoConfirmacion("no se pudo saber cuándo se mandó la acción anterior")
         if momento - creada_en < EDAD_HUERFANA:
             raise EsperandoConfirmacion(
-                "la accion de esta oferta sigue en vuelo: espera su confirmacion"
+                "la acción de esta oferta sigue pendiente: espera su confirmación"
             )
         try:
             conn.execute(_SQL_CIERRA_HUERFANA, (momento, int(pendiente[0])))
@@ -233,7 +233,7 @@ def _prepara_oferta(conn: psycopg.Connection, alta: Alta, momento: dt.datetime) 
             # Solo el UPDATE de la huerfana se traduce a espera; un CHECK del
             # INSERT es un error real y nunca se disfraza de 409 (A5).
             raise EsperandoConfirmacion(
-                "la oferta se esta confirmando: espera unos segundos y vuelve a intentar"
+                "la oferta se está confirmando: espera unos segundos y vuelve a intentar"
             ) from exc
     if alta.accion == "salir":
         conn.execute(_SQL_SUPERA_SALIR_SIN_ACUSE, oferta)

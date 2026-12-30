@@ -883,7 +883,7 @@ def test_flujo_js_comparador_muestra_ventana_cobertura_y_actualizacion_del_marge
     """Hallazgo cross-review codex 2026-09-07 (JS real, DOM simulado): la
     ficha del comparador declara la ventana, la cobertura y la actualizacion
     del margen (ledger_fresco_at) por publicacion; si varia entre publicaciones
-    se dice 'Varia por publicacion', sin inventar un valor unico."""
+    se dice 'Varía por publicación', sin inventar un valor unico."""
     archivo = RAIZ / "static/js/fabrica.js"
     assert archivo.exists(), "Falta el cliente de fabrica"
     node = shutil.which("node")
@@ -995,11 +995,11 @@ for (const _f of ["fabrica_vistas.js", "fabrica_lotes.js", "fabrica.js"]) {
   // poder consultarlos sin salir de la ficha (observacion cross-review 2a ronda).
   assert.match(
     variada,
-    /Ventana del margen Varia por publicacion: 2026-02-20 a 2026-08-22; 2026-03-01 a 2026-08-30/,
+    /Ventana del margen Varía por publicación: 2026-02-20 a 2026-08-22; 2026-03-01 a 2026-08-30/,
   );
-  assert.match(variada, /Cobertura del margen Varia por publicacion: 100\.00 %; 50\.00 %/);
+  assert.match(variada, /Cobertura del margen Varía por publicación: 100\.00 %; 50\.00 %/);
   assert.match(variada,
-    /Actualización del margen Varia por publicacion: 5 sep, 04:00; 1 sep, 03:00/);
+    /Actualización del margen Varía por publicación: 5 sep, 04:00; 1 sep, 03:00/);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     resultado = subprocess.run(

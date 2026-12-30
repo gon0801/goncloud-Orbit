@@ -230,6 +230,7 @@ def test_api_rechaza_actor_en_blanco_422(base, tmp_path, monkeypatch):
     d = tmp_path / "secrets"
     d.mkdir(exist_ok=True)
     (d / "api_write_token").write_text(TOKEN, encoding="utf-8")
+    (d / "meli_tokens.json").write_text('{"access_token": "tok-falso"}', encoding="utf-8")
     monkeypatch.setenv("ORBIT_SECRETS_DIR", str(d))
     app.dependency_overrides[_conexion_escritura] = lambda: conn
     try:

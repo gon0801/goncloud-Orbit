@@ -214,7 +214,47 @@ var Orbit = (function () {
     }).then(leeJson);
   }
 
+  // Candados de envio: una peticion a la vez por `llave` (el formulario o lo
+  // enviado). La bandera es propia, no `boton.disabled`: otras funciones lo
+  // reescriben (el tope de promociones) y reabririan el boton.
+  var enviados = new Set();
+
+  function enviado(llave) {
+    return enviados.has(llave);
+  }
+
+  // `enviar()` devuelve una promesa de {ok, texto}. Con ok queda bloqueado; con
+  // fallo (o promesa rechazada) se libera. Recargar la pagina reinicia.
+  function enviarUnaVez(opciones, enviar) {
+    var llave = opciones.llave;
+    if (enviados.has(llave)) return Promise.resolve(null);
+    enviados.add(llave);
+    var botones = opciones.botones.filter(Boolean);
+    var estado = opciones.estado;
+    function bloquea(si) {
+      botones.forEach(function (boton) {
+        boton.disabled = si;
+      });
+    }
+    bloquea(true);
+    if (estado) estado.textContent = opciones.enviando || "Enviando…";
+    return enviar()
+      .catch(function () {
+        return { ok: false, texto: opciones.errorRed || "Error de red al enviar." };
+      })
+      .then(function (salida) {
+        if (estado) estado.textContent = salida.texto;
+        if (!salida.ok) {
+          enviados.delete(llave);
+          bloquea(false);
+        }
+        return salida;
+      });
+  }
+
   return {
+    enviado: enviado,
+    enviarUnaVez: enviarUnaVez,
     etiqueta: etiqueta,
     dinero: dinero,
     pct: pct,

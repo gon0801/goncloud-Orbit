@@ -45,10 +45,10 @@ from typing import Literal
 import httpx
 
 from app.http_base import espera_429 as _espera_retry_after
-from app.http_base import validar_ruta_relativa
+from app.http_base import texto_precio, validar_ruta_relativa
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
 from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, tipo_de
-from app.redaction import install_scrub_filter, scrub
+from app.redaction import install_scrub_filter, saneado, scrub
 
 __all__ = [
     "AcusePromo",
@@ -67,7 +67,6 @@ _MODOS_SALIR = ("off", "live")
 _ITEM_ID = re.compile(r"^MLM\d+$")
 _PROMO_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 _PROMO_TIPO = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-_MAX_PRECIO = Decimal(10) ** 10
 
 
 class ModoPromoNoPermitido(ReputacionError):
@@ -106,45 +105,15 @@ def _exigir_tipo_aplicable(promotion_type: str) -> None:
         raise ValueError(TEXTO_TIPO_NO_APLICABLE)
 
 
-def _texto_precio(precio: Decimal) -> str:
-    """Centavos exactos como literal (el JSON lleva numero, nunca float)."""
-    if not isinstance(precio, Decimal) or not precio.is_finite():
-        raise ValueError(f"precio invalido: {precio!r}")
-    if precio <= 0 or abs(precio) >= _MAX_PRECIO:
-        raise ValueError(f"precio fuera de rango: {precio!r}")
-    if precio != precio.quantize(Decimal("0.01")):
-        raise ValueError(f"precio excede centavos: {precio!r}")
-    return format(precio, ".2f")
-
-
 def _cuerpo_aceptar(precio: Decimal, promotion_id: str, promotion_type: str) -> bytes:
     """El cuerpo sellado de S5: `deal_price` numerico y las dos llaves de texto."""
     return (
         "{"
-        f'"deal_price": {_texto_precio(precio)}, '
+        f'"deal_price": {texto_precio(precio)}, '
         f'"promotion_id": {json.dumps(promotion_id)}, '
         f'"promotion_type": {json.dumps(promotion_type)}'
         "}"
     ).encode()
-
-
-def _saneado(valor: object) -> object:
-    """JSON seguro para `acuse`: sin NUL, sin secretos y sin `float` (Regla 4)."""
-    if isinstance(valor, str):
-        return scrub(valor).replace("\x00", "")
-    if isinstance(valor, Decimal):
-        return format(valor, "f")
-    if valor is None or isinstance(valor, bool):
-        return valor
-    if isinstance(valor, int):
-        return valor
-    if isinstance(valor, float):
-        return str(Decimal(str(valor)))
-    if isinstance(valor, dict):
-        return {str(clave): _saneado(item) for clave, item in valor.items()}
-    if isinstance(valor, (list, tuple)):
-        return [_saneado(item) for item in valor]
-    return scrub(str(valor))
 
 
 def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
@@ -154,10 +123,10 @@ def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
     except (ValueError, TypeError):
         texto = scrub(resp.text or "")
         return {"_texto": texto}
-    saneado = _saneado(datos)
-    if isinstance(saneado, dict):
-        return saneado
-    return {"_valor": saneado}
+    limpio = saneado(datos)
+    if isinstance(limpio, dict):
+        return limpio
+    return {"_valor": limpio}
 
 
 class MeliPromoWriteClient:
@@ -268,7 +237,7 @@ class MeliPromoWriteClient:
                     return AcusePromo(
                         estado="enviada_sin_acuse",
                         codigo=f"{metodo} {ruta} timeout",
-                        motivo="la plataforma no respondio a tiempo",
+                        motivo="la plataforma no respondió a tiempo",
                         cuerpo={},
                         estado_http=None,
                     )
@@ -277,7 +246,7 @@ class MeliPromoWriteClient:
                     return AcusePromo(
                         estado="enviada_sin_acuse",
                         codigo=f"{metodo} {ruta} red",
-                        motivo="fallo de red antes de un acuse",
+                        motivo="falló la red antes de recibir respuesta",
                         cuerpo={},
                         estado_http=None,
                     )
@@ -315,7 +284,7 @@ class MeliPromoWriteClient:
             motivo = (
                 "la plataforma sigue limitando el ritmo tras un reintento"
                 if reintento_429
-                else "la plataforma limito el ritmo"
+                else "la plataforma limitó el ritmo"
             )
             return AcusePromo(
                 estado="rechazada",
@@ -328,7 +297,7 @@ class MeliPromoWriteClient:
             return AcusePromo(
                 estado="rechazada",
                 codigo=codigo,
-                motivo="la plataforma rechazo la accion",
+                motivo="la plataforma rechazó la acción",
                 cuerpo=cuerpo,
                 estado_http=resp.status_code,
             )
@@ -336,14 +305,14 @@ class MeliPromoWriteClient:
             return AcusePromo(
                 estado="enviada_sin_acuse",
                 codigo=codigo,
-                motivo="la plataforma fallo al responder (5xx)",
+                motivo="la plataforma falló al responder",
                 cuerpo=cuerpo,
                 estado_http=resp.status_code,
             )
         return AcusePromo(
             estado="enviada_sin_acuse",
             codigo=codigo,
-            motivo="respuesta fuera de la tabla",
+            motivo="la plataforma respondió algo que Orbit no reconoce",
             cuerpo=cuerpo,
             estado_http=resp.status_code,
         )

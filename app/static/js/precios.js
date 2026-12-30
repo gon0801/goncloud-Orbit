@@ -3,7 +3,7 @@
 // JS de /precios (REPRICING 02 G.3). Vive en /static por la CSP
 // default-src 'self'. Token SOLO en header x-orbit-token, tecleado en
 // cada barra y sin guardarlo (mismo patron que settings.js/familias.js).
-// Sin acentos en este archivo (convencion del repo para .js).
+// Los textos visibles llevan acentos.
 
 // El plan que el dueno vio, por plataforma: {huella, spec}. Aplicar
 // reenvia el MISMO spec planeado (no relee los campos): si algo cambio
@@ -161,7 +161,7 @@ function aplicar(form) {
   var plataforma = form.getAttribute("data-platform");
   var visto = planesVistos[plataforma];
   if (!visto) {
-    estado.textContent = "Primero planea: Aplicar solo vale despues del plan.";
+    estado.textContent = "Primero planea: Aplicar solo vale después del plan.";
     return;
   }
   var actor = form.elements.actor.value.trim();
@@ -191,56 +191,67 @@ function aplicar(form) {
     var go = form.elements.go_literal.value;
     if (go.trim() !== "") cuerpo.go_literal = go;
   }
-  estado.textContent = "Aplicando…";
-  postPrecios(form, "/api/precios/goals/aplicar", cuerpo)
-    .then(function (r) {
-      if (r.ok) {
-        delete planesVistos[plataforma];
-        botonAplicarDe(form).disabled = true;
-        var nodos = [
-          Orbit.el(
-            "p",
-            null,
-            "Aplicado: " + Orbit.numero(r.data.sembrados) + " metas puestas, " +
-              Orbit.numero(r.data.cerrados) + " quitadas (lote " + r.data.lote + "). " +
-              "Las bloqueadas quedaron fuera; recarga para ver la tabla al dia."
-          ),
-        ];
-        var hechos = r.data.hechos || [];
-        if (hechos.length) {
-          nodos.push(
-            Orbit.el(
-              "ul",
+  Orbit.enviarUnaVez(
+    {
+      llave: "precios|" + plataforma + "|" + visto.spec.pedido.mode + "|" + visto.huella,
+      botones: [botonAplicarDe(form)],
+      estado: estado,
+      enviando: "Aplicando…",
+      errorRed: "Error de red al aplicar.",
+    },
+    function () {
+      return postPrecios(form, "/api/precios/goals/aplicar", cuerpo).then(function (r) {
+        return pintaAplicado(form, plataforma, visto, r);
+      });
+    }
+  );
+}
+
+function pintaAplicado(form, plataforma, visto, r) {
+  var vista = vistaDe(form);
+  if (r.ok) {
+    delete planesVistos[plataforma];
+    botonAplicarDe(form).disabled = true;
+    var nodos = [
+      Orbit.el(
+        "p",
+        null,
+        "Aplicado: " + Orbit.numero(r.data.sembrados) + " metas puestas, " +
+          Orbit.numero(r.data.cerrados) + " quitadas (lote " + r.data.lote + "). " +
+          "Las bloqueadas quedaron fuera; recarga para ver la tabla al día."
+      ),
+    ];
+    var hechos = r.data.hechos || [];
+    if (hechos.length) {
+      nodos.push(
+        Orbit.el(
+          "ul",
+          null,
+          hechos.map(function (h) {
+            return Orbit.el(
+              "li",
               null,
-              hechos.map(function (h) {
-                return Orbit.el(
-                  "li",
-                  null,
-                  Orbit.etiqueta(h.platform, "plataforma") + " #" + h.listing_id + ": " +
-                    Orbit.etiqueta(h.accion, "accion_siembra")
-                );
-              })
-            )
-          );
-        }
-        var btnRecargar = Orbit.el("button", { type: "button", "data-recargar": true }, "Recargar");
-        btnRecargar.addEventListener("click", function () { window.location.reload(); });
-        nodos.push(Orbit.el("p", null, btnRecargar));
-        for (var i = nodos.length - 1; i >= 0; i--) {
-          vista.insertBefore(nodos[i], vista.firstChild);
-        }
-        estado.textContent = "Aplicado.";
-      } else if (r.status === 409 && r.data.detail && r.data.detail.plan_nuevo) {
-        planesVistos[plataforma] = { huella: r.data.detail.plan_nuevo.huella, spec: visto.spec };
-        pintarVista(form, r.data.detail.plan_nuevo);
-        estado.textContent = "El plan cambio: revisalo y aplica de nuevo.";
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-      }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al aplicar.";
-    });
+              Orbit.etiqueta(h.platform, "plataforma") + " #" + h.listing_id + ": " +
+                Orbit.etiqueta(h.accion, "accion_siembra")
+            );
+          })
+        )
+      );
+    }
+    var btnRecargar = Orbit.el("button", { type: "button", "data-recargar": true }, "Recargar");
+    btnRecargar.addEventListener("click", function () { window.location.reload(); });
+    nodos.push(Orbit.el("p", null, btnRecargar));
+    for (var i = nodos.length - 1; i >= 0; i--) {
+      vista.insertBefore(nodos[i], vista.firstChild);
+    }
+    return { ok: true, texto: "Aplicado." };
+  } else if (r.status === 409 && r.data.detail && r.data.detail.plan_nuevo) {
+    planesVistos[plataforma] = { huella: r.data.detail.plan_nuevo.huella, spec: visto.spec };
+    pintarVista(form, r.data.detail.plan_nuevo);
+    return { ok: false, texto: "El plan cambió: revísalo y aplica de nuevo." };
+  } else {
+    return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) };
+  }
 }
 
 // Soltar (S.3): el boton vive en _precios_seguridad.html y esta plantilla
@@ -284,19 +295,23 @@ function cablearSoltar(boton) {
         estado.textContent = "Soltar firma: actor y nota.";
         return;
       }
-      estado.textContent = "Soltando…";
-      Orbit.postJson("/api/precios/compuerta/" + corrida + "/liberar", { actor: actor, nota: nota }, token)
-        .then(function (r) {
-          if (r.ok) {
-            estado.textContent = "Soltada.";
+      Orbit.enviarUnaVez(
+        {
+          llave: "compuerta|" + corrida,
+          botones: [btnOk],
+          estado: estado,
+          enviando: "Soltando…",
+          errorRed: "Error de red al soltar.",
+        },
+        function () {
+          var url = "/api/precios/compuerta/" + corrida + "/liberar";
+          return Orbit.postJson(url, { actor: actor, nota: nota }, token).then(function (r) {
+            if (!r.ok) return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) };
             window.location.reload();
-          } else {
-            estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status);
-          }
-        })
-        .catch(function () {
-          estado.textContent = "Error de red al soltar.";
-        });
+            return { ok: true, texto: "Soltada." };
+          });
+        }
+      );
     });
   });
 }

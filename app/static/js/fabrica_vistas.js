@@ -334,7 +334,7 @@ function valorUnicoMargen(publicaciones, sacar) {
   const valores = [...new Set(
     publicaciones.map(p => (p.economia ? sacar(p.economia) : null)).filter(v => !ausente(v)))];
   if (!valores.length) return null;
-  return valores.length === 1 ? valores[0] : "Varia por publicacion: " + valores.join("; ");
+  return valores.length === 1 ? valores[0] : "Varía por publicación: " + valores.join("; ");
 }
 
 function ventanaMargen(publicaciones) {
@@ -343,7 +343,7 @@ function ventanaMargen(publicaciones) {
       .filter(p => p.economia && p.economia.ventana_desde && p.economia.ventana_hasta)
       .map(p => p.economia.ventana_desde + " a " + p.economia.ventana_hasta))];
   if (!pares.length) return null;
-  return pares.length === 1 ? pares[0] : "Varia por publicacion: " + pares.join("; ");
+  return pares.length === 1 ? pares[0] : "Varía por publicación: " + pares.join("; ");
 }
 
 function pasaFiltro(publicacion, filtro) {
@@ -448,7 +448,7 @@ function piezasEstimacion(est) {
   }
   const versiones = [];
   if (escenario.version_formula) versiones.push(escenario.version_formula);
-  if (!ausente(escenario.version_politica)) versiones.push("politica " + escenario.version_politica);
+  if (!ausente(escenario.version_politica)) versiones.push("política " + escenario.version_politica);
   if (escenario.unidad) versiones.push("unidad " + escenario.unidad);
   if (versiones.length) detalle.append(conClase("span", "fabrica-apoyo", versiones.join(" · ")));
   if (est.detalle) {

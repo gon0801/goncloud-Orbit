@@ -37,7 +37,8 @@ from typing import Literal
 import httpx
 import psycopg
 
-from app.redaction import scrub
+from app.http_base import texto_precio
+from app.redaction import saneado, scrub
 from app.spapi.client import MERCADOS, SpapiClient
 from app.spapi.precio_write import _estado_aceptado
 from app.spapi.write_client import SpapiWriteClient, _exigir_cuerpo_serializable
@@ -117,17 +118,6 @@ def _iso(momento: dt.datetime) -> str:
     return momento.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _texto_precio(precio: Decimal) -> str:
-    """Importe como texto de 2 decimales exactos (el JSON lleva string)."""
-    if not isinstance(precio, Decimal) or not precio.is_finite():
-        raise ValueError(f"precio invalido: {precio!r}")
-    if precio <= 0:
-        raise ValueError(f"precio debe ser positivo: {precio!r}")
-    if precio != precio.quantize(Decimal("0.01")):
-        raise ValueError(f"precio excede centavos: {precio!r}")
-    return format(precio, ".2f")
-
-
 def _exigir_instante(valor: object, etiqueta: str) -> dt.datetime:
     if not isinstance(valor, dt.datetime):
         raise ValueError(f"{etiqueta} debe ser una fecha con hora")
@@ -140,7 +130,7 @@ def validar_precio_y_ventana(
     precio: Decimal, inicio: dt.datetime, fin: dt.datetime
 ) -> tuple[Decimal, dt.datetime, dt.datetime]:
     """Precio de 2 decimales y una ventana UTC con `fin > inicio`."""
-    _texto_precio(precio)
+    texto_precio(precio)
     inicio_utc = _exigir_instante(inicio, "inicio")
     fin_utc = _exigir_instante(fin, "fin")
     if fin_utc <= inicio_utc:
@@ -179,7 +169,7 @@ def construir_cuerpo_merge(
                     {
                         "start_at": _iso(inicio_utc),
                         "end_at": _iso(fin_utc),
-                        "value_with_tax": _texto_precio(precio),
+                        "value_with_tax": texto_precio(precio),
                     }
                 ]
             }
@@ -217,7 +207,7 @@ def aceptar_abierto(
     como huerfanas pasados 5 minutos (PROMOCIONES 02 A4).
     """
     if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
-        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo!r}: recarga la pantalla")
+        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo}: recarga la pantalla")
 
 
 def valida_clic_aceptar(
@@ -235,21 +225,19 @@ def valida_clic_aceptar(
     """
     fila = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, externo)).fetchone()
     if fila is None:
-        raise SkuDesconocido(f"no hay lectura de Listings del SKU {externo!r}: no se puede aplicar")
+        raise SkuDesconocido(f"no hay lectura de Amazon del SKU {externo}: no se puede aplicar")
     observado, descuento_estado = fila
     if descuento_estado == "vigente_o_futuro":
-        raise ListingsVigente(
-            f"Listings ya trae un precio rebajado vigente o futuro para {externo!r}"
-        )
+        raise ListingsVigente(f"Amazon ya tiene un precio rebajado vigente o futuro para {externo}")
     if not isinstance(observado, dt.datetime):
-        raise ListingsViejo(f"la lectura de Listings de {externo!r} no tiene fecha")
+        raise ListingsViejo(f"la lectura de Amazon de {externo} no tiene fecha")
     if observado.tzinfo is None:
         observado = observado.replace(tzinfo=dt.UTC)
     edad = ahora - observado.astimezone(dt.UTC)
     if edad > dt.timedelta(hours=HORAS_LISTINGS):
         horas = edad.total_seconds() / 3600
         raise ListingsViejo(
-            f"la lectura de Listings de {externo!r} tiene {horas:.1f} h (tope {HORAS_LISTINGS} h)"
+            f"la lectura de Amazon de {externo} tiene {horas:.1f} h (tope {HORAS_LISTINGS} h)"
         )
 
 
@@ -272,32 +260,15 @@ def construir_escritor_promos(
     )
 
 
-def _saneado(valor: object) -> object:
-    """JSON seguro para `acuse`: sin NUL, sin secretos y sin `float` (Regla 4)."""
-    if isinstance(valor, str):
-        return scrub(valor).replace("\x00", "")
-    if isinstance(valor, Decimal):
-        return format(valor, "f")
-    if valor is None or isinstance(valor, (bool, int)):
-        return valor
-    if isinstance(valor, float):
-        return str(Decimal(str(valor)))
-    if isinstance(valor, dict):
-        return {str(clave): _saneado(item) for clave, item in valor.items()}
-    if isinstance(valor, (list, tuple)):
-        return [_saneado(item) for item in valor]
-    return scrub(str(valor))
-
-
 def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
     try:
         datos = json.loads(resp.text, parse_float=Decimal)
     except (ValueError, TypeError):
         return {"_texto": scrub(resp.text or "")}
-    saneado = _saneado(datos)
-    if isinstance(saneado, dict):
-        return saneado
-    return {"_valor": saneado}
+    limpio = saneado(datos)
+    if isinstance(limpio, dict):
+        return limpio
+    return {"_valor": limpio}
 
 
 def _motivo_del_cuerpo(cuerpo: Mapping[str, object]) -> str | None:
@@ -307,10 +278,10 @@ def _motivo_del_cuerpo(cuerpo: Mapping[str, object]) -> str | None:
             str(item.get("code")) for item in issues if isinstance(item, dict) and item.get("code")
         ]
         if codigos:
-            return "Amazon rechazo el cambio: " + ", ".join(codigos[:3])
+            return "Amazon rechazó el cambio (códigos de Amazon: " + ", ".join(codigos[:3]) + ")"
     estado = cuerpo.get("status")
     if isinstance(estado, str) and estado:
-        return f"Amazon respondio {estado}"
+        return "Amazon no aceptó el cambio"
     return None
 
 
@@ -322,7 +293,7 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
         return AcuseAmazon(
             estado="enviada_sin_acuse",
             codigo="PATCH listings timeout",
-            motivo="Amazon no respondio a tiempo",
+            motivo="Amazon no respondió a tiempo",
             cuerpo={},
             estado_http=None,
         )
@@ -330,7 +301,7 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
         return AcuseAmazon(
             estado="enviada_sin_acuse",
             codigo="PATCH listings red",
-            motivo="fallo de red antes de un acuse",
+            motivo="falló la red antes de recibir respuesta",
             cuerpo={},
             estado_http=None,
         )
@@ -350,7 +321,7 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
             estado="rechazada",
             codigo=codigo,
             motivo=_motivo_del_cuerpo(cuerpo_resp)
-            or "Amazon respondio 2xx sin submissionId ACCEPTED",
+            or "Amazon respondió sin confirmar que aceptó el cambio",
             cuerpo=cuerpo_resp,
             estado_http=resp.status_code,
         )
@@ -358,7 +329,7 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
         return AcuseAmazon(
             estado="rechazada",
             codigo=codigo,
-            motivo="acceso rechazado: el pase de Listings no tiene permiso",
+            motivo="acceso rechazado: la llave de Amazon no tiene permiso",
             cuerpo=cuerpo_resp,
             estado_http=resp.status_code,
         )
@@ -374,7 +345,7 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
         return AcuseAmazon(
             estado="rechazada",
             codigo=codigo,
-            motivo=_motivo_del_cuerpo(cuerpo_resp) or "Amazon rechazo la accion",
+            motivo=_motivo_del_cuerpo(cuerpo_resp) or "Amazon rechazó la acción",
             cuerpo=cuerpo_resp,
             estado_http=resp.status_code,
         )
@@ -382,14 +353,14 @@ def ejecutar_merge(escritor: SpapiWriteClient, sku: str, cuerpo: dict) -> AcuseA
         return AcuseAmazon(
             estado="enviada_sin_acuse",
             codigo=codigo,
-            motivo="Amazon fallo al responder (5xx)",
+            motivo="Amazon falló al responder",
             cuerpo=cuerpo_resp,
             estado_http=resp.status_code,
         )
     return AcuseAmazon(
         estado="enviada_sin_acuse",
         codigo=codigo,
-        motivo="respuesta fuera de la tabla",
+        motivo="Amazon respondió algo que Orbit no reconoce",
         cuerpo=cuerpo_resp,
         estado_http=resp.status_code,
     )

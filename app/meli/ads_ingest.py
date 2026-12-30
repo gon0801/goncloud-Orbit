@@ -57,7 +57,6 @@ import logging
 import os
 import re
 import sys
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
@@ -76,7 +75,7 @@ from app.meli.ads_source import (
     leer_origen,
     source_report_id,
 )
-from app.redaction import install_scrub_filter, scrub
+from app.redaction import install_scrub_filter, scrub, texto_persistible
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
@@ -204,22 +203,6 @@ class _Marcas:
     piso: int
 
 
-def _texto_persistible(texto: str | None) -> str | None:
-    """Escapa NUL y controles (C0 y C1) antes de persistir un motivo.
-
-    PostgreSQL rechaza NUL en columnas de texto; si el sello de la corrida
-    falla con el mismo error, la corrida queda abierta. El escape es central:
-    no depende de que cada validacion limpie su propio mensaje. Se usa la
-    categoria Unicode Cc para cubrir tambien los controles C1 (U+0085, etc.).
-    """
-    if texto is None:
-        return None
-    return "".join(
-        f"\\x{ord(caracter):02x}" if unicodedata.category(caracter) == "Cc" else caracter
-        for caracter in texto
-    )
-
-
 def _formato_skip_reason(skips: Counter) -> str | None:
     return formato_skip_reason(skips)
 
@@ -250,7 +233,7 @@ def _sellar_run(
         ok=ok,
         rows_written=rows_written,
         rows_skipped=rows_skipped,
-        skip_reason=_texto_persistible(skip_reason),
+        skip_reason=texto_persistible(skip_reason),
         redactar_motivo=not ok,
     )
 
@@ -795,7 +778,7 @@ def ingest_meli_ads(
         # El with de arriba ya hizo rollback del trabajo. La run se sella como
         # fallo si la conexion sigue viva (best-effort). BaseException: un
         # Ctrl-C tambien deja la corrida sellada, no abierta.
-        motivo = _texto_persistible(scrub(str(exc)) or type(exc).__name__)
+        motivo = texto_persistible(scrub(str(exc)) or type(exc).__name__)
         rows_skipped = origen.total if (origen is not None and rechazo_total) else 0
         sellar_fallo_seguro(
             conn,

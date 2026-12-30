@@ -570,7 +570,7 @@ def test_decision_meli_guarda_el_miembro_que_manda():
 def test_etiqueta_sin_miembros_activos():
     from app.etiquetas import etiqueta
 
-    assert etiqueta("sin_miembros_activos", "motivo_precio") == "publicacion sin variantes activas"
+    assert etiqueta("sin_miembros_activos", "motivo_precio") == "publicación sin variantes activas"
 
 
 @_skip_sin_pg
@@ -594,7 +594,7 @@ def test_insumos_sin_miembros_da_sin_miembros_activos():
         lectura = lecturas[lid]
         assert lectura.entrada is None
         assert lectura.motivo == "sin_miembros_activos"
-        assert etiqueta(lectura.motivo, "motivo_precio") == "publicacion sin variantes activas"
+        assert etiqueta(lectura.motivo, "motivo_precio") == "publicación sin variantes activas"
 
 
 @_skip_sin_pg

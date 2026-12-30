@@ -465,6 +465,7 @@ global.Orbit = {
     capturado = {url: url, cuerpo: cuerpo};
     return Promise.resolve({ok: true, data: {label: "ok", config_version_id: 70}});
   },
+  enviarUnaVez(_opciones, enviar) { return enviar(); },
   errorTexto() { return ""; },
   fechaCorta(valor) { return String(valor); },
 };

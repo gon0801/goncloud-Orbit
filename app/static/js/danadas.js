@@ -8,25 +8,37 @@
 // REGRESAR <N> KEYWORDS exacto antes de mandar POST
 // /api/ads-optimizer/bid/regresar-todas.
 
+function unaVez(form, estado, errorRed, enviar) {
+  Orbit.enviarUnaVez(
+    {
+      llave: form,
+      botones: [form.querySelector("button[type=submit]")],
+      estado: estado,
+      errorRed: errorRed,
+    },
+    enviar
+  );
+}
+
 function regresar(form) {
   var estado = form.querySelector("[data-estado]");
-  estado.textContent = "Enviando…";
   var cuerpo = {
     hoja_id: Number(form.dataset.regreso),
     actor: form.elements.actor.value,
   };
-  Orbit.postJson("/api/ads-optimizer/bid/regresar", cuerpo, form.elements.token.value)
-    .then(function (r) {
-      if (r.ok) {
-        estado.textContent =
-          "Regresada a " + Orbit.dinero(r.data.bid_ahora) + " " + (r.data.moneda || "") + ".";
-      } else {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
+  unaVez(form, estado, "Error de red al regresar.", function () {
+    return Orbit.postJson("/api/ads-optimizer/bid/regresar", cuerpo, form.elements.token.value).then(
+      function (r) {
+        if (!r.ok) {
+          return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) + "." };
+        }
+        return {
+          ok: true,
+          texto: "Regresada a " + Orbit.dinero(r.data.bid_ahora) + " " + (r.data.moneda || "") + ".",
+        };
       }
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al regresar.";
-    });
+    );
+  });
 }
 
 function regresarTodas(form) {
@@ -37,17 +49,19 @@ function regresarTodas(form) {
     estado.textContent = "Escribe " + esperada + " para confirmar.";
     return;
   }
-  estado.textContent = "Enviando…";
   var cuerpo = {
     plataforma: form.dataset.plataforma,
     confirmacion: confirmacion,
     actor: form.elements.actor.value,
   };
-  Orbit.postJson("/api/ads-optimizer/bid/regresar-todas", cuerpo, form.elements.token.value)
-    .then(function (r) {
+  unaVez(form, estado, "Error de red al regresar todas.", function () {
+    return Orbit.postJson(
+      "/api/ads-optimizer/bid/regresar-todas",
+      cuerpo,
+      form.elements.token.value
+    ).then(function (r) {
       if (!r.ok) {
-        estado.textContent = "Error: " + Orbit.errorTexto(r.data, r.status) + ".";
-        return;
+        return { ok: false, texto: "Error: " + Orbit.errorTexto(r.data, r.status) + "." };
       }
       var resultados = r.data.resultados || [];
       var hechas = resultados.filter(function (x) {
@@ -65,11 +79,9 @@ function regresarTodas(form) {
       if (pendientes.length) {
         texto += " Pendientes: " + pendientes.join("; ") + ".";
       }
-      estado.textContent = texto;
-    })
-    .catch(function () {
-      estado.textContent = "Error de red al regresar todas.";
+      return { ok: true, texto: texto };
     });
+  });
 }
 
 document.addEventListener("DOMContentLoaded", function () {

@@ -2850,3 +2850,16 @@ def test_candado_escritores_de_promo_accion_caza_fugas_sembradas(tmp_path):
     (tmp_path / "c.py").write_text('SQL = f"DELETE FROM promo_accion {1}"\n', "utf-8")
     (tmp_path / "ok.py").write_text('SQL = "SELECT 1 FROM promo_accion"\n', "utf-8")
     assert _escritores_de_promo_accion(tmp_path) == ["a.py", "b.py", "c.py"]
+
+
+def test_toda_pantalla_que_escribe_protege_el_doble_envio():
+    """Quien llama `Orbit.postJson` usa `enviarUnaVez` o trae su propio candado."""
+    con_candado_propio = {"dinero.js", "fabrica.js"}
+    sin_candado = [
+        ruta.name
+        for ruta in sorted((APP / "static" / "js").glob("*.js"))
+        if ruta.name not in con_candado_propio
+        and "Orbit.postJson(" in (texto := ruta.read_text(encoding="utf-8"))
+        and "Orbit.enviarUnaVez(" not in texto
+    ]
+    assert sin_candado == []

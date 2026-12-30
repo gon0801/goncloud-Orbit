@@ -1933,18 +1933,18 @@ def test_r1b_b1_no_evaluados_filas_cuadran_con_la_cobertura():
             "SKU-B1-1": {
                 "sku": "SKU-B1-1",
                 "motivo": "precio_sin_observar",
-                "motivo_es": "sin observacion de precio del dia",
+                "motivo_es": "sin observación de precio del día",
             },
             "SKU-B1-2": {
                 "sku": "SKU-B1-2",
                 "motivo": "ventas_sin_dato:historia_corta",
                 "motivo_es": "ventas sin dato: historia de ventas corta",
             },
-            "SKU-B1-3": {"sku": "SKU-B1-3", "motivo": "sin_decision", "motivo_es": "sin decision"},
+            "SKU-B1-3": {"sku": "SKU-B1-3", "motivo": "sin_decision", "motivo_es": "sin decisión"},
             "SKU-B1-6": {
                 "sku": "SKU-B1-6",
                 "motivo": "no_a_la_venta",
-                "motivo_es": "no esta a la venta",
+                "motivo_es": "no está a la venta",
             },
         }
         assert sorted(bloque["cobertura"]["no_evaluadas"], key=lambda n: n["motivo"]) == [
@@ -3114,7 +3114,7 @@ def test_s6_builders_nuevos_sin_costo_margen_ni_goal():
         assert "costo" not in bajo, texto
         assert "margen" not in bajo, texto
         assert "goal" not in bajo, texto
-    assert "hoy no se movio ningun precio" in textos[1]
+    assert "hoy no se movió ningún precio" in textos[1]
     assert "no se aplico nada" in textos[2]
     assert "SKU-1" in textos[4]
 

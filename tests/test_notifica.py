@@ -1545,11 +1545,11 @@ def test_aviso_destino_grupo_inconsistente_texto_exacto():
             "[Orbit] ALERTA harvest de grupo sin destino",
             "plataforma: amazon_us",
             "grupo: 3",
-            "campana: Category Phrase US (#6102, rol category_phrase)",
+            "campaña: Category Phrase US (#6102, rol category_phrase)",
             "motivo: destino_inconsistente",
             "la terna del goal contradice la exacta del grupo: revisar con "
             "tools/harvest_excepcion.py --limpiar-terna --grupo 3 (dry-run primero)",
-            "El harvest de esta campana queda saltado hasta corregirlo.",
+            "El harvest de esta campaña queda saltado hasta corregirlo.",
         ]
     )
     assert "failed" not in texto
@@ -1559,13 +1559,13 @@ def test_aviso_destino_grupo_sin_destino_linea_distinta_y_sin_nombre():
     """Sin nombre, la campana se identifica por su external; la linea de
     accion es la del grupo sin exacta."""
     texto = notifica.aviso_destino_grupo(_salto_grupo(motivo="sin_destino_de_harvest", nombre=None))
-    assert "campana: 6102 (#6102, rol category_phrase)" in texto
+    assert "campaña: 6102 (#6102, rol category_phrase)" in texto
     assert "motivo: sin_destino_de_harvest" in texto
     assert (
         "el grupo no resuelve su exacta (rol category_exact ausente o de otra "
         "plataforma): revisar campana_grupo_rol" in texto
     )
-    assert "El harvest de esta campana queda saltado hasta corregirlo." in texto
+    assert "El harvest de esta campaña queda saltado hasta corregirlo." in texto
     assert "failed" not in texto
     assert "--limpiar-terna" not in texto, "cada motivo tiene SU linea de accion"
 
@@ -1575,7 +1575,7 @@ def test_aviso_destino_grupo_motivo_desconocido_sin_linea_de_accion():
     linea de accion."""
     texto = notifica.aviso_destino_grupo(_salto_grupo(motivo="motivo_futuro"))
     assert "motivo: motivo_futuro" in texto
-    assert "El harvest de esta campana queda saltado hasta corregirlo." in texto
+    assert "El harvest de esta campaña queda saltado hasta corregirlo." in texto
     assert "--limpiar-terna" not in texto
     assert "campana_grupo_rol" not in texto
 

@@ -24,6 +24,11 @@ def _secrets_token(tmp_path: Path, monkeypatch, token: str = TOKEN) -> None:
     d = tmp_path / "secrets"
     d.mkdir(exist_ok=True)
     (d / "api_write_token").write_text(token, encoding="utf-8")
+    # Llaves falsas: las rutas construyen el cliente antes de registrar la fila.
+    (d / "meli_tokens.json").write_text('{"access_token": "tok-falso"}', encoding="utf-8")
+    (d / "amazon_credentials.json").write_text(
+        '{"lwa_app_id": "a", "lwa_client_secret": "b", "refresh_token": "c"}', encoding="utf-8"
+    )
     monkeypatch.setenv("ORBIT_SECRETS_DIR", str(d))
 
 
@@ -133,7 +138,7 @@ def test_salir_usa_el_mismo_camino(tmp_path, monkeypatch):
         capturado.update(kwargs)
         return 7
 
-    def _aplica(conn, accion_id):
+    def _aplica(conn, accion_id, *, cliente):
         capturado["accion_id"] = accion_id
         return {"accion_id": accion_id, "estado": "aceptada"}
 
@@ -229,7 +234,7 @@ def test_amazon_salir_usa_el_mismo_camino(tmp_path, monkeypatch):
         capturado.update(kwargs)
         return 9
 
-    def _aplica(conn, accion_id):
+    def _aplica(conn, accion_id, *, cliente):
         capturado["accion_id"] = accion_id
         return {"accion_id": accion_id, "estado": "aceptada"}
 
