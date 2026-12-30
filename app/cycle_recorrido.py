@@ -59,9 +59,13 @@ SELECT c.id, s.acos_target
  WHERE c.platform = %s::platform AND c.kind = 'campaign'
 """
 
+# Una hoja sin puja propia rige por la de su ad group: el par puja y moneda
+# sale completo de uno de los dos, nunca mezclado.
 _SQL_DECISORAS = """
 SELECT k.id, k.parent_id AS ad_group_id, ag.parent_id AS campaign_id,
-       s.current_bid, s.bid_currency, s.status, s.acos_target,
+       CASE WHEN s.current_bid IS NULL THEN sg.current_bid ELSE s.current_bid END,
+       CASE WHEN s.current_bid IS NULL THEN sg.bid_currency ELSE s.bid_currency END,
+       s.status, s.acos_target,
        sg.status AS status_grupo, sc.status AS status_campana, s.synced_at
   FROM ad_entity k
   JOIN ad_entity ag ON ag.id = k.parent_id AND ag.kind = 'ad_group'

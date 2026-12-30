@@ -26,7 +26,8 @@ from app.apply_estados import EstadoCambio, transicion_desde_error
 from app.apply_store import (
     _KINDS_DECISORAS,
     _actualiza_cache,
-    _bid_de_readback,
+    _bid_de_fila,
+    _fila_de_readback,
     _identidad,
     _ledger,
     _sella_ledger,
@@ -65,6 +66,15 @@ def _con_efecto_temporada_abierto(conn: psycopg.Connection, decision_id: int) ->
     return bool(conn.execute(_SQL_EFECTO_TEMPORADA_ABIERTO, (decision_id,)).fetchone()[0])
 
 
+def _registra_perdida(
+    conn: psycopg.Connection, aplicador: Aplicador, decision_id: int, sello: str
+) -> None:
+    """La hoja existe y no tiene puja propia: el PUT no se aplico."""
+    registra_sin_aplicar(
+        conn, decision_id, aplicador.cycle_id_ejecutor, MOTIVO_PERDIDA, detalle={"sello": sello}
+    )
+
+
 def _reconcilia_ambiguos_sellados(
     conn: psycopg.Connection,
     aplicador: Aplicador,
@@ -91,16 +101,20 @@ def _reconcilia_ambiguos_sellados(
         kind, external_id = identidad
         _, path, contenedor, param = _KINDS_DECISORAS[kind]
         try:
-            bid_leido = _bid_de_readback(cliente_holder[0], path, contenedor, param, external_id)
+            fila = _fila_de_readback(cliente_holder[0], path, contenedor, param, external_id)
         except AdsApiError as exc:
             if transicion_desde_error(EstadoCambio.INCIERTO, exc).propaga_aborto:
                 raise
             fallidas += 1
             continue
-        ack = {"fuente": "readback", "bid": str(bid_leido)} if bid_leido is not None else None
+        bid_leido = _bid_de_fila(fila)
         if bid_leido is None:
+            if fila:
+                with tx_durable(conn):
+                    _registra_perdida(conn, aplicador, decision_id, "fallo:readback_ambiguo")
             fallidas += 1
             continue
+        ack = {"fuente": "readback", "bid": str(bid_leido)}
         if bid_leido == bid_quantizado(new_value):
             with tx_durable(conn):
                 id_probe = _ledger(
@@ -203,12 +217,21 @@ def reconcilia_bids(
         kind, external_id = identidad
         _, path, contenedor, param = _KINDS_DECISORAS[kind]
         try:
-            bid_leido = _bid_de_readback(cliente_holder[0], path, contenedor, param, external_id)
+            fila = _fila_de_readback(cliente_holder[0], path, contenedor, param, external_id)
         except AdsApiError as exc:
             if transicion_desde_error(EstadoCambio.INCIERTO, exc).propaga_aborto:
                 raise
             with tx_durable(conn):
                 _sella_ledger(conn, id_attempt, ack=None, resultado="fallo:readback_ambiguo")
+            fallidas += 1
+            continue
+        bid_leido = _bid_de_fila(fila)
+        if bid_leido is None:
+            # No encontrada: espera a la siguiente lectura.
+            if fila:
+                with tx_durable(conn):
+                    _sella_ledger(conn, id_attempt, ack=None, resultado="fallo:readback_sin_bid")
+                    _registra_perdida(conn, aplicador, decision_id, "fallo:readback_sin_bid")
             fallidas += 1
             continue
         if bid_leido == bid_quantizado(new_value):
@@ -219,17 +242,10 @@ def reconcilia_bids(
                 _actualiza_cache(conn, ad_entity_id, bid_leido)
             confirmadas += 1
             continue
-        resultado = (
-            "fallo:divergencia_readback" if bid_leido is not None else "fallo:readback_sin_bid"
-        )
-        ack = {"fuente": "readback", "bid": str(bid_leido)} if bid_leido is not None else None
-        if bid_leido is None and _con_efecto_temporada_abierto(conn, decision_id):
-            fallidas += 1
-            continue
+        ack = {"fuente": "readback", "bid": str(bid_leido)}
         with tx_durable(conn):
-            _sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
-            if bid_leido is not None:
-                _actualiza_cache(conn, ad_entity_id, bid_leido)
-            aplicador.confirma_cercada(decision_id, ack or {}, False, leido=bid_leido)
+            _sella_ledger(conn, id_attempt, ack=ack, resultado="fallo:divergencia_readback")
+            _actualiza_cache(conn, ad_entity_id, bid_leido)
+            aplicador.confirma_cercada(decision_id, ack, False, leido=bid_leido)
         fallidas += 1
     return (confirmadas, fallidas)

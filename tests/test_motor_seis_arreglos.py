@@ -2,7 +2,9 @@
 
 Cada prueba entra por `app.cycle.atender_plataforma` salvo donde el nombre de la
 entrada dice otra cosa, contra PostgreSQL desechable con TODAS las migraciones y
-Amazon simulado con `httpx.MockTransport`. Datos sinteticos.
+Amazon simulado con `httpx.MockTransport`. Datos sinteticos. El ciclo y la
+reversa corren con el rol `app_decide`, como en produccion: la siembra, como
+superusuario.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from contextlib import contextmanager
+from decimal import Decimal
 
 import httpx
 import psycopg
@@ -51,12 +54,31 @@ from app import (
     cycle_persistencia,
     temporada_io,
 )
+from app import cycle as ciclo_mod
 from app.optimizer import temporada
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
 )
+
+
+@pytest.fixture(autouse=True)
+def _como_app_decide(monkeypatch):
+    """Sin esto un permiso que le falte a `app_decide` pasa en verde."""
+
+    def con_rol(entrada):
+        def corre(conn, *args, **kwargs):
+            conn.execute("SET ROLE app_decide")
+            try:
+                return entrada(conn, *args, **kwargs)
+            finally:
+                conn.execute("RESET ROLE")
+
+        return corre
+
+    monkeypatch.setattr(ciclo_mod, "atender_plataforma", con_rol(ciclo_mod.atender_plataforma))
+    monkeypatch.setattr(apply, "reversa_manual", con_rol(apply.reversa_manual))
 
 
 # ---------------------------------------------------------------------------
@@ -1009,3 +1031,254 @@ def test_p5_el_ejecutor_extra_no_reenvia_reactivaciones_confirmadas():
 
         assert segundo.ciclo is not None and segundo.ciclo.resume_of == origen
         assert len(amazon.puts_estado) == 1
+
+
+# ---------------------------------------------------------------------------
+# Punto 3: segmentaciones que heredan la puja del grupo
+# ---------------------------------------------------------------------------
+
+HOJA, GRUPO_HOJA = "9201", "9101"
+
+
+class _AmazonHereda(_AmazonCortes):
+    """`_AmazonCortes` mas la segmentacion `HOJA`, que puede no tener puja
+    propia, y la lista de ad groups con su `defaultBid`."""
+
+    def __init__(self, *, propia=None, del_grupo=1.0, grupo_responde: int = 200, **kwargs):
+        super().__init__(**kwargs)
+        self.propia = propia
+        self.del_grupo = del_grupo
+        self.grupo_responde = grupo_responde
+        self.puts_target: list[dict] = []
+        self.pierde_put = False
+        self.aplica_y_pierde = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        ruta = request.url.path
+        if ruta == "/sp/targets/list":
+            self.vistos.append(request)
+            fila = {"targetId": HOJA, "adGroupId": GRUPO_HOJA, "state": "ENABLED"}
+            if self.propia is not None:
+                fila["bid"] = self.propia
+            return httpx.Response(200, json={"targetingClauses": [fila]})
+        if ruta == "/sp/adGroups/list":
+            self.vistos.append(request)
+            if self.grupo_responde != 200:
+                return httpx.Response(self.grupo_responde, json={"code": "X"})
+            grupos = [] if self.del_grupo is None else [{"adGroupId": GRUPO_HOJA}]
+            if grupos and self.del_grupo != "sin":
+                grupos[0]["defaultBid"] = self.del_grupo
+            return httpx.Response(200, json={"adGroups": grupos})
+        if ruta == "/sp/targets" and request.method == "PUT":
+            self.vistos.append(request)
+            obj = json.loads(request.content)["targetingClauses"][0]
+            self.puts_target.append(obj)
+            if self.pierde_put:
+                raise httpx.ReadTimeout("sin respuesta", request=request)
+            self.propia = obj["bid"]
+            if self.aplica_y_pierde:
+                raise httpx.ReadTimeout("sin respuesta", request=request)
+            return httpx.Response(207, json={"targetingClauses": {"success": [obj]}})
+        return super().__call__(request)
+
+
+def _mundo_hereda(conn, *, grupo_sin_puja: bool = False) -> dict:
+    """La maestra live con `kw bid` convertida en segmentacion sin puja propia:
+    rige la del grupo (1.00 USD)."""
+    ids = _semilla_live(conn)
+    conn.execute(
+        "UPDATE ad_entity SET kind = 'product_target', match_type = NULL, keyword_text = NULL"
+        " WHERE id = %s",
+        (ids["kw_bid"],),
+    )
+    conn.execute(
+        "UPDATE ad_entity_state SET current_bid = NULL, bid_currency = NULL"
+        " WHERE ad_entity_id = %s",
+        (ids["kw_bid"],),
+    )
+    if not grupo_sin_puja:
+        conn.execute(
+            "UPDATE ad_entity_state SET current_bid = 1.00, bid_currency = 'USD'"
+            " WHERE ad_entity_id = %s",
+            (ids["ag"],),
+        )
+    return ids
+
+
+def _cache_hoja(conn, mundo: dict) -> tuple:
+    return conn.execute(
+        "SELECT current_bid, bid_currency FROM ad_entity_state WHERE ad_entity_id = %s",
+        (mundo["kw_bid"],),
+    ).fetchone()
+
+
+def _decision_hoja(conn, mundo: dict) -> int | None:
+    fila = conn.execute(
+        "SELECT id FROM decision WHERE ad_entity_id = %s AND kind = 'bid' ORDER BY id LIMIT 1",
+        (mundo["kw_bid"],),
+    ).fetchone()
+    return None if fila is None else fila[0]
+
+
+def _motivos_sin_aplicar(conn, decision_id: int) -> list[str]:
+    return [
+        f[0]
+        for f in conn.execute(
+            "SELECT motivo FROM decision_sin_aplicar WHERE decision_id = %s", (decision_id,)
+        ).fetchall()
+    ]
+
+
+@_skip_db
+@pytest.mark.usefixtures("secrets_falsos")
+def test_p3_heredada_baja_con_puja_propia_y_la_reversa_vuelve_a_la_que_regia():
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonHereda()
+
+        ciclo_uno = _atiende_cortes(conn, amazon)
+
+        (put,) = amazon.puts_target
+        assert put["targetId"] == HOJA and put["bid"] < 1.0
+        assert [r for r in amazon.vistos if r.method == "PUT" and "adGroups" in r.url.path] == []
+        nueva, moneda = _cache_hoja(conn, mundo)
+        assert (float(nueva), moneda) == (put["bid"], "USD")
+        antes, despues = conn.execute(
+            "SELECT old_value, new_value FROM decision WHERE cycle_id = %s AND id = %s",
+            (ciclo_uno.cycle_id, _decision_hoja(conn, mundo)),
+        ).fetchone()
+        assert (float(antes), float(despues)) == (1.0, put["bid"])
+        ((de, a),) = conn.execute(
+            "SELECT bid_antes, bid_despues FROM v_cambio_bid WHERE hoja_id = %s", (mundo["kw_bid"],)
+        ).fetchall()
+        assert (float(de), float(a)) == (1.0, put["bid"])
+
+        # La reversa tambien debe poder sellar una hoja sin puja ni moneda.
+        conn.execute(
+            "UPDATE ad_entity_state SET current_bid = NULL, bid_currency = NULL"
+            " WHERE ad_entity_id = %s",
+            (mundo["kw_bid"],),
+        )
+        apply.reversa_manual(
+            conn,
+            tipo="bid",
+            decision_id=_decision_hoja(conn, mundo),
+            transport=httpx.MockTransport(amazon),
+        )
+
+        assert amazon.puts_target[-1] == {"targetId": HOJA, "bid": 1.0}
+        assert _cache_hoja(conn, mundo) == (1, "USD")
+
+
+@_skip_db
+@pytest.mark.parametrize(
+    ("propia", "del_grupo", "cache"),
+    [(None, 1.30, None), (1.30, 1.0, 1.30)],
+    ids=["cambio_el_grupo", "puja_propia_del_dueno"],
+)
+def test_p3_puja_vigente_distinta_no_envia(propia, del_grupo, cache):
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonHereda(propia=propia, del_grupo=del_grupo)
+
+        _atiende_cortes(conn, amazon)
+
+        assert amazon.puts_target == []
+        assert _motivos_sin_aplicar(conn, _decision_hoja(conn, mundo)) == ["bid_cambiado_fuera"]
+        assert _cache_hoja(conn, mundo)[0] == (None if cache is None else Decimal(str(cache)))
+
+
+@_skip_db
+@pytest.mark.parametrize(
+    "respuesta",
+    [{"grupo_responde": 429}, {"grupo_responde": 500}, {"del_grupo": None}, {"del_grupo": "sin"}],
+    ids=["429", "500", "lista_vacia", "sin_default_bid"],
+)
+def test_p3_sin_puja_de_grupo_legible_no_envia(respuesta):
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonHereda(**respuesta)
+
+        _atiende(conn, factory=_directa(amazon))
+
+        assert amazon.puts_target == []
+        assert _motivos_sin_aplicar(conn, _decision_hoja(conn, mundo)) == ["sin_respuesta"]
+
+
+@_skip_db
+def test_p3_un_403_al_leer_el_grupo_detiene_la_fase():
+    with _db("orbit_m3") as (conn, _extra):
+        _mundo_hereda(conn)
+        amazon = _AmazonHereda(grupo_responde=403)
+
+        res = _atiende(conn, factory=_directa(amazon))
+
+        assert res.ciclo is not None and res.ciclo.status == "degraded", res
+        assert amazon.puts_target == []
+
+
+@_skip_db
+@pytest.mark.parametrize("temporada_abierta", [False, True], ids=["sin_temporada", "temporada"])
+def test_p3_put_sin_respuesta_y_sin_puja_propia_cierra_perdida(temporada_abierta):
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonHereda()
+        amazon.pierde_put = True
+        _atiende(conn, factory=_directa(amazon))
+        decision = _decision_hoja(conn, mundo)
+        assert _motivos_sin_aplicar(conn, decision) == []
+        if temporada_abierta:
+            config_id, _settings = _config(conn)
+            ciclo_id = conn.execute("SELECT max(id) FROM optimizer_cycle").fetchone()[0]
+            episodio = _episodio(conn, config_id, ciclo_id, DECIDED_AT, cerrado=False)
+            conn.execute(
+                "INSERT INTO temporada_efecto (episodio_id, ad_entity_id, decision_id, tipo)"
+                " VALUES (%s, %s, %s, 'entra')",
+                (episodio, mundo["kw_bid"], decision),
+            )
+        amazon.pierde_put = False
+
+        _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + DIA)
+
+        assert _motivos_sin_aplicar(conn, decision) == ["perdida"]
+        intentos = conn.execute(
+            "SELECT resultado FROM apply_attempt WHERE decision_id = %s", (decision,)
+        ).fetchall()
+        assert intentos == [("fallo:readback_sin_bid",)]
+
+
+@_skip_db
+def test_p3_put_sin_respuesta_que_amazon_aplico_se_concilia_y_completa_el_cache():
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonHereda()
+        amazon.aplica_y_pierde = True
+        _atiende(conn, factory=_directa(amazon))
+
+        _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + DIA)
+
+        (put,) = amazon.puts_target
+        nueva, moneda = _cache_hoja(conn, mundo)
+        assert (float(nueva), moneda) == (put["bid"], "USD")
+        assert conn.execute(
+            "SELECT count(*) FROM decision_application WHERE decision_id = %s AND confirmed_at IS NOT NULL",
+            (_decision_hoja(conn, mundo),),
+        ).fetchone() == (1,)
+
+
+@_skip_db
+def test_p3_grupo_sin_puja_sigue_en_dato_faltante():
+    with _db("orbit_m3") as (conn, _extra):
+        mundo = _mundo_hereda(conn, grupo_sin_puja=True)
+        amazon = _AmazonHereda()
+
+        ciclo_uno = _atiende_cortes(conn, amazon)
+
+        notas = json.loads(
+            conn.execute(
+                "SELECT notes FROM optimizer_cycle WHERE id = %s", (ciclo_uno.cycle_id,)
+            ).fetchone()[0]
+        )
+        assert notas["skips"]["entidad"]["dato_faltante"] >= 1
+        assert _decision_hoja(conn, mundo) is None
+        assert amazon.puts_target == []

@@ -23,7 +23,7 @@ Solo SELECT, 2026-12-30 entre 20:33 y 20:41 UTC.
 
 ## Reglas comunes
 
-- Sin migraciones. Sin cambios de `config_version`, topes, modos ni temporada (`app/optimizer/temporada*`, `politica_temporada.py`, calendario, reducción y regreso).
+- Una sola migración aditiva de permiso, `0116` (ver «Cambio posterior al veredicto»). Sin cambios de `config_version`, topes, modos ni temporada (`app/optimizer/temporada*`, `politica_temporada.py`, calendario, reducción y regreso).
 - `app/optimizer/replay.py` da lo mismo sobre las decisiones guardadas. Ningún punto cambia el formato de `decision.inputs`.
 - Ningún archivo pasa de 900 líneas. Los más cercanos: `apply_cola.py` 868, `apply_harvest.py` 856, `apply.py` 843.
 - Textos que ve David en `app/etiquetas.py`, en español llano.
@@ -195,7 +195,7 @@ Solo pueden cambiar las cinco segmentaciones del punto 3, términos con venta re
 2. Antes del 2026-12-31 22:00 UTC, o después de comprobar los dos ciclos del 2027-01-01 en `done`. En medio no se despliega ni se reinicia `orbit-app-1`.
 3. Fuera de las ventanas UTC 05:00-07:05, 08:05-08:35, 09:00-10:55, 11:25-11:50, 12:10-13:20, 13:30-14:15, 16:00-17:00 y 17:30-17:45.
 4. Comprobación: SHA, bitácora sin errores nuevos y primer ciclo real de MX y US en `done`, con `v_decision_huerfana` sin huérfanas, nada en `applying` y ningún intento sin sellar.
-5. Vuelta atrás: `desplegar.sh` con el SHA anterior. No hay migraciones. Una puja propia ya puesta por el punto 3 se conserva y el código anterior la maneja como cualquier otra.
+5. Vuelta atrás: `desplegar.sh` con el SHA anterior. El permiso de `0116` es aditivo y se conserva: el código anterior no lo usa. Una puja propia ya puesta por el punto 3 se conserva y el código anterior la maneja como cualquier otra.
 
 ## Fuera de alcance
 
@@ -207,3 +207,9 @@ Solo pueden cambiar las cinco segmentaciones del punto 3, términos con venta re
 ## Veredicto del plan
 
 **Aprobado** el 2026-12-30 por Opus, en sesión propia, sobre `5ea72b4f` (revisión `36dfbc49`). Cero P0/P1 y sin cambios pedidos. El texto completo está en el [PR #969](https://github.com/gon0801/goncloud-Orbit/pull/969). Sus seis notas P2 quedaron así: las notas 2, 3, 4 y 6 están incorporadas arriba; las notas 1 y 5 van al issue de seguimiento.
+
+## Cambio posterior al veredicto
+
+Anotado el 2026-12-30, al implementar el punto 3. El veredicto de arriba se dio sobre el plan sin migraciones y no la revisó.
+
+El punto 3 pide que el cache escriba la moneda cuando falta. El rol que aplica en vivo, `app_decide`, solo tenía `UPDATE (current_bid, status, synced_at)` sobre `ad_entity_state` (`0002`), así que el sello habría fallado después de que Amazon aplicara el cambio. `0116_apply_bid_currency.sql` añade `GRANT UPDATE (bid_currency)` sobre esa tabla a `app_decide` y nada más. `desplegar.sh` la aplica antes que el código. Decisión del coordinador (opción A).
