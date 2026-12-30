@@ -130,9 +130,7 @@ SELECT d.ad_entity_id, d.search_term, max(c.confirmado)
 """
 
 
-def bloqueos_confirmados(
-    conn: psycopg.Connection, platform: str
-) -> dict[tuple[int, str], dt.date]:
+def bloqueos_confirmados(conn: psycopg.Connection, platform: str) -> dict[tuple[int, str], dt.date]:
     """(grupo, termino) bloqueados por Orbit, con el dia UTC de la confirmacion."""
     return {
         (grupo, termino): confirmado.astimezone(dt.UTC).date()

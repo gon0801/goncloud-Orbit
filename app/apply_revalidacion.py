@@ -33,6 +33,7 @@ from app.optimizer import proteccion as subproteccion
 if TYPE_CHECKING:
     from app.apply import Aplicador
     from app.apply_cola import FilaCola
+    from app.optimizer.caso import VersionProteccion
 
 GRACIA_REACTIVACION = dt.timedelta(days=7)
 

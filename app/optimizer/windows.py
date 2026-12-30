@@ -341,8 +341,7 @@ SELECT search_term,
   FROM (
 """
     + _SQL_COLAPSO_TERMINOS.format(
-        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s"
-        " AND search_term = ANY(%s)"
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = ANY(%s)"
     )
     + """
   ) colapsado
@@ -646,9 +645,7 @@ def termino_con_clics(
     hasta: dt.date,
 ) -> bool:
     """True si el termino del grupo tuvo algun clic entre `desde` y `hasta`."""
-    return conn.execute(
-        _SQL_TERMINO_CON_CLICS, (ad_entity_id, desde, hasta, termino)
-    ).fetchone()[0]
+    return conn.execute(_SQL_TERMINO_CON_CLICS, (ad_entity_id, desde, hasta, termino)).fetchone()[0]
 
 
 def watermark_plataforma(conn: psycopg.Connection, platform: str) -> dt.date | None:

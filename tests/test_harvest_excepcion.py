@@ -13,10 +13,12 @@ import hashlib
 import importlib.util
 from contextlib import contextmanager
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import pytest
-from test_apply_harvest import _entidad, _semilla
+from test_apply_harvest import _entidad
+from test_apply_harvest import _semilla as _semilla_base
 from test_fabrica_f2 import _semilla_grupo, db_f2
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
@@ -41,6 +43,9 @@ def _carga_tool():
     spec.loader.exec_module(mod)
     return mod
 
+
+# Cada prueba de aqui crea su propio destino.
+_semilla = partial(_semilla_base, destino=False)
 
 # ---------------------------------------------------------------------------
 # Bloque 1: esqueleto y candados de CLI

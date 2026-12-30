@@ -174,6 +174,7 @@ MOTIVO_TERMINO_VENDIO = "termino_vendio_hace_poco"
 MOTIVO_TERMINO_SIN_MEDIR = "termino_venta_sin_medir"
 # El bloqueo exacto ya esta puesto: no se vuelve a proponer ni a enviar.
 MOTIVO_YA_BLOQUEADO = "ya_bloqueado"
+MOTIVO_DESTINO_APAGADO = "destino_apagado"
 
 _CIEN = Decimal("100")
 

@@ -193,8 +193,10 @@ def _recorre_plataforma(
             target_margen=target_ciclo.margen,
         )
     evidencia_ad_groups = windows.ventanas_evidencia_ad_group(conn, platform, decided_at)
-    keywords_propias = hygiene.keywords_exactas_por_grupo(conn, platform)
-    bloqueos = apply_negative.bloqueos_confirmados(conn, platform)
+    keywords_propias, bloqueos = (
+        hygiene.keywords_exactas_por_grupo(conn, platform),
+        apply_negative.bloqueos_confirmados(conn, platform),
+    )
     if proteccion_version is not None:
         proteccion_cache = proteccion_venta.lee_cache(
             conn, platform, decided_at, version=proteccion_version

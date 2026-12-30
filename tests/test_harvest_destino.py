@@ -398,6 +398,8 @@ def test_a1_terna_campaign_distinta_es_inconsistente_y_cero_http():
 
 @_skip_db
 def test_a1_grupo_mutado_antes_de_liberar_no_postea():
+    from test_cycle import DECIDED_AT, _estado
+
     with db_f2_0092("orbit_a1_mutado") as conn:
         gpo, run = _base_ciclo(conn, con_goals=False)
         _goal_plataforma_con_terna(conn)
@@ -418,6 +420,8 @@ def test_a1_grupo_mutado_antes_de_liberar_no_postea():
             " WHERE grupo_id = %s AND rol = 'category_exact'",
             (otra_camp, otro_ag, gpo["grupo_id"]),
         )
+        for entidad in (otra_camp, otro_ag):
+            _estado(conn, entidad, synced_at=DECIDED_AT)
         handler, vistos = _handler_harvest()
         res2 = libera_vencidos(
             conn,
@@ -687,6 +691,14 @@ def _campana_suelta(conn, *, camp_ext="7009", ag_ext="7109"):
     return camp, ag
 
 
+def _desliga(conn, ag_ext: str, otra_campana: int) -> None:
+    """El ad group deja de colgar de su campana."""
+    conn.execute(
+        "UPDATE ad_entity SET parent_id = %s WHERE platform = %s AND external_id = %s",
+        (otra_campana, PLATFORM, ag_ext),
+    )
+
+
 @_skip_db
 def test_a1_grupo_sin_bid_negative_reproduce_sin_excepcion():
     """BLOQUEANTE (ronda PR #258): campana en grupo + goal sin
@@ -808,11 +820,19 @@ def test_a1_excepcion_ajena_no_pertenece_es_desincronizado():
             " destino_ad_group_external, go_literal) VALUES (%s, '8901', '8902', 'go')",
             (camp,),
         )
+        _campana_suelta(conn, camp_ext="8901", ag_ext="8902")
+        _campana_suelta(conn, camp_ext="8001", ag_ext="8101")
         _siembra_terminos(conn, run, ag)
         res = _corre(conn)
         harvs = _harvests_de(conn, res.cycle_id)
         assert len(harvs) == 1
         assert harvs[0][5]["goal"]["harvest"]["resuelto_por"] == "excepcion"
+        _desliga(conn, "8902", camp)
+        conn.execute(
+            "UPDATE harvest_excepcion SET destino_campaign_external = '8001',"
+            " destino_ad_group_external = '8101' WHERE ad_entity_id = %s",
+            (camp,),
+        )
         handler, vistos = _handler_harvest()
         res2 = libera_vencidos(
             conn,
@@ -834,11 +854,19 @@ def test_a1_terna_ajena_no_pertenece_es_desincronizado():
         _gpo, run = _base_ciclo(conn, con_goals=False)
         camp, ag = _campana_suelta(conn)
         _goal_campana_con_terna(conn, camp, camp_ext="8901", ag_ext="8902")
+        _campana_suelta(conn, camp_ext="8901", ag_ext="8902")
+        _campana_suelta(conn, camp_ext="8001", ag_ext="8101")
         _siembra_terminos(conn, run, ag)
         res = _corre(conn)
         harvs = _harvests_de(conn, res.cycle_id)
         assert len(harvs) == 1
         assert harvs[0][5]["goal"]["harvest"]["resuelto_por"] == "terna"
+        _desliga(conn, "8902", camp)
+        conn.execute(
+            "UPDATE ads_optimizer_goal SET harvest_campaign_id = '8001',"
+            " harvest_ad_group_id = '8101' WHERE ad_entity_id = %s",
+            (camp,),
+        )
         handler, vistos = _handler_harvest()
         res2 = libera_vencidos(
             conn,
@@ -1135,6 +1163,7 @@ def test_d4_apply_congelado_terna_origen_es_destino_cero_http():
     with db_f2_0092("orbit_d4_apply") as conn:
         _gpo, _run = _base_ciclo(conn, con_goals=False)
         _goal_plataforma_con_terna(conn)
+        _campana_suelta(conn, camp_ext="8001", ag_ext="8101")
         _camp, ag = _campana_suelta(conn, camp_ext="7009", ag_ext="7109")
         term = "buen termino d4"
         _termino_calificado(conn, ag, term=term)
@@ -1171,6 +1200,7 @@ def test_d4_apply_congelado_excepcion_origen_es_destino_cero_http():
     with db_f2_0092("orbit_d4_applyexc") as conn:
         _gpo, _run = _base_ciclo(conn, con_goals=False)
         _goal_plataforma_con_terna(conn)
+        _campana_suelta(conn, camp_ext="8001", ag_ext="8101")
         _camp, ag = _campana_suelta(conn, camp_ext="7009", ag_ext="7109")
         term = "buen termino d4 exc"
         _termino_calificado(conn, ag, term=term)

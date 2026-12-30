@@ -437,11 +437,13 @@ def test_excepcion_sin_grupo_cero_filas_biblioteca():
             "INSERT INTO ad_entity (platform, kind, external_id)"
             " VALUES ('amazon_us', 'campaign', 'EXC1') RETURNING id"
         ).fetchone()[0]
-        conn.execute(
+        dest_ag = conn.execute(
             "INSERT INTO ad_entity (platform, kind, external_id, parent_id)"
-            " VALUES ('amazon_us', 'ad_group', 'EXG1', %s)",
+            " VALUES ('amazon_us', 'ad_group', 'EXG1', %s) RETURNING id",
             (dest_camp,),
-        )
+        ).fetchone()[0]
+        for entidad in (dest_camp, dest_ag):
+            _estado(conn, entidad)
         conn.execute(
             "INSERT INTO harvest_excepcion"
             " (ad_entity_id, destino_campaign_external, destino_ad_group_external, go_literal)"

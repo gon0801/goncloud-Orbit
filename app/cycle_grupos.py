@@ -441,7 +441,7 @@ def _procesa_grupo(
         return
     assert procedencia is not None
     destino = (
-        harvest_destino.resolver_destino(
+        harvest_destino.resolver_destino_encendido(
             conn, platform, campaign_id, origen_ad_group_external=grupo_external
         )
         if tiene_grupos_fabrica

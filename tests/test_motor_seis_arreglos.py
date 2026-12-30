@@ -101,6 +101,7 @@ def test_p6_referencia_de_la_meta_segun_el_canal(
 # ---------------------------------------------------------------------------
 
 DIA = dt.timedelta(days=1)
+HORA = dt.timedelta(hours=1)
 HOY = DECIDED_AT.date()
 TERMINO = "zapato rojo"
 GRUPO = "9103"
@@ -191,7 +192,9 @@ def _mundo_bloqueo(conn, *, cubierto_hasta: dt.date, proteccion: str | None = "v
         settings = conn.execute(
             "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
         ).fetchone()[0]
-        _config_version(conn, {**settings, "ads_proteccion_venta": f"proteccion_venta_{proteccion}"})
+        _config_version(
+            conn, {**settings, "ads_proteccion_venta": f"proteccion_venta_{proteccion}"}
+        )
     grupo = _entidad(conn, "amazon_us", "ad_group", GRUPO, parent=ids["camp"])
     _estado(conn, grupo, synced_at=DECIDED_AT - dt.timedelta(hours=4))
     mundo = {**ids, "grupo": grupo}
@@ -441,7 +444,7 @@ def test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta():
     """`apply_negative.bloqueos_confirmados`: la cosecha deja su bloqueo en el
     ledger aunque el job no haya terminado."""
     with _db("orbit_m4_cosecha") as (conn, _extra):
-        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        _mundo_bloqueo(conn, cubierto_hasta=HOY)
         ciclo = _atiende_cortes(conn, _AmazonCortes(**REMOTO_INICIAL))
         decision = conn.execute(
             "SELECT id, ad_entity_id, search_term FROM decision"
@@ -460,3 +463,328 @@ def test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta():
         bloqueos = apply_negative.bloqueos_confirmados(conn, "amazon_us")
 
         assert (decision[1], decision[2]) in bloqueos
+
+
+# ---------------------------------------------------------------------------
+# Punto 2: no cosechar hacia un destino apagado
+# ---------------------------------------------------------------------------
+
+COSECHA = "buena yarda"
+DESTINO_CAMP, DESTINO_AG = "9002", "9102"
+
+
+class _AmazonCosecha(_AmazonCortes):
+    """`_AmazonCortes` mas la palabra exacta del destino. `falla` guarda las
+    rutas que fallan hasta que la prueba las limpie (el alta del bloqueo queda
+    sin respuesta, el resto responde 500); `tras` arma una falla al pasar por otra ruta."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.keywords: list[dict] = []
+        self.falla: list[str] = []
+        self.tras: dict[str, str] = {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        respuesta = self._responde(request)
+        if request.url.path in self.tras:
+            self.falla.append(self.tras.pop(request.url.path))
+        return respuesta
+
+    def _responde(self, request: httpx.Request) -> httpx.Response:
+        ruta = request.url.path
+        if ruta in self.falla:
+            self.vistos.append(request)
+            if ruta == "/sp/negativeKeywords":
+                raise httpx.ReadTimeout("sin respuesta", request=request)
+            return httpx.Response(500, json={"code": "INTERNAL_ERROR"})
+        if ruta.startswith("/sp/targets/bid") or "bidRecommendation" in ruta:
+            return httpx.Response(404, json={})
+        if ruta == "/sp/keywords" and request.method == "POST":
+            self.vistos.append(request)
+            fila = json.loads(request.content)["keywords"][0]
+            self.keywords.append({**fila, "keywordId": "k-1", "state": "ENABLED"})
+            return httpx.Response(
+                207, json={"keywords": {"error": [], "success": [{"index": 0, "keywordId": "k-1"}]}}
+            )
+        if ruta == "/sp/keywords/list":
+            base = super().__call__(request).json()["keywords"]
+            return httpx.Response(200, json={"keywords": base + self.keywords})
+        return super().__call__(request)
+
+    def altas(self, ruta: str) -> int:
+        return sum(1 for r in self.vistos if r.method == "POST" and r.url.path == ruta)
+
+
+def _mundo_cosecha(conn, via: str) -> dict:
+    """La maestra live con el destino 9002/9102 sembrado y encendido, resuelto
+    por grupo, excepcion o la terna de plataforma."""
+    ids = _semilla_live(conn)
+    camp, grupo = (
+        conn.execute(
+            "SELECT id FROM ad_entity WHERE platform = 'amazon_us' AND external_id = %s", (ext,)
+        ).fetchone()[0]
+        for ext in (DESTINO_CAMP, DESTINO_AG)
+    )
+    if via == "excepcion":
+        conn.execute(
+            "INSERT INTO harvest_excepcion (ad_entity_id, destino_campaign_external,"
+            " destino_ad_group_external, go_literal) VALUES (%s, %s, %s, 'go')",
+            (ids["camp"], DESTINO_CAMP, DESTINO_AG),
+        )
+    if via == "grupo":
+        conn.execute(
+            "INSERT INTO fabrica_lote (lote, platform, tipo_producto, nombre_base, go_literal,"
+            " huella, plan, modo_goal, estado) VALUES ('l-m6', 'amazon_us', 'm6', 'Base', 'go',"
+            " 'h', '{}'::jsonb, 'live', 'applied')"
+        )
+        grupo_id = conn.execute(
+            "INSERT INTO campana_grupo (platform, tipo_producto, nombre_base, lote,"
+            " target_acos_pct, target_derivado_pct, fraccion, target_procedencia, go_literal)"
+            " VALUES ('amazon_us', 'm6', 'Base', 'l-m6', 20, 20, 0.5, 'humo', 'go') RETURNING id"
+        ).fetchone()[0]
+        for rol, campana, ad_group in (
+            ("category_phrase", ids["camp"], ids["ag"]),
+            ("category_exact", camp, grupo),
+        ):
+            conn.execute(
+                "INSERT INTO campana_grupo_rol (grupo_id, rol, ad_entity_id,"
+                " ad_group_ad_entity_id) VALUES (%s, %s, %s, %s)",
+                (grupo_id, rol, campana, ad_group),
+            )
+    return {**ids, "destino_camp": camp, "destino_ag": grupo}
+
+
+def _apaga(conn, mundo: dict, como: str) -> None:
+    if como == "campana":
+        conn.execute(
+            "UPDATE ad_entity_state SET status = 'PAUSED' WHERE ad_entity_id = %s",
+            (mundo["destino_camp"],),
+        )
+    elif como == "grupo":
+        conn.execute(
+            "UPDATE ad_entity_state SET status = 'PAUSED' WHERE ad_entity_id = %s",
+            (mundo["destino_ag"],),
+        )
+    else:
+        conn.execute("DELETE FROM ad_entity_state WHERE ad_entity_id = %s", (mundo["destino_ag"],))
+
+
+def _enciende(conn, mundo: dict) -> None:
+    conn.execute(
+        "UPDATE ad_entity_state SET status = 'ENABLED' WHERE ad_entity_id IN (%s, %s)",
+        (mundo["destino_camp"], mundo["destino_ag"]),
+    )
+
+
+def _cola_cosecha(conn, mundo: dict) -> list[tuple[str, str | None]]:
+    return conn.execute(
+        "SELECT estado, discard_motivo FROM apply_queue"
+        " WHERE ad_entity_id = %s AND kind = 'harvest' AND search_term = %s ORDER BY id",
+        (mundo["ag"], COSECHA),
+    ).fetchall()
+
+
+def _quota_harvest(conn) -> int:
+    return conn.execute(
+        "SELECT coalesce(sum(used), 0) FROM apply_quota_state"
+        " WHERE motor = 'ads_optimizer:amazon_us:harvest'"
+    ).fetchone()[0]
+
+
+def _encola_la_cosecha(conn, mundo: dict, amazon) -> None:
+    res = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT - 3 * DIA)
+    assert res.ciclo is not None and res.ciclo.status == "done", res
+    assert _cola_cosecha(conn, mundo) == [("pending_veto", None)]
+    conn.execute(
+        "UPDATE apply_queue SET estado = 'vetoed', vetoed_at = now(), vetoed_by = 'test',"
+        " vence_el = now() + interval '30 days' WHERE kind <> 'harvest'"
+        " OR search_term <> %s",
+        (COSECHA,),
+    )
+
+
+@_skip_db
+@pytest.mark.parametrize("como", ["campana", "grupo", "sin_estado"])
+@pytest.mark.parametrize("via", ["grupo", "excepcion", "terna"])
+def test_p2_destino_apagado_no_se_propone_ni_se_envia(via, como):
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, via)
+        _apaga(conn, mundo, como)
+        amazon = _AmazonCosecha()
+
+        ciclo_dec = _atiende_cortes(conn, amazon, ahora=DECIDED_AT - 3 * DIA)
+        ciclo_lib = _atiende_cortes(conn, amazon)
+
+        assert _cola_cosecha(conn, mundo) == []
+        assert _skips(conn, ciclo_dec.cycle_id)["destino_apagado"] >= 1
+        assert _skips(conn, ciclo_lib.cycle_id)["destino_apagado"] >= 1
+        assert amazon.altas("/sp/keywords") == 0
+        assert [a for a in amazon.altas_negative if a["keywordText"] == COSECHA] == []
+        assert _quota_harvest(conn) == 0
+
+
+@_skip_db
+def test_p2_destino_apagado_durante_el_veto_descarta_y_al_encender_vuelve():
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        _encola_la_cosecha(conn, mundo, amazon)
+        _apaga(conn, mundo, "campana")
+
+        _atiende_cortes(conn, amazon)
+
+        assert _cola_cosecha(conn, mundo) == [("discarded", "destino_apagado")]
+        assert amazon.altas("/sp/negativeKeywords") == 0
+        assert amazon.altas("/sp/keywords") == 0
+        assert _quota_harvest(conn) == 0
+
+        _enciende(conn, mundo)
+        _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _cola_cosecha(conn, mundo)[-1] == ("pending_veto", None)
+
+
+def _job(conn) -> tuple[str, dict]:
+    return conn.execute("SELECT fase, external_ids FROM harvest_job").fetchone()
+
+
+def _alertas_de_cosecha(mensajes) -> list[str]:
+    return [m["text"] for m in mensajes if "ALERTA harvest failed" in m["text"]]
+
+
+def _deja_job_a_medias(conn, mundo: dict, amazon, *, falla: str, tras: str | None = None) -> str:
+    """Libera la cosecha y corta en la llamada `falla` (armada al pasar por
+    `tras`, o desde ya)."""
+    _encola_la_cosecha(conn, mundo, amazon)
+    if tras is None:
+        amazon.falla.append(falla)
+    else:
+        amazon.tras[tras] = falla
+    _atiende(conn, factory=_directa(amazon))
+    amazon.falla.clear()
+    amazon.tras.clear()
+    return _job(conn)[0]
+
+
+@_skip_db
+def test_p2_job_con_bloqueo_propio_lo_retira_y_cierra(tmp_path, monkeypatch):
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        assert (
+            _deja_job_a_medias(
+                conn, mundo, amazon, falla="/sp/keywords/list", tras="/sp/negativeKeywords"
+            )
+            == "negative_created"
+        )
+        _apaga(conn, mundo, "grupo")
+
+        with _canal(tmp_path, monkeypatch, status=200) as mensajes:
+            _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _job(conn)[0] == "failed"
+        assert amazon.altas("/sp/keywords") == 0
+        assert amazon.altas("/sp/negativeKeywords/delete") == 1
+        assert [n["state"] for n in amazon.negativos] == ["ARCHIVED"]
+        (aviso,) = _alertas_de_cosecha(mensajes)
+        assert "destino_apagado" in aviso and "reversa: ok" in aviso
+
+
+@_skip_db
+def test_p2_job_con_bloqueo_ajeno_no_lo_borra_y_lo_dice(tmp_path, monkeypatch):
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        amazon.negativos.append(
+            {
+                "keywordId": "n-ajeno",
+                "adGroupId": "9101",
+                "campaignId": "9001",
+                "keywordText": COSECHA,
+                "matchType": "NEGATIVE_EXACT",
+                "state": "ENABLED",
+            }
+        )
+        assert (
+            _deja_job_a_medias(
+                conn, mundo, amazon, falla="/sp/keywords/list", tras="/sp/negativeKeywords/list"
+            )
+            == "negative_created"
+        )
+        _apaga(conn, mundo, "campana")
+
+        with _canal(tmp_path, monkeypatch, status=200) as mensajes:
+            _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _job(conn)[0] == "failed"
+        assert amazon.altas("/sp/negativeKeywords/delete") == 0
+        assert amazon.altas("/sp/keywords") == 0
+        (aviso,) = _alertas_de_cosecha(mensajes)
+        assert "sigue puesto" in aviso
+
+
+@_skip_db
+def test_p2_job_pendiente_con_alta_sin_respuesta_no_envia_nada(tmp_path, monkeypatch):
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        assert _deja_job_a_medias(conn, mundo, amazon, falla="/sp/negativeKeywords") == "pending"
+        _apaga(conn, mundo, "campana")
+        enviados = len(amazon.vistos)
+
+        with _canal(tmp_path, monkeypatch, status=200) as mensajes:
+            _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _job(conn)[0] == "failed"
+        assert _cola_cosecha(conn, mundo)[0][0] == "failed"
+        nuevos = [r.url.path for r in amazon.vistos[enviados:]]
+        assert "/sp/negativeKeywords" not in nuevos and "/sp/keywords" not in nuevos
+        (aviso,) = _alertas_de_cosecha(mensajes)
+        assert "pudo crearse" in aviso and "revísalo" in aviso
+
+
+@_skip_db
+def test_p2_job_con_la_palabra_ya_creada_termina_su_verificacion():
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        _encola_la_cosecha(conn, mundo, amazon)
+        amazon.tras["/sp/keywords"] = "/sp/keywords/list"
+        _atiende(conn, factory=_directa(amazon))
+        amazon.falla.clear()
+        assert _job(conn)[0] == "exact_created"
+        _apaga(conn, mundo, "campana")
+
+        _atiende_cortes(conn, amazon, ahora=DECIDED_AT + DIA)
+
+        assert _job(conn)[0] == "done"
+        assert amazon.altas("/sp/negativeKeywords/delete") == 0
+
+
+@_skip_db
+def test_p2_lectura_fallida_al_retirar_deja_el_job_y_la_siguiente_termina(tmp_path, monkeypatch):
+    with _db("orbit_m6") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        assert (
+            _deja_job_a_medias(
+                conn, mundo, amazon, falla="/sp/keywords/list", tras="/sp/negativeKeywords"
+            )
+            == "negative_created"
+        )
+        _apaga(conn, mundo, "grupo")
+        amazon.falla.append("/sp/negativeKeywords/list")
+
+        with _canal(tmp_path, monkeypatch, status=200):
+            _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + DIA)
+            assert _job(conn)[0] == "negative_created"
+            assert amazon.altas("/sp/negativeKeywords/delete") == 0
+
+            amazon.falla.clear()
+            conn.execute(
+                "UPDATE ad_entity_state SET synced_at = %s", (DECIDED_AT + 2 * DIA - 4 * HORA,)
+            )
+            _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + 2 * DIA)
+
+        assert _job(conn)[0] == "failed"
+        assert amazon.altas("/sp/negativeKeywords/delete") == 1
