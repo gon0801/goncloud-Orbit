@@ -184,6 +184,22 @@ def test_tabla_de_amazon(base_amazon, accion, caso, estado, motivo):
     )
 
 
+@pytest.mark.parametrize("estado", [OK, SIN])
+def test_aplicar_sobre_uno_efectivo_lo_rechaza_el_indice_y_nombra_el_sku(base_amazon, estado):
+    conn, _dsn = base_amazon
+    previa = amazon._aceptar(conn)
+    conn.execute("UPDATE promo_accion SET estado = %s WHERE id = %s", (estado, previa))
+
+    with pytest.raises(acciones.AccionDuplicada) as rechazo:
+        amazon._aceptar(conn)
+
+    assert isinstance(rechazo.value.__cause__, psycopg.errors.UniqueViolation)
+    assert str(rechazo.value) == (
+        f"ya hay un Aplicar en vuelo o efectivo para el SKU {amazon.SKU!r}: recarga la pantalla"
+    )
+    assert conn.execute("SELECT count(*) FROM promo_accion").fetchone()[0] == 1
+
+
 def test_dos_clics_de_aplicar_a_la_vez_dejan_una_sola_alta(base_amazon):
     _conn, dsn = base_amazon
     salidas: list[str] = []

@@ -20,8 +20,9 @@ Un 200 con `INVALID` queda `rechazada`; 4xx, `rechazada`; 5xx o timeout,
 protocolo (`promo_accion`) vive en `app/promos/libro.py`.
 
 Antes del clic, `valida_clic_aceptar` rechaza las tres causas del diseno
-(seccion 8): Listings ya dice `vigente_o_futuro`, hay un `aceptar` abierto del
-mismo SKU, o la lectura de Listings tiene mas de 36 h.
+(seccion 8): Listings ya dice `vigente_o_futuro` o la lectura de Listings tiene
+mas de 36 h. El `aceptar` ya efectivo del mismo SKU lo rechaza el indice unico
+de `promo_accion`.
 """
 
 from __future__ import annotations
@@ -41,12 +42,10 @@ from app.spapi.precio_write import _estado_aceptado
 from app.spapi.write_client import SpapiWriteClient, _exigir_cuerpo_serializable
 
 __all__ = [
-    "AceptarAbierto",
     "ListingsViejo",
     "ListingsVigente",
     "RechazoDeClic",
     "SkuDesconocido",
-    "aceptar_abierto",
     "construir_cuerpo_merge",
     "construir_escritor_promos",
     "ejecutar_merge",
@@ -67,14 +66,6 @@ SELECT observed_at, descuento_estado
  ORDER BY observed_at DESC, id DESC
  LIMIT 1
 """
-_SQL_ACEPTAR_ABIERTO = """
-SELECT 1
-  FROM promo_accion
- WHERE platform = %s AND promo_ref = 'discounted_price' AND clave_oferta = ''
-   AND externo = %s AND accion = 'aceptar'
-   AND estado IN ('aceptada', 'enviada_sin_acuse')
- LIMIT 1
-"""
 
 
 class RechazoDeClic(Exception):
@@ -91,10 +82,6 @@ class ListingsVigente(RechazoDeClic):
 
 class ListingsViejo(RechazoDeClic):
     """La ultima lectura de Listings tiene mas de 36 h."""
-
-
-class AceptarAbierto(RechazoDeClic):
-    """Ya hay un `aceptar` del mismo SKU en vuelo o efectivo."""
 
 
 def _iso(momento: dt.datetime) -> str:
@@ -178,21 +165,6 @@ def construir_cuerpo_merge(
     return cuerpo
 
 
-def aceptar_abierto(
-    conn: psycopg.Connection,
-    *,
-    plataforma: str,
-    externo: str,
-) -> None:
-    """Un `aceptar` efectivo (aceptada o enviada sin acuse) bloquea otro.
-
-    Las `pendiente` NO se miran aqui: son de `libro.registra`, que las cierra
-    como huerfanas pasados 5 minutos (PROMOCIONES 02 A4).
-    """
-    if conn.execute(_SQL_ACEPTAR_ABIERTO, (plataforma, externo)).fetchone() is not None:
-        raise AceptarAbierto(f"ya hay un Aplicar abierto del SKU {externo}: recarga la pantalla")
-
-
 def valida_clic_aceptar(
     conn: psycopg.Connection,
     *,
@@ -203,8 +175,8 @@ def valida_clic_aceptar(
     """Las lecturas de Listings del clic de "Aplicar" (diseno, seccion 8).
 
     Rechaza SKU sin lectura, descuento `vigente_o_futuro` y lectura de mas de
-    36 h. El `aceptar` abierto vive en `aceptar_abierto`, despues de cerrar
-    la huerfana, dentro de `libro.registra` (PROMOCIONES 02 A4).
+    36 h. El `aceptar` ya efectivo lo rechaza el indice
+    `promo_accion_efectiva_unica` al insertar (`libro.registra`).
     """
     fila = conn.execute(_SQL_ULTIMA_LISTA, (plataforma, externo)).fetchone()
     if fila is None:

@@ -233,20 +233,18 @@ def registra(
     momento: dt.datetime,
     *,
     sujeto: str,
-    guarda: Callable[[], None] | None = None,
 ) -> int:
     """INSERT + COMMIT de una accion `pendiente`.
 
-    `guarda` corre dentro de la transaccion, despues de cerrar la huerfana y
-    antes del INSERT. `sujeto` completa el mensaje de accion duplicada.
+    Despues de cerrar la huerfana, el indice `promo_accion_efectiva_unica`
+    rechaza una segunda accion en vuelo o efectiva de la misma oferta. `sujeto`
+    completa el mensaje de ese rechazo.
     """
     moneda = moneda_de(alta.plataforma) if alta.precio is not None else None
     inicio, fin = alta.ventana or (None, None)
     try:
         with tx_durable(conn):
             _prepara_oferta(conn, alta, momento)
-            if guarda is not None:
-                guarda()
             fila = conn.execute(
                 _SQL_INSERTA,
                 (
