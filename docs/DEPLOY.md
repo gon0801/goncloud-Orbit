@@ -640,20 +640,25 @@ del motor, con su cabecera `-- sonda-aplicada:` en verde.
 
 ### Cron
 
-`tools/despliegue/crontab-orbit.txt` trae el job `meli-ads:detalle`:
+`tools/despliegue/crontab-orbit.txt` trae los jobs `meli-ads:detalle` y
+`meli-ads:lectura-temprana`:
 
 ```
-35 13,17,21 * * * cron-avisa --nombre "Propuestas de Mercado Libre Ads" --cada 24 -- \
-  /bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock \
-  docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle && \
-  docker exec orbit-app-1 python -m app.cli meli-ads-evaluar'
+35 13,17,21 * * * /usr/local/bin/cron-avisa --nombre "Propuestas de Mercado Libre Ads" --cada 24 -- /bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock /bin/bash -c "docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle && docker exec orbit-app-1 python -m app.cli meli-ads-evaluar"' >> /mnt/data/appdata/orbit/logs/meli-ads.log 2>&1
+20 8,10 * * * /usr/local/bin/cron-avisa --nombre "Lectura temprana de publicidad de Mercado Libre" --cada 24 --tras 2 -- /bin/bash -c '/usr/bin/flock -n -E 75 /tmp/meli-ads-detalle.lock docker exec orbit-app-1 python -m app.cli ingest meli-ads-detalle' >> /mnt/data/appdata/orbit/logs/meli-ads.log 2>&1
 ```
 
 Las **13:35 UTC** caen después de costos/ledger (08:15), el catálogo de MeLi
-(11:30) y la estimación de MeLi (13:10): el ciclo de propuestas necesita esas
-tres fuentes frescas. El `flock` comparte candado entre la ingesta y el ciclo, y
+(11:30) y la estimación de MeLi (12:45): el ciclo de propuestas necesita esas
+tres fuentes frescas. La lectura temprana (**08:20 UTC**, reintento a las 10:20)
+solo ingiere, para que el gasto de ayer no espere a las 13:35; no propone nada y
+avisa tras dos fallos seguidos. Las dos líneas comparten el candado `flock`, y
 `cron-avisa` solo reporta fallos técnicos del cron (cero avisos por propuestas).
 El bloque converge con el paso 5b del motor, igual que el resto del crontab.
+
+`meli-ads-evaluar` corrido a mano entre las 08:20 y las 13:35 ya no se abstiene
+por `ingesta_desactualizada`: evalúa con la lectura temprana. Ningún cron lo
+hace.
 
 Las corridas de las 17:35 y 21:35 repiten la lectura el mismo día. Mercado Libre
 a veces entrega totales por anuncio que no cuadran con los de la campaña y horas
@@ -665,10 +670,10 @@ reintenta.
 
 El Resumen y la tabla de campañas leen `v_meli_campana_dia`: la fila de la API
 cuando existe y, si no, la historia de contabilidad, congelada desde el retiro
-del cargador. Un día nuevo aparece desde la corrida de las 13:35 UTC. Si la
-ingesta de la API falla o se apaga, ese día queda sin dato (no en cero) hasta la
-siguiente corrida buena y `cron-avisa` avisa. Una API caída más de 7 días se
-rellena con `ingest meli-ads-detalle --backfill-dias N`.
+del cargador. Un día nuevo aparece desde la corrida de las 08:20 UTC (reintento
+10:20, respaldo 13:35). Si la ingesta de la API falla o se apaga, ese día queda
+sin dato (no en cero) hasta la siguiente corrida buena y `cron-avisa` avisa. Una
+API caída más de 7 días se rellena con `ingest meli-ads-detalle --backfill-dias N`.
 
 `0114` solo crea la vista y su permiso de lectura; `desplegar.sh` la aplica antes
 que el código. La reversa (`0114_reversa_meli_gasto_unico.sql`, `DROP VIEW`) se
@@ -720,8 +725,8 @@ el mismo día. Bajar de `live` a `shadow`/`off` no toca las filas `live`.
 ### Reversa
 
 Para apagar la superficie: `meli-ads-modo --modo off`; `/cortes` y `/chrome`
-dejan de consultar las tablas de MeLi Ads. Para retirar el subsistema: quitar la
-línea del crontab (converge en el siguiente despliegue) y aplicar
+dejan de consultar las tablas de MeLi Ads. Para retirar el subsistema: quitar las
+dos líneas del crontab (converge en el siguiente despliegue) y aplicar
 `0106_reversa_meli_ads_01.sql` (antes, `0114_reversa_meli_gasto_unico.sql` con el
 código ya regresado: la vista `v_meli_campana_dia` depende de las de `0106`). La historia de propuestas se pierde con la
 tabla, así que va con backup verificado y aprobación del operador.
