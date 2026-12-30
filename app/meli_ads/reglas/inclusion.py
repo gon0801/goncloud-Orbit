@@ -14,11 +14,12 @@ from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import campanas
-from app.meli_ads.metricas import anuncio_de, campana_activa, etiqueta_campana, nombre_campana
+from app.meli_ads.metricas import anuncio_de, campana_activa, nombre_campana
 from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     cierra_si_no_se_cumple,
     margen_hoy,
@@ -45,7 +46,6 @@ from app.meli_ads.tipos import (
     Mapa,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
     Requisitos,
 )
 
@@ -125,51 +125,11 @@ def _accion_de_mover(campana: str) -> str:
     return f"Muévela a la campaña {campana} y actívala en Mercado Libre Ads"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio, req, pedido = m.anuncio, m.requisitos, m.pedido
-    campana = None if pedido is None else etiqueta_campana(entrada, pedido.campaign_id)
-    accion = _ACCION if m.campana_actual is None else _accion_de_mover(campana)
-    contexto: dict[str, Any] = {
-        "margen_pct": str(req.margen),
-        "ordenes_90d": req.ordenes,
-        "stock": anuncio.stock,
-        "permalink": anuncio.permalink,
-    }
-    if m.campana_actual is not None:
-        contexto["campana_actual"] = m.campana_actual
-    valores: dict[str, Any] = {"ad_status": "active"}
-    if pedido is not None:
-        contexto.update(
-            {"campana_id": pedido.campaign_id, "campana": campana, "grupo": pedido.grupo}
-        )
-        valores["campaign_id"] = pedido.campaign_id
-        valores["grupo"] = pedido.grupo
-    resumen = (
-        f"Publicación activa con stock {anuncio.stock} y margen {req.margen} %:"
-        f" {req.ordenes} órdenes en 90 días y sin publicidad."
-    )
-    if campana is not None:
-        resumen += f" Va a la campaña {campana}."
-    return PropuestaNueva(
-        tipo="incluir_publicacion",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=accion,
-        resumen=resumen,
-        dinero_en_juego=None,
-        snapshot_antes={
-            "ad_status": anuncio.ad_status,
-            "catalogo_estado": anuncio.catalogo_estado,
-            "stock": anuncio.stock,
-        },
-        valores_sugeridos=valores,
-        contexto=contexto,
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
-    campaign_id = m.pedido.campaign_id
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
+    # `pedido` es `None` al abrir sin mapa: no hay campana destino.
+    campaign_id = grupo = None
+    if m.pedido is not None:
+        campaign_id, grupo = m.pedido.campaign_id, m.pedido.grupo
     campana = nombre_campana(entrada, campaign_id)
     accion = _ACCION
     if m.campana_actual is not None and campana is not None:
@@ -189,9 +149,25 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             "permalink": None if m.anuncio is None else m.anuncio.permalink,
             "campana_id": campaign_id,
             "campana": campana,
-            "grupo": m.pedido.grupo,
+            "grupo": grupo,
             "campana_actual": m.campana_actual,
         },
+    )
+
+
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    anuncio, pedido = m.anuncio, m.pedido
+    valores: dict[str, Any] = {"ad_status": "active"}
+    if pedido is not None:
+        valores["campaign_id"] = pedido.campaign_id
+        valores["grupo"] = pedido.grupo
+    return Sello(
+        snapshot_antes={
+            "ad_status": anuncio.ad_status,
+            "catalogo_estado": anuncio.catalogo_estado,
+            "stock": anuncio.stock,
+        },
+        valores_sugeridos=valores,
     )
 
 
@@ -239,4 +215,4 @@ def frase(contexto: Mapping[str, Any], accion_humana: str) -> str:
     return f"Activa esta publicación en la campaña {campana}"
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra, frase)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra, frase)

@@ -15,7 +15,6 @@ from app.meli_ads import pruebas
 from app.meli_ads.metricas import (
     anuncio_de,
     cuantiza,
-    etiqueta_campana,
     nombre_campana,
 )
 from app.meli_ads.reglas.base import (
@@ -23,6 +22,7 @@ from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     margen_hoy,
     nombre_real,
@@ -48,7 +48,6 @@ from app.meli_ads.tipos import (
     Mapa,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 _SIN_CAMPANA = "Pruébala: no ha vendido y hay presupuesto sin usar"
@@ -94,45 +93,7 @@ def _accion(campana: str) -> str:
     return f"Activa esta publicación en la campaña {campana} en Mercado Libre Ads"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio, pedido, gasto = m.anuncio, m.pedido, m.gasto_referencia
-    campana = etiqueta_campana(entrada, pedido.campaign_id)
-    return PropuestaNueva(
-        tipo="iniciar_prueba",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=_accion(campana),
-        resumen=(
-            f"No vendió en 90 días, tiene stock {anuncio.stock} y margen {m.margen} %:"
-            " hay presupuesto sin usar."
-        ),
-        dinero_en_juego=cuantiza(gasto),
-        snapshot_antes={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "catalogo_estado": anuncio.catalogo_estado,
-            "stock": anuncio.stock,
-        },
-        valores_sugeridos={
-            "ad_status": "active",
-            "campaign_id": pedido.campaign_id,
-            "grupo": pedido.grupo,
-        },
-        contexto={
-            "margen_pct": str(m.margen),
-            "stock": anuncio.stock,
-            "contribucion_mxn": format(pruebas.contribucion_prueba(entrada, anuncio), "f"),
-            "gasto_referencia_dia": format(gasto, "f"),
-            "campana_id": pedido.campaign_id,
-            "campana": campana,
-            "grupo": pedido.grupo,
-            "permalink": anuncio.permalink,
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     anuncio, pedido, gasto = m.anuncio, m.pedido, m.gasto_referencia
     campana = nombre_campana(entrada, pedido.campaign_id)
     contribucion = None
@@ -146,7 +107,7 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             f" {num(m.ordenes)}. Gasto de referencia por día: {pesos(gasto)}."
             f"{va_a(campana, pedido.campaign_id)}"
         ),
-        dinero=gasto,
+        dinero=None if gasto is None else cuantiza(gasto),
         contexto={
             "margen_pct": texto(m.margen),
             "stock": m.stock,
@@ -157,6 +118,23 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             "campana": campana,
             "grupo": pedido.grupo,
             "permalink": None if anuncio is None else anuncio.permalink,
+        },
+    )
+
+
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    anuncio, pedido = m.anuncio, m.pedido
+    return Sello(
+        snapshot_antes={
+            "ad_status": anuncio.ad_status,
+            "campaign_id": anuncio.campaign_id,
+            "catalogo_estado": anuncio.catalogo_estado,
+            "stock": anuncio.stock,
+        },
+        valores_sugeridos={
+            "ad_status": "active",
+            "campaign_id": pedido.campaign_id,
+            "grupo": pedido.grupo,
         },
     )
 
@@ -187,4 +165,4 @@ def frase(contexto: Mapping[str, Any], accion_humana: str) -> str:
     return f"Pruébala en {campana}: no ha vendido y hay presupuesto sin usar"
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra, frase)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra, frase)

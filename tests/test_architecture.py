@@ -975,6 +975,35 @@ def test_motivos_indeterminados_viven_en_un_solo_modulo():
     )
 
 
+def _llamadas_en_meli_ads(nombre: str) -> list[str]:
+    """`modulo:linea` de cada llamada a `nombre(...)` o `x.nombre(...)`."""
+    sitios = []
+    for ruta in sorted((APP / "meli_ads").rglob("*.py")):
+        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+            if not isinstance(nodo, ast.Call):
+                continue
+            funcion = nodo.func
+            llamado = funcion.attr if isinstance(funcion, ast.Attribute) else None
+            if isinstance(funcion, ast.Name):
+                llamado = funcion.id
+            if llamado == nombre:
+                sitios.append(f"{ruta.relative_to(RAIZ).as_posix()}:{nodo.lineno}")
+    return sitios
+
+
+def test_meli_ads_tiene_una_sola_guarda_de_apertura():
+    """MELI FIXES 03 2.1: el cooldown se consulta en un solo sitio."""
+    sitios = _llamadas_en_meli_ads("en_cooldown")
+    assert len(sitios) == 1, f"la guarda de apertura debe vivir en un solo sitio: {sitios}"
+
+
+def test_meli_ads_solo_reglas_base_construye_propuestas():
+    """MELI FIXES 03 2.1: abrir y refrescar salen de la misma tarjeta."""
+    sitios = _llamadas_en_meli_ads("PropuestaNueva")
+    modulos = sorted({sitio.split(":")[0] for sitio in sitios})
+    assert modulos == ["app/meli_ads/reglas/base.py"], f"PropuestaNueva fuera de base: {sitios}"
+
+
 # ---------------------------------------------------------------------------
 # UNA SOLA FUENTE DE MONEDA POR PLATAFORMA (correccion del lead, ORBIT 06 0.2)
 # ---------------------------------------------------------------------------
@@ -2863,6 +2892,42 @@ def test_toda_pantalla_que_escribe_protege_el_doble_envio():
         and "Orbit.enviarUnaVez(" not in texto
     ]
     assert sin_candado == []
+
+
+def _plataforma_fuera_de_la_tabla(ruta: Path) -> list[str]:
+    """Usos de `getattr`, `es_meli` o la constante "meli" que no sean llave de las
+    tablas por plataforma: cada uno es una rama fuera de su carril."""
+    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+    llaves = {
+        id(llave)
+        for nodo in arbol.body
+        if isinstance(nodo, ast.Assign | ast.AnnAssign)
+        and isinstance(nodo.value, ast.Dict)
+        and {
+            destino.id
+            for destino in (nodo.targets if isinstance(nodo, ast.Assign) else [nodo.target])
+        }
+        & {"_TIPO_CARRIL", "_NOMBRE_PLATAFORMA"}
+        for llave in nodo.value.keys
+    }
+    hallazgos = []
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Call) and getattr(nodo.func, "id", None) == "getattr":
+            hallazgos.append((nodo.lineno, "getattr"))
+        elif isinstance(nodo, ast.Name) and nodo.id == "es_meli":
+            hallazgos.append((nodo.lineno, "es_meli"))
+        elif isinstance(nodo, ast.Constant) and nodo.value == "meli" and id(nodo) not in llaves:
+            hallazgos.append((nodo.lineno, "meli"))
+    return [f"{linea}: {que}" for linea, que in sorted(hallazgos)]
+
+
+def test_la_ingesta_de_estimacion_elige_carril_en_una_sola_tabla():
+    """MELI FIXES 03 2.2: la plataforma se pregunta una vez, en `_TIPO_CARRIL`."""
+    from app import estimacion_ingest
+    from app.estimacion_universo import plataformas_con_cotizador
+
+    assert _plataforma_fuera_de_la_tabla(APP / "estimacion_ingest.py") == []
+    assert set(estimacion_ingest._TIPO_CARRIL) == set(plataformas_con_cotizador())
 
 
 # ---------------------------------------------------------------------------

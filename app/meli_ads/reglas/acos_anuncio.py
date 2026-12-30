@@ -14,6 +14,7 @@ from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     cierra_si_no_se_cumple,
     pct,
@@ -27,7 +28,6 @@ from app.meli_ads.tipos import (
     Entrada,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 GASTO_MIN_ACOS_ANUNCIO = Decimal("500")
@@ -94,37 +94,7 @@ def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
     return f"Revisar ACoS sobre margen: {titulo_o_id(anuncio, entidad_id)}"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio = m.anuncio
-    exceso = cuantiza(m.exceso)
-    return PropuestaNueva(
-        tipo="ajustar_acos_margen",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=_ACCION,
-        resumen=(
-            f"ACoS de {m.acos} % contra un margen de {m.margen} %: el exceso de gasto"
-            f" es de ${exceso} MXN en 30 días."
-        ),
-        dinero_en_juego=exceso,
-        snapshot_antes={
-            "campaign_id": anuncio.campaign_id,
-            "acos_30d": str(m.acos),
-            "margen_pct": str(m.margen),
-        },
-        valores_sugeridos={},
-        contexto={
-            "cost_30d": str(m.cost),
-            "ventas_30d": str(m.ventas),
-            "exceso_mxn": str(exceso),
-            "cost_30d_api": str(anuncio.cost_30d_api),
-            "total_amount_30d_api": str(anuncio.total_amount_30d_api),
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     exceso = None if m.exceso is None else cuantiza(m.exceso)
     anuncio = m.anuncio
     acos_texto = "sin ventas" if m.ventas == 0 else pct(m.acos)
@@ -150,6 +120,17 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
     )
 
 
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    return Sello(
+        snapshot_antes={
+            "campaign_id": m.anuncio.campaign_id,
+            "acos_30d": str(m.acos),
+            "margen_pct": str(m.margen),
+        },
+        valores_sugeridos={},
+    )
+
+
 def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Observacion | None:
     medida = mide(entrada, abierta.entidad_id, None, previo)
     observacion = retirado(medida.anuncio)
@@ -158,4 +139,4 @@ def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Obser
     return cierra_si_no_se_cumple(entrada, medida, evalua)
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra)

@@ -12,12 +12,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from app.meli_ads.metricas import anuncio_de, etiqueta_campana, nombre_campana
+from app.meli_ads.metricas import anuncio_de, nombre_campana
 from app.meli_ads.reglas.base import (
     SIN_DATO,
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     margen_hoy,
     nombre_real,
@@ -39,7 +40,6 @@ from app.meli_ads.tipos import (
     Mapa,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 _SIN_DESTINO = "Mueve esta publicación a la campaña que le toca por su margen"
@@ -73,35 +73,7 @@ def _accion(campana: str) -> str:
     return f"Mueve esta publicación a la campaña {campana} en Mercado Libre Ads"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio, pedido = m.anuncio, m.pedido
-    campana = etiqueta_campana(entrada, pedido.campaign_id)
-    actual = etiqueta_campana(entrada, anuncio.campaign_id)
-    return PropuestaNueva(
-        tipo="mover_campana",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=_accion(campana),
-        resumen=f"Corre en {actual} y su margen de {m.margen} % la pone en {campana}.",
-        dinero_en_juego=None,
-        snapshot_antes={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "margen_pct": str(m.margen),
-        },
-        valores_sugeridos={"campaign_id": pedido.campaign_id, "grupo": pedido.grupo},
-        contexto={
-            "campana_actual": actual,
-            "campana_destino": campana,
-            "campana_id": pedido.campaign_id,
-            "grupo": pedido.grupo,
-            "margen_pct": str(m.margen),
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     anuncio, pedido = m.anuncio, m.pedido
     destino = nombre_campana(entrada, pedido.campaign_id)
     actual = None if anuncio is None else nombre_campana(entrada, anuncio.campaign_id)
@@ -121,6 +93,18 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             "margen_pct": texto(m.margen),
             "permalink": None if anuncio is None else anuncio.permalink,
         },
+    )
+
+
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    anuncio, pedido = m.anuncio, m.pedido
+    return Sello(
+        snapshot_antes={
+            "ad_status": anuncio.ad_status,
+            "campaign_id": anuncio.campaign_id,
+            "margen_pct": str(m.margen),
+        },
+        valores_sugeridos={"campaign_id": pedido.campaign_id, "grupo": pedido.grupo},
     )
 
 
@@ -151,4 +135,4 @@ def frase(contexto: Mapping[str, Any], accion_humana: str) -> str:
     return _SIN_DESTINO
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra, frase)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra, frase)
