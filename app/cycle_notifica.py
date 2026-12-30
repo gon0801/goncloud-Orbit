@@ -177,12 +177,13 @@ def _fase_notifica(
             target=target,
             target_ancla=target_ancla,
         )
-        envia_digest = notifica.digest_requiere_alerta(resumen)
-        if envia_digest:
-            if not notifica.notifica_digest(resumen, con_contribucion=resume_of is None):
-                notas["digest"] = "fallo: digest del ciclo no enviado por Telegram"
-            elif emitir and target is not None:
-                target["ultimo_avisado"] = nuevo_ancla
+        # La referencia es la ultima meta que quedo a la vista del dueno: en un
+        # ciclo sano esta en Orbit, y notifica_digest devuelve cierto sin enviar.
+        if not notifica.notifica_digest(resumen, con_contribucion=resume_of is None):
+            notas["digest"] = "fallo: digest del ciclo no enviado por Telegram"
+        elif emitir and target is not None:
+            target["ultimo_avisado"] = nuevo_ancla
+        if notifica.digest_requiere_alerta(resumen):
             _latido()
     except Exception as exc:
         notas["digest"] = "fallo: el digest del ciclo no salio (ver log)"

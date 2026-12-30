@@ -675,18 +675,19 @@ def test_ratio_ads_venta_se_calla_con_monedas_distintas():
 
 
 def test_ancla_del_aviso_no_avanza_si_el_digest_no_se_envio(monkeypatch):
-    """El ancla `ultimo_avisado` no avanza cuando el digest se suprime
-    (ciclo `done` sano) ni cuando el envio falla; solo avanza cuando el
-    digest con fallo/alerta realmente se envio."""
+    """El ancla `ultimo_avisado` no avanza cuando el envio falla. Avanza
+    cuando el digest con fallo/alerta se envio, y tambien en un ciclo `done`
+    sano, que no envia nada: la meta queda a la vista en Orbit."""
     from app import cycle_notifica, notifica
 
     emitir, nuevo = notifica.decide_aviso_target("21.00", "20.00")
     assert emitir and nuevo == "21.00", "un punto acumulado SI amerita linea"
 
-    # 1) Ciclo `done` sano -> digest suprimido -> ancla intacta.
+    # 1) Ciclo `done` sano -> nada que enviar -> ancla avanza.
     target_suprimido = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
-    llamadas: list[dict] = []
-    monkeypatch.setattr(notifica, "notifica_digest", lambda r, **_k: (llamadas.append(r), True)[1])
+    enviados: list[str] = []
+    monkeypatch.setattr(notifica, "canal_activo", lambda: True)
+    monkeypatch.setattr(notifica, "_envia_texto", lambda texto, **_k: not enviados.append(texto))
     cycle_notifica._fase_notifica(
         (),
         (),
@@ -699,8 +700,8 @@ def test_ancla_del_aviso_no_avanza_si_el_digest_no_se_envio(monkeypatch):
         target=target_suprimido,
         target_ancla="20.00",
     )
-    assert llamadas == []
-    assert target_suprimido["ultimo_avisado"] == "20.00", "digest suprimido -> ancla intacta"
+    assert enviados == []
+    assert target_suprimido["ultimo_avisado"] == "21.00", "ciclo sano -> ancla avanza"
 
     # 2) Ciclo `degraded` con envio fallido -> ancla intacta.
     target_fallido = {"target_aplicado": "21.00", "ultimo_avisado": "20.00"}
