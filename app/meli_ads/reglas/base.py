@@ -1,8 +1,9 @@
 """Forma comun de una regla de oportunidad y lo que varias comparten (puro).
 
-Una `Regla` separa cuatro pasos sobre UNA medida del tipo: `mide` (el unico
-lugar donde se suma), `evalua` (el motivo por el que no se cumple), `abre` y
-`refresca` (como se presenta) y `cierra` (aplicada, obsoleta o se conserva).
+Una `Regla` separa sus pasos sobre UNA medida del tipo: `mide` (el unico lugar
+donde se suma), `evalua` (el motivo por el que no se cumple), `tarjeta` (como se
+presenta, al abrir y al refrescar), `sella` (lo que solo se fija al abrir) y
+`cierra` (aplicada, obsoleta o se conserva).
 Las guardas del ciclo (abierta, cooldown, cupos) no viven aqui.
 """
 
@@ -60,6 +61,14 @@ class Tarjeta:
     pedido: acos.AccionAcos | None = None
 
 
+@dataclass(frozen=True)
+class Sello:
+    """Lo que solo se fija al abrir; el refresco no lo escribe."""
+
+    snapshot_antes: Mapping[str, Any]
+    valores_sugeridos: Mapping[str, Any]
+
+
 def nombre_real(valor: Any) -> str | None:
     """Nombre guardado en el contexto; vacio o ausente queda `None` (regla 3)."""
     if not isinstance(valor, str):
@@ -94,8 +103,8 @@ def frase_por_omision(contexto: Mapping[str, Any], accion_humana: str) -> str:
 class Regla[M]:
     mide: Callable[[Entrada, str, Pedido | None, Previo], M]
     evalua: Callable[[Entrada, M], str | None]
-    abre: Callable[[Entrada, M], PropuestaNueva]
-    refresca: Callable[[Entrada, M], Tarjeta]
+    tarjeta: Callable[[Entrada, M], Tarjeta]
+    sella: Callable[[Entrada, M, Tarjeta], Sello]
     cierra: Callable[[Entrada, PropuestaAbierta, Previo], Observacion | None]
     frase: Callable[[Mapping[str, Any], str], str] = frase_por_omision
 
@@ -105,14 +114,33 @@ def previo_de(entrada: Entrada) -> Previo:
 
 
 def intenta[M](
-    regla: Regla[M], entrada: Entrada, entidad_id: str, pedido: Pedido | None, previo: Previo
-) -> tuple[PropuestaNueva | None, str | None]:
-    """La propuesta, o el motivo por el que la regla se abstiene."""
+    regla: Regla[M],
+    clave: tuple[str, str],
+    entrada: Entrada,
+    entidad_id: str,
+    pedido: Pedido | None,
+    previo: Previo,
+) -> PropuestaNueva | str:
+    """La propuesta del tipo `clave`, o el motivo por el que la regla se abstiene."""
     medida = regla.mide(entrada, entidad_id, pedido, previo)
     motivo = regla.evalua(entrada, medida)
     if motivo is not None:
-        return None, motivo
-    return regla.abre(entrada, medida), None
+        return motivo
+    tarjeta = regla.tarjeta(entrada, medida)
+    sello = regla.sella(entrada, medida, tarjeta)
+    tipo, nivel = clave
+    return PropuestaNueva(
+        tipo=tipo,
+        nivel=nivel,
+        entidad_id=entidad_id,
+        titulo=tarjeta.titulo,
+        accion_humana=tarjeta.accion_humana,
+        resumen=tarjeta.resumen,
+        dinero_en_juego=tarjeta.dinero,
+        snapshot_antes=sello.snapshot_antes,
+        valores_sugeridos=sello.valores_sugeridos,
+        contexto=tarjeta.contexto,
+    )
 
 
 def refresco_de(
@@ -125,7 +153,7 @@ def refresco_de(
         propuesta.valores_sugeridos.get("grupo"),
         propuesta,
     )
-    tarjeta = regla.refresca(entrada, regla.mide(entrada, propuesta.entidad_id, pedido, previo))
+    tarjeta = regla.tarjeta(entrada, regla.mide(entrada, propuesta.entidad_id, pedido, previo))
     return RefrescoAbierta(
         propuesta_id=propuesta.id,
         titulo=tarjeta.titulo,

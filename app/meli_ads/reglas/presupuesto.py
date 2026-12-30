@@ -26,6 +26,7 @@ from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     cierra_si_no_se_cumple,
     margen_de_tarjeta,
@@ -42,7 +43,6 @@ from app.meli_ads.tipos import (
     MetricaDia,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 PASO_PRESUPUESTO = Decimal("0.20")
@@ -160,38 +160,7 @@ def evalua(entrada: Entrada, m: Medida) -> str | None:
     return None
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    campana = m.campana
-    return PropuestaNueva(
-        tipo="subir_presupuesto",
-        nivel="campaign",
-        entidad_id=m.entidad_id,
-        titulo=f"Subir presupuesto de {campana.nombre or m.entidad_id}",
-        accion_humana=_ACCION,
-        resumen=(
-            f"La campaña topa su presupuesto y su ACoS ({m.acos} %) queda bajo el"
-            f" margen ponderado por ventas ({m.margen} %)."
-        ),
-        dinero_en_juego=m.nuevo,
-        snapshot_antes={
-            "budget": str(campana.budget),
-            "acos_target": texto(campana.acos_target),
-            "status": campana.status,
-        },
-        valores_sugeridos={"budget": str(m.nuevo), "paso_pct": str(PASO_PRESUPUESTO * 100)},
-        contexto={
-            "acos_30d": str(m.acos),
-            "margen_ponderado": str(m.margen),
-            "cobertura_ventas": str(m.cobertura),
-            "dias_observados": len(m.dias),
-            "dias_topados": m.topados,
-            "cost_30d": str(m.cost),
-            "ventas_30d": str(m.ventas),
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     margen, cobertura = margen_de_tarjeta(entrada, m.margen, m.cobertura)
     budget = None if m.campana is None else m.campana.budget
     acos_texto = "sin ventas" if m.ventas == 0 else pct(m.acos)
@@ -218,6 +187,18 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
     )
 
 
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    campana = m.campana
+    return Sello(
+        snapshot_antes={
+            "budget": str(campana.budget),
+            "acos_target": texto(campana.acos_target),
+            "status": campana.status,
+        },
+        valores_sugeridos={"budget": str(m.nuevo), "paso_pct": str(PASO_PRESUPUESTO * 100)},
+    )
+
+
 def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Observacion | None:
     campana = campana_de(entrada, abierta.entidad_id)
     antes = abierta.snapshot_antes.get("budget")
@@ -239,4 +220,4 @@ def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Obser
     return cierra_si_no_se_cumple(entrada, mide(entrada, abierta.entidad_id, None, previo), evalua)
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra)

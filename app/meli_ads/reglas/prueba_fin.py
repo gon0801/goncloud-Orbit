@@ -14,11 +14,12 @@ from decimal import Decimal
 from typing import Any
 
 from app.meli_ads import pruebas
-from app.meli_ads.metricas import anuncio_de, etiqueta_campana, nombre_campana, suma
+from app.meli_ads.metricas import anuncio_de, cuantiza, nombre_campana, suma
 from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     num,
     ordenes_hoy,
@@ -37,7 +38,6 @@ from app.meli_ads.tipos import (
     Mapa,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 _ACCION = "Pausa este anuncio en Mercado Libre Ads"
@@ -84,29 +84,7 @@ def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
     return f"Terminar prueba sin ventas: {titulo_o_id(anuncio, entidad_id)}"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio, evaluacion = m.anuncio, m.evaluacion
-    return PropuestaNueva(
-        tipo="terminar_prueba",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=_ACCION,
-        resumen=f"Recibió {evaluacion.clics} clics desde el inicio de la prueba y no vendió.",
-        dinero_en_juego=evaluacion.cost,
-        snapshot_antes={"ad_status": anuncio.ad_status, "campaign_id": anuncio.campaign_id},
-        valores_sugeridos={"ad_status": "paused"},
-        contexto={
-            "clics_prueba": evaluacion.clics,
-            "cost_prueba": texto(evaluacion.cost),
-            "iniciada_el": None if m.inicio is None else m.inicio.isoformat(),
-            "campana": etiqueta_campana(entrada, anuncio.campaign_id),
-            "campana_id": anuncio.campaign_id,
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     anuncio = m.anuncio
     campaign_id = None if anuncio is None else anuncio.campaign_id
     return Tarjeta(
@@ -116,7 +94,7 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             f"Clics desde el inicio de la prueba: {num(m.clics)}. Gasto: {pesos(m.cost)}."
             f" Órdenes en 90 días: {num(m.ordenes)}."
         ),
-        dinero=m.cost,
+        dinero=None if m.cost is None else cuantiza(m.cost),
         contexto={
             "clics_prueba": m.clics,
             "cost_prueba": texto(m.cost),
@@ -126,6 +104,13 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
             "campana_id": campaign_id,
             "permalink": None if anuncio is None else anuncio.permalink,
         },
+    )
+
+
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    return Sello(
+        snapshot_antes={"ad_status": m.anuncio.ad_status, "campaign_id": m.anuncio.campaign_id},
+        valores_sugeridos={"ad_status": "paused"},
     )
 
 
@@ -156,4 +141,4 @@ def frase(contexto: Mapping[str, Any], accion_humana: str) -> str:
     return _SIN_CLICS
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra, frase)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra, frase)

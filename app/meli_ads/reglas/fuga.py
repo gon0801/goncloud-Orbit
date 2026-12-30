@@ -15,6 +15,7 @@ from app.meli_ads.reglas.base import (
     Pedido,
     Previo,
     Regla,
+    Sello,
     Tarjeta,
     cierra_si_no_se_cumple,
     num,
@@ -29,7 +30,6 @@ from app.meli_ads.tipos import (
     MetricaDia,
     Observacion,
     PropuestaAbierta,
-    PropuestaNueva,
 )
 
 DIAS_OBSERVADOS_FUGA = 25
@@ -109,37 +109,7 @@ def _titulo(anuncio: Anuncio | None, entidad_id: str) -> str:
     return f"Pausar anuncio sin ventas: {titulo_o_id(anuncio, entidad_id)}"
 
 
-def abre(entrada: Entrada, m: Medida) -> PropuestaNueva:
-    anuncio = m.anuncio
-    return PropuestaNueva(
-        tipo="pausar_fuga_30d",
-        nivel="item",
-        entidad_id=m.entidad_id,
-        titulo=_titulo(anuncio, m.entidad_id),
-        accion_humana=_ACCION,
-        resumen=(
-            f"Gasto de ${m.cost} MXN y {m.clics} clics en 30 días con $0 ventas"
-            " confirmado contra el API."
-        ),
-        dinero_en_juego=m.cost,
-        snapshot_antes={
-            "ad_status": anuncio.ad_status,
-            "campaign_id": anuncio.campaign_id,
-            "total_amount_30d_api": str(anuncio.total_amount_30d_api),
-        },
-        valores_sugeridos={"ad_status": "paused"},
-        contexto={
-            "cost_30d": str(m.cost),
-            "ventas_30d": str(m.ventas),
-            "clics_30d": m.clics,
-            "cost_60d": texto(m.cost_60),
-            "ventas_60d": texto(m.ventas_60),
-            "dias_observados": len(m.dias),
-        },
-    )
-
-
-def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
+def tarjeta(entrada: Entrada, m: Medida) -> Tarjeta:
     api = None if m.anuncio is None else m.anuncio.total_amount_30d_api
     api_texto = "sin ventas" if api == 0 else pesos(api)
     return Tarjeta(
@@ -161,6 +131,18 @@ def refresca(entrada: Entrada, m: Medida) -> Tarjeta:
     )
 
 
+def sella(entrada: Entrada, m: Medida, tarjeta: Tarjeta) -> Sello:
+    anuncio = m.anuncio
+    return Sello(
+        snapshot_antes={
+            "ad_status": anuncio.ad_status,
+            "campaign_id": anuncio.campaign_id,
+            "total_amount_30d_api": str(anuncio.total_amount_30d_api),
+        },
+        valores_sugeridos={"ad_status": "paused"},
+    )
+
+
 def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Observacion | None:
     medida = mide(entrada, abierta.entidad_id, None, previo)
     observacion = retirado(medida.anuncio)
@@ -174,4 +156,4 @@ def cierra(entrada: Entrada, abierta: PropuestaAbierta, previo: Previo) -> Obser
     return cierra_si_no_se_cumple(entrada, medida, evalua)
 
 
-REGLA = Regla(mide, evalua, abre, refresca, cierra)
+REGLA = Regla(mide, evalua, tarjeta, sella, cierra)
