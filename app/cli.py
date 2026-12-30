@@ -330,12 +330,6 @@ def _ingest(args, rest: list[str]) -> int:
         # ORBIT 06 0.6: ledger (ventas+cargos) desde contabilidad (snapshot
         # SQLite via --sqlite; runbook en docs/DEPLOY.md). Mismo patron.
         return ledger.main(rest)
-    if args.pipeline == "meli-ads":
-        # RESUMEN-ADS-01: campana/dia de MeLi Ads desde contabilidad (snapshot
-        # SQLite via --sqlite; runbook en docs/DEPLOY.md). Mismo patron.
-        from app.meli import ads_ingest
-
-        return ads_ingest.main(rest)
     if args.pipeline == "meli-ads-detalle":
         # MELI ADS 01 (M2): Product Ads solo GET (metricas diarias + foto +
         # 30d) con ORBIT_DSN_INGEST; nunca escribe en MeLi.
@@ -598,7 +592,6 @@ def _construye_parser() -> argparse.ArgumentParser:
             "listings",
             "fx",
             "ledger",
-            "meli-ads",
             "meli-ads-detalle",
             "estimacion",
             "spapi_orders",
@@ -615,7 +608,6 @@ def _construye_parser() -> argparse.ArgumentParser:
             " listings: mapa de listings desde el bridge (--sqlite);"
             " fx: tipos de cambio desde contabilidad (--sqlite);"
             " ledger: ventas+cargos desde contabilidad (--sqlite);"
-            " meli-ads: campana/dia de MeLi Ads desde contabilidad (--sqlite);"
             " meli-ads-detalle: Product Ads solo GET (--dias/--backfill-dias);"
             " estimacion: ofertas+fees desde bridge (--sqlite);"
             " spapi_orders: resumenes Orders SP-API (--platform);"

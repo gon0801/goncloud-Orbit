@@ -2,6 +2,6 @@
 
 Alcance innegociable: SOLO LECTURA / PROPUESTAS. Ningun modulo de este paquete
 escribe campanas, anuncios ni presupuestos en Mercado Libre, ni toca
-`ads_metric_observation` (dueno: `app/meli/ads_ingest.py`) ni `apply_queue`
-(liberador de Amazon). El despliegue llega solo hasta `shadow`.
+`ads_metric_observation` (sus filas de meli son historia congelada) ni
+`apply_queue` (liberador de Amazon). El despliegue llega solo hasta `shadow`.
 """

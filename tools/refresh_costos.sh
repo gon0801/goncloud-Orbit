@@ -1,8 +1,6 @@
 #!/bin/bash
-# Refresco diario de costos + FX + ledger + MeLi Ads (ORBIT 06 0.1 + 2.2 +
-# RESUMEN-ADS-01).
-# Runbook: docs/DEPLOY.md "Ingesta de costos/FX/ledger desde contabilidad" y
-# "Ingesta de métricas de Mercado Libre Ads".
+# Refresco diario de costos + FX + ledger (ORBIT 06 0.1 + 2.2).
+# Runbook: docs/DEPLOY.md "Ingesta de costos/FX/ledger desde contabilidad".
 #
 # Los pipelines leen el MISMO snapshot SQLite de accounting (spec D4:
 # un snapshot por corrida, API .backup() consistente con WAL).
@@ -71,8 +69,4 @@ rc=0
 corre costs costos.log || rc=1
 corre fx fx.log || rc=1
 corre ledger ledger.log || rc=1
-# RESUMEN-ADS-01: campana/dia de MeLi Ads del MISMO snapshot. Va al final y
-# por su propio `corre`: un fallo suyo no toca los tres pipelines de arriba
-# (cada uno sella su ingest_run; el exit final sigue siendo != 0).
-corre meli-ads meli_ads.log || rc=1
 exit $rc
