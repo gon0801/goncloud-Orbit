@@ -9,13 +9,13 @@ Solo SELECT, 2026-12-30 entre 20:33 y 20:41 UTC.
 | Hecho | Valor |
 |---|---|
 | `ads_proteccion_venta` | `proteccion_venta_v2` |
-| Decisión 2923 (US, grupo 3988, «arras para boda catolica») | Ventana hasta 2026-11-11, decidida 11-21. Tuvo 1 pedido el 11-15, visible desde el 11-16. Se bloqueó el 11-23 |
-| Decisión 2997 (MX, grupo 329, «estuche para centenario») | Bloqueo confirmado 12-21. Último clic 12-18. Sin reversa |
+| Decisión 2923 (US, grupo 3988) | Ventana hasta 2026-11-11, decidida 11-21. Tuvo 1 pedido el 11-15, visible desde el 11-16. Se bloqueó el 11-23 |
+| Decisión 2997 (MX, grupo 329) | Bloqueo confirmado 12-21. Último clic 12-18. Sin reversa |
 | Decisión 3004 (mismo grupo y término) | En cola, `pending_veto`, vence 2026-12-31 09:41:03 UTC |
 | Cosecha 2311 (grupo 297) | Bloqueo de origen confirmado 09-15 y clics hasta 12-29: el bloqueo ya no actúa |
 | Destinos de cosecha vigentes | 2 ternas de plataforma y 6 de grupo, todos ENABLED. Cero excepciones |
-| Segmentaciones activas que heredan puja | 5, todas automáticas de MX: 425413 a 425416 (grupo a 11.00 MXN) y 3860 (grupo a 10.00 MXN) |
-| Referencia de avisos US | 28.5665 con meta aplicada 30.945. Congelada |
+| Segmentaciones activas que heredan puja | 5, todas automáticas de MX: 425413 a 425416 y 3860. Sus dos grupos sí tienen puja |
+| Referencia de avisos US | Congelada, a más de 2 puntos de la meta aplicada |
 | `ad_entity_state` | `CHECK estado_bid_con_moneda`: puja y moneda son nulas juntas o ninguna |
 | `apply_queue` | Permite `released -> discarded`. No permite `applying -> discarded` |
 
@@ -58,7 +58,7 @@ Solo SELECT, 2026-12-30 entre 20:33 y 20:41 UTC.
 | Fase | Qué hace |
 |---|---|
 | `pending`, cola `released` | Descarta con `destino_apagado`. Cero HTTP, cero cuota |
-| `pending`, cola `applying` | El POST del bloqueo quedó sin respuesta. Cierra fallido sin enviar nada. El aviso dice que el bloqueo pudo haberse creado y hay que revisarlo |
+| `pending`, cola `applying` | El POST del bloqueo quedó sin respuesta. Cierra fallido sin enviar nada. Ese estado también aparece si falló la lectura previa y nunca hubo POST. El aviso dice que el bloqueo **pudo** crearse y hay que revisarlo; no afirma que se envió |
 | `negative_created`, bloqueo propio | `_reversa_automatica` lo retira y cierra el job. El término vuelve a ser candidato |
 | `negative_created`, bloqueo ajeno o incierto | No se borra. Cierra y el aviso dice que ese bloqueo sigue puesto |
 | `exact_created` en adelante | La palabra ya existe en el destino. Sigue su verificación normal |
@@ -75,11 +75,12 @@ Solo SELECT, 2026-12-30 entre 20:33 y 20:41 UTC.
 
 **Cambio.**
 - `_SQL_DECISORAS`: si `s.current_bid` es nula, trae el par puja y moneda del grupo (`sg`). Nunca mezcla puja de uno con moneda de otro. Si el grupo tampoco la tiene, sigue `dato_faltante`. Piso, techo, escalón, enfriamiento y evidencia no cambian. `old_value` queda con la puja que regía, así que `HistoriaBid`, `v_cambio_bid` y `recuperacion` ven un cambio completo.
-- `apply_store.py`: la lectura previa al PUT devuelve la puja que rige en Amazon. Fila encontrada con `bid`: esa. Fila encontrada sin `bid`: `defaultBid` vivo del grupo por `POST /sp/adGroups/list`. Fila no encontrada: nada, y cierra `sin_respuesta`. No hace falta marcar la decisión como heredada: la comparación de siempre contra `old_value` sirve en los dos casos.
+- `apply_store.py`: la lectura previa al PUT devuelve la puja que rige en Amazon **y si es propia o del grupo**. Ese origen decide si el valor puede guardarse como propio en el cache. Fila encontrada con `bid`: esa. Fila encontrada sin `bid`: `defaultBid` vivo del grupo por `POST /sp/adGroups/list`. Fila no encontrada: nada, y cierra `sin_respuesta`. No hace falta marcar la decisión como heredada: la comparación de siempre contra `old_value` sirve en los dos casos.
 - La relectura posterior al PUT solo acepta la puja propia. Si la segmentación sigue sin puja propia, no quedó aplicada.
 - `_actualiza_cache` escribe también la moneda cuando falta, con la moneda de la plataforma. **Sin esto el CHECK rechaza el sello después de que Amazon ya aplicó el cambio, y la fase completa se cae.**
 - Si la puja del grupo cambió, el cierre es `bid_cambiado_fuera` y no se escribe ese valor como puja propia en el cache. Si David puso una propia distinta, el cache sí lleva la propia.
 - `apply_reconcilia.py` distingue «fila no encontrada» de «sin puja propia». Lo segundo prueba que el PUT no se aplicó: sella y registra `perdida`, también con efecto de temporada abierto. Hoy ese caso quedaría abierto para siempre.
+- La regla es la de siempre, así que con la puja heredada el motor también podrá **subir** esas cinco cuando la evidencia lo pida, con los mismos límites. El PR del código lo dice.
 - El PUT sale solo por `actualizar_bid_target` o `actualizar_bid_keyword`. Nada escribe en el grupo.
 
 **Reversa y regreso.** Restauran la puja que regía antes del cambio, leída en Amazon justo antes del PUT, **como puja propia**. La segmentación no vuelve a heredar: si después David cambia la puja del grupo, esa segmentación no lo sigue.
@@ -111,7 +112,7 @@ Solo SELECT, 2026-12-30 entre 20:33 y 20:41 UTC.
 
 Una fila que espera a propósito (protección, meta, cuota o lectura fallida) siempre deja su registro en `decision_sin_aplicar`, así que no abre nada y espera al ciclo del día siguiente, como hoy.
 
-**Por qué no repite efectos.** El ejecutor es el que ya existe. No decide. `bids_recuperables` y `hay_evaluaciones_a_aplicar` solo devuelven lo que no tiene desenlace, y `encola_cortes` no repite una decisión encolada. El veto no se acorta: la condición es la misma de `_SQL_VENCIDAS`.
+**Por qué no repite efectos.** El ejecutor es el que ya existe. No decide. `bids_recuperables` y `hay_evaluaciones_a_aplicar` solo devuelven lo que no tiene desenlace, `encola_cortes` no repite una decisión encolada, y las reactivaciones no reenvían las confirmadas y respetan el tope de intentos. El veto no se acorta: la condición es la misma de `_SQL_VENCIDAS`.
 
 ## Punto 6. La referencia de los avisos de meta debe avanzar
 
@@ -172,6 +173,7 @@ Cada prueba falla antes del cambio y pasa después, y se pega la salida de las d
 | 4 | Bloqueo quitado a mano con clics nuevos, antes y después de madurar | Primero salta, después es candidato |
 | 4 | Reversa hecha por Orbit | Candidato de inmediato |
 | 5 | Corte que vence segundos después del ciclo de las 09:40 | El horario de las 10:40 abre un ejecutor, aplica y no crea decisiones ni mueve pujas; a las 13:40 no abre nada |
+| 5 | El mismo horario con un origen que tiene reactivaciones ya confirmadas | Cero PUT de reactivación |
 | 5 | Veto a un segundo de vencer | No abre nada |
 | 5 | Fila esperando por protección, meta o cuota | Ningún ejecutor en los tres horarios; la tabla de ciclos no crece |
 | 5 | Ejecutor que muere tras soltar la fila | El siguiente horario la termina, con un solo POST en total |
@@ -183,7 +185,7 @@ Batería afectada completa. Una falla previa se demuestra corriendo la misma pru
 
 ## Comparación con datos reales antes de integrar
 
-Contenedor temporal en `goncloud` con el código nuevo y otro con el de `master`, los dos con el DSN de solo lectura y el mismo reloj. Se ejecuta la fase de lecturas y decisión de MX y US, sin escribir y sin cliente de Amazon. Se pega la diferencia en el PR.
+Contenedor temporal en `goncloud` con el código nuevo y otro con el de `master`, los dos con el DSN de solo lectura y el mismo reloj. Se ejecuta la fase de lecturas y decisión de MX y US, sin escribir y sin cliente de Amazon. En el PR se pega la diferencia saneada: ids internos, motivos y conteos. El repo es público, así que los términos, pujas e importes reales no se publican.
 
 Solo pueden cambiar las cinco segmentaciones del punto 3, términos con venta reciente, términos ya bloqueados y destinos apagados. Cualquier otra diferencia detiene la integración.
 
@@ -198,4 +200,10 @@ Solo pueden cambiar las cinco segmentaciones del punto 3, términos con venta re
 ## Fuera de alcance
 
 - Reintento de un bloqueo cuyo POST quedó sin respuesta, cuando en medio entra una venta. Necesita dos fallos encadenados. Va al issue de seguimiento.
+- Un job en `negative_created` cuyo destino fue reasignado (`destino_desincronizado`) deja puesto el bloqueo de origen. Ya pasa hoy y necesita dos sucesos encadenados. Va al issue de seguimiento.
+- Un bloqueo que sigue vivo en Amazon y aun así recibe clics maduros puede proponerse y descartarse varias veces. No gasta cuota ni envía nada. Va al issue de seguimiento.
 - Leer el estado del destino en vivo en Amazon. La razón está en el punto 2.
+
+## Veredicto del plan
+
+**Aprobado** el 2026-12-30 por Opus, en sesión propia, sobre `5ea72b4f` (revisión `36dfbc49`). Cero P0/P1 y sin cambios pedidos. El texto completo está en el [PR #969](https://github.com/gon0801/goncloud-Orbit/pull/969). Sus seis notas P2 quedaron así: las notas 2, 3, 4 y 6 están incorporadas arriba; las notas 1 y 5 van al issue de seguimiento.
