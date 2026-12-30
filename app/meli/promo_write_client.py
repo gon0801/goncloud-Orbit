@@ -18,17 +18,9 @@ Contrato SELLADO por la sonda S5 (2026-12-05,
 Permisos por operacion (seccion 8 del diseno): "aceptar" exige `live`; "salir"
 es la reversa de la Regla 7 y funciona en `off` y en `live`.
 
-Tabla de respuestas (completa, nunca levanta por un estado HTTP: el llamador
-sella con el acuse):
-
-| Respuesta              | Estado devuelto      |
-|------------------------|----------------------|
-| 2xx                    | aceptada             |
-| 400, 404, 409, otro 4xx| rechazada            |
-| 401 / 403              | rechazada, sin reintento |
-| 429                    | un reintento honrando Retry-After; si repite, rechazada con motivo |
-| 5xx o timeout          | enviada_sin_acuse, sin reintento |
-| cualquier otra         | enviada_sin_acuse    |
+Nunca levanta por un estado HTTP: el llamador sella con el acuse, cuya tabla
+vive en `app/promos/acuse.py`. Aqui solo el reintento unico ante 429,
+honrando Retry-After.
 """
 
 from __future__ import annotations
@@ -38,17 +30,16 @@ import logging
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
 
 import httpx
 
 from app.http_base import espera_429 as _espera_retry_after
 from app.http_base import texto_precio, validar_ruta_relativa
 from app.meli.client import MELI_BASE, MeliCredentials, ReputacionError
+from app.promos.acuse import AcusePromo, ReglasAcuse, acuse_de_respuesta, acuse_sin_respuesta
 from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, tipo_de
-from app.redaction import install_scrub_filter, saneado, scrub
+from app.redaction import install_scrub_filter
 
 __all__ = [
     "AcusePromo",
@@ -59,8 +50,6 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
-
-EstadoAcusePromo = Literal["aceptada", "rechazada", "enviada_sin_acuse"]
 
 _MODO_LIVE = "live"
 _MODOS_SALIR = ("off", "live")
@@ -73,15 +62,17 @@ class ModoPromoNoPermitido(ReputacionError):
     """La operacion no se abre con el modo pedido (fail-closed)."""
 
 
-@dataclass(frozen=True)
-class AcusePromo:
-    """Respuesta de la plataforma a una accion, ya saneada."""
-
-    estado: EstadoAcusePromo
-    codigo: str | None
-    motivo: str | None
-    cuerpo: Mapping[str, object]
-    estado_http: int | None
+_REGLAS = ReglasAcuse(
+    sin_tiempo="la plataforma no respondió a tiempo",
+    sin_red="falló la red antes de recibir respuesta",
+    sin_permiso_401="acceso rechazado: pase del bridge vencido o sin permiso",
+    sin_permiso_403="acceso rechazado: la cuenta no tiene permiso",
+    limite_429="la plataforma sigue limitando el ritmo tras un reintento",
+    fallo_5xx="la plataforma falló al responder",
+    no_reconocida="la plataforma respondió algo que Orbit no reconoce",
+    rechazo_2xx=lambda _resp, _cuerpo: None,
+    motivo_4xx=lambda _cuerpo: "la plataforma rechazó la acción",
+)
 
 
 def validar_item_promo(item_id: str) -> str:
@@ -114,19 +105,6 @@ def _cuerpo_aceptar(precio: Decimal, promotion_id: str, promotion_type: str) -> 
         f'"promotion_type": {json.dumps(promotion_type)}'
         "}"
     ).encode()
-
-
-def _cuerpo_respuesta(resp: httpx.Response) -> Mapping[str, object]:
-    """Cuerpo JSON saneado; vacio o ilegible se ve como `_texto`."""
-    try:
-        datos = json.loads(resp.text, parse_float=Decimal)
-    except (ValueError, TypeError):
-        texto = scrub(resp.text or "")
-        return {"_texto": texto}
-    limpio = saneado(datos)
-    if isinstance(limpio, dict):
-        return limpio
-    return {"_valor": limpio}
 
 
 class MeliPromoWriteClient:
@@ -220,6 +198,7 @@ class MeliPromoWriteClient:
         headers = {"Authorization": "Bearer " + self._creds.access_token}
         if content_type is not None:
             headers["Content-Type"] = content_type
+        operacion = f"{metodo} {ruta}"
         reintentos = 0
         with httpx.Client(
             base_url=MELI_BASE, transport=self._transport, timeout=self._timeout
@@ -232,87 +211,12 @@ class MeliPromoWriteClient:
                         resp = client.delete(ruta, params=params, headers=headers)
                     else:  # pragma: no cover - el cliente solo expone estos dos verbos
                         raise ValueError(f"metodo no soportado en la puerta: {metodo!r}")
-                except httpx.TimeoutException as exc:
-                    logger.info("%s %s timeout (%s)", metodo, ruta, type(exc).__name__)
-                    return AcusePromo(
-                        estado="enviada_sin_acuse",
-                        codigo=f"{metodo} {ruta} timeout",
-                        motivo="la plataforma no respondió a tiempo",
-                        cuerpo={},
-                        estado_http=None,
-                    )
                 except httpx.HTTPError as exc:
-                    logger.info("%s %s red (%s)", metodo, ruta, type(exc).__name__)
-                    return AcusePromo(
-                        estado="enviada_sin_acuse",
-                        codigo=f"{metodo} {ruta} red",
-                        motivo="falló la red antes de recibir respuesta",
-                        cuerpo={},
-                        estado_http=None,
-                    )
+                    causa = "timeout" if isinstance(exc, httpx.TimeoutException) else "red"
+                    logger.info("%s %s (%s)", operacion, causa, type(exc).__name__)
+                    return acuse_sin_respuesta(exc, operacion=operacion, reglas=_REGLAS)
                 if resp.status_code == 429 and reintentos < 1:
                     reintentos += 1
                     self._sleep(_espera_retry_after(resp))
                     continue
-                return self._acuse(resp, metodo, ruta, reintento_429=reintentos > 0)
-
-    @staticmethod
-    def _acuse(resp: httpx.Response, metodo: str, ruta: str, *, reintento_429: bool) -> AcusePromo:
-        codigo = f"{metodo} {ruta} {resp.status_code}"
-        cuerpo = _cuerpo_respuesta(resp)
-        if 200 <= resp.status_code < 300:
-            return AcusePromo(
-                estado="aceptada",
-                codigo=None,
-                motivo=None,
-                cuerpo=cuerpo,
-                estado_http=resp.status_code,
-            )
-        if resp.status_code in (401, 403):
-            return AcusePromo(
-                estado="rechazada",
-                codigo=codigo,
-                motivo=(
-                    "acceso rechazado: pase del bridge vencido o sin permiso"
-                    if resp.status_code == 401
-                    else "acceso rechazado: la cuenta no tiene permiso"
-                ),
-                cuerpo=cuerpo,
-                estado_http=resp.status_code,
-            )
-        if resp.status_code == 429:
-            motivo = (
-                "la plataforma sigue limitando el ritmo tras un reintento"
-                if reintento_429
-                else "la plataforma limitó el ritmo"
-            )
-            return AcusePromo(
-                estado="rechazada",
-                codigo=codigo,
-                motivo=motivo,
-                cuerpo=cuerpo,
-                estado_http=resp.status_code,
-            )
-        if 400 <= resp.status_code < 500:
-            return AcusePromo(
-                estado="rechazada",
-                codigo=codigo,
-                motivo="la plataforma rechazó la acción",
-                cuerpo=cuerpo,
-                estado_http=resp.status_code,
-            )
-        if resp.status_code >= 500:
-            return AcusePromo(
-                estado="enviada_sin_acuse",
-                codigo=codigo,
-                motivo="la plataforma falló al responder",
-                cuerpo=cuerpo,
-                estado_http=resp.status_code,
-            )
-        return AcusePromo(
-            estado="enviada_sin_acuse",
-            codigo=codigo,
-            motivo="la plataforma respondió algo que Orbit no reconoce",
-            cuerpo=cuerpo,
-            estado_http=resp.status_code,
-        )
+                return acuse_de_respuesta(resp, operacion=operacion, reglas=_REGLAS)

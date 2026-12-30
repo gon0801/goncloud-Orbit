@@ -14,15 +14,16 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal, Protocol
+from typing import Literal
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from app.db import settings_vigentes, tx_durable
+from app.promos.acuse import AcusePromo
 from app.promos.modelo import Plataforma, moneda_de
 from app.promos.modo_config import modo_promos_escritura
 from app.redaction import install_scrub_filter
@@ -170,19 +171,6 @@ class Corrida:
     started_at: dt.datetime
 
 
-class Acuse(Protocol):
-    """Respuesta saneada de la plataforma a una accion."""
-
-    @property
-    def estado(self) -> str: ...
-
-    @property
-    def motivo(self) -> str | None: ...
-
-    @property
-    def cuerpo(self) -> Mapping[str, object]: ...
-
-
 # El cuarto argumento es el sello efectivo (`sellada_en` o `creada_en`).
 # `None` significa sin evidencia: la oferta no se toca.
 Juez = Callable[[psycopg.Connection, Corrida, Accion, dt.datetime], Veredicto | None]
@@ -324,7 +312,7 @@ def lee_accion(conn: psycopg.Connection, accion_id: int) -> Accion | None:
 
 
 def sella(
-    conn: psycopg.Connection, accion_id: int, accion: str, acuse: Acuse, momento: dt.datetime
+    conn: psycopg.Connection, accion_id: int, accion: str, acuse: AcusePromo, momento: dt.datetime
 ) -> bool:
     """Sella el acuse; False si la fila ya se cerro como huerfana (A6).
 

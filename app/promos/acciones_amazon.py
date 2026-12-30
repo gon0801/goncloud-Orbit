@@ -22,10 +22,10 @@ from typing import Any
 
 import psycopg
 
+from app.promos.acuse import AcusePromo
 from app.promos.amazon_escritura import (
     HORAS_LISTINGS,
     AceptarAbierto,
-    AcuseAmazon,
     ListingsViejo,
     ListingsVigente,
     SkuDesconocido,
@@ -169,7 +169,7 @@ def crea_salir_amazon(
     return registra(conn, alta, momento, sujeto="este SKU")
 
 
-def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcuseAmazon:
+def envia_amazon(accion: Accion, moneda: Moneda, cliente: Any | None) -> AcusePromo:
     """El PATCH de una accion `pendiente` de Amazon por la puerta de Listings."""
     if accion.accion == "aceptar":
         if accion.modo != "live":

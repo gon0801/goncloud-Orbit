@@ -37,9 +37,9 @@ import psycopg
 from app.config_write import guarda_config, lock_config_version
 from app.db import tx_durable
 from app.etiquetas import etiqueta
-from app.meli.promo_write_client import AcusePromo, MeliPromoWriteClient
+from app.meli.promo_write_client import MeliPromoWriteClient
 from app.promos.acciones_amazon import envia_amazon
-from app.promos.amazon_escritura import AcuseAmazon
+from app.promos.acuse import AcusePromo
 from app.promos.libro import (
     PLATAFORMAS_AMAZON,
     Accion,
@@ -265,7 +265,7 @@ def aplicar_accion(
             f"la acción {accion_id} ya está cerrada "
             f"({etiqueta(fila.estado, 'estado_accion_promo')}): no se repite"
         )
-    acuse: AcusePromo | AcuseAmazon
+    acuse: AcusePromo
     if fila.plataforma == "meli":
         acuse = _envia_meli(conn, fila, cliente)
     elif fila.plataforma in PLATAFORMAS_AMAZON:
