@@ -457,7 +457,7 @@ SELECT DISTINCT ON (e.listing_id)
        e.formula_version, e.contribucion, e.contribucion_pct, e.moneda,
        e.canal::text AS canal, e.logistica_origen, e.componentes, e.fee_variable,
        e.fee_fijo, e.fee_observation_id, e.oferta_observation_id,
-       e.platform::text AS platform, e.seller_sku, e.sku_cost_id, e.miembro_product_id,
+       e.seller_sku, e.sku_cost_id, e.miembro_product_id,
        e.canonical_input -> 'miembros' AS miembros,
        (e.estado <> 'disponible' AND jsonb_array_length(e.motivos) > 0
         AND e.motivos <@ %(sin_noticia)s) AS sin_noticia
@@ -504,12 +504,7 @@ def _cambios_de_identidad(
     if not filas:
         return {}
     ids = [f.listing_id for f in filas]
-    listings = {
-        lid: (sku, pid)
-        for lid, sku, pid in conn.execute(
-            "SELECT id, seller_sku, product_id FROM listing WHERE id = ANY(%s)", (ids,)
-        )
-    }
+    listings = dict(conn.execute("SELECT id, seller_sku FROM listing WHERE id = ANY(%s)", (ids,)))
     activos: dict[int, list[tuple[str, int | None]]] = {}
     for lid, sku, pid in conn.execute(
         "SELECT listing_id, seller_sku, product_id FROM v_precio_unidad_miembro"
@@ -563,7 +558,6 @@ def _cambios_de_identidad(
     cambios: dict[int, Cambio] = {}
     for f in filas:
         lid = f.listing_id
-        sku_actual, producto_actual = listings[lid]
         usada = oferta_usada.get(f.oferta_observation_id)
         if usada is not None and ultima_oferta.get(lid, usada) != usada:
             cambios[lid] = "precio"
@@ -574,25 +568,13 @@ def _cambios_de_identidad(
             if v.sku_cost_id in costo_usado
         ):
             cambios[lid] = "costo"
-        elif f.seller_sku != sku_actual:
+        elif f.seller_sku != listings[lid]:
             cambios[lid] = "sku"
-        elif _cambio_de_producto(f, activos.get(lid, []), producto_actual):
+        elif Counter((v.sku, v.product_id) for v in variantes[lid]) != Counter(
+            activos.get(lid, [])
+        ):
             cambios[lid] = "producto"
     return cambios
-
-
-def _cambio_de_producto(
-    fila: Any, activos: list[tuple[str, int | None]], producto_actual: int | None
-) -> bool:
-    """En MeLi cuenta cada variante activa; sin ellas guardadas, el miembro que mando."""
-    if fila.platform == "meli" and fila.miembros:
-        guardados = Counter((v.sku, v.product_id) for v in _variantes_de(fila))
-        return guardados != Counter(activos)
-    if fila.miembro_product_id is None:
-        return False
-    if fila.platform == "meli" and activos:
-        return fila.miembro_product_id not in {pid for _, pid in activos}
-    return fila.miembro_product_id != producto_actual
 
 
 def leer_margenes_vigentes(
