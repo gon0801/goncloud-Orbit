@@ -6,8 +6,8 @@ jamas `float`), todo dato faltante es `None` (regla 3) y cada decision deja su
 motivo cuando se abstiene.
 
 Cada tipo de propuesta (diseno aprobado, seccion 3.3; decisiones del dueno del
-2026-11-28/29) vive en su regla, registrada en `app.meli_ads.reglas.REGLAS`.
-Aqui quedan el ciclo completo y sus guardas:
+2026-11-28/29) vive en su regla, registrada en `app.meli_ads.reglas.REGLAS`; las guardas y los
+cupos para abrir viven en `app.meli_ads.aperturas`. Aqui queda el ciclo completo:
 
 - `evaluar_meli_ads`: cierres, aperturas en su orden y refresco de abiertas.
 - `ganadoras_sin_stock`: bloque informativo de anuncios detenidos en MeLi con
@@ -37,7 +37,7 @@ from app.meli_ads.metricas import (
     ventas_30d,
 )
 from app.meli_ads.reglas import REGLAS
-from app.meli_ads.reglas.base import intenta, previo_de, refresco_de
+from app.meli_ads.reglas.base import previo_de, refresco_de
 from app.meli_ads.tipos import (
     POLITICA,
     Anuncio,
@@ -223,62 +223,8 @@ def evaluar_meli_ads(entrada: Entrada) -> Evaluacion:
     cierres = detectar_cierres(efectiva) if cierres_del_ciclo else cierres_previos
     cerradas = {cierre.propuesta_id for cierre in cierres}
     vigentes = [propuesta for propuesta in efectiva.abiertas if propuesta.id not in cerradas]
-    propuestas: list[PropuestaNueva] = []
-    motivos: dict[str, str] = {}
-    abiertas = {(p.tipo, p.nivel, p.entidad_id) for p in vigentes}
-    incluir_abiertas = sum(1 for p in vigentes if p.tipo == "incluir_publicacion")
-    pruebas_abiertas = sum(1 for p in vigentes if p.tipo == "iniciar_prueba")
     previo = previo_de(efectiva)
-    presupuesto = REGLAS[("subir_presupuesto", "campaign")]
-    for campana in efectiva.campanas:
-        clave = ("subir_presupuesto", "campaign", campana.campaign_id)
-        if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
-            continue
-        propuesta, motivo = intenta(presupuesto, efectiva, campana.campaign_id, None, previo)
-        if propuesta is not None:
-            propuestas.append(propuesta)
-        else:
-            motivos[f"subir_presupuesto:{campana.campaign_id}"] = motivo or "sin_propuesta"
-
-    fuga = REGLAS[("pausar_fuga_30d", "item")]
-    acos_de_anuncio = REGLAS[("ajustar_acos_margen", "item")]
-    for anuncio in efectiva.anuncios:
-        clave = ("pausar_fuga_30d", "item", anuncio.item_id)
-        if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
-            propuesta, motivo = intenta(fuga, efectiva, anuncio.item_id, None, previo)
-            if propuesta is not None:
-                propuestas.append(propuesta)
-            else:
-                motivos[f"pausar_fuga_30d:{anuncio.item_id}"] = motivo or "sin_propuesta"
-
-        # Ajuste de ACoS: primero el anuncio; si no aplica, la campana (su
-        # propuesta es por campana y se evalua en su propio lazo abajo).
-        clave = ("ajustar_acos_margen", "item", anuncio.item_id)
-        if clave not in abiertas and not campanas.en_cooldown(efectiva, *clave):
-            propuesta, motivo = intenta(acos_de_anuncio, efectiva, anuncio.item_id, None, previo)
-            if propuesta is not None:
-                propuestas.append(propuesta)
-            else:
-                motivos[f"ajustar_acos_margen:{anuncio.item_id}"] = motivo or "sin_propuesta"
-
-    de_campanas, motivos_campanas = aperturas.de_campana(
-        efectiva, abiertas, incluir_abiertas, pruebas_abiertas, previo
-    )
-    propuestas.extend(de_campanas)
-    motivos.update(motivos_campanas)
-
-    acos_de_campana = REGLAS[("ajustar_acos_margen", "campaign")]
-    for campana in efectiva.campanas:
-        clave = ("ajustar_acos_margen", "campaign", campana.campaign_id)
-        if clave in abiertas or campanas.en_cooldown(efectiva, *clave):
-            continue
-        propuesta, motivo = intenta(acos_de_campana, efectiva, campana.campaign_id, None, previo)
-        if propuesta is not None:
-            propuestas.append(propuesta)
-        else:
-            motivos[f"ajustar_acos_margen_campana:{campana.campaign_id}"] = (
-                motivo or "sin_propuesta"
-            )
+    propuestas, motivos = aperturas.abre_oportunidades(efectiva, vigentes, previo)
 
     return Evaluacion(
         refrescos=tuple(

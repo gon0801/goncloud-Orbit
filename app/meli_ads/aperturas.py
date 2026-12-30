@@ -1,28 +1,222 @@
-"""Orden de apertura de las propuestas de campana y sus cupos (100 % puro).
+"""Apertura de las propuestas de campana: una guarda, sus fases y sus cupos (puro).
 
-Recorre la foto en el orden que define los `id` de las propuestas: movimientos
-por publicacion, inclusiones por impacto, pruebas por contribucion y fin de
-prueba. Las guardas del ciclo (abierta, cooldown, movido hace poco, cupos) viven
-aqui; la decision de cada tipo vive en su regla.
+Cada tipo ofrece una `Oportunidad` por sujeto y `evalua_oportunidad` decide:
+propuesta, motivo de abstencion o silencio. `FASES` fija el orden que define los
+`id` de las propuestas y `CUPOS` los topes que se aplican al cerrar su fase. La
+decision de cada tipo vive en su regla. Un tipo nuevo es su modulo de regla, su
+fila en `REGLAS`, su oferta en `FASES` y, si tiene tope, su entrada en `CUPOS`.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 
 from app.meli_ads import campanas, pruebas
-from app.meli_ads.reglas import REGLAS
+from app.meli_ads.metricas import anuncio_de
+from app.meli_ads.reglas import REGLAS, inclusion
 from app.meli_ads.reglas.base import Pedido, Previo, intenta
 from app.meli_ads.tipos import (
     CIERRE_APLICADA,
     Anuncio,
+    Campana,
     Destino,
     Entrada,
-    Mapa,
+    PropuestaAbierta,
     PropuestaNueva,
 )
+
+PRESUPUESTO = ("subir_presupuesto", "campaign")
+FUGA = ("pausar_fuga_30d", "item")
+ACOS_ANUNCIO = ("ajustar_acos_margen", "item")
+ACOS_CAMPANA = ("ajustar_acos_margen", "campaign")
+INCLUIR = ("incluir_publicacion", "item")
+MOVER = ("mover_campana", "item")
+INICIAR = ("iniciar_prueba", "item")
+TERMINAR = ("terminar_prueba", "item")
+
+
+@dataclass(frozen=True)
+class Ciclo:
+    """Lo que las ofertas y los cupos leen de la corrida."""
+
+    entrada: Entrada
+    previo: Previo
+    abiertas: frozenset[tuple[str, str, str]]
+    # Vacio sin mapa legible.
+    destinos: Mapping[str, Destino]
+    fechas_prueba: Mapping[str, dt.date]
+    incluir_abiertas: int
+    pruebas_abiertas: int
+
+
+@dataclass(frozen=True)
+class Oportunidad:
+    clave: tuple[str, str]
+    entidad_id: str
+    pedido: Pedido | None = None
+    # Requisito previo: gana sobre `abierta`.
+    no_aplica: str | None = None
+    # Veto propio del tipo: gana sobre `cooldown`, no sobre `abierta`.
+    veda: str | None = None
+    # `abierta` y `cooldown` no dejan motivo.
+    callada: bool = False
+
+
+def evalua_oportunidad(ciclo: Ciclo, o: Oportunidad) -> PropuestaNueva | str | None:
+    """La propuesta, el motivo de abstencion, o `None` si calla."""
+    if o.no_aplica is not None:
+        return o.no_aplica
+    clave = (*o.clave, o.entidad_id)
+    if clave in ciclo.abiertas:
+        return None if o.callada else "abierta"
+    if o.veda is not None:
+        return o.veda
+    if campanas.en_cooldown(ciclo.entrada, *clave):
+        return None if o.callada else "cooldown"
+    propuesta, motivo = intenta(
+        REGLAS[o.clave], ciclo.entrada, o.entidad_id, o.pedido, ciclo.previo
+    )
+    return motivo if propuesta is None else propuesta
+
+
+def _clave_de_motivo(o: Oportunidad) -> str:
+    tipo = "ajustar_acos_margen_campana" if o.clave == ACOS_CAMPANA else o.clave[0]
+    return f"{tipo}:{o.entidad_id}"
+
+
+def _sin_destino(ciclo: Ciclo) -> str | None:
+    if not ciclo.entrada.mapa_disponible:
+        return "mapa_no_disponible"
+    return "mapa_no_configurado" if ciclo.entrada.mapa is None else None
+
+
+def _pedido_de(destino: Destino) -> Pedido:
+    return Pedido(destino.campaign_id, destino.grupo)
+
+
+def movido_reciente(entrada: Entrada, item_id: str) -> bool:
+    for cierre in entrada.cierres_recientes:
+        if (cierre.tipo, cierre.nivel, cierre.entidad_id) != (*MOVER, item_id):
+            continue
+        if (
+            cierre.estado == CIERRE_APLICADA
+            and (entrada.fecha_corte - cierre.cerrada_el).days < campanas.DIAS_ENTRE_MOVIMIENTOS
+        ):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Ofertas: la oportunidad de un tipo para un sujeto
+# ---------------------------------------------------------------------------
+
+
+def ofrece_presupuesto(ciclo: Ciclo, campana: Campana) -> Oportunidad:
+    return Oportunidad(PRESUPUESTO, campana.campaign_id, callada=True)
+
+
+def ofrece_fuga(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad:
+    return Oportunidad(FUGA, anuncio.item_id, callada=True)
+
+
+def ofrece_acos_anuncio(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad:
+    return Oportunidad(ACOS_ANUNCIO, anuncio.item_id, callada=True)
+
+
+def ofrece_inclusion(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad:
+    item_id = anuncio.item_id
+    sin_destino = _sin_destino(ciclo)
+    if sin_destino == "mapa_no_disponible":
+        return Oportunidad(INCLUIR, item_id, no_aplica=sin_destino)
+    if sin_destino is not None:
+        # Sin mapa la inclusion sigue como MELI ADS 01: sin destino y callada.
+        return Oportunidad(INCLUIR, item_id, callada=True)
+    destino = ciclo.destinos[item_id]
+    if destino.accion not in inclusion.ACCIONES_INCLUSION:
+        motivo = "anuncio_no_detenido" if anuncio.ad_status == "active" else destino.motivo
+        return Oportunidad(INCLUIR, item_id, no_aplica=motivo)
+    return Oportunidad(INCLUIR, item_id, _pedido_de(destino))
+
+
+def ofrece_movimiento(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad:
+    item_id = anuncio.item_id
+    sin_destino = _sin_destino(ciclo)
+    if sin_destino is not None:
+        return Oportunidad(MOVER, item_id, no_aplica=sin_destino)
+    destino = ciclo.destinos[item_id]
+    if destino.accion != "mover":
+        return Oportunidad(MOVER, item_id, no_aplica=destino.motivo)
+    veda = "movido_recientemente" if movido_reciente(ciclo.entrada, item_id) else None
+    return Oportunidad(MOVER, item_id, _pedido_de(destino), veda=veda)
+
+
+def ofrece_prueba(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad:
+    item_id = anuncio.item_id
+    sin_destino = _sin_destino(ciclo)
+    if sin_destino is not None:
+        return Oportunidad(INICIAR, item_id, no_aplica=sin_destino)
+    if not ciclo.entrada.historial_disponible:
+        # Detalle 7: sin historial legible la regla se abstiene y ninguna
+        # abierta de prueba se cierra.
+        return Oportunidad(INICIAR, item_id, no_aplica="historial_no_disponible")
+    destino = ciclo.destinos[item_id]
+    hecha = item_id in ciclo.fechas_prueba
+    if destino.accion != "prueba":
+        motivo = "prueba_ya_hecha" if hecha else destino.motivo
+        return Oportunidad(INICIAR, item_id, no_aplica=motivo)
+    veda = "prueba_ya_hecha" if hecha else None
+    # Las "demas condiciones" incluyen los 90 dias.
+    if veda is None and campanas.en_anti_ping_pong(ciclo.entrada, item_id):
+        veda = "anti_ping_pong"
+    return Oportunidad(INICIAR, item_id, _pedido_de(destino), veda=veda)
+
+
+def ofrece_fin_sin_mapa(ciclo: Ciclo, anuncio: Anuncio) -> Oportunidad | None:
+    """Con mapa el fin de prueba se ofrece por publicacion en prueba."""
+    sin_destino = _sin_destino(ciclo)
+    if sin_destino is None:
+        return None
+    return Oportunidad(TERMINAR, anuncio.item_id, no_aplica=sin_destino)
+
+
+def ofrece_fin_prueba(ciclo: Ciclo, item_id: str) -> Oportunidad:
+    return Oportunidad(TERMINAR, item_id)
+
+
+def ofrece_acos_campana(ciclo: Ciclo, campana: Campana) -> Oportunidad:
+    return Oportunidad(ACOS_CAMPANA, campana.campaign_id, callada=True)
+
+
+def _campanas(ciclo: Ciclo) -> Sequence[Campana]:
+    return ciclo.entrada.campanas
+
+
+def _anuncios(ciclo: Ciclo) -> Sequence[Anuncio]:
+    return ciclo.entrada.anuncios
+
+
+def _en_prueba(ciclo: Ciclo) -> Sequence[str]:
+    if _sin_destino(ciclo) is not None:
+        return ()
+    return sorted(pruebas.items_en_prueba(ciclo.entrada))
+
+
+# (sujetos, ofertas por sujeto), en el orden de las propuestas.
+FASES: tuple[tuple[Callable, tuple[Callable, ...]], ...] = (
+    (_campanas, (ofrece_presupuesto,)),
+    (_anuncios, (ofrece_fuga, ofrece_acos_anuncio)),
+    (_anuncios, (ofrece_inclusion, ofrece_movimiento, ofrece_prueba, ofrece_fin_sin_mapa)),
+    (_en_prueba, (ofrece_fin_prueba,)),
+    (_campanas, (ofrece_acos_campana,)),
+)
+
+
+# ---------------------------------------------------------------------------
+# Cupos: se aplican al cerrar la fase de sus candidatas
+# ---------------------------------------------------------------------------
 
 
 def impacto_inclusion(entrada: Entrada, anuncio: Anuncio) -> Decimal:
@@ -34,224 +228,88 @@ def impacto_inclusion(entrada: Entrada, anuncio: Anuncio) -> Decimal:
     return margen * Decimal(ordenes)
 
 
-def aplica_cupo_inclusion(
-    candidatas: Sequence[tuple[Decimal, str, PropuestaNueva]], cupos: int
+def _cupo_inclusion(
+    ciclo: Ciclo, candidatas: Sequence[PropuestaNueva]
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
     """Ordena por impacto (pesos) y aplica el cupo de cinco abiertas."""
-    ordenadas = sorted(candidatas, key=lambda fila: (-fila[0], fila[1]))
-    limite = max(0, cupos)
-    elegidas = [propuesta for _impacto, _item, propuesta in ordenadas[:limite]]
-    fuera = {item_id: "tope_abiertas" for _impacto, item_id, _propuesta in ordenadas[limite:]}
-    return elegidas, fuera
-
-
-def movido_reciente(entrada: Entrada, item_id: str) -> bool:
-    for cierre in entrada.cierres_recientes:
-        if (cierre.tipo, cierre.nivel, cierre.entidad_id) != ("mover_campana", "item", item_id):
-            continue
-        if (
-            cierre.estado == CIERRE_APLICADA
-            and (entrada.fecha_corte - cierre.cerrada_el).days < campanas.DIAS_ENTRE_MOVIMIENTOS
-        ):
-            return True
-    return False
-
-
-def _sin_mapa(
-    entrada: Entrada,
-    abiertas: set[tuple[str, str, str]],
-    incluir_abiertas: int,
-    previo: Previo,
-) -> tuple[list[PropuestaNueva], dict[str, str]]:
-    motivos: dict[str, str] = {}
-    regla_incluir = REGLAS[("incluir_publicacion", "item")]
-    candidatas: list[tuple[Decimal, str, PropuestaNueva]] = []
-    for anuncio in entrada.anuncios:
-        item_id = anuncio.item_id
-        clave = ("incluir_publicacion", "item", item_id)
-        if clave not in abiertas and not campanas.en_cooldown(entrada, *clave):
-            propuesta, motivo = intenta(regla_incluir, entrada, item_id, None, previo)
-            if propuesta is not None:
-                candidatas.append((impacto_inclusion(entrada, anuncio), item_id, propuesta))
-            else:
-                motivos[f"incluir_publicacion:{item_id}"] = motivo or "sin_propuesta"
-        for tipo in campanas.TIPOS_CAMPANA:
-            motivos[f"{tipo}:{item_id}"] = "mapa_no_configurado"
-    elegidas, fuera = aplica_cupo_inclusion(
-        candidatas, max(0, campanas.TOPE_INCLUIR_ABIERTAS - incluir_abiertas)
+    ordenadas = sorted(
+        candidatas,
+        key=lambda p: (
+            -impacto_inclusion(ciclo.entrada, anuncio_de(ciclo.entrada, p.entidad_id)),
+            p.entidad_id,
+        ),
     )
-    for _impacto, item_id, _propuesta in candidatas:
-        motivos.pop(f"incluir_publicacion:{item_id}", None)
-    for item_id, motivo in fuera.items():
-        motivos[f"incluir_publicacion:{item_id}"] = motivo
-    return elegidas, motivos
+    limite = max(0, campanas.TOPE_INCLUIR_ABIERTAS - ciclo.incluir_abiertas)
+    fuera = {f"{p.tipo}:{p.entidad_id}": "tope_abiertas" for p in ordenadas[limite:]}
+    return ordenadas[:limite], fuera
 
 
-def _mapa_ilegible(entrada: Entrada) -> dict[str, str]:
-    motivos: dict[str, str] = {}
-    for anuncio in entrada.anuncios:
-        for tipo in campanas.TIPOS_CAMPANA + ("incluir_publicacion",):
-            motivos[f"{tipo}:{anuncio.item_id}"] = "mapa_no_disponible"
-    return motivos
-
-
-def _reglas_anuncio(
-    entrada: Entrada,
-    previo: Previo,
-    anuncio: Anuncio,
-    destino: Destino,
-    abiertas: set[tuple[str, str, str]],
-    fechas_prueba: Mapping[str, dt.date],
-    propuestas: list[PropuestaNueva],
-    candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]],
-    candidatas_prueba: list[tuple[Decimal, str, PropuestaNueva, str]],
-    motivos: dict[str, str],
-) -> None:
-    """Inclusion, movimiento y prueba de UNA publicacion (motivos incluidos)."""
-    item_id = anuncio.item_id
-    regla_incluir = REGLAS[("incluir_publicacion", "item")]
-    clave = ("incluir_publicacion", "item", item_id)
-    if destino.accion in ("activar_aqui", "mover_y_activar"):
-        if clave in abiertas:
-            motivos[f"incluir_publicacion:{item_id}"] = "abierta"
-        elif campanas.en_cooldown(entrada, *clave):
-            motivos[f"incluir_publicacion:{item_id}"] = "cooldown"
-        else:
-            pedido = Pedido(destino.campaign_id, destino.grupo)
-            propuesta, motivo = intenta(regla_incluir, entrada, item_id, pedido, previo)
-            if propuesta is not None:
-                candidatas_incluir.append((impacto_inclusion(entrada, anuncio), item_id, propuesta))
-            else:
-                motivos[f"incluir_publicacion:{item_id}"] = motivo or "sin_propuesta"
-    else:
-        motivo = "anuncio_no_detenido" if anuncio.ad_status == "active" else destino.motivo
-        motivos[f"incluir_publicacion:{item_id}"] = motivo
-    clave_mover = ("mover_campana", "item", item_id)
-    if destino.accion != "mover":
-        motivos[f"mover_campana:{item_id}"] = destino.motivo
-    elif clave_mover in abiertas:
-        motivos[f"mover_campana:{item_id}"] = "abierta"
-    elif movido_reciente(entrada, item_id):
-        motivos[f"mover_campana:{item_id}"] = "movido_recientemente"
-    elif campanas.en_cooldown(entrada, *clave_mover):
-        motivos[f"mover_campana:{item_id}"] = "cooldown"
-    else:
-        pedido = Pedido(destino.campaign_id, destino.grupo)
-        regla_mover = REGLAS[("mover_campana", "item")]
-        propuesta, motivo = intenta(regla_mover, entrada, item_id, pedido, previo)
-        if propuesta is not None:
-            propuestas.append(propuesta)
-        else:
-            motivos[f"mover_campana:{item_id}"] = motivo or "sin_propuesta"
-    clave_prueba = ("iniciar_prueba", "item", item_id)
-    if not entrada.historial_disponible:
-        # Detalle 7: sin historial legible la regla se abstiene y ninguna
-        # abierta de prueba se cierra.
-        motivos[f"iniciar_prueba:{item_id}"] = "historial_no_disponible"
-    elif destino.accion != "prueba":
-        motivo = "prueba_ya_hecha" if item_id in fechas_prueba else destino.motivo
-        motivos[f"iniciar_prueba:{item_id}"] = motivo
-    elif clave_prueba in abiertas:
-        motivos[f"iniciar_prueba:{item_id}"] = "abierta"
-    elif item_id in fechas_prueba:
-        motivos[f"iniciar_prueba:{item_id}"] = "prueba_ya_hecha"
-    elif campanas.en_anti_ping_pong(entrada, item_id):
-        # Las "demas condiciones" incluyen los 90 dias.
-        motivos[f"iniciar_prueba:{item_id}"] = "anti_ping_pong"
-    elif campanas.en_cooldown(entrada, *clave_prueba):
-        motivos[f"iniciar_prueba:{item_id}"] = "cooldown"
-    else:
-        pedido = Pedido(destino.campaign_id, destino.grupo)
-        regla_prueba = REGLAS[("iniciar_prueba", "item")]
-        propuesta, motivo = intenta(regla_prueba, entrada, item_id, pedido, previo)
-        if propuesta is not None:
-            contribucion = pruebas.contribucion_prueba(entrada, anuncio)
-            candidatas_prueba.append((contribucion, item_id, propuesta, destino.campaign_id or ""))
-        else:
-            motivos[f"iniciar_prueba:{item_id}"] = motivo or "sin_propuesta"
-
-
-def _con_mapa(
-    entrada: Entrada,
-    mapa: Mapa,
-    abiertas: set[tuple[str, str, str]],
-    incluir_abiertas: int,
-    pruebas_abiertas: int,
-    en_prueba: frozenset[str],
-    fechas_prueba: Mapping[str, dt.date],
-    previo: Previo,
+def _cupo_pruebas(
+    ciclo: Ciclo, candidatas: Sequence[PropuestaNueva]
 ) -> tuple[list[PropuestaNueva], dict[str, str]]:
-    """Reglas con el mapa vigente: inclusion, movimiento y pruebas."""
+    return pruebas.selecciona_pruebas(
+        ciclo.entrada,
+        [
+            (
+                pruebas.contribucion_prueba(ciclo.entrada, anuncio_de(ciclo.entrada, p.entidad_id)),
+                p.entidad_id,
+                p,
+                p.valores_sugeridos["campaign_id"] or "",
+            )
+            for p in candidatas
+        ],
+        ciclo.pruebas_abiertas,
+    )
+
+
+CUPOS = {INCLUIR: _cupo_inclusion, INICIAR: _cupo_pruebas}
+
+
+def abre_oportunidades(
+    entrada: Entrada, vigentes: Sequence[PropuestaAbierta], previo: Previo
+) -> tuple[list[PropuestaNueva], dict[str, str]]:
+    """Propuestas nuevas y motivos de abstencion de la foto."""
     propuestas: list[PropuestaNueva] = []
     motivos: dict[str, str] = {}
-    candidatas_incluir: list[tuple[Decimal, str, PropuestaNueva]] = []
-    candidatas_prueba: list[tuple[Decimal, str, PropuestaNueva, str]] = []
-    # MELI CAMPANAS 02 (detalle 5, diseno 6.5): si el grupo alto pasa de 30
-    # anuncios activos se anota la senal de estructura, sin abrir propuesta ni
-    # aviso. `/cortes` y `evaluacion_como_json` la aceptan como una clave mas.
-    if campanas.activos_en_campana(entrada, mapa.alto) > campanas.TOPE_ANUNCIOS_CAMPANA:
-        motivos[f"senal_estructura:{mapa.alto}"] = "grupo_alto_mas_de_30"
-    destinos = {destino.item_id: destino for destino in campanas.asignar(entrada, mapa)}
-    for anuncio in entrada.anuncios:
-        _reglas_anuncio(
-            entrada,
-            previo,
-            anuncio,
-            destinos[anuncio.item_id],
-            abiertas,
-            fechas_prueba,
-            propuestas,
-            candidatas_incluir,
-            candidatas_prueba,
-            motivos,
-        )
-    elegidas, fuera = aplica_cupo_inclusion(
-        candidatas_incluir, max(0, campanas.TOPE_INCLUIR_ABIERTAS - incluir_abiertas)
+    mapa = entrada.mapa if entrada.mapa_disponible else None
+    destinos: dict[str, Destino] = {}
+    if mapa is not None:
+        # MELI CAMPANAS 02 (detalle 5, diseno 6.5): si el grupo alto pasa de 30
+        # anuncios activos se anota la senal de estructura, sin abrir propuesta
+        # ni aviso. `/cortes` y `evaluacion_como_json` la aceptan como una clave
+        # mas.
+        if campanas.activos_en_campana(entrada, mapa.alto) > campanas.TOPE_ANUNCIOS_CAMPANA:
+            motivos[f"senal_estructura:{mapa.alto}"] = "grupo_alto_mas_de_30"
+        destinos = {destino.item_id: destino for destino in campanas.asignar(entrada, mapa)}
+    ciclo = Ciclo(
+        entrada=entrada,
+        previo=previo,
+        abiertas=frozenset((p.tipo, p.nivel, p.entidad_id) for p in vigentes),
+        destinos=destinos,
+        fechas_prueba=pruebas.inicios_prueba(entrada.historial_pruebas),
+        incluir_abiertas=sum(1 for p in vigentes if p.tipo == INCLUIR[0]),
+        pruebas_abiertas=sum(1 for p in vigentes if p.tipo == INICIAR[0]),
     )
-    propuestas.extend(elegidas)
-    for _impacto, item_id, _propuesta in candidatas_incluir:
-        motivos.pop(f"incluir_publicacion:{item_id}", None)
-    for item_id, motivo in fuera.items():
-        motivos[f"incluir_publicacion:{item_id}"] = motivo
-    pruebas_elegidas, motivos_prueba = pruebas.selecciona_pruebas(
-        entrada, candidatas_prueba, pruebas_abiertas
-    )
-    propuestas.extend(pruebas_elegidas)
-    motivos.update(motivos_prueba)
-    for item_id in sorted(en_prueba):
-        clave = ("terminar_prueba", "item", item_id)
-        if clave in abiertas:
-            motivos[f"terminar_prueba:{item_id}"] = "abierta"
-        elif campanas.en_cooldown(entrada, *clave):
-            motivos[f"terminar_prueba:{item_id}"] = "cooldown"
-        else:
-            propuesta, motivo = intenta(REGLAS[clave[:2]], entrada, item_id, None, previo)
-            if propuesta is not None:
-                propuestas.append(propuesta)
-            else:
-                motivos[f"terminar_prueba:{item_id}"] = motivo or "sin_propuesta"
+    for sujetos, ofertas in FASES:
+        candidatas: dict[tuple[str, str], list[PropuestaNueva]] = {}
+        for sujeto in sujetos(ciclo):
+            for ofrece in ofertas:
+                oportunidad = ofrece(ciclo, sujeto)
+                if oportunidad is None:
+                    continue
+                salida = evalua_oportunidad(ciclo, oportunidad)
+                if isinstance(salida, str):
+                    motivos[_clave_de_motivo(oportunidad)] = salida
+                elif salida is not None:
+                    destino = (
+                        candidatas.setdefault(oportunidad.clave, [])
+                        if oportunidad.clave in CUPOS
+                        else propuestas
+                    )
+                    destino.append(salida)
+        for clave, cupo in CUPOS.items():
+            if clave in candidatas:
+                elegidas, fuera = cupo(ciclo, candidatas[clave])
+                propuestas.extend(elegidas)
+                motivos.update(fuera)
     return propuestas, motivos
-
-
-def de_campana(
-    entrada: Entrada,
-    abiertas: set[tuple[str, str, str]],
-    incluir_abiertas: int,
-    pruebas_abiertas: int,
-    previo: Previo,
-) -> tuple[list[PropuestaNueva], dict[str, str]]:
-    """Propuestas de campana y motivos, segun el mapa vigente."""
-    if not entrada.mapa_disponible:
-        return [], _mapa_ilegible(entrada)
-    if entrada.mapa is None:
-        return _sin_mapa(entrada, abiertas, incluir_abiertas, previo)
-    return _con_mapa(
-        entrada,
-        entrada.mapa,
-        abiertas,
-        incluir_abiertas,
-        pruebas_abiertas,
-        pruebas.items_en_prueba(entrada),
-        pruebas.inicios_prueba(entrada.historial_pruebas),
-        previo,
-    )
