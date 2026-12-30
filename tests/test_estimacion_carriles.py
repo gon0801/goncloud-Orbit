@@ -176,3 +176,28 @@ def test_main_con_snapshot_vacio_o_ilegible_sale_1(tmp_path, monkeypatch, capsys
 
         assert main_estimacion(["--sqlite", str(_snapshot_vacio(tmp_path))]) == 1
         assert "sin oferta fresca: amazon_mx" in capsys.readouterr().err
+
+
+@_skip_db
+def test_amazon_mx_y_us_comparten_un_cliente_de_comisiones_y_se_cierra(tmp_path, monkeypatch):
+    creados, cerrados = [], []
+
+    def fabrica():
+        cliente = make_client(_rechazo)
+        monkeypatch.setattr(cliente, "close", lambda: cerrados.append(cliente))
+        creados.append(cliente)
+        return cliente
+
+    monkeypatch.setattr(estimacion_ingest, "ProductFeesClient", fabrica)
+    with db_desde_template("orbit_carril_unico", autocommit=True) as (conn, _):
+        t0 = _mismo_dia()[0]
+        _sembrar_amazon(conn, t0)
+        conn.execute(
+            "INSERT INTO listing (product_id, platform, external_id, seller_sku)"
+            " SELECT product_id, 'amazon_us', 'B0EST03', 'SS-US-1' FROM listing"
+        )
+
+        res = ejecutar_ingesta(conn, ruta_sqlite=_snapshot_vacio(tmp_path), now_utc=t0)
+
+        assert res.skip_reason == "2x oferta_ausente"
+        assert (len(creados), cerrados) == (1, creados)

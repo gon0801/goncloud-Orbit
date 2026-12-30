@@ -19,15 +19,17 @@ import os
 import sys
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple, Protocol
 
 import psycopg
 
 from app.db import connect
 from app.estimacion_fees import (
     ProductFeesClient,
+    ResultadoCotizacion,
     construir_fee_outcome_canonical,
     construir_fee_source_event_id,
     cotizar_oferta,
@@ -37,6 +39,8 @@ from app.estimacion_insumos import (
     FRESHNESS_LIMIT,
     FilaOfertaBridge,
     InsumosError,
+    OfertaResuelta,
+    ResultadoResolucionOferta,
     construir_huella_snapshot_listing,
     leer_ofertas_bridge,
     mapear_plataforma,
@@ -112,6 +116,29 @@ class ResultadoIngestaEstimacion:
     sin_escenarios: bool = False
 
 
+class Publicacion(NamedTuple):
+    """Fila de `listing`, en el orden en que se lee."""
+
+    listing_id: int
+    platform: str
+    external_id: str
+    seller_sku: str | None
+
+
+@dataclass(frozen=True)
+class ResultadoPublicacion:
+    """Lo que dejo una publicacion; en los `*_reutiliza*`, None es "no se guardo"."""
+
+    platform: str
+    skips: tuple[str, ...] = ()
+    intentada: bool = False  # llego a cotizarse, o su carril se omitio
+    oferta_reutilizada: bool | None = None
+    fee_reutilizado: bool | None = None
+    fee_con_error: bool = False
+    escenario_reutilizado: bool | None = None
+    espera_agotada: bool = False
+
+
 @dataclass
 class _Tally:
     """Conteo de la corrida: nuevo suma fila escrita, reutilizado no."""
@@ -129,6 +156,24 @@ class _Tally:
     # persistidas con estado distinto de "error".
     intentadas: Counter[str] = field(default_factory=Counter)
     cotizadas: Counter[str] = field(default_factory=Counter)
+    skips: Counter[str] = field(default_factory=Counter)
+    espera_agotada: bool = False
+
+    def sumar(self, res: ResultadoPublicacion) -> None:
+        self.skips.update(res.skips)
+        self.espera_agotada = self.espera_agotada or res.espera_agotada
+        if res.intentada:
+            self.intentadas[res.platform] += 1
+        if res.oferta_reutilizada is not None:
+            self.oferta(res.oferta_reutilizada)
+        if res.fee_reutilizado is not None:
+            self.fee(res.fee_reutilizado)
+            if res.fee_con_error:
+                self.fees_error += 1
+            else:
+                self.cotizadas[res.platform] += 1
+        if res.escenario_reutilizado is not None:
+            self.escenario(res.escenario_reutilizado)
 
     def oferta(self, reutilizada: bool) -> None:
         if reutilizada:
@@ -150,11 +195,6 @@ class _Tally:
         else:
             self.escenarios_nuevos += 1
             self.rows_written += 1
-
-    def negativos(self, nuevos: int, reutilizados: int, escritos: int) -> None:
-        self.escenarios_nuevos += nuevos
-        self.escenarios_reutilizados += reutilizados
-        self.rows_written += escritos
 
 
 def _formato_skip_reason(skips: Counter[str]) -> str | None:
@@ -229,19 +269,9 @@ def _persistir_fee_item(
 ) -> tuple[int, bool] | None:
     """Persiste fee; retorna (id, reutilizada) o None si falla."""
     try:
-        if oferta.platform == "meli":
-            canon_outcome = construir_fee_outcome_canonical_meli(
-                oferta,
-                cotizacion,
-                attempted_at=fee_observed_at,
-                canonica_entrada=construir_fee_canonical_input_meli(oferta),
-            )
-            evento = construir_fee_source_event_id_meli(canon_outcome)
-        else:
-            canon_outcome = construir_fee_outcome_canonical(
-                oferta, cotizacion, attempted_at=fee_observed_at
-            )
-            evento = construir_fee_source_event_id(canon_outcome)
+        canon_outcome, evento = _TIPO_CARRIL[oferta.platform].evento_fee(
+            oferta, cotizacion, fee_observed_at
+        )
         with conn.transaction():
             fee_row = persistir_fee_observation(
                 conn,
@@ -314,73 +344,256 @@ def _persistir_escenario_negativo_item(
     return not esc_row.reutilizada, esc_row.reutilizada
 
 
-def _contar_transicion_negativa_huella(
+class _Carril(Protocol):
+    """Lo que cambia de una plataforma a otra al procesar una publicacion."""
+
+    motivo_omision: str | None  # no es None: ninguna de sus publicaciones se procesa
+    lee_bridge: bool  # su frescura se reporta en `sin_oferta_fresca`
+
+    def preparar(self) -> None: ...
+
+    def resolver_oferta(
+        self, conn: psycopg.Connection, pub: Publicacion, ahora: datetime
+    ) -> ResultadoResolucionOferta: ...
+
+    def huella(self, conn: psycopg.Connection, pub: Publicacion, motivo: str) -> str: ...
+
+    def cotizar(
+        self, oferta: OfertaResuelta, reloj_fee: Callable[[], datetime]
+    ) -> ResultadoCotizacion: ...
+
+    def espera_agotada(self) -> bool: ...
+
+    @staticmethod
+    def evento_fee(
+        oferta: OfertaResuelta, cotizacion: ResultadoCotizacion, attempted_at: datetime
+    ) -> tuple[dict, str]: ...
+
+
+class _CarrilAmazon:
+    """Amazon MX y US: oferta del snapshot del bridge y comision de Product Fees.
+
+    Una sola instancia por corrida para las dos plataformas: un solo cliente.
+    """
+
+    motivo_omision = None
+    lee_bridge = True
+
+    def __init__(
+        self, filas_bridge: tuple[FilaOfertaBridge, ...], client: ProductFeesClient | None
+    ) -> None:
+        self._filas_bridge = filas_bridge
+        self._client = client
+        self._propio = False
+
+    def preparar(self) -> None:
+        # Perezoso: sin publicaciones de Amazon no se tocan los secretos de
+        # `ProductFeesClient`.
+        if self._client is None:
+            self._client = ProductFeesClient()
+            self._propio = True
+
+    def resolver_oferta(self, conn, pub, ahora):
+        return resolver_oferta_para_listing(
+            self._filas_bridge,
+            listing_id=pub.listing_id,
+            platform=pub.platform,
+            seller_sku=pub.seller_sku or "",
+            asin=pub.external_id,
+            now_utc=ahora,
+        )
+
+    def huella(self, conn, pub, motivo):
+        return construir_huella_snapshot_listing(
+            self._filas_bridge, platform=pub.platform, asin=pub.external_id
+        )
+
+    def cotizar(self, oferta, reloj_fee):
+        return cotizar_oferta(self._client, oferta, now_utc=reloj_fee)
+
+    def espera_agotada(self) -> bool:
+        return False
+
+    @staticmethod
+    def evento_fee(oferta, cotizacion, attempted_at):
+        canonica = construir_fee_outcome_canonical(oferta, cotizacion, attempted_at=attempted_at)
+        return canonica, construir_fee_source_event_id(canonica)
+
+    def cerrar(self) -> None:
+        if self._propio and self._client is not None:
+            self._client.close()
+
+
+class _CarrilMeli:
+    """Mercado Libre: oferta de `meli_publicacion_observation` y `CotizadorMeli`.
+
+    Sin cliente se omiten sus publicaciones con skip visible, para que un token
+    roto no detenga la estimacion de Amazon.
+    """
+
+    lee_bridge = False
+
+    def __init__(self, client: ClienteMeli | None) -> None:
+        self._client = client
+        self._cotizador = CotizadorMeli(client) if client is not None else None
+        self.motivo_omision = SKIP_MELI_SIN_CLIENTE if client is None else None
+
+    def preparar(self) -> None:
+        pass
+
+    def resolver_oferta(self, conn, pub, ahora):
+        return resolver_oferta_meli(conn, pub.listing_id, ahora=ahora)
+
+    def huella(self, conn, pub, motivo):
+        """Ultima observacion de la publicacion."""
+        fila = conn.execute(
+            "SELECT id FROM meli_publicacion_observation WHERE item_id = %s"
+            " ORDER BY observed_at DESC, id DESC LIMIT 1",
+            (pub.external_id,),
+        ).fetchone()
+        return construir_huella_meli(pub.external_id, fila[0] if fila else None, motivo)
+
+    def cotizar(self, oferta, reloj_fee):
+        assert self._cotizador is not None
+        return self._cotizador.cotizar(oferta, oferta.price_amount, ahora=reloj_fee)
+
+    def espera_agotada(self) -> bool:
+        assert self._client is not None
+        return self._client.espera_agotada
+
+    @staticmethod
+    def evento_fee(oferta, cotizacion, attempted_at):
+        canonica = construir_fee_outcome_canonical_meli(
+            oferta,
+            cotizacion,
+            attempted_at=attempted_at,
+            canonica_entrada=construir_fee_canonical_input_meli(oferta),
+        )
+        return canonica, construir_fee_source_event_id_meli(canonica)
+
+
+# Unico lugar que asocia plataforma y carril.
+_TIPO_CARRIL: dict[str, type[_CarrilAmazon] | type[_CarrilMeli]] = {
+    "amazon_mx": _CarrilAmazon,
+    "amazon_us": _CarrilAmazon,
+    "meli": _CarrilMeli,
+}
+
+
+def _sin_oferta(
     conn: psycopg.Connection,
-    *,
-    listing_id: int,
+    carril: _Carril,
+    pub: Publicacion,
     motivo: str,
-    huella: str,
-    observed_at: datetime,
-) -> tuple[int, int, int]:
-    """Incrementos (nuevos, reutilizados, escritos) para un outcome negativo."""
-    fila = _persistir_escenario_negativo_item(
+    *,
+    ahora: datetime,
+) -> ResultadoPublicacion:
+    """Publicacion sin oferta utilizable: escenario negativo de transicion."""
+    try:
+        with conn.transaction():
+            huella = carril.huella(conn, pub, motivo)
+    except Exception as exc:
+        _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
+        return ResultadoPublicacion(pub.platform, skips=(SKIP_OFERTA_EXCEPCION,))
+    # Se anota dentro del `with`: un commit que falla cuenta el escenario y el skip.
+    reutilizado: bool | None = None
+    skip = motivo
+    try:
+        with conn.transaction():
+            fila = _persistir_escenario_negativo_item(
+                conn,
+                listing_id=pub.listing_id,
+                motivo=motivo,
+                snapshot_huella=huella,
+                observed_at=ahora,
+            )
+            if fila is not None:
+                reutilizado = fila[1]
+    except Exception as exc:
+        _log_excepcion_item(SKIP_ESCENARIO_PERSISTENCIA, exc)
+        skip = SKIP_ESCENARIO_PERSISTENCIA
+    return ResultadoPublicacion(pub.platform, skips=(skip,), escenario_reutilizado=reutilizado)
+
+
+def procesar_publicacion(
+    conn: psycopg.Connection,
+    carril: _Carril,
+    pub: Publicacion,
+    *,
+    ahora: datetime,
+    reloj_fee: Callable[[], datetime],
+    run_id: int,
+) -> ResultadoPublicacion:
+    """Oferta -> cotizacion -> escenario, cada escritura en su transaccion.
+
+    Un fallo se registra y viaja en `skips`: la corrida sigue con las demas.
+    """
+    # Falla real 2026-10-16 (D.4): el carril meli lee con SELECTs pelados
+    # (`resolver_oferta_meli`, `_CarrilMeli.huella`) que dejan la conexion
+    # INTRANS; sin este bloque, cada `with conn.transaction()` de persistir seria
+    # SAVEPOINT y todo el carril (mas el sello del run) se revertia al cerrar.
+    try:
+        with conn.transaction():
+            resolucion = carril.resolver_oferta(conn, pub, ahora)
+    except Exception as exc:
+        _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
+        return ResultadoPublicacion(pub.platform, skips=(SKIP_OFERTA_EXCEPCION,))
+
+    if resolucion.motivo is not None:
+        return _sin_oferta(conn, carril, pub, resolucion.motivo, ahora=ahora)
+
+    oferta = resolucion.oferta
+    assert oferta is not None
+    oferta_row = _persistir_oferta_item(conn, oferta=oferta, ahora=ahora, run_id=run_id)
+    if oferta_row is None:
+        return ResultadoPublicacion(pub.platform, skips=(SKIP_OFERTA_PERSISTENCIA,))
+    oferta_id, oferta_reutilizada = oferta_row
+    # ARREGLOS 03 D-J: con la oferta guardada la publicacion llega a cotizarse;
+    # una excepcion de cotizacion ya cuenta como intentada (seccion «OK»).
+    resultado = ResultadoPublicacion(
+        pub.platform, intentada=True, oferta_reutilizada=oferta_reutilizada
+    )
+
+    try:
+        cotizacion = carril.cotizar(oferta, reloj_fee)
+    except Exception as exc:
+        _log_excepcion_item(SKIP_FEE_EXCEPCION, exc)
+        return replace(
+            resultado, skips=(SKIP_FEE_EXCEPCION,), espera_agotada=carril.espera_agotada()
+        )
+    resultado = replace(resultado, espera_agotada=carril.espera_agotada())
+
+    fee_observed_at = cotizacion.fetched_at
+    fee_row = _persistir_fee_item(
         conn,
-        listing_id=listing_id,
-        motivo=motivo,
-        snapshot_huella=huella,
-        observed_at=observed_at,
+        oferta=oferta,
+        cotizacion=cotizacion,
+        oferta_id=oferta_id,
+        fee_observed_at=fee_observed_at,
+        run_id=run_id,
     )
-    if fila is None:
-        return 0, 0, 0
-    nuevo, reutilizado = fila
-    return int(nuevo), int(reutilizado), int(nuevo)
-
-
-def _huella_meli_actual(conn: psycopg.Connection, item_id: str, motivo: str) -> str:
-    """Huella de la transicion negativa: ultima observacion de la publicacion."""
-    fila = conn.execute(
-        "SELECT id FROM meli_publicacion_observation WHERE item_id = %s"
-        " ORDER BY observed_at DESC, id DESC LIMIT 1",
-        (item_id,),
-    ).fetchone()
-    return construir_huella_meli(item_id, fila[0] if fila else None, motivo)
-
-
-def _resolver_oferta_item(conn, filas_bridge, listing_id, platform, seller_sku, asin, ahora):
-    """Oferta por plataforma: `meli` desde PG, Amazon desde el bridge."""
-    if platform == "meli":
-        return resolver_oferta_meli(conn, listing_id, ahora=ahora)
-    return resolver_oferta_para_listing(
-        filas_bridge,
-        listing_id=listing_id,
-        platform=platform,
-        seller_sku=seller_sku or "",
-        asin=asin,
-        now_utc=ahora,
+    if fee_row is None:
+        return replace(resultado, skips=(SKIP_FEE_PERSISTENCIA,))
+    fee_id, fee_reutilizado = fee_row
+    con_error = cotizacion.estado == "error"
+    skips = (cotizacion.error_code or "fee_error",) if con_error else ()
+    resultado = replace(
+        resultado, fee_reutilizado=fee_reutilizado, fee_con_error=con_error, skips=skips
     )
 
-
-def _huella_item(conn, filas_bridge, platform, asin, motivo):
-    """Huella de la transicion negativa por plataforma."""
-    if platform == "meli":
-        return _huella_meli_actual(conn, asin, motivo)
-    return construir_huella_snapshot_listing(filas_bridge, platform=platform, asin=asin)
-
-
-def _cotizar_item(oferta, *, es_meli, meli_cotizador, fees_client, reloj_fee):
-    """Cotiza por plataforma (nunca levanta por error de plataforma)."""
-    if es_meli:
-        assert meli_cotizador is not None
-        return meli_cotizador.cotizar(oferta, oferta.price_amount, ahora=reloj_fee)
-    return cotizar_oferta(fees_client, oferta, now_utc=reloj_fee)
+    esc_row = _persistir_escenario_item(
+        conn,
+        listing_id=pub.listing_id,
+        oferta_id=oferta_id,
+        fee_id=fee_id,
+        fee_observed_at=fee_observed_at,
+    )
+    if esc_row is None:
+        return replace(resultado, skips=(*skips, SKIP_ESCENARIO_PERSISTENCIA))
+    return replace(resultado, escenario_reutilizado=esc_row[1])
 
 
-# PLR0915 (85 > 80): el pipeline ya existia al limite y ARREGLOS 03 D-J suma
-# los contadores por plataforma en linea porque la seccion «OK» del diseno
-# exige contar justo antes de cotizar y al persistir; extraer el cuerpo del
-# bucle esconderia el orden oferta -> cotizacion -> escenario que nombra el
-# diseno.
-def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
+def ejecutar_ingesta(
     conn: psycopg.Connection,
     *,
     ruta_sqlite: Path | str,
@@ -389,7 +602,7 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
     fee_now_utc: Callable[[], datetime] | None = None,
     meli_client: ClienteMeli | None = None,
 ) -> ResultadoIngestaEstimacion:
-    """Pipeline delgado: resuelve ofertas, persiste y cotiza fees.
+    """Procesa cada publicacion en su carril, suma los resultados y sella la corrida.
 
     Amazon resuelve del snapshot del bridge; `meli` de
     `meli_publicacion_observation` (M.1) y cotiza con `CotizadorMeli`.
@@ -404,7 +617,6 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
     )
 
     filas_bridge = leer_ofertas_bridge(ruta_sqlite)
-    skips: Counter[str] = Counter()
     tally = _Tally()
 
     with conn.transaction():
@@ -415,157 +627,50 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
         ).fetchall()
     habia_publicaciones = bool(listings)
 
-    # Sin cliente MeLi, esas publicaciones se omiten con skip visible para
-    # que un token roto no detenga la estimacion de Amazon.
-    if meli_client is None:
-        n_sin_cliente = sum(1 for _, plataforma, _, _ in listings if plataforma == "meli")
-        if n_sin_cliente:
-            skips[SKIP_MELI_SIN_CLIENTE] += n_sin_cliente
-            # ARREGLOS 03 D-J: sin cliente MeLi ninguna publicacion de MeLi
-            # llega a cotizarse; cuentan como intentadas para el sello del run.
-            tally.intentadas["meli"] += n_sin_cliente
-        listings = [fila for fila in listings if fila[1] != "meli"]
+    amazon = _CarrilAmazon(filas_bridge, client)
+    instancias: dict[type, _Carril] = {_CarrilAmazon: amazon, _CarrilMeli: _CarrilMeli(meli_client)}
+    pendientes: list[tuple[Publicacion, _Carril]] = []
+    for pub in (Publicacion(*fila) for fila in listings):
+        carril = instancias[_TIPO_CARRIL[pub.platform]]
+        if carril.motivo_omision is None:
+            pendientes.append((pub, carril))
+        else:
+            # ARREGLOS 03 D-J: ninguna omitida llega a cotizarse; cuentan como
+            # intentadas para el sello del run.
+            tally.sumar(
+                ResultadoPublicacion(pub.platform, skips=(carril.motivo_omision,), intentada=True)
+            )
 
     with conn.transaction():
         run_id = abrir_run(conn, SOURCE, started_at=ahora)
 
-    meli_cotizador = CotizadorMeli(meli_client) if meli_client is not None else None
-    # Perezoso: sin items Amazon no se toca `ProductFeesClient` (sus
-    # secretos); con `client` inyectado el comportamiento no cambia.
-    fees_client: ProductFeesClient | None = client
-    fees_client_propio = False
-
     try:
-        for listing_id, platform, asin, seller_sku in listings:
-            es_meli = platform == "meli"
-            if not es_meli and fees_client is None:
-                try:
-                    fees_client = ProductFeesClient()
-                    fees_client_propio = True
-                except Exception:
-                    with conn.transaction():
-                        _sellar_run(
-                            conn,
-                            run_id,
-                            ok=False,
-                            rows_written=tally.rows_written,
-                            rows_skipped=sum(skips.values()),
-                            skip_reason=_formato_skip_reason(skips),
-                        )
-                    raise
-            # Falla real 2026-10-16 (D.4): el carril meli lee con SELECTs
-            # pelados (`resolver_oferta_meli`, `_huella_meli_actual`) que dejan
-            # la conexion INTRANS; sin este bloque, cada `with
-            # conn.transaction()` de persistir seria SAVEPOINT y todo el carril
-            # (mas el sello del run) se revertia al cerrar. Amazon no lo sufre:
-            # resuelve del snapshot del bridge sin tocar `conn`.
+        for pub, carril in pendientes:
             try:
+                carril.preparar()
+            except Exception:
                 with conn.transaction():
-                    resultado_oferta = _resolver_oferta_item(
-                        conn, filas_bridge, listing_id, platform, seller_sku, asin, ahora
+                    _sellar_run(
+                        conn,
+                        run_id,
+                        ok=False,
+                        rows_written=tally.rows_written,
+                        rows_skipped=sum(tally.skips.values()),
+                        skip_reason=_formato_skip_reason(tally.skips),
                     )
-            except Exception as exc:
-                _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
-                skips[SKIP_OFERTA_EXCEPCION] += 1
-                continue
-
-            if resultado_oferta.motivo is not None:
-                try:
-                    with conn.transaction():
-                        huella = _huella_item(
-                            conn, filas_bridge, platform, asin, resultado_oferta.motivo
-                        )
-                except Exception as exc:
-                    _log_excepcion_item(SKIP_OFERTA_EXCEPCION, exc)
-                    skips[SKIP_OFERTA_EXCEPCION] += 1
-                    continue
-                try:
-                    with conn.transaction():
-                        tally.negativos(
-                            *_contar_transicion_negativa_huella(
-                                conn,
-                                listing_id=listing_id,
-                                motivo=resultado_oferta.motivo,
-                                huella=huella,
-                                observed_at=ahora,
-                            )
-                        )
-                except Exception as exc:
-                    _log_excepcion_item(SKIP_ESCENARIO_PERSISTENCIA, exc)
-                    skips[SKIP_ESCENARIO_PERSISTENCIA] += 1
-                    continue
-                skips[resultado_oferta.motivo] += 1
-                continue
-
-            oferta = resultado_oferta.oferta
-            assert oferta is not None
-
-            oferta_row = _persistir_oferta_item(conn, oferta=oferta, ahora=ahora, run_id=run_id)
-            if oferta_row is None:
-                skips[SKIP_OFERTA_PERSISTENCIA] += 1
-                continue
-            oferta_id, oferta_reutilizada = oferta_row
-            tally.oferta(oferta_reutilizada)
-
-            # ARREGLOS 03 D-J: la publicacion ya resolvio y persistio su oferta;
-            # llega a cotizarse. Una excepcion de cotizacion ya conto como
-            # intentada (seccion «OK» del diseno).
-            tally.intentadas[platform] += 1
-            try:
-                cotizacion = _cotizar_item(
-                    oferta,
-                    es_meli=es_meli,
-                    meli_cotizador=meli_cotizador,
-                    fees_client=fees_client,
-                    reloj_fee=reloj_fee,
+                raise
+            tally.sumar(
+                procesar_publicacion(
+                    conn, carril, pub, ahora=ahora, reloj_fee=reloj_fee, run_id=run_id
                 )
-            except Exception as exc:
-                _log_excepcion_item(SKIP_FEE_EXCEPCION, exc)
-                skips[SKIP_FEE_EXCEPCION] += 1
-                continue
-
-            fee_observed_at = cotizacion.fetched_at
-            fee_row = _persistir_fee_item(
-                conn,
-                oferta=oferta,
-                cotizacion=cotizacion,
-                oferta_id=oferta_id,
-                fee_observed_at=fee_observed_at,
-                run_id=run_id,
             )
-            if fee_row is None:
-                skips[SKIP_FEE_PERSISTENCIA] += 1
-                continue
-            fee_id, fee_reutilizada = fee_row
-            tally.fee(fee_reutilizada)
-            if cotizacion.estado == "error":
-                tally.fees_error += 1
-                skips[cotizacion.error_code or "fee_error"] += 1
-            else:
-                # ARREGLOS 03 D-J: cotizacion persistida con estado distinto de
-                # "error": esta plataforma si quedo evaluable hoy.
-                tally.cotizadas[platform] += 1
-
-            esc_row = _persistir_escenario_item(
-                conn,
-                listing_id=listing_id,
-                oferta_id=oferta_id,
-                fee_id=fee_id,
-                fee_observed_at=fee_observed_at,
-            )
-            if esc_row is None:
-                skips[SKIP_ESCENARIO_PERSISTENCIA] += 1
-                continue
-            esc_nuevo, esc_reutilizado = esc_row
-            tally.escenario(esc_reutilizado)
     finally:
-        if fees_client_propio and fees_client is not None:
-            fees_client.close()
+        amazon.cerrar()
 
     # Con la espera agotada el cliente ya no sale a la red: el resto de MeLi
     # quedo con `fee_error` y la corrida no es sana aunque Amazon lo sea.
-    espera_agotada = getattr(meli_client, "espera_agotada", False)
-    if espera_agotada:
+    skips = tally.skips
+    if tally.espera_agotada:
         skips[SKIP_MELI_ESPERA_AGOTADA] += 1
     skip_reason = _formato_skip_reason(skips)
     sin_cotizar = plataformas_sin_cotizar(tally.intentadas, tally.cotizadas)
@@ -573,7 +678,7 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
     sin_escenarios = habia_publicaciones and not (
         tally.escenarios_nuevos or tally.escenarios_reutilizados
     )
-    ok = not (sin_cotizar or espera_agotada or fallas or sin_escenarios)
+    ok = not (sin_cotizar or tally.espera_agotada or fallas or sin_escenarios)
     with conn.transaction():
         _sellar_run(
             conn,
@@ -598,10 +703,12 @@ def ejecutar_ingesta(  # noqa: PLR0915 - ver razon arriba
         escenarios_nuevos=tally.escenarios_nuevos,
         escenarios_reutilizados=tally.escenarios_reutilizados,
         sin_oferta_fresca=plataformas_sin_oferta_fresca(
-            filas_bridge, {plataforma for _, plataforma, _, _ in listings} - {"meli"}, ahora
+            filas_bridge,
+            {pub.platform for pub, carril in pendientes if carril.lee_bridge},
+            ahora,
         ),
         sin_cotizar=sin_cotizar,
-        meli_espera_agotada=espera_agotada,
+        meli_espera_agotada=tally.espera_agotada,
         fallas=fallas,
         sin_escenarios=sin_escenarios,
     )
