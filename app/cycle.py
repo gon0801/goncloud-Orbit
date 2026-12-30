@@ -104,13 +104,13 @@ def job_key_de(platform: str) -> str:
 
 
 def motivo_de_salto(
-    conn: psycopg.Connection, platform: str, *, hoy: dt.date | None = None
+    conn: psycopg.Connection, platform: str, *, ahora: dt.datetime | None = None
 ) -> str | None:
     """Razon por la que hoy NO se abre nada para `platform`, o None.
 
     None tambien cuando queda trabajo por completar: entonces lo que se abre
     es un ejecutor, y eso lo decide `atender_plataforma` bajo el claim."""
-    return cycle_persistencia._plan_de_hoy(conn, platform, hoy=hoy).motivo
+    return cycle_persistencia._plan_de_hoy(conn, platform, ahora=ahora).motivo
 
 
 @dataclass(frozen=True)
@@ -635,9 +635,7 @@ def _atiende(
             if not tomado:
                 raise CicloOcupado(f"lock vigente de otro owner para {job_key}")
             plan = (
-                cycle_persistencia._plan_de_hoy(
-                    conn, platform, hoy=decided_at.astimezone(dt.UTC).date()
-                )
+                cycle_persistencia._plan_de_hoy(conn, platform, ahora=decided_at)
                 if (plan_del_dia and not solo_presupuestos)
                 else cycle_persistencia._PlanHoy()
             )

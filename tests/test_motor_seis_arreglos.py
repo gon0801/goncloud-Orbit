@@ -14,7 +14,16 @@ from contextlib import contextmanager
 import httpx
 import psycopg
 import pytest
-from test_arreglos05_a_ciclo import REMOTO_INICIAL, _Amazon, _atiende, _db, _directa, _semilla_live
+from test_apply_cola import _reloj
+from test_arreglos05_a_ciclo import (
+    REMOTO_INICIAL,
+    _Amazon,
+    _atiende,
+    _db,
+    _directa,
+    _Muerte,
+    _semilla_live,
+)
 from test_cycle import (
     DECIDED_AT,
     _config_version,
@@ -32,8 +41,17 @@ from test_cycle_apply import (
 )
 from test_notifica import _canal
 from test_schema import _postgres_obligatorio_ausente
+from test_temporada01_f import _config, _episodio, _pausa_baja, _pausado, estacion_dia
 
-from app import apply, apply_negative, apply_store
+from app import (
+    apply,
+    apply_cola,
+    apply_negative,
+    apply_store,
+    cycle_persistencia,
+    temporada_io,
+)
+from app.optimizer import temporada
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -788,3 +806,206 @@ def test_p2_lectura_fallida_al_retirar_deja_el_job_y_la_siguiente_termina(tmp_pa
 
         assert _job(conn)[0] == "failed"
         assert amazon.altas("/sp/negativeKeywords/delete") == 1
+
+
+# ---------------------------------------------------------------------------
+# Punto 5: los cortes vencidos salen en el siguiente horario del dia
+# ---------------------------------------------------------------------------
+
+SEGUNDOS = dt.timedelta(seconds=10)
+
+
+def _ciclos(conn) -> int:
+    return conn.execute("SELECT count(*) FROM optimizer_cycle").fetchone()[0]
+
+
+def _decisiones(conn) -> int:
+    return conn.execute("SELECT count(*) FROM decision").fetchone()[0]
+
+
+def _vence_tras_el_ciclo_de_hoy(conn, mundo: dict, amazon) -> int:
+    """El bloqueo se encola hace dos dias, 10 s despues de la hora de hoy, y el
+    ciclo de hoy corre antes de que venza. Devuelve el id de ese origen."""
+    res = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT - 2 * DIA + SEGUNDOS)
+    assert res.ciclo is not None and res.ciclo.status == "done", res
+    conn.execute(
+        "UPDATE apply_queue SET estado = 'vetoed', vetoed_at = now(), vetoed_by = 'test',"
+        " vence_el = now() + interval '30 days'"
+        " WHERE NOT (ad_entity_id = %s AND search_term = %s)",
+        (mundo["grupo"], TERMINO),
+    )
+    origen = _atiende_cortes(conn, amazon)
+    assert _cola(conn, mundo) == ("pending_veto", None)
+    return origen.cycle_id
+
+
+@_skip_db
+def test_p5_el_veto_que_vence_tras_el_ciclo_sale_en_el_siguiente_horario():
+    with _db("orbit_m5") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        origen = _vence_tras_el_ciclo_de_hoy(conn, mundo, amazon)
+        decisiones, pujas = _decisiones(conn), len(amazon.puts_bid)
+
+        una_hora = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + HORA)
+
+        assert una_hora.ciclo is not None and una_hora.ciclo.resume_of == origen
+        assert _cola(conn, mundo) == ("applied", None)
+        assert len(amazon.altas_negative) == 1
+        assert _decisiones(conn) == decisiones
+        assert len(amazon.puts_bid) == pujas
+
+        cuatro_horas = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + 4 * HORA)
+        assert cuatro_horas.ciclo is None
+
+
+@_skip_db
+def test_p5_un_veto_al_que_le_falta_un_segundo_no_abre_nada():
+    with _db("orbit_m5") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        _vence_tras_el_ciclo_de_hoy(conn, mundo, amazon)
+
+        res = _atiende(
+            conn,
+            factory=_directa(amazon),
+            ahora=DECIDED_AT + SEGUNDOS - dt.timedelta(seconds=1),
+        )
+
+        assert res.ciclo is None
+        assert amazon.altas_negative == []
+
+
+@_skip_db
+@pytest.mark.parametrize("espera", ["proteccion", "cuota"])
+def test_p5_una_fila_que_espera_a_proposito_no_abre_ejecutores(espera):
+    with _db("orbit_m5") as (conn, _extra):
+        mundo = _mundo_bloqueo(
+            conn, cubierto_hasta=HOY - 2 * DIA if espera == "proteccion" else HOY
+        )
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        _encola_y_deja_solo_el_bloqueo(conn, mundo, amazon)
+        if espera == "cuota":
+            settings = conn.execute(
+                "SELECT settings FROM config_version ORDER BY id DESC LIMIT 1"
+            ).fetchone()[0]
+            _config_version(conn, {**settings, "ads_apply_cap_amazon_us_negative": 0})
+        _atiende_cortes(conn, amazon)
+        assert _cola(conn, mundo) == ("released", None)
+        ciclos = _ciclos(conn)
+
+        for horas in (1, 4, 7):
+            res = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + horas * HORA)
+            assert res.ciclo is None, horas
+
+        assert _ciclos(conn) == ciclos
+        assert amazon.altas_negative == []
+
+
+@_skip_db
+def test_p5_el_ejecutor_que_muere_tras_soltar_lo_termina_el_siguiente(monkeypatch):
+    with _db("orbit_m5") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        amazon = _AmazonCortes(**REMOTO_INICIAL)
+        origen = _vence_tras_el_ciclo_de_hoy(conn, mundo, amazon)
+
+        def muere(*_args, **_kwargs):
+            raise _Muerte("el proceso murio tras soltar la fila")
+
+        with monkeypatch.context() as parche:
+            parche.setattr(apply_cola, "_revalida", muere)
+            with pytest.raises(_Muerte):
+                _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + HORA)
+        assert _cola(conn, mundo) == ("released", None)
+
+        res = _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + 4 * HORA)
+
+        assert res.ciclo is not None and res.ciclo.resume_of == origen
+        assert _cola(conn, mundo) == ("applied", None)
+        assert len(amazon.altas_negative) == 1
+        assert _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + 7 * HORA).ciclo is None
+
+
+@_skip_db
+def test_p5_el_ejecutor_extra_no_reenvia_reactivaciones_confirmadas():
+    """El origen ya confirmo su reactivacion; un corte que vence despues abre
+    otro ejecutor y este no vuelve a mandar el PUT de estado."""
+    with _db("orbit_m5_reactiva") as (conn, _extra):
+        ids = _semilla_live(conn)
+        ahora = _reloj()
+        previo, origen = (
+            conn.execute(
+                "INSERT INTO optimizer_cycle (mode, platform) VALUES ('live', 'amazon_us')"
+                " RETURNING id"
+            ).fetchone()[0]
+            for _ in range(2)
+        )
+        config_id, settings = _config(conn)
+        cerrado = _episodio(conn, config_id, previo, ahora, cerrado=True)
+        _pausa_baja(
+            conn,
+            ciclo_id=previo,
+            config_id=config_id,
+            hoja=ids["kw_pause"],
+            ahora=ahora,
+            episodio=cerrado,
+        )
+        _pausado(conn, ids["kw_pause"])
+        conn.execute(
+            "UPDATE optimizer_cycle SET status = 'done', finished_at = %s,"
+            " decision_committed_at = %s, notes = '{}' WHERE id = %s",
+            (ahora, ahora, origen),
+        )
+        estacion = temporada.resuelve(temporada.desde_settings(settings), estacion_dia())
+        (pendiente,) = temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset())
+        propuesta = cycle_persistencia.pendiente_reactivacion(
+            pendiente, estacion, decidido_el=ahora
+        )
+        conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, inputs)"
+            " VALUES (%s, %s, 'resume', %s, %s, %s, %s, %s, %s)",
+            (
+                origen,
+                pendiente.ad_entity_id,
+                ahora,
+                config_id,
+                propuesta.data_observed_at,
+                propuesta.window_start,
+                propuesta.window_end,
+                json.dumps(propuesta.inputs),
+            ),
+        )
+        amazon = _AmazonCortes(estados={"9202": "PAUSED"})
+
+        primero = _atiende(conn, factory=_directa(amazon), ahora=ahora)
+        assert primero.ciclo is not None and primero.ciclo.resume_of == origen
+        assert len(amazon.puts_estado) == 1
+        assert _atiende(conn, factory=_directa(amazon), ahora=ahora).ciclo is None
+
+        corte = conn.execute(
+            "INSERT INTO decision (cycle_id, ad_entity_id, kind, decided_at, config_version_id,"
+            " data_observed_at, window_start, window_end, search_term, inputs)"
+            " VALUES (%s, %s, 'negative', %s, %s, %s, %s, %s, 'sobra', '{}'::jsonb)"
+            " RETURNING id",
+            (
+                origen,
+                ids["ag"],
+                ahora,
+                config_id,
+                ahora,
+                ahora.date() - 60 * DIA,
+                ahora.date() - 30 * DIA,
+            ),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO apply_queue (platform, ad_entity_id, kind, search_term, decision_id,"
+            " modo, estado, vence_el, encolado_at, request_payload) VALUES ('amazon_us', %s,"
+            " 'negative', 'sobra', %s, 'live', 'pending_veto', %s, %s, '{}'::jsonb)",
+            (ids["ag"], corte, ahora - HORA, ahora - 3 * DIA),
+        )
+
+        segundo = _atiende(conn, factory=_directa(amazon), ahora=ahora)
+
+        assert segundo.ciclo is not None and segundo.ciclo.resume_of == origen
+        assert len(amazon.puts_estado) == 1

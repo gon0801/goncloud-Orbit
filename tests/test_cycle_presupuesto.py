@@ -771,12 +771,12 @@ def test_presupuesto_ciclo_crea_sonda_tras_ciclo_cerrado(monkeypatch):
         )
         assert conn.execute("SELECT count(*) FROM decision WHERE kind = 'bid'").fetchone()[0] == 0
         # El plan diario de bids sigue disponible (no suprimido)!
-        assert cycle.motivo_de_salto(conn, "amazon_mx", hoy=_ANCLA.date()) is None
+        assert cycle.motivo_de_salto(conn, "amazon_mx", ahora=_ANCLA) is None
 
         # 2) Ahora corre y cierra el ciclo diario normal (sella decision_committed_at).
         at_diario = cycle.atender_plataforma(conn, "amazon_mx", owner="test:diario", ahora=_ANCLA)
         assert at_diario.ciclo is not None
-        assert cycle.motivo_de_salto(conn, "amazon_mx", hoy=_ANCLA.date()) is not None
+        assert cycle.motivo_de_salto(conn, "amazon_mx", ahora=_ANCLA) is not None
 
         # 3) Cambiamos presupuesto a live y corremos presupuesto-ciclo tras ciclo diario cerrado:
         #    crea liberacion live nueva sin abrir bids ni pisar el ciclo diario.
