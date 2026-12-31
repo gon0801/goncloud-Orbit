@@ -2,8 +2,7 @@
 
 Extraido de `app/apply_cola.py` (Ola D3b). Introduce `VeredictoRevalidacion`
 para distinguir tipadamente `aplicar`, `esperar` (fila sigue `released`) y
-`descartar` (transicion terminal `discarded`). Lo que el barrido FIFO lee una
-vez y comparte entre filas vive en `CachesBarrido`.
+`descartar` (transicion terminal `discarded`).
 """
 
 from __future__ import annotations
@@ -180,8 +179,8 @@ class CachesBarrido:
     def _lee_reciente(
         self, conn: psycopg.Connection
     ) -> pausa_economica_io.CacheRecienteEconomica | None:
-        """SAVEPOINT: un fallo del lector deja las filas economicas en espera y el
-        resto del barrido sigue (las pujas ya escritas no dependen de esto)."""
+        """SAVEPOINT: Postgres aborta la transaccion tras un error. None deja las
+        filas economicas en espera."""
         try:
             with conn.transaction():
                 return pausa_economica_io.lee_cache_reciente(conn, self.platform, ahora=self.ahora)

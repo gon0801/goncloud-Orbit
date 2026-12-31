@@ -5,7 +5,7 @@ aplican en su ciclo SIN tocar esta cola (sellado 1). Este modulo NO importa
 app.ads.write (candado de test_architecture: solo app/apply.py).
 
 La re-validacion economica y por evidencia de `pause`/`negative` vive en
-`app/apply_revalidacion.py` (Ola D3b), y sus simbolos se re-exportan desde aqui.
+`app/apply_revalidacion.py` (Ola D3b).
 """
 
 from __future__ import annotations
