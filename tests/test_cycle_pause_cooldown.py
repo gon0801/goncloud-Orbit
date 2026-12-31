@@ -161,7 +161,6 @@ def _corre_hoja(
             Decimal("1"),
             "USD",
             estado,
-            None,
             "ENABLED",
             "ENABLED",
             None,

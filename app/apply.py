@@ -688,7 +688,6 @@ def reversa_bid(
         tick=tick,
         payload_bid=_payload_bid,
         bid_quantizado=_bid_quantizado,
-        error_mutacion_cls=AdsApiErrorMutacion,
         solo_resolver=solo_resolver,
     )
 

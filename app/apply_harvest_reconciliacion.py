@@ -2,9 +2,9 @@
 
 Particion SIN cambio de comportamiento de `app.apply_harvest`: este modulo
 concentra la revalidacion PRE-claim y los barridos de reconciliacion de inicio
-de ciclo; la ejecucion (nacimiento y avance del job, contexto, bid,
-identidad/acks compartidos, reversas, `_paso_*`, `_continua_job`,
-`aplica_harvest`) sigue en `app.apply_harvest`.
+de ciclo; la ejecucion (nacimiento del job, `_paso_negative`, `_paso_keyword`,
+`_paso_readback`, `_continua_job`, `aplica_harvest`) sigue en
+`app.apply_harvest`.
 
 Direccion de imports en top-level (una sola, sin ciclo):
 
@@ -13,16 +13,14 @@ apply_harvest_reconciliacion -> apply_harvest
 ```
 
 (En grafo de llamadas hay ida y vuelta por diseno: las envolturas
-compatibles de `app.apply_harvest` delegan aqui con import local, ya con el
-modulo de ejecucion inicializado. La aciclicidad depende de que ese import
-siga siendo local: no subirlo a top-level.)
+compatibles de `app.apply_harvest` (`revalida_harvest`, `reconcilia_harvest`)
+delegan aqui con import local, ya con el modulo de ejecucion inicializado. La
+aciclicidad depende de que ese import siga siendo local: no subirlo a
+top-level.)
 
-Los helpers y SQL compartidos por ejecucion y reconciliacion SE QUEDAN en
-`app.apply_harvest` y se reutilizan desde ahi via el alias `_ejecucion` (sin
-duplicar SQL, parsers de ack, identidad, sellos, quota ni transacciones).
-`app.apply_harvest` no importa este modulo en top-level: sus dos funciones
-compatibles (`revalida_harvest`, `reconcilia_harvest`) delegan con import
-local. Los callers existentes siguen importando SOLO `app.apply_harvest`.
+De la ejecucion se reutilizan, via el alias `_ejecucion`, el claim, los sellos
+y el cierre del job y `_continua_job`. El avance del job y de la cola vive en
+`app.apply_harvest_list`; las hermanas, en `app.apply_harvest_hermanas`.
 """
 
 from __future__ import annotations

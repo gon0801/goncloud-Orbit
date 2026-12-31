@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import httpx
 import psycopg
 
-from app.ads.client import AdsApiError
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.sp_wire import id_de_ack
 from app.apply_cuota import DecisionBid
 from app.apply_estados import (
@@ -286,7 +286,6 @@ def reversa_bid(
     tick: Callable[[], None] | None = None,
     payload_bid: Callable[[str, str, Decimal], dict],
     bid_quantizado: Callable[[Decimal], Decimal],
-    error_mutacion_cls: type[Exception],
     solo_resolver: bool = False,
 ) -> bool:
     """Reversa del bid: PUT con el bid que Orbit leyo en Amazon antes del PUT
@@ -371,7 +370,7 @@ def reversa_bid(
             )
         else:
             resp_http = cliente.actualizar_bid_target(identidad[1], previo, decision.value_currency)
-    except error_mutacion_cls as exc:
+    except AdsApiErrorMutacion as exc:
         _sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )

@@ -1565,7 +1565,7 @@ def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
     pendientes: list = []
     cycle_hoja._procesa_decisora(
         _ConnTrampa(),
-        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", None, "ENABLED", "ENABLED", None),
+        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", "ENABLED", "ENABLED", None),
         contexto=cycle_grupos.ContextoHoja(
             platform="amazon_mx",
             setting_target=Decimal("20"),

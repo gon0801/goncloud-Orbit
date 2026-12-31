@@ -3664,7 +3664,6 @@ def _corre_decisora_niveles(monkeypatch, caso: CasoHoja, tick=lambda: None):
             caso.bid.valor,
             "USD",
             "ENABLED",
-            None,
             "ENABLED",
             "ENABLED",
             None,
