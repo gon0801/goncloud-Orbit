@@ -315,7 +315,6 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
             caso.bid.valor,
             "USD",
             "ENABLED",
-            None,
             "ENABLED",
             "ENABLED",
             None,

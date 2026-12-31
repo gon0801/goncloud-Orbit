@@ -583,7 +583,7 @@ def fase_apply_presupuestos(
                     notas["presupuesto_auth_bloqueado"] = True
                     return notas, True
                 return notas, False
-        if dsn and reversas_ids:
+        if reversas_ids:
             res_revs, err_rev, auth_err = p_rev.ejecuta_reversas_pendientes(
                 conn,
                 reversa_ids=reversas_ids,
@@ -600,26 +600,25 @@ def fase_apply_presupuestos(
                 if auth_err:
                     notas["presupuesto_auth_bloqueado"] = True
                     return notas, True
-        if dsn:
-            try:
-                res_ap = apply_presupuestos.aplica_presupuestos(
-                    conn,
-                    dsn=dsn,
-                    cliente=cliente,
-                    platform=platform,
-                    cycle_id=cycle_id,
-                    settings=settings_actual,
-                    tick=guard,
-                    ahora=ahora,
-                    grupo_id=grupo_id,
-                )
-                if res_ap.lotes_procesados or res_ap.candidatas or res_ap.aplicadas:
-                    notas["aplicacion"] = res_ap.como_dict()
-            except (AdsClientError, AdsConfigError) as exc:
-                notas["presupuesto_error"] = scrub(str(exc)) or type(exc).__name__
-                if apply_presupuestos.es_auth_error(exc):
-                    notas["presupuesto_auth_bloqueado"] = True
-                    return notas, True
+        try:
+            res_ap = apply_presupuestos.aplica_presupuestos(
+                conn,
+                dsn=dsn,
+                cliente=cliente,
+                platform=platform,
+                cycle_id=cycle_id,
+                settings=settings_actual,
+                tick=guard,
+                ahora=ahora,
+                grupo_id=grupo_id,
+            )
+            if res_ap.lotes_procesados or res_ap.candidatas or res_ap.aplicadas:
+                notas["aplicacion"] = res_ap.como_dict()
+        except (AdsClientError, AdsConfigError) as exc:
+            notas["presupuesto_error"] = scrub(str(exc)) or type(exc).__name__
+            if apply_presupuestos.es_auth_error(exc):
+                notas["presupuesto_auth_bloqueado"] = True
+                return notas, True
         return notas, False
     finally:
         if dueno_local is not None and callable(getattr(dueno_local, "close", None)):

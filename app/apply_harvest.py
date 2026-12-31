@@ -1,10 +1,10 @@
 """Ejecucion del harvest real: job al liberar y pasos (ORBIT 04, 2.3).
 
 Particion de Ola D3b sin cambio de comportamiento:
-- `app.apply_harvest_list`: tipos, `ListaIncompleta`, `_lista_completa`, identidad y acks.
+- `app.apply_harvest_list`: tipos, `_lista_completa`, identidad, acks y avance del job.
 - `app.apply_harvest_contexto`: resolucion del destino y del bid por defecto
-  (`_contexto`, `_contexto_congelado`, `_goal_del_grupo`), del congelado F2 o
-  del goal fresco (ARREGLOS 05 B, presupuesto de tamano).
+  (`_contexto`, `_contexto_congelado`), del congelado F2 o del goal fresco
+  (ARREGLOS 05 B, presupuesto de tamano).
 - `app.apply_harvest_reversa`: reversa automatica, parcial, completa y manual.
 - `app.apply_harvest_hermanas`: fase de higiene `hermanas_negadas`.
 - `app.apply_harvest_reconciliacion`: revalidacion PRE-claim y reconciliacion.
@@ -26,7 +26,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import psycopg
-from psycopg.types.json import Json
 
 from app import (
     apply_cuota,
@@ -98,10 +97,6 @@ SELECT id, decision_id, search_term, ad_entity_id, fase, external_ids, platform:
    AND fase IN ('pending', 'negative_created', 'exact_created', 'hermanas_negadas')
 """
 
-_SQL_AVANZA_FASE = """
-UPDATE harvest_job SET fase = %s, external_ids = %s, updated_at = now() WHERE id = %s
-"""
-
 _SQL_ARCHIVO_APLICADO = """
 SELECT id, estado FROM keyword_archivo_manual
  WHERE platform = %s::platform
@@ -110,10 +105,6 @@ SELECT id, estado FROM keyword_archivo_manual
    AND match_type = 'EXACT'
    AND repuesto_at IS NULL
  LIMIT 1
-"""
-
-_SQL_UPDATE_IDS = """
-UPDATE harvest_job SET external_ids = %s, updated_at = now() WHERE id = %s
 """
 
 _SQL_JOB_FAILED = """
@@ -165,25 +156,6 @@ def _nace_job(conn: psycopg.Connection, platform: str, fila) -> _Job:
     return apply_harvest_list._job_de_fila(fila_job)
 
 
-def _avanza(conn: psycopg.Connection, job: _Job, fase: str | None, ids: dict | None = None) -> None:
-    ext = dict(job.external_ids)
-    if ids:
-        ext.update({k: v for k, v in ids.items() if v is not None})
-    job.external_ids = ext
-    if fase is not None:
-        job.fase = fase
-        conn.execute(_SQL_AVANZA_FASE, (fase, Json(ext), job.id))
-    else:
-        conn.execute(_SQL_UPDATE_IDS, (Json(ext), job.id))
-
-
-def _termina_cola(conn: psycopg.Connection, queue_id: int, estado: str) -> None:
-    sello = "applied_at" if estado == "applied" else "failed_at"
-    conn.execute(
-        f"UPDATE apply_queue SET estado = %s, {sello} = now() WHERE id = %s", (estado, queue_id)
-    )
-
-
 def _sella_pendientes(conn: psycopg.Connection, decision_id: int, resultado: str) -> None:
     conn.execute(_SQL_SELLA_PENDIENTES, (resultado, decision_id))
 
@@ -215,7 +187,7 @@ def _falla_job(
         conn.execute(_SQL_JOB_FAILED, (job.id,))
         _sella_abiertos_al_cerrar(conn, job.decision_id, f"fallo:{motivo}")
         if queue_id is not None:
-            _termina_cola(conn, queue_id, "failed")
+            apply_harvest_list._termina_cola(conn, queue_id, "failed")
     job.fase = "failed"
     alerta = AlertaHarvest(
         motivo=motivo,
@@ -299,49 +271,6 @@ def _reversa_automatica(
         raise
 
 
-def _termina_cola_si_applying(conn: psycopg.Connection, queue_id: int | None) -> None:
-    apply_harvest_hermanas._termina_cola_si_applying(conn, queue_id, termina_cola_fn=_termina_cola)
-
-
-def _cierra_o_sigue(
-    conn: psycopg.Connection,
-    job: _Job,
-    objetivo: dict,
-    hermanas: dict,
-    ciclos: int,
-    queue_id: int | None,
-) -> tuple[str, AlertaHarvest | None]:
-    return apply_harvest_hermanas._cierra_o_sigue(
-        conn,
-        job,
-        objetivo,
-        hermanas,
-        ciclos,
-        queue_id,
-        avanza_fn=_avanza,
-        termina_cola_fn=_termina_cola,
-        notifica_mod=notifica,
-    )
-
-
-def _paso_hermanas(
-    conn: psycopg.Connection,
-    aplicador,
-    job: _Job,
-    queue_id: int | None,
-) -> tuple[str, AlertaHarvest | None]:
-    return apply_harvest_hermanas._paso_hermanas(
-        conn,
-        aplicador,
-        job,
-        queue_id,
-        avanza_fn=_avanza,
-        termina_cola_fn=_termina_cola,
-        lista_completa_fn=apply_harvest_list._lista_completa,
-        notifica_mod=notifica,
-    )
-
-
 _IDENTIDAD_KW = "EXACT"
 _IDENTIDAD_NEG = "NEGATIVE_EXACT"
 _LISTA_NEG = "/sp/negativeKeywords/list"
@@ -388,7 +317,7 @@ def _paso_negative(
             else False
         )
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "negative_created",
@@ -449,7 +378,9 @@ def _paso_negative(
         return _falla_job(conn, job, MOTIVO_FALLO_NEGATIVE, queue_id=queue_id, detalle=detalle)
     with tx_durable(conn):
         apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
-        _avanza(conn, job, "negative_created", {"negative_id": neg_id, "negative_creada": True})
+        apply_harvest_list._avanza(
+            conn, job, "negative_created", {"negative_id": neg_id, "negative_creada": True}
+        )
     return "avanza", None
 
 
@@ -489,7 +420,7 @@ def _paso_keyword(
                 if _intento_normal_objeto(conn, job, ctx.grupo_ext, _IDENTIDAD_NEG)
                 else False
             )
-            _avanza(
+            apply_harvest_list._avanza(
                 conn,
                 job,
                 None,
@@ -520,7 +451,7 @@ def _paso_keyword(
             else False
         )
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "exact_created",
@@ -602,7 +533,9 @@ def _paso_keyword(
     # intento sigue abierto hasta que la lectura de vuelta lo verifique.
     with tx_durable(conn):
         apply_store._guarda_ack(conn, id_attempt, ack)
-        _avanza(conn, job, "exact_created", {"keyword_id": kw_id, "keyword_creada": True})
+        apply_harvest_list._avanza(
+            conn, job, "exact_created", {"keyword_id": kw_id, "keyword_creada": True}
+        )
     return "avanza", None
 
 
@@ -676,10 +609,10 @@ def _paso_readback(
             if abierto is not None:
                 apply_store._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
             _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-            _avanza(conn, job, "done")
+            apply_harvest_list._avanza(conn, job, "done")
             aplicador.confirma_cercada(job.decision_id, ack, True)
             if queue_id is not None:
-                _termina_cola(conn, queue_id, "applied")
+                apply_harvest_list._termina_cola(conn, queue_id, "applied")
         return "done", None
     roster = _roster_hermanas(conn, job, ctx)
     if isinstance(roster, str):
@@ -694,7 +627,7 @@ def _paso_readback(
         if abierto is not None:
             apply_store._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "hermanas_negadas",
@@ -707,7 +640,7 @@ def _paso_readback(
         )
         aplicador.confirma_cercada(job.decision_id, ack, True)
         if queue_id is not None:
-            _termina_cola(conn, queue_id, "applied")
+            apply_harvest_list._termina_cola(conn, queue_id, "applied")
         rastro_biblioteca = biblioteca.registra_keyword(
             conn,
             grupo_id=ctx.grupo_id,
@@ -718,7 +651,7 @@ def _paso_readback(
             job_id=job.id,
             decision_id=job.decision_id,
         )
-        _avanza(conn, job, None, {"biblioteca": rastro_biblioteca})
+        apply_harvest_list._avanza(conn, job, None, {"biblioteca": rastro_biblioteca})
     biblioteca.avisa_si_fallo(
         "harvest",
         rastro_biblioteca,
@@ -770,7 +703,7 @@ def _continua_job(
 ) -> tuple[str, AlertaHarvest | None]:
     """Conduce el job DESDE su fase actual hasta done|failed|sigue."""
     if job.fase == "hermanas_negadas":
-        return _paso_hermanas(conn, aplicador, job, queue_id)
+        return apply_harvest_hermanas._paso_hermanas(conn, aplicador, job, queue_id)
     try:
         ctx = apply_harvest_contexto._contexto(conn, job)
     except ValueError as exc:
@@ -791,7 +724,7 @@ def _continua_job(
         estado, alerta = _paso_readback(conn, aplicador, job, ctx, queue_id)
         if estado != "avanza":
             return estado, alerta
-    return _paso_hermanas(conn, aplicador, job, queue_id)
+    return apply_harvest_hermanas._paso_hermanas(conn, aplicador, job, queue_id)
 
 
 def aplica_harvest(

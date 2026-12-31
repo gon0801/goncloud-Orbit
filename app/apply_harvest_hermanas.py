@@ -12,7 +12,7 @@ from dataclasses import replace
 
 import psycopg
 
-from app import apply_cuota, apply_store, notifica
+from app import apply_cuota, apply_harvest_list, apply_store, notifica
 from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.sp_wire import (
     errores_de_ack as _errores_de_ack,
@@ -32,7 +32,6 @@ from app.apply_harvest_list import (
     _coincidencias,
     _Contexto,
     _Job,
-    _lista_completa,
 )
 from app.db import tx_durable
 
@@ -90,14 +89,12 @@ def _roster_hermanas(conn: psycopg.Connection, job: _Job, ctx: _Contexto) -> dic
     return roster
 
 
-def _termina_cola_si_applying(
-    conn: psycopg.Connection, queue_id: int | None, *, termina_cola_fn
-) -> None:
+def _termina_cola_si_applying(conn: psycopg.Connection, queue_id: int | None) -> None:
     if queue_id is None:
         return
     fila = conn.execute(_SQL_ESTADO_COLA, (queue_id,)).fetchone()
     if fila is not None and fila[0] == "applying":
-        termina_cola_fn(conn, queue_id, "applied")
+        apply_harvest_list._termina_cola(conn, queue_id, "applied")
 
 
 def _motivo_rechazo_hermana(rol: str, status: int | None) -> str:
@@ -122,10 +119,6 @@ def _cierra_o_sigue(
     hermanas: dict,
     ciclos: int,
     queue_id: int | None,
-    *,
-    avanza_fn,
-    termina_cola_fn,
-    notifica_mod=notifica,
 ) -> tuple[str, AlertaHarvest | None]:
     """Cierre o continuacion tras persistir un ciclo de higiene."""
     restantes = [
@@ -133,8 +126,8 @@ def _cierra_o_sigue(
     ]
     if not restantes:
         with tx_durable(conn):
-            avanza_fn(conn, job, "done", {"hermanas_pendientes": {}})
-            _termina_cola_si_applying(conn, queue_id, termina_cola_fn=termina_cola_fn)
+            apply_harvest_list._avanza(conn, job, "done", {"hermanas_pendientes": {}})
+            _termina_cola_si_applying(conn, queue_id)
         return "done", None
     if ciclos >= TOPE_CICLOS_HERMANAS:
         pendientes = {r: hermanas[r].get("motivo", "red_ambigua") for r in restantes}
@@ -152,11 +145,11 @@ def _cierra_o_sigue(
             job_id=job.id,
             detalle=detalle,
         )
-        if not notifica_mod.notifica_harvest_hermanas(alerta):
+        if not notifica.notifica_harvest_hermanas(alerta):
             alerta = replace(alerta, envio_fallido=True)
         with tx_durable(conn):
-            avanza_fn(conn, job, "done", {"hermanas_pendientes": pendientes})
-            _termina_cola_si_applying(conn, queue_id, termina_cola_fn=termina_cola_fn)
+            apply_harvest_list._avanza(conn, job, "done", {"hermanas_pendientes": pendientes})
+            _termina_cola_si_applying(conn, queue_id)
         return "done", alerta
     return "sigue", None
 
@@ -222,11 +215,6 @@ def _paso_hermanas(
     aplicador,
     job: _Job,
     queue_id: int | None,
-    *,
-    avanza_fn,
-    termina_cola_fn,
-    lista_completa_fn=_lista_completa,
-    notifica_mod=notifica,
 ) -> tuple[str, AlertaHarvest | None]:
     """Fase hermanas_negadas (F2, A.3): higiene posterior al evento de valor."""
     ext = dict(job.external_ids)
@@ -238,7 +226,7 @@ def _paso_hermanas(
     ]
     if not pendientes:
         with tx_durable(conn):
-            avanza_fn(
+            apply_harvest_list._avanza(
                 conn,
                 job,
                 "done",
@@ -248,13 +236,15 @@ def _paso_hermanas(
                     "hermanas_pendientes": {},
                 },
             )
-            _termina_cola_si_applying(conn, queue_id, termina_cola_fn=termina_cola_fn)
+            _termina_cola_si_applying(conn, queue_id)
         return "done", None
     if apply_cuota.gate_ancestros(conn, job.ad_entity_id) is not None:
         for rol in pendientes:
             hermanas[rol] = {"motivo": "ancestro_no_enabled"}
         with tx_durable(conn):
-            avanza_fn(conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1})
+            apply_harvest_list._avanza(
+                conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1}
+            )
         return _cierra_o_sigue(
             conn,
             job,
@@ -262,13 +252,10 @@ def _paso_hermanas(
             hermanas,
             ciclos + 1,
             queue_id,
-            avanza_fn=avanza_fn,
-            termina_cola_fn=termina_cola_fn,
-            notifica_mod=notifica_mod,
         )
     cliente = aplicador._cliente()
     try:
-        previo = lista_completa_fn(
+        previo = apply_harvest_list._lista_completa(
             cliente,
             "/sp/negativeKeywords/list",
             grupos=tuple(str(objetivo[r]["ad_group_id"]) for r in pendientes),
@@ -278,7 +265,9 @@ def _paso_hermanas(
         for rol in pendientes:
             hermanas[rol] = {"motivo": motivo}
         with tx_durable(conn):
-            avanza_fn(conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1})
+            apply_harvest_list._avanza(
+                conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1}
+            )
         return _cierra_o_sigue(
             conn,
             job,
@@ -286,9 +275,6 @@ def _paso_hermanas(
             hermanas,
             ciclos + 1,
             queue_id,
-            avanza_fn=avanza_fn,
-            termina_cola_fn=termina_cola_fn,
-            notifica_mod=notifica_mod,
         )
     posteadas: list[tuple[str, int, str, str, dict]] = []
     for rol in pendientes:
@@ -326,7 +312,7 @@ def _paso_hermanas(
         posteadas.append((rol, id_attempt, neg_id, ag_ext, ack_post))
     if posteadas:
         try:
-            posterior = lista_completa_fn(
+            posterior = apply_harvest_list._lista_completa(
                 cliente,
                 "/sp/negativeKeywords/list",
                 grupos=tuple(str(ag) for _, _, _, ag, _ in posteadas),
@@ -336,7 +322,9 @@ def _paso_hermanas(
             for rol, _id_attempt, _neg_id, _ag_ext, _ack_post in posteadas:
                 hermanas[rol] = {"motivo": motivo}
             with tx_durable(conn):
-                avanza_fn(conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1})
+                apply_harvest_list._avanza(
+                    conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1}
+                )
             return _cierra_o_sigue(
                 conn,
                 job,
@@ -344,9 +332,6 @@ def _paso_hermanas(
                 hermanas,
                 ciclos + 1,
                 queue_id,
-                avanza_fn=avanza_fn,
-                termina_cola_fn=termina_cola_fn,
-                notifica_mod=notifica_mod,
             )
         for rol, id_attempt, neg_id, ag_ext, _ack_post in posteadas:
             halladas = _coincidencias(posterior, ag_ext, job.search_term)
@@ -365,7 +350,9 @@ def _paso_hermanas(
                 else:
                     hermanas[rol] = {"motivo": "red_ambigua"}
     with tx_durable(conn):
-        avanza_fn(conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1})
+        apply_harvest_list._avanza(
+            conn, job, None, {"hermanas": hermanas, "hermanas_ciclos": ciclos + 1}
+        )
     return _cierra_o_sigue(
         conn,
         job,
@@ -373,7 +360,4 @@ def _paso_hermanas(
         hermanas,
         ciclos + 1,
         queue_id,
-        avanza_fn=avanza_fn,
-        termina_cola_fn=termina_cola_fn,
-        notifica_mod=notifica_mod,
     )

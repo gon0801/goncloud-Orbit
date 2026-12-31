@@ -2940,6 +2940,7 @@ def test_arreglos04_bc_reconciliacion_no_repostea_ni_termina_con_lista_incomplet
         apply_cola,
         apply_cuota,
         apply_harvest,
+        apply_harvest_list,
         apply_harvest_reconciliacion,
         apply_harvest_reversa,
         apply_store,
@@ -2971,7 +2972,7 @@ def test_arreglos04_bc_reconciliacion_no_repostea_ni_termina_con_lista_incomplet
     )
     monkeypatch.setattr(apply_harvest, "_sella_pendientes", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        apply_harvest, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
+        apply_harvest_list, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
     )
     monkeypatch.setattr(
         apply_harvest_reconciliacion, "_aprende_negative", lambda *_a, **_k: (None, None)
@@ -3001,6 +3002,7 @@ def test_arreglos04_bc_reconciliacion_control_dos_paginas_confirma_sin_repost(mo
         apply_cola,
         apply_cuota,
         apply_harvest,
+        apply_harvest_list,
         apply_harvest_reconciliacion,
         apply_harvest_reversa,
         apply_store,
@@ -3046,7 +3048,7 @@ def test_arreglos04_bc_reconciliacion_control_dos_paginas_confirma_sin_repost(mo
     )
     monkeypatch.setattr(apply_harvest, "_sella_pendientes", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        apply_harvest, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
+        apply_harvest_list, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
     )
     monkeypatch.setattr(
         apply_harvest_reconciliacion, "_aprende_negative", lambda *_a, **_k: (None, None)
@@ -3086,7 +3088,7 @@ def test_arreglos04_bc_creacion_readback_y_reversa_cero_mutacion_con_lista_incom
     monkeypatch.setattr(apply_store, "_ledger", lambda *_a, **_k: 1)
     monkeypatch.setattr(apply_store, "_sella_ledger", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        apply_harvest, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
+        apply_harvest_list, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
     )
     monkeypatch.setattr(
         apply_harvest,

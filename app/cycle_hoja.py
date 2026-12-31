@@ -144,7 +144,6 @@ def _prepara_hoja(  # noqa: PLR0915 - preparacion unica de una hoja
         current_bid,
         bid_currency,
         status,
-        _acos_cache,
         status_grupo,
         status_campana,
         synced_at,

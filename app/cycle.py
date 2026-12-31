@@ -695,18 +695,18 @@ def _atiende(
         if ciclo_id is None:
             return ResultadoAtencion(None, motivo)
         corrida = Corrida(
-            ciclo_id,
-            origen,
-            config_id,
-            settings,
-            modo,
-            platform,
-            decided_at,
-            job_key,
-            owner,
-            guard,
-            tick,
-            aplicador_factory,
+            cycle_id=ciclo_id,
+            origen=origen,
+            config_id=config_id,
+            settings=settings,
+            modo=modo,
+            platform=platform,
+            decided_at=decided_at,
+            job_key=job_key,
+            owner=owner,
+            guard=guard,
+            tick=tick,
+            aplicador_factory=aplicador_factory,
         )
         resultado = _corre_fases(
             conn,

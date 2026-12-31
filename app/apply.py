@@ -86,16 +86,6 @@ SELECT ag.parent_id AS campaign_id, (s.ad_entity_id IS NOT NULL) AS tiene_state
  WHERE k.id = %s
 """
 
-_SQL_GOALS_ENTIDAD = """
-SELECT scope, ad_entity_id, platform, target_acos_pct, bid_floor, bid_ceiling,
-       bid_currency, harvest_campaign_id, harvest_ad_group_id,
-       harvest_default_bid, enabled, mode
-  FROM ads_optimizer_goal
- WHERE (scope = 'platform' AND platform = %s)
-    OR (scope = 'campaign' AND ad_entity_id = %s)
-"""
-
-
 # Lo que le pasa a UNA mutacion de puja cuyo ledger ya nacio PRE-HTTP.
 # `incierta`: Amazon pudo aplicarla (5xx o red al enviar, o lectura de vuelta
 # ilegible tras un ack). Su fila queda sin sello y la decision sin desenlace
@@ -211,29 +201,7 @@ class Aplicador:
         fila = conn.execute(_SQL_ENTIDAD_VIVA, (entidad_id,)).fetchone()
         if fila is None or not fila[1]:
             return "shadow"
-        campaign_id = fila[0]
-        goal_campana: g.Goal | None = None
-        goal_plataforma: g.Goal | None = None
-        for f in conn.execute(_SQL_GOALS_ENTIDAD, (self._platform, campaign_id)).fetchall():
-            goal = g.Goal(
-                scope=f[0],
-                ad_entity_id=f[1],
-                platform=f[2],
-                target_acos_pct=f[3],
-                bid_floor=f[4],
-                bid_ceiling=f[5],
-                bid_currency=f[6],
-                harvest_campaign_id=f[7],
-                harvest_ad_group_id=f[8],
-                harvest_default_bid=f[9],
-                enabled=f[10],
-                mode=f[11],
-            )
-            if goal.scope == "campaign":
-                goal_campana = goal
-            else:
-                goal_plataforma = goal
-        resuelto = g.resuelve_goal(goal_campana, goal_plataforma)
+        resuelto = apply_cuota.goal_vigente(conn, self._platform, fila[0])
         if resuelto is None or not resuelto.enabled:
             return "shadow"
         return g.modo_efectivo(escalera_global, resuelto.mode)
@@ -720,7 +688,6 @@ def reversa_bid(
         tick=tick,
         payload_bid=_payload_bid,
         bid_quantizado=_bid_quantizado,
-        error_mutacion_cls=AdsApiErrorMutacion,
         solo_resolver=solo_resolver,
     )
 

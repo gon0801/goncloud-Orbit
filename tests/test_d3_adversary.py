@@ -12,7 +12,6 @@ import httpx
 import pytest
 
 from app import (
-    apply,
     apply_cola,
     apply_cuota,
     apply_harvest,
@@ -153,7 +152,7 @@ def test_apagar_goal_confirma_negative_aplicado_sin_reintentar_post(ya_aplicado)
             apply_harvest_list, "_lista_completa", return_value=[negativo] if ya_aplicado else []
         ),
         patch.object(apply_harvest, "_sella_pendientes"),
-        patch.object(apply_harvest, "_termina_cola"),
+        patch.object(apply_harvest_list, "_termina_cola"),
         patch.object(apply_store, "_confirma_resumen"),
         patch.object(apply_harvest_reconciliacion, "_aprende_negative", return_value=(None, None)),
         patch.object(apply_harvest_reconciliacion.biblioteca, "avisa_si_fallo"),
@@ -268,7 +267,7 @@ def test_revalidacion_harvest_respeta_target_del_goal(target_congelado):
         # D.4: la revalida lee el external del origen para el resolutor;
         # "301" != destino "201" (el escenario sigue siendo grupo valido).
         apply_harvest_reversa._SQL_EXTERNALES: [("301", "300")],
-        apply._SQL_GOALS_ENTIDAD: [goal],
+        apply_cuota._SQL_GOALS_ENTIDAD: [goal],
         harvest_destino._SQL_GRUPO: [(1, "category_phrase", "200", "201")],
         harvest_destino._SQL_EXCEPCION: [],
         harvest_destino._SQL_ENCENDIDO: [(1,)],
