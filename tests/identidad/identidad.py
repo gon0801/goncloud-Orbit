@@ -454,6 +454,24 @@ def paso_goldens(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     return rojos, [f"- escenarios en la foto: {escenarios}"]
 
 
+def solas_en_base(base: Path, ids: list[str], destino: Path) -> dict[str, int]:
+    """Repite cada prueba sola en la base hasta 10 veces y para en la primera falla.
+
+    Devuelve las que fallaron, con el numero de la pasada: son inestables de la base.
+    """
+    inestables: dict[str, int] = {}
+    if not ids:
+        return inestables
+    with Postgres() as dsn:
+        for n, prueba in enumerate(ids):
+            for pasada in range(1, 11):
+                r = pytest(base, [prueba], destino / f"sola{n}-{pasada}.json", dsn, {})
+                if r.get(prueba, {}).get("estado") == "falla":
+                    inestables[prueba] = pasada
+                    break
+    return inestables
+
+
 def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, list]:
     def bateria(tree, lado):
         r = en_tandas(tree, pruebas_de(tree, False), destino / f"bateria-{lado}", 4, {})
@@ -487,7 +505,17 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
             if otra_h.get(t, {}).get("estado", "falla") == "falla"
             and otra_b.get(t, {}).get("estado") != "falla"
         ]
-    rojos = [f"{len(nuevas)} fallas que la base no tiene: {nuevas[:10]}"] if nuevas else []
+    descartadas = [t for t in halladas if t not in nuevas]
+    # Las que siguen rojas tras las 3 vueltas (head 4 de 4) se miden solas en la base.
+    inestables = solas_en_base(
+        base, [t for t in nuevas if "::" in t and t in b][:100], destino / "bateria-sola"
+    )
+    nuevas = [t for t in nuevas if t not in inestables]
+    rojos = (
+        [f"{len(nuevas)} fallas que la base no tiene ni repetida sola: {nuevas[:10]}"]
+        if nuevas
+        else []
+    )
     if not h:
         rojos.append("no corrio ninguna prueba")
     faltan = sorted(t for t in b if t not in h)
@@ -496,7 +524,12 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     return rojos, [
         f"- head: {json.dumps(conteo)}; fallas en la base: {previas}"
         f" (base {'de cache' if de_cache else 'corrida'}); intermitentes descartadas al repetir:"
-        f" {len(halladas) - len(nuevas)} {[t for t in halladas if t not in nuevas]}",
+        f" {len(descartadas)} {descartadas}",
+        f"- inestables en la base (no cuentan): {len(inestables)}",
+        *(
+            f"  - {t}: la base sola fallo en la pasada {k} de 10; head fallo 4 de 4"
+            for t, k in inestables.items()
+        ),
         f"- pruebas de la base que faltan en head: {len(faltan)} {faltan}",
     ]
 
