@@ -308,7 +308,10 @@ def estado_de_baja(conn, plataforma: str, config: temporada.ConfigTemporada, hoy
     ).fetchone()
     frase_sin_tocar = f"Sin tocar: {sin_tocar}."
     if grupo:
-        frase_sin_tocar += f" {grupo} usan el bid de su grupo."
+        usan, ajustar = ("usa", "ajustarla") if grupo == 1 else ("usan", "ajustarlas")
+        frase_sin_tocar += (
+            f" De ellas, {grupo} {usan} la puja de su grupo; Orbit también puede {ajustar}."
+        )
     return {
         "fase": "baja",
         "desde": inicio.isoformat(),
