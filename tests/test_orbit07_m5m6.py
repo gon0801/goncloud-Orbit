@@ -34,7 +34,7 @@ from test_cycle import (
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
-from app import cycle_hoja, cycle_target
+from app import cycle_grupos, cycle_hoja, cycle_target
 from app.lecturas_caso import lee_plataforma
 from app.optimizer.caso import (
     VERSION_ECONOMIA_CAMBIO,
@@ -320,7 +320,7 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
             "ENABLED",
             None,
         ),
-        contexto=cycle_hoja.ContextoHoja(
+        contexto=cycle_grupos.ContextoHoja(
             platform="amazon_us",
             setting_target=None,
             goals=(goal, {}),
@@ -339,8 +339,12 @@ def _corre_decisora(monkeypatch, caso: CasoHoja):
             politica_economica=None,
             economia_live=False,
             lecturas=lecturas,
+            keywords_propias={},
+            bloqueos={},
+            tiene_grupos_fabrica=False,
+            proteccion_version=None,
         ),
-        salida=cycle_hoja.SalidaRecorrido(
+        salida=cycle_grupos.SalidaRecorrido(
             contadores=contadores,
             pendientes=pendientes,
             reservas_harvest=ReservasHarvest(),

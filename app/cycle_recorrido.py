@@ -25,14 +25,16 @@ from app import (
 )
 from app.cycle_grupos import (
     _SQL_GRUPOS,
+    ContextoHoja,
     ReservasHarvest,
+    SalidaRecorrido,
     _Contadores,
     _orden_grupos_por_modo_efectivo,
     _procesa_grupo,
     _saltos_previos,
     lee_goals,
 )
-from app.cycle_hoja import ContextoHoja, SalidaRecorrido, _procesa_decisora
+from app.cycle_hoja import _procesa_decisora
 from app.cycle_serializacion import _Pendiente
 from app.cycle_sombra import _evalua_productos, _pendientes_pausa_producto
 from app.cycle_target import _lee_familias_ciclo, _resuelve_target_ciclo, _TargetCiclo
@@ -281,21 +283,6 @@ def _recorre_plataforma(
             presupuesto_live=(modo_r == "live" or modo_t == "live"),
         )
     snapshot_margen = {k: v for k, v in target_ciclo.snapshot.items() if k != "familias"}
-    comunes = dict(
-        platform=platform,
-        setting_target=setting_target,
-        goals=goals,
-        modo=modo,
-        decided_at=decided_at,
-        contadores=contadores,
-        pendientes=pendientes,
-        tick=tick,
-        evidencia_ad_groups=evidencia_ad_groups,
-        bloqueadas=bloqueadas,
-        margen_plataforma=target_ciclo.margen,
-        snapshot_margen=snapshot_margen,
-        familias_ciclo=familias_ciclo,
-    )
     contexto = ContextoHoja(
         platform=platform,
         setting_target=setting_target,
@@ -313,6 +300,10 @@ def _recorre_plataforma(
         politica_economica=politica_economica,
         economia_live=(modo == "live" and modo_economica == "live"),
         lecturas=lecturas,
+        keywords_propias=keywords_propias,
+        bloqueos=bloqueos,
+        tiene_grupos_fabrica=tiene_grupos_fabrica,
+        proteccion_version=proteccion_version,
         grupos_pausa_producto=grupos_pausa_producto,
         hojas_bid_en_vuelo=hojas_bid_en_vuelo,
         proteccion_cache=proteccion_cache,
@@ -343,16 +334,7 @@ def _recorre_plataforma(
         conn.execute(_SQL_GRUPOS, (platform,)).fetchall(), goals, modo
     ):
         contadores.ad_groups += 1
-        _procesa_grupo(
-            conn,
-            fila=fila,
-            keywords_propias=keywords_propias,
-            tiene_grupos_fabrica=tiene_grupos_fabrica,
-            reservas_harvest=salida.reservas_harvest,
-            proteccion_version=proteccion_version,
-            bloqueos=bloqueos,
-            **comunes,
-        )
+        _procesa_grupo(conn, fila, contexto, salida)
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":
         for pendiente in _pendientes_pausa_producto(contadores.productos, decided_at=decided_at):
             pendientes.append(pendiente)

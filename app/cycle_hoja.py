@@ -1,8 +1,6 @@
 """Pipeline de una hoja (decisora) dentro del recorrido TX2 del ciclo Ads.
 
-Extraido de `app/cycle_recorrido.py` (fase E2): `ContextoHoja` agrupa los
-snapshots y opciones resueltas una vez por plataforma y `SalidaRecorrido` es la
-unica salida mutable compartida entre hojas. La fase E3 separa las etapas
+Extraido de `app/cycle_recorrido.py` (fase E2). La fase E3 separa las etapas
 reales de una hoja: `_prepara_hoja` (datos y gates previos), `_evalua_hoja`
 (decisor real, sombra y proteccion) y `_concreta_hoja` (gates posteriores,
 cooldown, freeze y anexo del unico pendiente). El orden, la serializacion y las
@@ -12,14 +10,13 @@ filas procesadas no cambian.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import partial
 
 import psycopg
 
-from app import pausa_economica_io, proteccion_venta
+from app import pausa_economica_io
 from app.cycle_grupos import (
     MOTIVO_BID_EN_VUELO,
     MOTIVO_CAMPANA_NO_ENABLED,
@@ -30,12 +27,13 @@ from app.cycle_grupos import (
     MOTIVO_POLITICA_APAGADA,
     MOTIVO_SIN_TARGET,
     MOTIVO_VETO_PENDIENTE,
-    ReservasHarvest,
+    ContextoHoja,
+    SalidaRecorrido,
     _Contadores,
     _gates_entidad,
     _resuelve_target_y_procedencia,
 )
-from app.cycle_serializacion import _Pendiente, _proteccion_activa, pendiente_bid
+from app.cycle_serializacion import _proteccion_activa, pendiente_bid
 from app.cycle_sombra import (
     MOTIVO_PRODUCTO_SIN_EVIDENCIA,
     _anota_sombra,
@@ -43,7 +41,7 @@ from app.cycle_sombra import (
     _meta_viva,
     _MetaHoja,
 )
-from app.cycle_target import _FamiliasCiclo, _margen_familia_de_hoja
+from app.cycle_target import _margen_familia_de_hoja
 from app.cycle_temporada import (
     _anota_regreso_retenido,
     _compara_temporada,
@@ -51,7 +49,6 @@ from app.cycle_temporada import (
     _frontera_temporada,
     _pausa_sombra,
 )
-from app.lecturas_caso import LecturasPlataforma
 from app.optimizer import cortes, productos, temporada, windows
 from app.optimizer import goals as g
 from app.optimizer import pausa_economica as regla_pausa
@@ -62,52 +59,9 @@ from app.optimizer.pausa_economica import (
     EntradaPausaEconomica,
     evalua_pausa_economica,
 )
-from app.optimizer.politica import Mantener, Pausar, Veredicto, decide
+from app.optimizer.politica import Mantener, Pausar, Veredicto
 
 _MOTIVOS_EXCLUIDAS_TEMPORADA = frozenset({"dueno_decidio", "bid_heredado", "sin_centavo_factible"})
-
-
-@dataclass(frozen=True)
-class ContextoHoja:
-    """Snapshots y opciones de plataforma resueltos una vez para cada hoja.
-
-    Es inmutable por contrato: la mutacion del recorrido vive solo en
-    `SalidaRecorrido` (regla 1: una salida con un dueno)."""
-
-    platform: str
-    setting_target: Decimal | None
-    goals: tuple[g.Goal | None, dict[int, g.Goal]]
-    modo: str
-    decided_at: dt.datetime
-    evidencia_ad_groups: dict[int, windows.EvidenciaAdGroup]
-    bloqueadas: set[tuple[int, str, str | None]]
-    inertes: set[int]
-    margen_plataforma: Decimal | None
-    snapshot_margen: dict
-    familias_ciclo: _FamiliasCiclo
-    modo_economica: str
-    politica: str | None
-    politica_economica: str | None
-    economia_live: bool
-    lecturas: LecturasPlataforma | None
-    grupos_pausa_producto: frozenset[int] = frozenset()
-    hojas_bid_en_vuelo: frozenset[int] = frozenset()
-    proteccion_cache: proteccion_venta.CacheProteccion | None = None
-    claves_released: frozenset[tuple[int, str, str | None]] = frozenset()
-    reciente_cache: pausa_economica_io.CacheRecienteEconomica | None = None
-    decisor: Callable = decide
-
-
-@dataclass
-class SalidaRecorrido:
-    """Unica salida mutable del recorrido de hojas y grupos en TX2."""
-
-    contadores: _Contadores
-    pendientes: list[_Pendiente]
-    reservas_harvest: ReservasHarvest
-    corte_pause_por_grupo: dict[int, windows.EvidenciaAdGroup | None]
-    tick: Callable[[], None]
-    pausas_diferidas: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)

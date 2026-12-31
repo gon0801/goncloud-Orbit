@@ -34,6 +34,7 @@ import pglast
 import pytest
 from test_schema import SQL, _postgres_obligatorio_ausente, _test_dsn
 
+from app import proteccion_venta
 from app.optimizer import windows as w
 
 # La guarda de frescura lee el acta de listado (0051), no solo el 0001.
@@ -201,18 +202,14 @@ def test_completitud_de_terminos_mismo_borde_6_vs_7():
 def test_sql_del_modulo_parsea_como_postgres():
     """Patron test_reports_pipeline: pglast es dev-dep declarada y su
     desaparicion debe FALLAR ruidosamente, no saltar en silencio."""
-    for nombre in (
-        "_SQL_MAX_FECHA_ENTIDAD",
-        "_SQL_AGREGA_METRICAS",
-        "_SQL_MAX_FECHA_TERMINOS",
-        "_SQL_TERMINOS_CORTES",
-        "_SQL_FECHAS_ENTIDAD_TERMINOS",
-        "_SQL_WATERMARK_PLATAFORMA",
-        "_SQL_SYNC_PLATAFORMA",
-        "_SQL_EVIDENCIA_AD_GROUP",
-        "_SQL_COLAPSO_TERMINOS",
-    ):
-        sql = getattr(w, nombre)
+    consultas = [
+        (mod, nombre)
+        for mod in (w, proteccion_venta)
+        for nombre in dir(mod)
+        if nombre.startswith("_SQL_")
+    ]
+    for mod, nombre in consultas:
+        sql = getattr(mod, nombre)
         if "{where}" in sql:
             sql = sql.format(where="WHERE ad_entity_id = NULL")
         assert pglast.parse_sql(sql.replace("%s", "NULL")), f"{nombre} no parseo"
