@@ -165,8 +165,18 @@ SELECT id, kind, ad_entity_id, search_term, decision_id, request_payload, estado
        COALESCE(released_at, encolado_at) AS esperando_desde
   FROM apply_queue
  WHERE platform = %s::platform AND modo = 'live'
-   AND ((estado = 'pending_veto' AND vence_el <= %s) OR estado = 'released')
+   AND ((estado = 'pending_veto' AND vence_el <= coalesce(%s::timestamptz, now()))
+        OR estado = 'released')
  ORDER BY encolado_at, id
+"""
+
+# Para abrir un ejecutor extra no cuenta la released que ya dejo su motivo en
+# decision_sin_aplicar: espera a proposito.
+_SQL_HAY_SIN_ATENDER = f"""
+SELECT EXISTS (SELECT 1 FROM ({_SQL_VENCIDAS}) v
+                WHERE v.estado <> 'released'
+                   OR NOT EXISTS (SELECT 1 FROM decision_sin_aplicar sa
+                                   WHERE sa.decision_id = v.decision_id))
 """
 
 _SQL_LIBERA = """
@@ -284,6 +294,13 @@ def skip_por_clave(
 ) -> set[tuple[int, str, str | None]]:
     """Subconjunto bloqueado de los candidatos."""
     return set(claves) & claves_bloqueadas(conn, platform, ahora)
+
+
+def hay_cortes_sin_atender(
+    conn: psycopg.Connection, platform: str, ahora: dt.datetime | None
+) -> bool:
+    """Si la cola justifica abrir un ejecutor. Sin `ahora`, el reloj de la base."""
+    return conn.execute(_SQL_HAY_SIN_ATENDER, (platform, ahora)).fetchone()[0]
 
 
 def _meet_goals(conn: psycopg.Connection, platform: str, campaign_id, escalera_global: str) -> str:

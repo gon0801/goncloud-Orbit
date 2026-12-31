@@ -23,7 +23,7 @@ import psycopg
 from psycopg.errors import LockNotAvailable
 from psycopg.types.json import Json
 
-from app import lock, productos_io, temporada_io
+from app import apply_cola, lock, productos_io, temporada_io
 from app.cycle_serializacion import _Pendiente
 from app.optimizer import temporada
 from app.optimizer.caso import _a_json as _caso_json
@@ -42,23 +42,14 @@ _logger = logging.getLogger("app.cycle")
 # lleva ese reloj. `pendientes` pregunta a la vista de auditoria si alguna de
 # sus decisiones sigue sin desenlace y sin fila en la cola: es lo que un
 # ejecutor puede completar. Un ciclo muerto antes de TX3 no tiene sello y no
-# cuenta: hoy se puede decidir de nuevo. `vencidos`: un corte live ya salio de
-# su veto, o un ejecutor lo solto y no llego a revisarlo. Una fila que espera a
-# proposito deja fila en decision_sin_aplicar y no cuenta.
+# cuenta: hoy se puede decidir de nuevo.
 _SQL_ORIGEN_HOY = """
 SELECT c.id, c.mode, c.status,
        EXISTS (SELECT 1 FROM v_decision_huerfana h
                 WHERE h.cycle_id = c.id AND h.origen = 'huerfana') AS pendientes,
        CASE WHEN c.notes IS NOT NULL AND left(ltrim(c.notes), 1) = '{'
             THEN coalesce(c.notes::jsonb #> '{apply,completo}', 'false'::jsonb)
-            ELSE 'false'::jsonb END = 'true'::jsonb AS completo,
-       EXISTS (SELECT 1 FROM apply_queue q
-                WHERE q.platform = c.platform AND q.modo = 'live'
-                  AND ((q.estado = 'pending_veto'
-                        AND q.vence_el <= coalesce(%s::timestamptz, now()))
-                    OR (q.estado = 'released'
-                        AND NOT EXISTS (SELECT 1 FROM decision_sin_aplicar sa
-                                         WHERE sa.decision_id = q.decision_id)))) AS vencidos
+            ELSE 'false'::jsonb END = 'true'::jsonb AS completo
   FROM optimizer_cycle c
  WHERE c.motor = 'ads_optimizer' AND c.platform = %s::platform
    AND c.resume_of IS NULL
@@ -98,11 +89,13 @@ def _plan_de_hoy(
 
     `ahora` es el reloj de la corrida y da el dia (UTC). Sin el, el de la base:
     es el que usa el cron y el de las consultas sueltas."""
-    fila = conn.execute(_SQL_ORIGEN_HOY, (ahora, platform, ahora)).fetchone()
+    fila = conn.execute(_SQL_ORIGEN_HOY, (platform, ahora)).fetchone()
     if fila is None:
         return _PlanHoy()
-    id_origen, mode, status, pendientes, completo, vencidos = fila
-    if mode == "live" and (pendientes or not completo or vencidos):
+    id_origen, mode, status, pendientes, completo = fila
+    if mode == "live" and (
+        pendientes or not completo or apply_cola.hay_cortes_sin_atender(conn, platform, ahora)
+    ):
         return _PlanHoy(origen=id_origen)
     return _PlanHoy(
         motivo=f"cycle {platform}: ya hay un ciclo {status} hoy; espera al siguiente horario"
