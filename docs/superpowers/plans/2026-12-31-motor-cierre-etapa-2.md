@@ -256,3 +256,65 @@ Para el issue #970: los envoltorios `apply.reconcilia_bids` y los `*_fn` de reve
 ## Veredicto del plan
 
 **Aprobado** el 2026-12-30 por Opus, en sesión propia y contexto limpio, sobre `1c0d8eca`: listo, sin cambios requeridos. El texto completo está en el [PR #973](https://github.com/gon0801/goncloud-Orbit/pull/973). Fue lectura estática; no verificó las cifras de producción ni las estimaciones de líneas. Sus dos notas opcionales quedaron incorporadas en A1. La forma de integrar, la herramienta en contenedor temporal y su horario se añadieron después del veredicto, por decisión del coordinador.
+
+## P13. Lo que pidió la auditoría del conjunto
+
+La auditoría sobre `733d5cce` dio funcionamiento PASA y construcción NO PASA por dos puntos, B1 y B2. P13 los cierra junto con las notas 4, 5, 6, 7, 8 y 10, que son restos de esta etapa. Las demás notas van al issue #970. Reglas de la etapa sin cambios: conducta idéntica y neto negativo. Va contra `feat/motor-cierre-etapa-2`, un commit por punto (B1, B2, restos). Base de la comparación: `e687322a`. Los hechos se comprobaron en `e687322a`; los dos defectos ya estaban en `master`.
+
+### P13-B1. Las hermanas de cosecha llaman directo
+
+**Hecho.** `apply_harvest.py:302-342` son tres envoltorios que pasan `_avanza`, `_termina_cola`, `apply_harvest_list._lista_completa` y el módulo `notifica`, siempre los mismos, por tres funciones de `apply_harvest_hermanas.py`. `_termina_cola_si_applying` de `apply_harvest` no tiene llamadores.
+
+**Cambio.**
+- `_avanza`, `_termina_cola` y sus dos SQL pasan a `apply_harvest_list.py`, donde vive `_Job`.
+- Salen los tres envoltorios y los cuatro parámetros. `apply_harvest` usa `apply_harvest_hermanas._paso_hermanas` y la conciliación, `apply_harvest_hermanas._cierra_o_sigue`.
+- Los tres consumidores escriben `apply_harvest_list._avanza` y `apply_harvest_list._termina_cola`, también la conciliación, que hoy entra por el alias `_ejecucion`.
+- Las hermanas escriben `apply_harvest_list._lista_completa`. Importar el nombre suelto dejaría mudos los parches puestos en el dueño.
+- Cuatro parches pasan de `apply_harvest._termina_cola` al dueño: tres en `test_apply_harvest.py` y uno en `test_d3_adversary.py`. Cada uno se comprueba rompiendo a propósito.
+
+**Neto estimado: −60.**
+
+### P13-B2. Una sola lectura de la meta vigente
+
+**Hecho.** Cinco sitios leen las mismas filas con `apply._SQL_GOALS_ENTIDAD`, las separan por alcance y llaman `resuelve_goal`: `apply.py:214-237`, `apply_cola.py:302-313`, `apply_revalidacion.py:397-404` y `:533-542`, y `apply_harvest_contexto.py:39-44` (con tres llamadas: una propia y dos de la conciliación).
+
+**Cambio.** `apply_cuota.goal_vigente(conn, platform, campaign_id) -> g.Goal | None`, con la consulta a su lado. Los cinco sitios la llaman donde hoy consultan. No va en `optimizer/goals.py`: `test_sql_del_modulo_parsea_como_postgres` fija que su único SQL es `_SQL_EN_COOLDOWN`. Salen `_goal_del_grupo` y el import de `apply` en `apply_cola`, `apply_revalidacion` y `apply_harvest_contexto`; tres pruebas de `test_pause_economica.py` y una de `test_d3_adversary.py` nombran la consulta en su lugar nuevo.
+
+**Por qué no cambia el resultado.** El orden de columnas es el de los campos de `Goal`. Cuatro sitios se quedan con la última fila de cada alcance y la cosecha con la primera, pero `goal_unico_campana` y `goal_unico_plataforma` (`migrations/0001_initial.sql:723-726`) admiten una sola, y `scope` solo vale `campaign` o `platform`.
+
+**Neto estimado: −40.**
+
+### P13-restos
+
+| Nota | Cambio | Neto |
+|---|---|---|
+| 4 | `_SQL_CAMPANAS` y `_SQL_DECISORAS` (`cycle_recorrido`) y la plantilla de campañas del dashboard dejan de leer `acos_target`, que se desempaca y se tira. En `_SQL_CAMPANAS` sale también el `LEFT JOIN` que solo servía para eso; el estado es único por entidad y esos ids solo filtran las metas | −3 |
+| 5 | `cycle_presupuesto.py:586,603`: salen los `if dsn`. El único llamador pasa `_dsn_de_conn(conn)` de una conexión abierta | −1 |
+| 6 | `apply_reversa` captura `AdsApiErrorMutacion` de `ads/client.py`; sale el parámetro `error_mutacion_cls` | −2 |
+| 7 | Se corrigen los textos falsos de `apply_negative`, `apply_harvest_reconciliacion` y `apply_harvest`. En `apply_negative` suben al tope los imports diferidos de `apply_harvest_list` e `id_de_ack`, sin ciclo; por módulo (`apply_harvest_list.x`). El diferido de `apply_cola_ejecuta` se queda: ahí el ciclo es real | −10 |
+| 8 | Sale la reexportación de `SinPerfilAjuste` en `apply_ajustes`; nadie la usa | −1 |
+| 10 | `Corrida` se arma con argumentos por nombre | 0 |
+
+**Neto total estimado de P13: −115** (rango −90 a −125).
+
+### Matriz de fallos de P13
+
+Todo queda igual que hoy. B1 y B2 no cambian ninguna frontera: cambia quién escribe la llamada, no cuándo corre, con qué datos ni en qué transacción.
+
+| Llamada que cambia de manos | Error de base | 401/403 | 429, timeout, 5xx | Lista vacía o incompleta | Prueba |
+|---|---|---|---|---|---|
+| `_avanza` y `_termina_cola` desde las hermanas (B1) | aborta su transacción y se propaga; fase y cola quedan como estaban | no aplica | no aplica | no aplica | `test_fabrica_f2_hermanas.py`, parches de `test_apply_harvest.py`, paso 3 |
+| `_lista_completa` de las hermanas (B1) | no aplica | se propaga y detiene, sin avanzar el job | se propaga como hoy | incompleta: `list_truncado` o `list_ambiguo`, cuenta un ciclo; vacía y completa: se puede crear | `test_previo_truncado_cero_post_y_pendientes`, `test_posterior_truncado_en_ciclo_3_cierra_por_tope`, paso 3 |
+| Aviso de hermanas pendientes (B1) | no aplica | no aplica | envío fallido: `envio_fallido` y el job cierra igual | no aplica | `test_ciclo_3_cierra_done_con_pendientes_y_alerta_veraz` |
+| `goal_vigente` en los cinco sitios (B2) | se propaga; ningún `except` de esos sitios atrapa errores de base | no aplica | no aplica | sin filas: `None`, y cada sitio conserva su salida | comparación viejo contra nuevo (abajo), `test_pause_economica.py`, paso 2 |
+
+| Meta que hay | Resuelve | Qué hace cada sitio (sin cambio) |
+|---|---|---|
+| Ninguna | `None` | modo `shadow` en apply y en cola; pausa sin target; piso y techo por moneda; cosecha `sin config`; revalidación de cosecha `ya_no_califica` |
+| Solo de plataforma | la de plataforma | se usa entera |
+| De campaña sin target | la de campaña, sin mezclar con la de plataforma | la pausa sigue la cascada de `meta_acos`; la revalidación de cosecha usa el target congelado y, sin él, `ya_no_califica` |
+| De campaña deshabilitada | la de campaña | tapa a la de plataforma |
+
+**Reinicio a mitad de la cosecha.** El job guarda en `harvest_job` su fase, las hermanas y los ciclos en la misma transacción de cada avance. Al reiniciar, la conciliación lo retoma desde ahí y decide por lectura. B1 no toca esas transacciones. Modo y cierre de día: sin cambio. Prueba: `test_reanudacion_retoma_indice_y_huerfanas_no_cierra` y `test_crash_sin_ack_nunca_marca_propio`.
+
+**Comparación de B2, antes de borrar.** Una prueba temporal llama los cinco caminos viejos y `goal_vigente` contra una base con el esquema real, en todas las combinaciones: sin meta, solo plataforma, solo campaña y las dos; con y sin target; los tres modos; habilitada o no; piso y techo; con y sin terna de cosecha. Tiene que dar rojo con un error puesto a propósito. No se sube: al borrar los caminos viejos deja de tener contra qué comparar.
