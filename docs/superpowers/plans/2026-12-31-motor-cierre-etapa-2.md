@@ -2,7 +2,7 @@
 
 Encargo de David del 2026-12-30. Base verificada: `master` en `93e32180` (la Etapa 1 entra antes de codear). El motor corre en vivo en `amazon_mx` y `amazon_us` (config_version 84). Este documento va solo, sin código.
 
-**Reglas de la etapa:** cero cambios de conducta, menos líneas de producción (`app/` + `tools/`) al final que al principio, borrar y juntar en vez de mover, un PR por bloque, y la auditoría `thermo-nuclear-code-quality-review` debe decir PASA en construcción. No se integra ni se despliega hasta comprobar los dos ciclos del 2027-01-01.
+**Reglas de la etapa:** cero cambios de conducta, menos líneas de producción (`app/` + `tools/`) al final que al principio, borrar y juntar en vez de mover, un PR por bloque, y la auditoría `thermo-nuclear-code-quality-review` debe decir PASA en construcción. Nada llega a `master` ni se despliega hasta comprobar los dos ciclos del 2027-01-01.
 
 Las líneas netas de cada punto son **estimaciones sin programar**. La suma ronda **−700** (rango −550 a −750). Cada PR reporta su neto medido con `git diff --numstat <base>... -- app tools` y no se integra si sale positivo, salvo P0 (herramienta, sin producción) y P12 (división pedida por el techo de líneas).
 
@@ -60,7 +60,7 @@ caso.a_json(valor, *, con_tipo=False)
 
 **Hecho.** `app/apply_reconcilia.py:78-161` y `:164-251` hacen lo mismo y difieren en cómo sellan. Llamadores: `reconcilia_bids` desde `cycle_apply.py:434` vía `apply.py:251-255`; `_reconcilia_ambiguos_sellados` solo desde `:176`; pruebas en `test_apply.py:1285-1460`, `test_motor_seis_arreglos.py` y `test_arreglos05_a_ciclo.py`.
 
-**Forma.** Un bucle sobre dos consultas, en el orden de hoy: primero los ambiguos sellados y, ya procesados, los sin sello. Un solo `_sella(intento, resultado)`: si el intento está abierto lo sella; si está sellado inserta la fila `probe` y sella esa. Las tres salidas previas a la lectura (ancestro apagado, sin identidad, error de lectura) siguen sin escribir en los sellados, porque un intento sellado no se vuelve a sellar.
+**Forma.** Un bucle sobre dos consultas, en el orden de hoy: primero los ambiguos sellados y, ya procesados, los sin sello. Un solo `_sella(intento, resultado)`: si el intento está abierto lo sella; si está sellado inserta la fila `probe` y sella esa. Las tres salidas previas a la lectura (ancestro apagado, sin identidad, error de lectura) siguen sin escribir en los sellados, porque un intento sellado no se vuelve a sellar. Y se conserva la excepción del intento sin sello: con ancestro apagado y efecto de temporada abierto (`_con_efecto_temporada_abierto`, `:186`) sigue sin sellarse.
 
 **Etiqueta: queda `perdida`.** El mismo hecho (Amazon conserva la puja anterior) hoy se registra así:
 
@@ -71,7 +71,7 @@ caso.a_json(valor, *, con_tipo=False)
 
 `apply_cuota.py:642-647` ya documenta la regla: `perdida` si la puja es la anterior, divergencia solo con un tercer valor. Se corrige el camino sin sello.
 
-**Este es el único cambio observable de la etapa.** Solo ocurre cuando un PUT queda sin respuesta y Amazon no lo aplicó. Cambian el resultado del intento, la tabla donde queda el desenlace y `temporada_efecto.desenlace` (`sin_aplicar` en vez de `divergencia`). Lectores: el cooldown y `v_cambio_bid` solo miran `verify_ok` verdadero; `_SQL_TEMPORADA_CICLO` y `v_decision_huerfana` cuentan las dos tablas igual; nadie filtra por `temporada_efecto.desenlace`. Casos en producción hasta hoy: 0. `test_arreglos05_a_ciclo.py:318` fija `aplicada:False` y pasa a esperar `perdida`.
+**Este es el único cambio observable de la etapa.** Solo ocurre cuando un PUT queda sin respuesta y Amazon no lo aplicó. Cambian el resultado del intento, la tabla donde queda el desenlace y `temporada_efecto.desenlace` (`sin_aplicar` en vez de `divergencia`). Lectores: el cooldown y `v_cambio_bid` solo miran `verify_ok` verdadero; `_SQL_TEMPORADA_CICLO` y `v_decision_huerfana` cuentan las dos tablas igual; nadie filtra por `temporada_efecto.desenlace`. Sí cambia una pantalla: `_SQL_ESTADO_BAJA_DECISIONES` (`app/dashboard_temporada.py`) descarta las decisiones con fila en `decision_sin_aplicar`, así que con `perdida` esa hoja deja de contar en «Pendientes» de Temporadas; hoy, con `verify_ok` falso, sí cuenta. La conciliación corre antes de decidir, así que dura poco. Casos en producción hasta hoy: 0. `test_arreglos05_a_ciclo.py:318` fija `aplicada:False` y pasa a esperar `perdida`.
 
 **Dueño del candado.** `_registra_perdida` (`:69-75`) sella sin preguntar. `_sella` llama `aplicador.exige_dueno()` dentro de la transacción antes de escribir; cubre `perdida` y los demás sellos del bucle. Solo cambia algo si otro proceso tomó el claim a media lectura: hoy se escribe, después se levanta `DuenoDelClaimCambio` y no se escribe nada, como ya hace `confirma_cercada`.
 
@@ -203,7 +203,7 @@ En la base ya pasan de 900: `app/etiquetas.py` (1195) y `app/api_write.py` (901)
 
 Archivos de la Etapa 1 que se tocan: `apply_reconcilia` (P1), `apply` (P1, P6), `apply_harvest` (P6), `productos` (P11), `etiquetas` (P12), `dashboard_temporada` (P9). `productos_io` no se toca.
 
-La pila se integra de abajo arriba. Cada PR apunta a la rama del anterior de su cadena y se vuelve a comparar contra `master` antes de integrar.
+**Cómo se integra.** Todos los PR de la etapa apuntan a la rama `feat/motor-cierre-etapa-2`, creada desde `master` en `93e32180`, y entran en ella al aprobarse; no hay pila de ramas. La Etapa 1 entra en esa rama cuando quede lista. La auditoría del conjunto se hace sobre ella y a `master` llega una sola fusión, después de comprobar los ciclos del 2027-01-01. «Depende de» dice qué tiene que estar ya en la rama antes de programar ese PR.
 
 ## Prueba de conducta idéntica
 
@@ -224,7 +224,9 @@ Deja todo en `.interno/identidad/<base>-<head>/` (`resumen.md` más las salidas 
 | 4. Goldens | `test_cycle_goldens.py` sin `ORBIT_GOLDEN_ACTUALIZA` | cualquier diferencia |
 | 5. Batería | Suite completa en 4 tandas, comparada por nombre de prueba con la base (se guarda por SHA) | una falla que la base no tiene |
 
-**Cómo corren 1 y 2.** El script entra con `ssh goncloud 'docker exec -i orbit-app-1 python -'`, lleva los dos árboles `app/` dentro, los extrae a un temporal del contenedor y lo borra al salir. Usa `ORBIT_DSN_READ` con la sesión en solo lectura y bloquea toda petición HTTP: no hay cliente de Amazon. La TX2 no escribe; los `INSERT` viven en TX3. El paso 2 corre base, nuevo y otra vez base: si las dos bases difieren, los datos cambiaron a media corrida y se repite. No dispara ciclos.
+**Cómo corren 1 y 2.** En `goncloud`, en un contenedor temporal con la imagen de `orbit-app-1`, con límite de CPU y memoria, que lleva los dos árboles `app/` y se borra al salir, también si falla. Usa `ORBIT_DSN_READ` con la sesión en solo lectura y bloquea toda petición HTTP: no hay cliente de Amazon. La TX2 no escribe; los `INSERT` viven en TX3. El paso 2 corre base, nuevo y otra vez base: si las dos bases difieren, los datos cambiaron a media corrida y se repite. No dispara ciclos.
+
+**Horario.** Comparte servidor con el motor en vivo. La herramienta no entra a `goncloud` durante 05:00-07:05, 08:05-08:35, 09:00-10:55, 11:25-11:50, 12:10-13:20, 13:30-14:15, 16:00-17:00 ni 17:30-17:45 UTC: comprueba la hora ella misma y se niega.
 
 **Fechas simuladas.** En el futuro los datos están viejos y la guarda de plataforma saltaría todo, con 0 decisiones. Para 01-01 y 02-08 la herramienta la anula en los dos lados, y lo dice en el resumen. El regreso del 02-08 necesita un episodio abierto, que no existe antes de los ciclos del 01-01: ese paso se repite después, antes de integrar, y hasta entonces el regreso queda cubierto solo por el paso 3.
 
@@ -250,3 +252,7 @@ Todo es «igual que hoy» salvo lo dicho en A1. Las condiciones se miden al nive
 ## Fuera de alcance
 
 Para el issue #970: los envoltorios `apply.reconcilia_bids` y los `*_fn` de reversa que parecen existir solo para parchearse; `DIAS_EFECTO` espejo de `goals.COOLDOWN`; y `tools/auto05_*.py` sobre 900 líneas.
+
+## Veredicto del plan
+
+**Aprobado** el 2026-12-30 por Opus, en sesión propia y contexto limpio, sobre `1c0d8eca`: listo, sin cambios requeridos. El texto completo está en el [PR #973](https://github.com/gon0801/goncloud-Orbit/pull/973). Fue lectura estática; no verificó las cifras de producción ni las estimaciones de líneas. Sus dos notas opcionales quedaron incorporadas en A1. La forma de integrar, la herramienta en contenedor temporal y su horario se añadieron después del veredicto, por decisión del coordinador.
