@@ -55,14 +55,6 @@ ALLOWLIST_TAMANO = {
         "el registro entero. Partirlo por dominio volveria a los diccionarios "
         "sueltos que H borro — no se parte por partir"
     ),
-    "app/api_write.py": (
-        "MELI ADS 01 M4: la superficie de ESCRITURA del optimizador ya era un "
-        "solo modulo (auth `exige_token` + `ORBIT_DSN_ADMIN` + un endpoint por "
-        "accion del dueno). El descarte de una propuesta de MeLi Ads es otra "
-        "accion del dueno y comparte exactamente esa ceremonia; un router "
-        "aparte duplicaria el guard de token y abriria una segunda superficie "
-        "de escritura (regla 1)"
-    ),
 }
 
 # Fase 3.5 (ratchet solo-a-la-baja): techo de lineas por modulo allowlisted.
@@ -97,8 +89,6 @@ ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
     # Seis arreglos del motor: textos de los saltos nuevos de /salud
     # (busquedas que vendieron, ya bloqueadas y destino apagado), sobre 1180.
     "app/etiquetas.py": 1195,
-    # MELI ADS 01 M4: superficie de escritura y escritor unico de config.
-    "app/api_write.py": 912,
 }
 
 

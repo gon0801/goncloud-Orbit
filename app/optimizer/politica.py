@@ -2,9 +2,8 @@
 
 Sin IO, sin reloj, sin float: Decimal en toda la aritmetica y comparacion
 por multiplicacion. `decide` no lee nada fuera del CasoHoja que recibe.
-gamma_p/gamma_q vienen de evidencia.py y el bloque PAUSE de bid.py:
-importados, jamas copiados. Las bandas, pasos y clamps son los de hoy
-(espejos pineados en tests/test_arq_bids_m.py).
+gamma_p/gamma_q vienen de evidencia.py; el bloque PAUSE, las bandas,
+pasos y clamps, de bid.py: importados, jamas copiados.
 """
 
 from __future__ import annotations
@@ -16,7 +15,20 @@ from typing import Literal
 from app.optimizer import economia_cambio, recuperacion, temporada
 from app.optimizer import politica_temporada as pt
 from app.optimizer import proteccion as subproteccion
-from app.optimizer.bid import _decide_pause
+from app.optimizer.bid import (
+    CLAMP_FACTOR_MAX,
+    CLAMP_FACTOR_MIN,
+    FACTOR_BAJA_FUERTE,
+    FACTOR_BAJA_SUAVE,
+    FACTOR_SUBIDA,
+    MIN_DELTA_ABSOLUTO,
+    MOTIVO_DELTA_BAJO_UMBRAL,
+    MOTIVO_RANGO_BLOQUEA_AJUSTE,
+    MULT_BAJA_FUERTE,
+    MULT_BAJA_SUAVE,
+    MULT_SUBIDA,
+    _decide_pause,
+)
 from app.optimizer.caso import PRECISION, CasoHoja, Economia, EvidenciaNivel
 from app.optimizer.centavos import centavo_en_rango
 from app.optimizer.evidencia import gamma_p, gamma_q
@@ -33,17 +45,6 @@ from app.optimizer.politica_temporada import (  # noqa: F401 - re-export estable
 )
 from app.optimizer.recuperacion import MOTIVO_RECUPERA_NIVEL, presupuesto_topado
 
-# Bandas y pasos: los de hoy (docs/CONTEXTO.md), sin tocar.
-MULT_BAJA_FUERTE = Decimal("1.35")
-MULT_BAJA_SUAVE = Decimal("1.15")
-MULT_SUBIDA = Decimal("0.85")
-PASO_BAJA_FUERTE = Decimal("-0.25")
-PASO_BAJA_SUAVE = Decimal("-0.12")
-PASO_SUBIDA = Decimal("0.15")
-# Clamps de hoy (cola de bid.py): espejos pineados.
-CLAMP_FACTOR_MIN = Decimal("-0.30")
-CLAMP_FACTOR_MAX = Decimal("0.20")
-MIN_DELTA_ABSOLUTO = Decimal("0.01")
 DIAS_EFECTO = 7  # dias para leer un cambio; espejo de goals.COOLDOWN
 DIAS_GUARDA = 4  # la guarda de desplome ya discrimina con 4 dias (A4)
 DIAS_SALIDA = 14  # invertir direccion sin 20 clics nuevos: salida por tiempo (elegido; sin medir)
@@ -85,8 +86,6 @@ MOTIVO_SUBIDA_SIN_ECONOMIA = economia_cambio.MOTIVO_SUBIDA_SIN_ECONOMIA
 MOTIVO_PISO_APRENDIDO = "piso_aprendido"
 MOTIVO_DATO_FALTANTE = "dato_faltante"
 MOTIVO_SIN_PRECIO = "sin_precio"
-MOTIVO_RANGO_BLOQUEA_AJUSTE = "rango_bloquea_ajuste"  # espejo de bid.py
-MOTIVO_DELTA_BAJO_UMBRAL = "delta_bajo_umbral"  # espejo de bid.py
 MOTIVO_VIGENTE_ENCIMA = "vigente_por_encima"
 
 NivelQueJuzga = Literal["hoja", "ad_group"]
@@ -434,10 +433,10 @@ def _juzga_vendedora(
     equilibrio = economia.plataforma.equilibrio_acos_pct
     if equilibrio is not None and equilibrio > 0 and _p_sobre(fondo, equilibrio) >= confianza:
         if _p_sobre(fondo, MULT_BAJA_FUERTE * target) >= confianza:
-            return (PASO_BAJA_FUERTE, MOTIVO_PIERDE_DINERO_FUERTE, "hoja")
-        return (PASO_BAJA_SUAVE, MOTIVO_PIERDE_DINERO, "hoja")
+            return (FACTOR_BAJA_FUERTE, MOTIVO_PIERDE_DINERO_FUERTE, "hoja")
+        return (FACTOR_BAJA_SUAVE, MOTIVO_PIERDE_DINERO, "hoja")
     if fondo.acos_hoy_pct > target and estado == "sangra":
-        return (PASO_BAJA_SUAVE, MOTIVO_GRUPO_PIERDE_VENDEDORA, "ad_group")
+        return (FACTOR_BAJA_SUAVE, MOTIVO_GRUPO_PIERDE_VENDEDORA, "ad_group")
     if _p_sobre(fondo, MULT_BAJA_SUAVE * target) >= confianza:
         return Mantener(MOTIVO_VENDE_DENTRO_DEL_MARGEN)
     previa = _previa(caso.cuenta, caso.grupo, propia)
@@ -454,7 +453,7 @@ def _juzga_vendedora(
     if destino is not None:
         return _Recupera(destino)
     if gamma_q(fondo.a_subida, arg_subida) >= economia.plataforma.confianza_subida:
-        return (PASO_SUBIDA, MOTIVO_BAJO_TARGET, "hoja")
+        return (FACTOR_SUBIDA, MOTIVO_BAJO_TARGET, "hoja")
     return Mantener(MOTIVO_AZAR_LO_EXPLICA)
 
 
@@ -471,14 +470,14 @@ def _juzga_sin_pedidos(
         return Mantener(MOTIVO_DATO_FALTANTE)
     concluir = caso.economia.plataforma.gasto_para_concluir
     if gasto >= 2 * concluir:
-        return (PASO_BAJA_FUERTE, MOTIVO_GASTO_SIN_VENTA_DOBLE, "hoja")
+        return (FACTOR_BAJA_FUERTE, MOTIVO_GASTO_SIN_VENTA_DOBLE, "hoja")
     if gasto >= concluir:
-        return (PASO_BAJA_SUAVE, MOTIVO_GASTO_SIN_VENTA, "hoja")
+        return (FACTOR_BAJA_SUAVE, MOTIVO_GASTO_SIN_VENTA, "hoja")
     if gasto == 0:
         return Mantener(MOTIVO_SIN_GASTO)
     if estado == "sangra":
         if gasto >= MATERIALIDAD_GRUPO * concluir:
-            return (PASO_BAJA_SUAVE, MOTIVO_GRUPO_PIERDE, "ad_group")
+            return (FACTOR_BAJA_SUAVE, MOTIVO_GRUPO_PIERDE, "ad_group")
         return Mantener(MOTIVO_HOJA_DELGADA)
     if estado == "cumple":
         return Mantener(MOTIVO_GRUPO_CUMPLE)
@@ -542,7 +541,7 @@ def _resuelve_recupera(
     caso: CasoHoja, fallo: _Recupera, ultimo, motivo_bloqueado: str | None
 ) -> Veredicto:
     """R6r (TEMPORADA 01 C): P, BUD y frenos de salto; devuelve Regresar."""
-    freno_subida = _frena_subida_normal(caso, PASO_SUBIDA, motivo_bloqueado)
+    freno_subida = _frena_subida_normal(caso, FACTOR_SUBIDA, motivo_bloqueado)
     if freno_subida is not None:
         return freno_subida
     if ultimo is not None:
@@ -550,7 +549,7 @@ def _resuelve_recupera(
         assert efecto is not None
 
         def _trayectoria_subida() -> str | None:
-            freno_t = _freno_trayectoria(caso, ultimo, efecto, PASO_SUBIDA)
+            freno_t = _freno_trayectoria(caso, ultimo, efecto, FACTOR_SUBIDA)
             return None if freno_t is None else freno_t.motivo
 
         motivo_freno = pt.motivo_freno_recupera(

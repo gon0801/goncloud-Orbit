@@ -202,6 +202,23 @@ def exceso_economico(
     return cortes.cost - target_acos_pct * cortes.ad_revenue / _CIEN
 
 
+def _umbral_pausa(
+    cortes: AgregadoMetricas, moneda: str, umbral_pause: int, costo_piso: Decimal
+) -> tuple[str | None, bool]:
+    if not cortes.completa:
+        return (MOTIVO_PAUSE_CORTES_INCOMPLETO, False)
+    if cortes.metric_currency != moneda:
+        return (MOTIVO_PAUSE_MONEDA_INVALIDA, False)
+    if cortes.orders is None:
+        return (MOTIVO_PAUSE_ORDERS_DESCONOCIDO, False)
+    if cortes.clicks is None or cortes.cost is None:
+        return (MOTIVO_PAUSE_CLICKS_COST_DESCONOCIDOS, False)
+    return (
+        None,
+        cortes.orders == 0 and cortes.clicks >= umbral_pause and cortes.cost >= costo_piso,
+    )
+
+
 def _decide_pause(
     cortes: AgregadoMetricas | None,
     moneda: str,
@@ -240,21 +257,7 @@ def _decide_pause(
             exceso_minimo,
             reciente_economica,
         )
-    motivo: str | None = None
-    if not cortes.completa:
-        motivo = MOTIVO_PAUSE_CORTES_INCOMPLETO
-    elif cortes.metric_currency != moneda:
-        motivo = MOTIVO_PAUSE_MONEDA_INVALIDA
-    elif cortes.orders is None:
-        motivo = MOTIVO_PAUSE_ORDERS_DESCONOCIDO
-    elif cortes.clicks is None or cortes.cost is None:
-        motivo = MOTIVO_PAUSE_CLICKS_COST_DESCONOCIDOS
-    pausa_umbral = (
-        motivo is None
-        and cortes.orders == 0
-        and cortes.clicks >= umbral_pause
-        and cortes.cost >= costo_piso
-    )
+    motivo, pausa_umbral = _umbral_pausa(cortes, moneda, umbral_pause, costo_piso)
     exceso = exceso_economico(cortes, target_acos_pct, moneda)
     # Obs4r2: la regla economica exige orders/clicks CONOCIDOS, como la
     # umbral (pausar con ventas desconocidas es justo lo que
@@ -299,21 +302,7 @@ def _decide_pause_v2(
     como `(None, motivo)`, cediendo solo ante un `Pausar` por umbral o ante el
     motivo de la proteccion por venta reciente cuando esa pausa queda
     protegida (precedencia que consume `politica._frena_subida_normal`)."""
-    motivo: str | None = None
-    if not cortes.completa:
-        motivo = MOTIVO_PAUSE_CORTES_INCOMPLETO
-    elif cortes.metric_currency != moneda:
-        motivo = MOTIVO_PAUSE_MONEDA_INVALIDA
-    elif cortes.orders is None:
-        motivo = MOTIVO_PAUSE_ORDERS_DESCONOCIDO
-    elif cortes.clicks is None or cortes.cost is None:
-        motivo = MOTIVO_PAUSE_CLICKS_COST_DESCONOCIDOS
-    pausa_umbral = (
-        motivo is None
-        and cortes.orders == 0
-        and cortes.clicks >= umbral_pause
-        and cortes.cost >= costo_piso
-    )
+    motivo, pausa_umbral = _umbral_pausa(cortes, moneda, umbral_pause, costo_piso)
     veredicto = evalua_pausa_economica(
         EntradaPausaEconomica(
             cortes=cortes,
