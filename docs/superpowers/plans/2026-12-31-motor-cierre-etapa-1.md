@@ -27,25 +27,28 @@ Los ocho hechos del encargo se comprobaron en el código y se sostienen.
 
 **Hecho.** `app/apply_reconcilia.py:228-236`: si el LIST no trae la hoja, el intento sin sello no escribe nada. `_SQL_HOJAS_BID_PENDIENTE` (`app/apply_cuota.py:648`) sigue bloqueando la hoja. La ruta de sellados `fallo:readback_ambiguo` (`:110-116`) tiene el mismo hueco, y un intento sin sello llega a ella cuando una lectura falla. Además, `_fila_de_readback` (`app/apply_store.py:476-498`) devuelve «no está» cuando agota las 20 páginas con `nextToken` pendiente.
 
-**Cambio.**
-- `apply_store._fila_de_readback` recibe `exige_completa: bool = False`. Con `True`, agotar las páginas lanza `AdsApiError`. Solo la conciliación lo pide; el resto se comporta igual.
-- `apply_reconcilia._anota_ausencia(conn, aplicador, decision_id, id_sin_sello=None)`, usada por las dos rutas cuando la lectura completa no trae la hoja. En una sola `tx_durable`: comprueba el dueño (`exige_dueno`), inserta una fila `probe` en `apply_attempt` con `{"ciclo": <ciclo ejecutor>}` y la sella `ok:hoja_ausente`, y cuenta los ciclos distintos con ese sello para la decisión.
-- Con `CICLOS_HOJA_AUSENTE = 3`: sella el intento normal abierto como `fallo:hoja_ausente` (si lo hay) y registra `perdida` en `decision_sin_aplicar`. La hoja queda libre y el efecto de temporada, si lo hay, se cierra `sin_aplicar`.
+**Cambio.** Las dos rutas tienen una sola rama: **la lectura completa no muestra la puja** (falta la hoja o falta su `bid`). Sustituye al `if fila:` de hoy.
+- `apply_store._fila_de_readback` recibe `exige_completa: bool = False`. Con `True`, agotar las páginas lanza `AdsApiError`. Solo la conciliación lo pide.
+- `apply_reconcilia._anota_sin_puja(conn, aplicador, decision_id, id_sin_sello=None)`: en una sola `tx_durable` comprueba el dueño (`exige_dueno`), inserta una fila `probe` con `{"ciclo": <ciclo ejecutor>}`, la sella `ok:sin_puja_visible` y cuenta los ciclos distintos con ese sello para la decisión.
+- Con `CICLOS_SIN_PUJA = 3`: sella el intento normal abierto como `fallo:readback_sin_bid` (si lo hay) y registra `perdida`. La hoja queda libre y el efecto de temporada, si lo hay, se cierra `sin_aplicar`.
+
+**Cuándo ocurre cada lectura.** El conteo es **por ejecutor** (cada uno abre su ciclo). El optimizador corre a las 09:40, 10:40, 13:40 y 16:40 UTC (MX un minuto después), y `_plan_de_hoy` abre un ejecutor mientras la decisión siga huérfana. Un envío de las 09:40 puede sumar sus tres lecturas a las 10:40, 13:40 y 16:40 del mismo día.
 
 **Dónde se cuenta.** En el ledger ya existente (`probe` es un tipo válido desde `0002` y la ruta ambigua ya inserta filas así). El tope de 150 (`apply_cuota.py:226-231`) y el de 3 intentos (`apply_store.py:61`) cuentan solo `normal`; las reversas leen solo `reversa`.
 
-**Muerte del proceso entre lectura y sello.** La fila `probe`, su sello y el cierre van en la misma transacción: no queda nada a medias. El siguiente ciclo vuelve a leer y cuenta desde lo guardado.
+**Muerte del proceso entre lectura y sello.** La fila `probe`, su sello y el cierre van en la misma transacción: no queda nada a medias. El siguiente ejecutor vuelve a leer y cuenta desde lo guardado.
 
-**Completa contra incompleta.** Cuenta solo una respuesta válida cuya última página no trae `nextToken`. Timeout, 429, 5xx, JSON ilegible, contenedor ausente y paginación agotada lanzan `AdsApiError` y no suman. Una lectura que encuentra la hoja resuelve el intento en el acto, así que las ausencias contadas son siempre consecutivas entre lecturas completas.
+**Completa contra incompleta.** Cuenta una respuesta válida que trae la hoja, o cuya última página no trae `nextToken`. Timeout, 429, 5xx, JSON ilegible, contenedor ausente y paginación agotada lanzan `AdsApiError` y no suman. Una lectura que muestra una puja resuelve el intento en el acto.
 
 **Nunca un segundo PUT del mismo intento.** La conciliación solo lee. `_guarda_de_datos` (`apply.py:611-615`) devuelve `ya_intentada` para toda decisión con un intento `normal`. Tras el cierre, la hoja puede recibir una decisión **nueva** con datos nuevos, y su lectura previa al PUT no envía nada si la hoja sigue ausente.
 
 **Aceptación y pruebas** (`app.cycle.atender_plataforma`, Amazon simulado):
-- PUT sin respuesta y hoja fuera del LIST: ciclos 1 y 2 siguen pendientes, el 3 registra `perdida`; el ciclo 4 puede decidir la hoja. Un PUT en total. Con y sin efecto de temporada abierto.
-- La misma hoja con 5xx o paginación agotada en los ciclos: no suma, sigue pendiente.
-- Lectura fallida seguida de tres ausencias (ruta ambigua): cierra.
-- Dos ciclos ausente y en el tercero aparece con la puja enviada: confirma.
-- Muerte dentro de la transacción del cierre: nada escrito; el ciclo siguiente lo cierra.
+- PUT sin respuesta y hoja fuera del LIST: las lecturas 1 y 2 siguen pendientes, la 3 registra `perdida`; después la hoja se puede decidir. Un PUT en total. Con y sin efecto de temporada abierto.
+- Lo mismo con las tres lecturas en los horarios 10:40, 13:40 y 16:40 del mismo día.
+- Con 5xx o paginación agotada: no suma, sigue pendiente.
+- Lectura fallida seguida de tres sin puja (ruta ambigua): cierra.
+- Dos lecturas sin la hoja y en la tercera aparece con la puja enviada: confirma.
+- Muerte dentro de la transacción del cierre: nada escrito; el ejecutor siguiente lo cierra.
 
 ## Punto 2. La puja recién creada que la relectura aún no muestra
 
@@ -53,20 +56,19 @@ Los ocho hechos del encargo se comprobaron en el código y se sostienen.
 
 **Cambio.** En `_ejecuta_mutacion`, si `bid_leido is None`, devuelve `"incierta"` sin sellar, como ya hace cuando la relectura falla (`:693`) y como ya hace la reversa (`test_arreglos05_b_el_regreso_con_readback_sin_bid_se_resuelve_leyendo`). Se borran la rama `fallo:readback_sin_bid` del envío y la condición `if bid_leido is not None` del cache.
 
-**Con qué dato se reconoce como propia.** Con el intento abierto en `apply_attempt` y `decision.new_value`. El ciclo siguiente la conciliación lee **antes de decidir**:
+**Con qué dato se reconoce como propia.** Con el intento abierto en `apply_attempt` y `decision.new_value`. El ejecutor del horario siguiente concilia **antes de aplicar**:
 
-| Amazon muestra | Resultado (código existente, `apply_reconcilia.py:228-250`) |
+| Amazon muestra | Resultado (`apply_reconcilia.py:228-250`) |
 |---|---|
 | La puja enviada | `ok:reconciliado`: es de Orbit. Confirma, guarda el cache, el efecto de temporada queda `confirmado`, sin exclusión y sin PUT |
 | Otro valor | `fallo:divergencia_readback`: la puso el dueño. En temporada se excluye la hoja, como hoy |
-| Sin puja propia | No se aplicó: `perdida` |
-| Hoja ausente | Punto 1 |
+| Sin puja propia u hoja ausente | Sigue pendiente; a la tercera lectura completa, `perdida` (punto 1) |
 
 Vale dentro y fuera de temporada. Calendario, reducción y regreso no cambian.
 
-**Consecuencias.** La decisión queda un ciclo sin desenlace: `v_decision_huerfana` la lista hasta que se concilie, igual que hoy con un 5xx. Cuenta en `bids_inciertos`, que ya marca el ciclo con alerta.
+**Consecuencias.** La decisión queda sin desenlace hasta que se concilie: `v_decision_huerfana` la lista, igual que hoy con un 5xx. Cuenta en `bids_inciertos`, que ya marca el ciclo con alerta. Además, **una puja sin confirmar descarta los ajustes de ubicación pendientes de ese mercado en ese ciclo** (`pujas_completas` falso en `cycle_apply.py:705-706`; `apply_ubicacion.py:405-407`, motivo `pujas_pendientes`), y el ejecutor posterior no los retoma. Se queda así: es la regla que ya vale para un 5xx y, con la puja en duda, es lo prudente.
 
-**Aceptación y pruebas** (`atender_plataforma`, dos ciclos): hoja heredada cuya relectura no trae `bid` y el ciclo siguiente sí la trae: un PUT, `ok:reconciliado`, cache con puja y moneda; en temporada, efecto `confirmado` y cero exclusiones. Misma secuencia con un valor distinto del dueño: exclusión y cero PUT. Se actualiza `tests/test_apply.py:1560` (relectura de otra entidad), que hoy espera el sello que se borra.
+**Aceptación y pruebas** (`atender_plataforma`): hoja heredada cuya relectura no trae `bid` y el ejecutor del mismo día (10:40) sí la trae: un PUT, `ok:reconciliado`, cache con puja y moneda; en temporada, efecto `confirmado` y cero exclusiones. Misma secuencia con un valor distinto del dueño: exclusión y cero PUT. Puja sin confirmar con un ajuste de ubicación pendiente: se descarta con `pujas_pendientes`. Se actualizan `tests/test_apply.py:1560` (relectura de otra entidad), que hoy espera el sello inmediato, y `tests/test_motor_seis_arreglos.py:1277` (`test_p3_put_sin_respuesta_y_sin_puja_propia_cierra_perdida`), que cierra `perdida` en la primera lectura: ahora son tres.
 
 ## Punto 3. Un 429 del grupo no corta el lote
 
@@ -158,7 +160,7 @@ Las pruebas de los puntos 1 y 6 corren con `SET ROLE app_decide`.
 | Frontera y nivel | Transitorio | Global | Vacía o incompleta | Pieza vecina apagada | Reinicio, cierre del día, cambio de modo | Prueba |
 |---|---|---|---|---|---|---|
 | PUT de hoja. Por intento | Sin sello; se concilia leyendo, sin reenviar. 4xx con cuerpo: rechazada, como hoy | Sella el fallo y detiene | Ack sin relectura de puja: queda abierto (punto 2) | Ancestro apagado: se aplica la regla existente de `gate_ancestros` | Intento durable antes del HTTP; nunca sale otro PUT | 1, 2 |
-| LIST de hojas. Por intento y ciclo | Antes del PUT: `sin_respuesta`; 429 corta el lote. Al conciliar: no suma ausencia | Detiene | Vacía y completa: suma una ausencia, hacen falta 3 ciclos. Paginación agotada o ilegible: no suma | Fuera de `live` no se concilia bids; el intento espera y la hoja sigue bloqueada sin enviar nada | El conteo se lee del ledger | 1 |
+| LIST de hojas. Por intento y ejecutor | Antes del PUT: `sin_respuesta`; 429 corta el lote. Al conciliar: no suma ausencia | Detiene | Sin hoja o sin `bid`: suma una lectura sin puja, hacen falta 3 ejecutores. Paginación agotada o ilegible: no suma | Fuera de `live` no se concilia bids; el intento espera y la hoja sigue bloqueada sin enviar nada | El conteo se lee del ledger | 1 |
 | LIST de grupos. Por lote | Solo las heredadas quedan `sin_respuesta` (429 o fallo) | Detiene | Grupo ausente o sin `defaultBid`: `sin_respuesta` de esa hoja | No aplica | El límite vive solo en el lote; el siguiente ciclo reintenta | 3 |
 | Bloqueo negativo. Por job | Sin cambios de envío: el job queda en su fase | Detiene, como hoy | Sin cambios | Destino apagado: cierra sin mandar y el texto sale de lo registrado | El intento durable dice si pudo salir | 4 |
 | Reporte de productos. Mercado y día | Ingesta caída: la fecha queda sin cobertura y la pausa espera | Igual: sin cobertura, espera | Corrida sin `cobertura_integra` o no `written`: no cubre | Cron apagado: todas las pausas de producto esperan; las pujas y los demás cortes siguen | Se recalcula en cada lectura; antes de las 08:10 falta D-1 y espera | 6 |
@@ -170,8 +172,9 @@ Las pruebas de los puntos 1 y 6 corren con `SET ROLE app_decide`.
 
 **Cambia al aplicar las cerca de 400 pujas:**
 - Un 429 al leer grupos deja pendientes solo las heredadas; antes cortaba las que faltaban.
-- Una heredada cuya relectura no traiga puja queda sin sellar hasta el ciclo del 2027-01-02, que la concilia antes de decidir. Esa noche puede aparecer como «sin sellar» y «huérfana»: es espera, no daño.
-- Una hoja ausente tras un PUT sin respuesta se libera al tercer ciclo.
+- Una heredada cuya relectura no traiga puja queda sin sellar hasta el ejecutor de las 10:40 (MX 10:41) del mismo día; si Amazon aún no la muestra, hasta las 13:40 o 16:40. Mientras tanto aparece como «sin sellar» y «huérfana»: es espera, no daño.
+- Una puja sin confirmar descarta los ajustes de ubicación pendientes de ese mercado en ese ciclo (igual que hoy un 5xx).
+- Una hoja ausente tras un PUT sin respuesta se libera a la tercera lectura completa.
 
 El punto 6 puede posponer pausas de producto si la ingesta está atrasada. Los puntos 4, 5, 7 y 8 no tocan pujas.
 
@@ -185,7 +188,7 @@ El punto 6 puede posponer pausas de producto si la ingesta está atrasada. Los p
 | 4 | `apply_harvest.py` +8 (887), `etiquetas.py` +4 | `test_motor_seis_arreglos.py` |
 | 3 | `apply_store.py` +12, `apply.py` +14 (866) | 1 archivo nuevo para 1 a 3 |
 | 1 | `apply_reconcilia.py` +30, `apply_store.py` +5 | igual |
-| 2 | `apply.py` -5 | igual, `test_apply.py` |
+| 2 | `apply.py` -5 | igual, `test_apply.py`, `test_motor_seis_arreglos.py` |
 | 6 | `productos_io.py` +5 (895) | `test_apply_producto.py` |
 
 No se adelanta nada de la etapa 2: los dos bucles de conciliación siguen separados y `_registra_perdida` queda como está.
@@ -201,3 +204,12 @@ No se adelanta nada de la etapa 2: los dos bucles de conciliación siguen separa
 - `apply_reconcilia.py:185-188`: intento sin sello con campaña o grupo apagado y efecto de temporada abierto espera sin límite. Ya pasaba antes del #971.
 - Una hoja con puja propia cuya relectura muestre todavía el valor anterior cierra como divergencia. Es la familia del punto 2 sin ser el caso heredado; no hay ningún caso en 522 intentos.
 - `app/etiquetas.py` pasa de 1000 líneas en la base.
+
+## Veredicto y ajustes
+
+**Aprobado** el 2026-12-30 por Opus, en sesión propia, sobre `2bf7fb79`, sin P0/P1. Texto en el [PR #972](https://github.com/gon0801/goncloud-Orbit/pull/972#issuecomment-8240673474).
+
+Ajustes posteriores, incorporados arriba:
+- P2-1: declarado que una puja sin confirmar descarta los ajustes de ubicación de ese mercado, con su prueba.
+- P2-2: las fechas son del horario siguiente del mismo día y el conteo es por ejecutor.
+- Del coordinador, a partir del P2-2: una puja sin `bid` en una lectura completa ya no cierra `perdida` en la primera lectura; comparte el conteo de tres del punto 1.
