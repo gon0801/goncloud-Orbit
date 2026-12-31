@@ -108,6 +108,9 @@ COSECHA_APAGADA_BLOQUEO_DUDOSO = (
     "No se envió nada más. El bloqueo de la búsqueda en su grupo de origen pudo crearse:"
     " revísalo en Amazon."
 )
+COSECHA_APAGADA_SIN_BLOQUEO = (
+    "No se envió nada más. Orbit no creó ningún bloqueo de la búsqueda en su grupo de origen."
+)
 COSECHA_APAGADA_BLOQUEO_AJENO = (
     "No consta que Orbit creara el bloqueo de la búsqueda en su grupo de origen: sigue puesto."
 )
