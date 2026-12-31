@@ -195,7 +195,7 @@ def test_f2_semilla_harvest_reutilizada_siembra_goal_con_terna():
     """Humo de `_semilla` (vive en test_apply_harvest, no duplicada):
     campana, ad group, keyword y goal de plataforma con destino."""
     with db_f2("orbit_f2_semilla") as conn:
-        ids = _semilla(conn)
+        ids = _semilla(conn, destino=False)
         fila = conn.execute(
             "SELECT harvest_campaign_id, harvest_ad_group_id, harvest_default_bid"
             " FROM ads_optimizer_goal WHERE scope = 'platform'"

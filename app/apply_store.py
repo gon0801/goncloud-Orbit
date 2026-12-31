@@ -110,8 +110,16 @@ _SQL_APPLIED_COUNT = """
 UPDATE optimizer_cycle SET applied_count = coalesce(applied_count, 0) + 1 WHERE id = %s
 """
 
+# La hoja que heredaba la puja del grupo no tenia moneda: la de su plataforma.
 _SQL_ACTUALIZA_CACHE = """
-UPDATE ad_entity_state SET current_bid = %s, synced_at = now() WHERE ad_entity_id = %s
+UPDATE ad_entity_state s
+   SET current_bid = %s,
+       bid_currency = coalesce(
+           s.bid_currency,
+           (CASE e.platform WHEN 'amazon_mx' THEN 'MXN' ELSE 'USD' END)::currency),
+       synced_at = now()
+  FROM ad_entity e
+ WHERE e.id = s.ad_entity_id AND s.ad_entity_id = %s
 """
 
 _SQL_HERMANA_POR_ADGROUP = """
@@ -499,6 +507,34 @@ def _bid_de_fila(fila: dict) -> Decimal | None:
         return Decimal(str(bid))
     except ArithmeticError:
         return None
+
+
+@dataclass(frozen=True)
+class BidVigente:
+    """La puja que rige en Amazon. `propia` False: la hoja no tiene una y
+    hereda el `defaultBid` de su ad group, que no se guarda como suya."""
+
+    valor: Decimal
+    propia: bool
+
+
+def _bid_vigente(
+    cliente: AdsWriteClient, path: str, contenedor: str, id_campo: str, external_id: str
+) -> BidVigente | None:
+    """Lectura previa al PUT. None = sin la hoja, sin su grupo o sin puja legible."""
+    fila = _fila_de_readback(cliente, path, contenedor, id_campo, external_id)
+    propia = fila.get("bid") is not None
+    if not propia:
+        grupo = fila.get("adGroupId")
+        if grupo is None:
+            return None
+        fila = {
+            "bid": _fila_de_readback(
+                cliente, "/sp/adGroups/list", "adGroups", "adGroupId", str(grupo)
+            ).get("defaultBid")
+        }
+    valor = _bid_de_fila(fila)
+    return None if valor is None else BidVigente(valor, propia)
 
 
 def _estado_de_fila(fila: dict) -> str | None:

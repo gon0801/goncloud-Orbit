@@ -394,7 +394,7 @@ def test_arreglos05_a_degraded_por_apply_abre_un_ejecutor_en_el_siguiente_horari
         assert conn.execute("SELECT count(*) FROM decision_application").fetchone()[0] == 0, (
             "sin perfil no se aplico nada",
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "el siguiente horario debe poder completar lo pendiente"
         )
 
@@ -438,7 +438,7 @@ def test_arreglos05_a_lock_expirado_con_running_reciente_no_bloquea_el_horario()
             " VALUES (%s, 'muerto:1', now() - interval '2 hours', now() - interval '2 hours')",
             (JOB_KEY,),
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "un running huerfano con lock vencido no bloquea el horario"
         )
 
@@ -482,7 +482,7 @@ def test_arreglos05_a_caida_despues_de_tx3_abre_ejecutor_sin_decidir_de_nuevo(mo
         assert conn.execute("SELECT count(*) FROM apply_queue").fetchone()[0] == 0, (
             "la caida fue antes de encolar los cortes"
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "quedan decisiones por completar: el horario siguiente corre"
         )
 
@@ -556,7 +556,7 @@ def test_arreglos05_a_lote_valido_vacio_deja_tx3_comprometida():
             sello = _sello(otra, res.cycle_id)
         assert sello[0] is not None, "TX3 comprometida aunque el lote valido este vacio"
         assert sello[1] is None
-        salto = ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date())
+        salto = ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT)
         assert salto is not None and "ya hay un ciclo done hoy" in salto
 
 
@@ -613,7 +613,7 @@ def test_arreglos05_a_owner_vencido_con_respuesta_retenerida_no_sella_ni_repite(
             "SELECT finished_at, resultado FROM apply_attempt WHERE decision_id = %s", (en_vuelo,)
         ).fetchone() == (None, None), "el owner vencido no sella el intento"
         assert _desenlace(conn, en_vuelo) is None
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "quedan decisiones del origen por completar"
         )
 
@@ -1102,7 +1102,7 @@ def test_arreglos05_a_interrumpido_tras_tx3_abre_ejecutor_sin_huerfanas(monkeypa
             ).fetchone()[0]
             == 0
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "quedan fases sin correr"
         )
 
@@ -1113,7 +1113,7 @@ def test_arreglos05_a_interrumpido_tras_tx3_abre_ejecutor_sin_huerfanas(monkeypa
         notas = json.loads(res.ciclo.notes)["apply"]
         assert "cortes_liberados" in notas and "reactivaciones" in notas
         assert amazon.pujas_enviadas() == [], "nada sin desenlace: ninguna puja sale"
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is not None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is not None, (
             "ya no hace falta otro"
         )
 
@@ -1402,7 +1402,7 @@ def test_arreglos05_a_rechazo_de_identidad_detiene_todas_las_mutaciones(estado):
         assert _desenlace(conn, _decision(conn, res.cycle_id, "bid", external=sin_enviar)) == (
             "aplicada:True"
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is not None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is not None, (
             "al terminar el resto, el plan deja de abrir ejecutores"
         )
 
@@ -1641,7 +1641,7 @@ def test_arreglos05_a_reactivacion_pendiente_de_lectura_no_cierra_el_origen(monk
         assert (
             json.loads(primero.ciclo.notes)["apply"]["reactivaciones"]["pendientes_de_lectura"] == 1
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is None, (
             "queda una reactivacion por leer: el origen no se marca completo"
         )
         notas_origen = json.loads(
@@ -1652,7 +1652,7 @@ def test_arreglos05_a_reactivacion_pendiente_de_lectura_no_cierra_el_origen(monk
         monkeypatch.setattr(ciclo, "_fase_apply", real)
         segundo = _atiende(conn, factory=_directa(_Amazon(**REMOTO_INICIAL)))
         assert segundo.ciclo is not None and segundo.ciclo.resume_of == origen
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is not None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is not None, (
             "sin pendientes, el horario siguiente ya no abre nada"
         )
 
@@ -1872,7 +1872,7 @@ def test_arreglos05_a_el_barrido_de_reactivaciones_lee_antes_de_reenviar():
         assert [p["keywordId"] for p in amazon.puts_estado] == ["9204"], "solo sale el PUT de B"
         assert (reactivaciones["confirmadas"], reactivaciones["fallidas"]) == (0, 0)
         assert reactivaciones["pendientes_de_lectura"] == 2, "A y B quedan pendientes de lectura"
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=ahora.astimezone(dt.UTC).date()) is None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is None
 
         # Segundo horario: A sigue sin estado; Amazon ya devuelve a B habilitada.
         amazon.omite_en_el_list = {"9202"}
@@ -1941,7 +1941,7 @@ def test_arreglos05_a_tx3_no_se_compromete_si_el_claim_cambio_de_dueno(monkeypat
         )
         with conn.transaction():
             assert ciclo._toma_claim(conn, JOB_KEY, "sucesor:1")
-            plan = cycle_persistencia._plan_de_hoy(conn, "amazon_us", hoy=DECIDED_AT.date())
+            plan = cycle_persistencia._plan_de_hoy(conn, "amazon_us", ahora=DECIDED_AT)
             assert plan.origen is None, "el sucesor no ve el sello: abrira su propio origen"
             seguir.set()
             hilo.join(timeout=3)
@@ -2300,7 +2300,7 @@ def test_arreglos05_a_el_rechazo_de_una_puja_se_cierra_con_su_sello(monkeypatch)
             (rechazada,),
         ).fetchone()[0]
         assert externa not in restaurado.pujas_enviadas(), "la puja rechazada no vuelve a salir"
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=DECIDED_AT.date()) is not None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=DECIDED_AT) is not None, (
             "sin pendientes, el plan deja de abrir ejecutores"
         )
 
@@ -2718,8 +2718,6 @@ def test_arreglos05_a_unico_resume_con_put_500_abre_ejecutor_y_lee_antes_de_reen
                 return httpx.Response(207, json={"keywords": {"success": [obj]}})
             raise AssertionError(f"request inesperado: {request.method} {request.url.path}")
 
-        hoy = ahora.astimezone(dt.UTC).date()
-
         # Horario 1: el unico resume envia el PUT y pierde la respuesta con 500.
         primero = _atiende(conn, factory=_directa(api), ahora=ahora)
         assert primero.ciclo is not None and primero.ciclo.resume_of == origen
@@ -2730,7 +2728,7 @@ def test_arreglos05_a_unico_resume_con_put_500_abre_ejecutor_y_lee_antes_de_reen
             0,
             1,
         ), react1
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is None, (
             "el origen no se marca completo mientras el intento de reversa siga abierto"
         )
 
@@ -2746,7 +2744,7 @@ def test_arreglos05_a_unico_resume_con_put_500_abre_ejecutor_y_lee_antes_de_reen
             0,
             1,
         ), react2
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is None, (
             "si la lectura de conciliacion falla con 500, el origen sigue incompleto"
         )
 
@@ -2769,7 +2767,7 @@ def test_arreglos05_a_unico_resume_con_put_500_abre_ejecutor_y_lee_antes_de_reen
             ).fetchone()[0]
             == "ok"
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is not None, (
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None, (
             "resuelta la reactivacion, el origen queda completo"
         )
 
@@ -2865,8 +2863,6 @@ def test_arreglos05_a_reversa_abierta_se_sella_aunque_cache_ya_este_enabled():
                 conn.execute("SELECT coalesce(sum(used), 0) FROM apply_quota_state").fetchone()[0]
             )
 
-        hoy = ahora.astimezone(dt.UTC).date()
-
         # Horario 1: Amazon habilita la hoja pero la respuesta al PUT se pierde con 500.
         primero = _atiende(conn, factory=_directa(api), ahora=ahora)
         assert primero.ciclo is not None and primero.ciclo.resume_of == origen
@@ -2906,7 +2902,7 @@ def test_arreglos05_a_reversa_abierta_se_sella_aunque_cache_ya_este_enabled():
             (pausa,),
         ).fetchone()
         assert sello == ("ok", {"conciliado": True}, True), f"intento sin sellar: {sello}"
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is not None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None
 
 
 @_skip_db
@@ -3207,8 +3203,6 @@ def test_arreglos05_a_reversa_incierta_no_deshace_pausa_manual_posterior():
                 conn.execute("SELECT coalesce(sum(used), 0) FROM apply_quota_state").fetchone()[0]
             )
 
-        hoy = ahora.astimezone(dt.UTC).date()
-
         # 1) PUT incierto: Amazon habilita pero devuelve 500.
         primero = _atiende(conn, factory=_directa(api), ahora=ahora)
         assert primero.ciclo is not None and primero.ciclo.resume_of == origen
@@ -3253,7 +3247,7 @@ def test_arreglos05_a_reversa_incierta_no_deshace_pausa_manual_posterior():
         assert temporada_io.reactivaciones_pendientes(conn, "amazon_us", frozenset()) == (), (
             "la pausa original queda excluida de futuras reactivaciones"
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is not None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None
 
 
 @_skip_db
@@ -3512,8 +3506,6 @@ def test_arreglos05_a_tercer_horario_preserva_pausa_manual_cuando_otra_hoja_sigu
                 conn.execute("SELECT coalesce(sum(used), 0) FROM apply_quota_state").fetchone()[0]
             )
 
-        hoy = ahora.astimezone(dt.UTC).date()
-
         # Horario 1: ambos PUT salen, Amazon habilita A y B, pero ambos responden 500.
         h1 = _atiende(conn, factory=_directa(api), ahora=ahora)
         assert h1.ciclo is not None and h1.ciclo.resume_of == origen
@@ -3541,7 +3533,7 @@ def test_arreglos05_a_tercer_horario_preserva_pausa_manual_cuando_otra_hoja_sigu
             react2["fallidas"],
             react2["pendientes_de_lectura"],
         ) == (0, 1, 0, 1), react2
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is None
 
         # Horario 3: B ya aparece ENABLED en el LIST; A debe preservar su pausa manual.
         modo["omite_b"] = False
@@ -3574,7 +3566,7 @@ def test_arreglos05_a_tercer_horario_preserva_pausa_manual_cuando_otra_hoja_sigu
             ).fetchone()[0]
             == "PAUSED"
         )
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is not None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None
 
 
 @_skip_db
@@ -3665,15 +3657,13 @@ def test_arreglos05_a_reversa_respeta_tope_de_tres_y_cuarto_horario_lee_sin_reen
                 conn.execute("SELECT coalesce(sum(used), 0) FROM apply_quota_state").fetchone()[0]
             )
 
-        hoy = ahora.astimezone(dt.UTC).date()
-
         # Horarios 1, 2 y 3: cada PUT devuelve 500 sin aplicarse.
         for intento in (1, 2, 3):
             res = _atiende(conn, factory=_directa(api), ahora=ahora)
             assert res.ciclo is not None and res.ciclo.resume_of == origen
             assert len(puts_estado) == intento
             assert cuota_pause() == intento
-            assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is None
+            assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is None
 
         # Horario 4: lee el 3er intento, lo sella `ok:no_aplicado`, pero NO cobra ni envia 4o PUT.
         h4 = _atiende(conn, factory=_directa(api), ahora=ahora)
@@ -3698,7 +3688,7 @@ def test_arreglos05_a_reversa_respeta_tope_de_tres_y_cuarto_horario_lee_sin_reen
             ("ok:no_aplicado", True),
             ("ok:no_aplicado", True),
         ], intentos
-        assert ciclo.motivo_de_salto(conn, "amazon_us", hoy=hoy) is not None
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None
 
 
 @_skip_db
@@ -4395,10 +4385,7 @@ def test_arreglos05_a_reversa_abierta_se_concilia_aunque_temporada_pase_a_shadow
             ).fetchone()[0]
             == "ENABLED"
         )
-        assert (
-            ciclo.motivo_de_salto(conn, "amazon_us", hoy=ahora.astimezone(dt.UTC).date())
-            is not None
-        )
+        assert ciclo.motivo_de_salto(conn, "amazon_us", ahora=ahora) is not None
 
 
 @_skip_db

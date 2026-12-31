@@ -1,9 +1,10 @@
 """Resolutor unico del destino de harvest (FABRICA 02, A.1).
 
 Patron EXACTO de `hygiene.py`: `psycopg` solo bajo `TYPE_CHECKING`, la
-decision pura (`decide`) testeable sin base y el SQL en UNA sola funcion
-lectora (`_lee`). `test_motor_puro_sin_io` prohíbe `psycopg` en runtime en
-todo `app/optimizer`.
+decision pura (`decide`) testeable sin base y el SQL solo en funciones
+lectoras (`_lee` resuelve, `destino_encendido` mira el estado).
+`test_motor_puro_sin_io` prohíbe `psycopg` en runtime en todo
+`app/optimizer`.
 
 Firma: `resolver_destino(conn, platform, campaign_ad_entity_id,
 origen_ad_group_external=None)`. El tercer parametro es la CAMPANA
@@ -131,7 +132,7 @@ SELECT scope::text, ad_entity_id, platform::text, target_acos_pct, bid_floor,
 
 
 def _lee(conn: psycopg.Connection, platform: str, campaign_id: int) -> _Lectura:
-    """UNICA funcion lectora del modulo: grupo + excepcion + goals."""
+    """Lectura del resolutor: grupo + excepcion + goals."""
     fila_grupo = conn.execute(_SQL_GRUPO, (platform, platform, campaign_id)).fetchone()
     fila_exc = conn.execute(_SQL_EXCEPCION, (campaign_id,)).fetchone()
     goal_campana: g.Goal | None = None
@@ -264,6 +265,44 @@ def resolver_destino(
             f"plataforma fuera del vocabulario sellado {{amazon_us, amazon_mx}}: {platform!r}"
         )
     return decide(_lee(conn, platform, campaign_ad_entity_id), origen_ad_group_external)
+
+
+_SQL_ENCENDIDO = """
+SELECT 1
+  FROM ad_entity ag
+  JOIN ad_entity c ON c.id = ag.parent_id AND c.kind = 'campaign'
+  JOIN ad_entity_state sg ON sg.ad_entity_id = ag.id AND sg.status = 'ENABLED'
+  JOIN ad_entity_state sc ON sc.ad_entity_id = c.id AND sc.status = 'ENABLED'
+ WHERE ag.kind = 'ad_group'
+   AND ag.external_id = %s AND c.external_id = %s
+   AND ag.platform = %s::platform AND c.platform = %s::platform
+"""
+
+
+def destino_encendido(
+    conn: psycopg.Connection, platform: str, campaign_external: str, ad_group_external: str
+) -> bool:
+    """Campana y ad group destino ENABLED en el estado sincronizado. Sin fila o
+    con estado nulo cuenta como apagado."""
+    fila = conn.execute(
+        _SQL_ENCENDIDO, (ad_group_external, campaign_external, platform, platform)
+    ).fetchone()
+    return fila is not None
+
+
+def resolver_destino_encendido(
+    conn: psycopg.Connection,
+    platform: str,
+    campaign_ad_entity_id: int,
+    origen_ad_group_external: str | None = None,
+) -> DestinoHarvest | SaltoHarvest:
+    """`resolver_destino` para cosechar: un destino apagado es un salto."""
+    destino = resolver_destino(conn, platform, campaign_ad_entity_id, origen_ad_group_external)
+    if isinstance(destino, DestinoHarvest) and not destino_encendido(
+        conn, platform, destino.campaign_external, destino.ad_group_external
+    ):
+        return SaltoHarvest(motivo=hygiene.MOTIVO_DESTINO_APAGADO)
+    return destino
 
 
 def simula_excepcion(

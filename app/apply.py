@@ -152,10 +152,12 @@ from app.apply_store import (  # noqa: F401 - re-export estable
     ESTADO_WIRE_PAUSED,
     TOPE_INTENTOS,
     TOPE_PAGINAS_READBACK,
+    BidVigente,
     _actualiza_cache,
     _bid_de_fila,
     _bid_de_readback,
     _bid_leido,
+    _bid_vigente,
     _confirma_resumen,
     _estado_de_fila,
     _estado_de_readback,
@@ -435,7 +437,8 @@ class Aplicador:
             # pisa ya no es el que Orbit vio al decidir.
             cliente = self._cliente()
             try:
-                leido = self._readback(cliente, identidad)
+                _, path, contenedor, param = _KINDS_DECISORAS[identidad[0]]
+                vigente = _bid_vigente(cliente, path, contenedor, param, identidad[1])
             except AdsApiError as exc:
                 if transicion_desde_error(EstadoCambio.PENDIENTE, exc).propaga_aborto:
                     raise
@@ -461,39 +464,21 @@ class Aplicador:
                 # sin respuesta y las demas siguen (mismo criterio que la
                 # revalidacion de cortes). ApplyAbortado y los fallos del PUT
                 # siguen propagando.
-                leido = None
-            if leido is None:
+                vigente = None
+            if vigente is None:
                 skips.append(MOTIVO_SIN_RESPUESTA)
                 registra_sin_aplicar(
                     self._conn, decision.id, self.cycle_id_ejecutor, MOTIVO_SIN_RESPUESTA
                 )
                 continue
+            leido = vigente.valor
             # old_value None: la fila vieja no trae contra que comparar (regla
             # 3); sin comparacion, sigue el camino de hoy.
             if (
                 decision.old_value is not None
                 and abs(leido - decision.old_value) > temporada_io.TOLERANCIA_CADENA
             ):
-                # Otra mano (el dueno, otro proceso) movio la hoja: CERO PUT del
-                # destino viejo. El desenlace es mano_del_dueno; en temporada la
-                # hoja queda excluida del episodio. El cache lleva LO LEIDO para
-                # que el ciclo siguiente decida desde el valor real.
-                # tx_durable: con la conexion SIN autocommit de produccion la
-                # carga de pujas ya dejo la sesion en INTRANS; un
-                # conn.transaction() a secas seria un savepoint y el rollback
-                # de la fase (cycle.py) borraria la mano del dueno.
-                with tx_durable(self._conn):
-                    registra_sin_aplicar(
-                        self._conn,
-                        decision.id,
-                        self.cycle_id_ejecutor,
-                        MOTIVO_BID_CAMBIADO_FUERA,
-                        detalle={"leido": str(leido)},
-                    )
-                    temporada_io.excluye_mano_del_aplicador(
-                        self._conn, decision_id=decision.id, leido=leido
-                    )
-                    _actualiza_cache(self._conn, decision.ad_entity_id, leido)
+                self._cierra_por_otra_mano(decision, vigente)
                 skips.append(MOTIVO_BID_CAMBIADO_FUERA)
                 continue
             # ARREGLOS 05 H: tope de 150 pujas ORDINARIAS por ciclo de ORIGEN.
@@ -578,6 +563,30 @@ class Aplicador:
             self._conn, decision.id, self.cycle_id_ejecutor, motivo, detalle=detalle
         )
         self._conn.commit()
+
+    def _cierra_por_otra_mano(self, decision: DecisionBid, vigente: BidVigente) -> None:
+        """Otra mano (el dueno, otro proceso) movio la hoja: CERO PUT del destino
+        viejo. El desenlace es mano_del_dueno; en temporada la hoja queda
+        excluida del episodio. El cache lleva LO LEIDO, si es puja propia, para
+        que el ciclo siguiente decida desde el valor real.
+
+        tx_durable: con la conexion SIN autocommit de produccion la carga de
+        pujas ya dejo la sesion en INTRANS; un conn.transaction() a secas seria
+        un savepoint y el rollback de la fase (cycle.py) borraria la mano del
+        dueno."""
+        with tx_durable(self._conn):
+            registra_sin_aplicar(
+                self._conn,
+                decision.id,
+                self.cycle_id_ejecutor,
+                MOTIVO_BID_CAMBIADO_FUERA,
+                detalle={"leido": str(vigente.valor)},
+            )
+            temporada_io.excluye_mano_del_aplicador(
+                self._conn, decision_id=decision.id, leido=vigente.valor
+            )
+            if vigente.propia:
+                _actualiza_cache(self._conn, decision.ad_entity_id, vigente.valor)
 
     def _guarda_de_datos(self, decision: DecisionBid) -> tuple[str | None, tuple[str, str] | None]:
         """Guardas LOCALES de datos previas al LIST (cero HTTP): bid completo,

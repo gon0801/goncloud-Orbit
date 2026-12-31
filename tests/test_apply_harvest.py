@@ -281,7 +281,7 @@ def _estado(conn, entidad: int) -> None:
     )
 
 
-def _semilla(conn, *, caps: dict | None = None) -> dict:
+def _semilla(conn, *, caps: dict | None = None, destino: bool = True) -> dict:
     """Config vigente con el cap de harvest pedido (default 2), el ciclo que
     DECIDIO (hace 3d), el ciclo EJECUTOR live, campaign->ad_group->kw con
     state, campaña con state (CAMPANA ACTIVA 01: la cola exige campaña y
@@ -310,7 +310,14 @@ def _semilla(conn, *, caps: dict | None = None) -> dict:
     camp = _entidad(conn, "campaign", ORIGEN_CAMPANA)
     ag = _entidad(conn, "ad_group", ORIGEN_GRUPO, parent=camp)
     kw = _entidad(conn, "keyword", "7201", parent=ag)
-    for entidad in (camp, ag, kw):
+    entidades = [camp, ag, kw]
+    if destino:
+        campana_destino = _entidad(conn, "campaign", DESTINO_CAMPANA)
+        entidades += [
+            campana_destino,
+            _entidad(conn, "ad_group", DESTINO_GRUPO, parent=campana_destino),
+        ]
+    for entidad in entidades:
         _estado(conn, entidad)
     conn.execute(
         "INSERT INTO ads_optimizer_goal (scope, platform, target_acos_pct, bid_floor,"

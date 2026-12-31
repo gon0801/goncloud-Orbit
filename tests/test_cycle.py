@@ -695,6 +695,22 @@ def _siembra_terminos(conn, run_id, ag) -> None:
         )
 
 
+def _siembra_destino(
+    conn, camp_ext: str = "9002", ag_ext: str = "9102", *, platform: str = "amazon_us"
+) -> tuple[int, int]:
+    """Destino de cosecha encendido en el estado sincronizado: sin esas filas el
+    motor lo trata como apagado y no cosecha hacia el."""
+    camp = _entidad(conn, platform, "campaign", camp_ext)
+    grupo = _entidad(conn, platform, "ad_group", ag_ext, parent=camp)
+    for entidad in (camp, grupo):
+        conn.execute(
+            "INSERT INTO ad_entity_state (ad_entity_id, status, synced_at)"
+            " VALUES (%s, 'ENABLED', %s)",
+            (entidad, DECIDED_AT - dt.timedelta(hours=4)),
+        )
+    return camp, grupo
+
+
 def _siembra_maestra(conn, *, escalera: str = "shadow", settings: dict | None = None) -> dict:
     """Fixture maestra del DoD: config + goal de plataforma + campana/ad_group/
     2 keywords con ventanas maduras + 7 terminos. Reloj FIJO DECIDED_AT."""
@@ -720,8 +736,10 @@ def _siembra_maestra(conn, *, escalera: str = "shadow", settings: dict | None = 
     _siembra_kw_bid(conn, run_id, kw_bid)
     _siembra_kw_pause(conn, run_id, kw_pause)
     _siembra_terminos(conn, run_id, ag)
+    _camp_destino, ag_destino = _siembra_destino(conn)
     return {
         "config_id": config_id,
+        "ag_destino": ag_destino,
         "camp": camp,
         "ag": ag,
         "kw_bid": kw_bid,
@@ -924,7 +942,7 @@ def test_ciclo_shadow_completo_decisiones_y_notes_exactos():
         }
         assert notes["decisiones"] == {"negative": 1, "harvest": 1}
         assert notes["entidades"] == 2
-        assert notes["ad_groups"] == 1
+        assert notes["ad_groups"] == 2  # el de la maestra y el destino de la cosecha
         assert notes["terminos"] == 7
         assert notes["ciclos_muertos"] == []
 
@@ -940,9 +958,7 @@ def test_ciclo_harvest_no_duplica_texto_archivado_en_destino():
     archivadas del dedupe hace que el ciclo decida el duplicado (log en el
     plan); la archivada conserva su fila (el sync solo marca el estado)."""
     with _db_temporal("orbit_ciclo_harv_arch") as (conn, _c):
-        _siembra_maestra(conn)
-        camp_dest = _entidad(conn, "amazon_us", "campaign", "9002")
-        ag_dest = _entidad(conn, "amazon_us", "ad_group", "9102", parent=camp_dest)
+        ag_dest = _siembra_maestra(conn)["ag_destino"]
         kw_arch = _entidad(
             conn,
             "amazon_us",
@@ -1103,6 +1119,7 @@ def test_ciclo_harvest_mismo_texto_dos_destinos_permitido():
             (camp2,),
         )
         ag_destino_b = _siembra_ag_harvest(conn, run_id, camp2, "9105", "yoga mat")
+        _siembra_destino(conn, "9003", "9103")
 
         res = _corre(conn)
 
@@ -1156,8 +1173,9 @@ def test_ciclo_harvest_keyword_existente_en_destino_cero_decisiones():
     dos grupos son skip harvest_duplicado y no nace ninguna decision harvest."""
     with _db_temporal("orbit_ciclo_harv_kw_exist") as (conn, _c):
         _siembra_dos_grupos_harvest(conn)
-        camp_dest = _entidad(conn, "amazon_us", "campaign", "9002")
-        ag_dest = _entidad(conn, "amazon_us", "ad_group", "9102", parent=camp_dest)
+        ag_dest = conn.execute(
+            "SELECT id FROM ad_entity WHERE platform = 'amazon_us' AND external_id = '9102'"
+        ).fetchone()[0]
         _entidad(
             conn,
             "amazon_us",

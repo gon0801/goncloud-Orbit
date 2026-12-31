@@ -99,6 +99,7 @@ class _Amazon:
         self.vistos: list[httpx.Request] = []
         self.pierde_respuesta: set[str] = set()
         self.al_list = None
+        self.al_listar_negativos = None
         self.al_crear_negative = None
         self.al_put_bid = None
         self.list_truncada = False
@@ -117,6 +118,8 @@ class _Amazon:
         if path.endswith("/list") and self.rechaza_lista is not None:
             return httpx.Response(self.rechaza_lista, json={"code": "ACCESS_DENIED"})
         if path == "/sp/negativeKeywords/list":
+            if self.al_listar_negativos is not None:
+                self.al_listar_negativos(sum(1 for r in self.vistos if r.url.path == path))
             if self.list_truncada:
                 return httpx.Response(200, json={"negativeKeywords": [], "nextToken": "misma"})
             return self._pagina("negativeKeywords", self.negatives, cuerpo)
@@ -589,34 +592,54 @@ def test_arreglos05_b_negative_guarda_la_ausencia_previa_antes_del_post():
 
 
 @_skip_db
-def test_arreglos05_b_lectura_previa_incompleta_no_autoriza_el_post():
-    """La lectura previa del negative no llega al fin: cero POST, la fila queda
-    en applying y nada nace en el ledger."""
+@pytest.mark.parametrize(
+    ("desde_la_lectura", "estado"), [(1, "released"), (2, "applying")], ids=["antes_cuota", "claim"]
+)
+def test_arreglos05_b_lectura_previa_incompleta_no_autoriza_el_post(desde_la_lectura, estado):
+    """La lectura previa del negative no llega al fin: cero POST y nada nace en
+    el ledger. Antes de la cuota la fila sigue released; despues del claim queda
+    en applying."""
     with _db("orbit_b05_previa_truncada") as (conn, _extra):
         ids, dec = _corte_negative(conn)
         amazon = _Amazon()
-        amazon.list_truncada = True
+
+        def trunca(n: int) -> None:
+            amazon.list_truncada = n >= desde_la_lectura
+
+        amazon.al_listar_negativos = trunca
         _encolar_y_soltar(conn, amazon, ids)
 
         assert amazon.creaciones("negative") == []
         assert _ledger(conn, dec) == []
-        assert _cola(conn, dec)[1] == "applying"
+        assert _cola(conn, dec)[1] == estado
 
 
 @_skip_db
-def test_arreglos05_b_negative_preexistente_no_se_envia_ni_se_borra(monkeypatch):
+@pytest.mark.parametrize(
+    ("desde_la_lectura", "estado"), [(1, "discarded"), (2, "failed")], ids=["antes_cuota", "claim"]
+)
+def test_arreglos05_b_negative_preexistente_no_se_envia_ni_se_borra(
+    monkeypatch, desde_la_lectura, estado
+):
     """El termino ya esta negado en el grupo por mano ajena. Orbit no manda el
-    POST, no adopta ese objeto y su reversa no lo alcanza."""
+    POST, no adopta ese objeto y su reversa no lo alcanza. Visto antes de la
+    cuota se descarta; aparecido despues del claim, la fila queda fallida."""
     with _db("orbit_b05_preexistente") as (conn, _extra):
         ids, dec = _corte_negative(conn)
-        amazon = _Amazon(negatives=[_negativo(TERMINO_MALO, kid="ajena")])
+        amazon = _Amazon()
+
+        def aparece(n: int) -> None:
+            if n == desde_la_lectura:
+                amazon.negatives.append(_negativo(TERMINO_MALO, kid="ajena"))
+
+        amazon.al_listar_negativos = aparece
         _encolar_y_soltar(conn, amazon, ids)
 
         assert amazon.creaciones("negative") == [], (
             "un objeto preexistente no se adopta ni se reenvia"
         )
-        qid, estado = _cola(conn, dec)
-        assert estado == "failed" and _resumen(conn, dec) is None
+        qid, final = _cola(conn, dec)
+        assert final == estado and _resumen(conn, dec) is None
         _red_por(monkeypatch, amazon)
         with pytest.raises(HTTPException) as excepcion:
             _reversa_negative_api(conn, qid)

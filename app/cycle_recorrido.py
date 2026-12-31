@@ -16,6 +16,7 @@ import psycopg
 from app import (
     apply,
     apply_cola,
+    apply_negative,
     cycle_presupuesto,
     pausa_economica_io,
     propuestas_campana,
@@ -58,9 +59,13 @@ SELECT c.id, s.acos_target
  WHERE c.platform = %s::platform AND c.kind = 'campaign'
 """
 
+# Una hoja sin puja propia rige por la de su ad group: el par puja y moneda
+# sale completo de uno de los dos, nunca mezclado.
 _SQL_DECISORAS = """
 SELECT k.id, k.parent_id AS ad_group_id, ag.parent_id AS campaign_id,
-       s.current_bid, s.bid_currency, s.status, s.acos_target,
+       CASE WHEN s.current_bid IS NULL THEN sg.current_bid ELSE s.current_bid END,
+       CASE WHEN s.current_bid IS NULL THEN sg.bid_currency ELSE s.bid_currency END,
+       s.status, s.acos_target,
        sg.status AS status_grupo, sc.status AS status_campana, s.synced_at
   FROM ad_entity k
   JOIN ad_entity ag ON ag.id = k.parent_id AND ag.kind = 'ad_group'
@@ -192,7 +197,10 @@ def _recorre_plataforma(
             target_margen=target_ciclo.margen,
         )
     evidencia_ad_groups = windows.ventanas_evidencia_ad_group(conn, platform, decided_at)
-    keywords_propias = hygiene.keywords_exactas_por_grupo(conn, platform)
+    keywords_propias, bloqueos = (
+        hygiene.keywords_exactas_por_grupo(conn, platform),
+        apply_negative.bloqueos_confirmados(conn, platform),
+    )
     if proteccion_version is not None:
         proteccion_cache = proteccion_venta.lee_cache(
             conn, platform, decided_at, version=proteccion_version
@@ -341,6 +349,8 @@ def _recorre_plataforma(
             keywords_propias=keywords_propias,
             tiene_grupos_fabrica=tiene_grupos_fabrica,
             reservas_harvest=salida.reservas_harvest,
+            proteccion_version=proteccion_version,
+            bloqueos=bloqueos,
             **comunes,
         )
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":

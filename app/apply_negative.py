@@ -13,6 +13,7 @@ conoce este en el suyo.
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -38,6 +39,7 @@ from app.apply_store import (
     estado_de_reversa,
 )
 from app.db import tx_durable
+from app.optimizer import hygiene
 
 if TYPE_CHECKING:
     from app.apply import Aplicador
@@ -92,6 +94,61 @@ def identidad_del_payload(payload: dict) -> Identidad:
         keyword_text=payload["keywordText"],
         match_type=payload["matchType"],
     )
+
+
+# Bloqueos confirmados sin reversa: el bloqueo del corte (resumen verificado) y
+# el de origen de una cosecha (ledger del envio o el id que el job adopto).
+_SQL_BLOQUEOS_CONFIRMADOS = """
+WITH confirmados AS (
+    SELECT da.decision_id, da.confirmed_at AS confirmado
+      FROM decision_application da
+      JOIN decision d ON d.id = da.decision_id
+     WHERE d.kind = 'negative' AND da.verify_ok IS TRUE
+    UNION ALL
+    SELECT a.decision_id, a.finished_at
+      FROM apply_attempt a
+      JOIN decision d ON d.id = a.decision_id
+     WHERE d.kind = 'harvest' AND a.tipo = 'normal' AND a.resultado LIKE 'ok%%'
+       AND a.request_payload->>'matchType' = 'NEGATIVE_EXACT'
+    UNION ALL
+    SELECT j.decision_id, j.updated_at
+      FROM harvest_job j
+     WHERE j.external_ids->>'negative_id' IS NOT NULL
+)
+SELECT d.ad_entity_id, d.search_term, max(c.confirmado)
+  FROM confirmados c
+  JOIN decision d ON d.id = c.decision_id
+  JOIN ad_entity e ON e.id = d.ad_entity_id
+ WHERE e.platform = %s::platform
+   AND NOT EXISTS (
+       SELECT 1 FROM apply_attempt r
+        WHERE r.decision_id = c.decision_id AND r.tipo = 'reversa'
+          AND r.resultado = 'ok'
+          AND r.request_payload ? 'negativeKeywordIdFilter'
+   )
+ GROUP BY d.ad_entity_id, d.search_term
+"""
+
+
+def bloqueos_confirmados(conn: psycopg.Connection, platform: str) -> dict[tuple[int, str], dt.date]:
+    """(grupo, termino) bloqueados por Orbit, con el dia UTC de la confirmacion."""
+    return {
+        (grupo, termino): confirmado.astimezone(dt.UTC).date()
+        for grupo, termino, confirmado in conn.execute(
+            _SQL_BLOQUEOS_CONFIRMADOS, (platform,)
+        ).fetchall()
+    }
+
+
+def bloqueo_ya_vive(aplicador: Aplicador, fila: FilaCola) -> str | None:
+    """`ya_bloqueado` si Amazon ya tiene el bloqueo exacto de la fila. Lectura
+    completa o `AdsApiError` (la fila sigue released)."""
+    identidad = identidad_del_payload(fila.request_payload)
+    previa = lee_negativos(aplicador._cliente(), (identidad.ad_group_id,))
+    evento = evento_de_la_lectura(previa, id_propio=None, identidad=identidad, destino="vivo")
+    if evento == EventoCambio.NO_APLICADO_EN_AMAZON:
+        return None
+    return hygiene.MOTIVO_YA_BLOQUEADO
 
 
 def ausencia_previa(plataforma: str, identidad: Identidad) -> dict:

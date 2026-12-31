@@ -120,12 +120,15 @@ _SQL_SYNC_PLATAFORMA, _SQL_EVIDENCIA_AD_GROUP, _SQL_COLAPSO_TERMINOS.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     import psycopg
+
+    from app.optimizer.caso import LecturaReciente
 
 
 DIAS_VENTANA = 30  # dias calendario INCLUSIVE
@@ -325,6 +328,49 @@ SELECT ad_entity_id,
   ) colapsado
  GROUP BY ad_entity_id, search_term
  ORDER BY search_term
+"""
+)
+
+# Pedidos recientes por termino (despues de la ventana de cortes): mismo colapso.
+_SQL_PEDIDOS_RECIENTES_TERMINOS = (
+    """
+SELECT search_term,
+       CASE WHEN bool_and(orders IS NOT NULL) THEN sum(orders)::bigint END,
+       min(metric_date) FILTER (WHERE orders > 0),
+       max(observed_at)
+  FROM (
+"""
+    + _SQL_COLAPSO_TERMINOS.format(
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = ANY(%s)"
+    )
+    + """
+  ) colapsado
+ GROUP BY search_term
+"""
+)
+
+# Dias descargados de la plataforma: un dia con alguna fila de terminos.
+_SQL_DIAS_TERMINOS_PLATAFORMA = """
+SELECT count(DISTINCT s.metric_date)
+  FROM search_term_observation s
+  JOIN ad_entity e ON e.id = s.ad_entity_id
+ WHERE e.platform = %s::platform
+   AND s.metric_date BETWEEN %s AND %s
+"""
+
+# Un dia con clics del termino dentro de [desde, hasta], con el mismo colapso.
+_SQL_TERMINO_CON_CLICS = (
+    """
+SELECT EXISTS (
+    SELECT 1 FROM (
+"""
+    + _SQL_COLAPSO_TERMINOS.format(
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = %s"
+    )
+    + """
+    ) colapsado
+     WHERE clicks > 0
+)
 """
 )
 
@@ -551,6 +597,55 @@ def terminos_cortes(
             for fila in filas
         ),
     )
+
+
+def pedidos_recientes_terminos(
+    conn: psycopg.Connection,
+    platform: str,
+    ad_entity_id: int,
+    terminos: Sequence[str],
+    *,
+    desde: dt.date,
+    hasta: dt.date,
+) -> dict[str, LecturaReciente]:
+    """Pedidos de cada termino del grupo entre `desde` y `hasta`, inclusive.
+
+    La cobertura es de PLATAFORMA y dia: un grupo sin filas en un dia que si se
+    descargo es cero medido; un dia sin ninguna fila del mercado es desconocido.
+    Un pedido visto conserva su ancla aunque falte cobertura o haya veneno."""
+    # caso importa este modulo: el tipo entra aqui para no cerrar el ciclo.
+    from app.optimizer.caso import LecturaReciente
+
+    dias = conn.execute(_SQL_DIAS_TERMINOS_PLATAFORMA, (platform, desde, hasta)).fetchone()[0]
+    cubierta = dias == (hasta - desde).days + 1
+    filas = {
+        fila[0]: fila[1:]
+        for fila in conn.execute(
+            _SQL_PEDIDOS_RECIENTES_TERMINOS, (ad_entity_id, desde, hasta, list(terminos))
+        ).fetchall()
+    }
+    lecturas = {}
+    for termino in terminos:
+        pedidos, ancla, observado_al = filas.get(termino, (0, None, None))
+        lecturas[termino] = LecturaReciente(
+            pedidos=pedidos if cubierta else None,
+            ancla=ancla,
+            cubierta=cubierta,
+            observado_al=observado_al,
+        )
+    return lecturas
+
+
+def termino_con_clics(
+    conn: psycopg.Connection,
+    ad_entity_id: int,
+    termino: str,
+    *,
+    desde: dt.date,
+    hasta: dt.date,
+) -> bool:
+    """True si el termino del grupo tuvo algun clic entre `desde` y `hasta`."""
+    return conn.execute(_SQL_TERMINO_CON_CLICS, (ad_entity_id, desde, hasta, termino)).fetchone()[0]
 
 
 def watermark_plataforma(conn: psycopg.Connection, platform: str) -> dt.date | None:

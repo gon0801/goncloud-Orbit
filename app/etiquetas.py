@@ -103,6 +103,15 @@ _SIN_PRECIO_CLIC = (
     "Menos de 20 clics desde el último cambio de puja: aún no se sabe cuánto cuesta cada clic"
 )
 
+# Detalle del aviso de una cosecha cerrada a medias porque su destino se apago.
+COSECHA_APAGADA_BLOQUEO_DUDOSO = (
+    "No se envió nada más. El bloqueo de la búsqueda en su grupo de origen pudo crearse:"
+    " revísalo en Amazon."
+)
+COSECHA_APAGADA_BLOQUEO_AJENO = (
+    "No consta que Orbit creara el bloqueo de la búsqueda en su grupo de origen: sigue puesto."
+)
+
 MOTIVO_SALUD: dict[str, str] = {
     "sin_goal": "La campaña no tiene meta configurada: Orbit no mueve su puja",
     "goal_disabled": "La meta de la campaña está apagada: Orbit no mueve su puja",
@@ -211,6 +220,12 @@ MOTIVO_SALUD: dict[str, str] = {
     "acos_sobre_tope": "El ACoS de la búsqueda pasa el tope para capturarla",
     "harvest_sin_config": "No hay campaña manual configurada para capturar búsquedas",
     "harvest_duplicado": "La búsqueda ya existe como keyword: no se captura otra vez",
+    "destino_apagado": "El destino de la cosecha está apagado: la búsqueda no se envía",
+    "ya_bloqueado": "La búsqueda ya está bloqueada en su grupo: no se repite",
+    "termino_vendio_hace_poco": "La búsqueda vendió hace poco: no se bloquea",
+    "termino_venta_sin_medir": (
+        "Faltan los pedidos de algún día reciente: la búsqueda no se bloquea todavía"
+    ),
     "termino_es_keyword_propia": (
         "La búsqueda es una keyword propia de su grupo de anuncios: no se bloquea ni se captura"
     ),

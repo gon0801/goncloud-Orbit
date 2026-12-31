@@ -35,6 +35,7 @@ from app import (
     apply_harvest_hermanas,
     apply_harvest_reversa,
     biblioteca,
+    etiquetas,
     notifica,
 )
 from app.ads.client import AdsApiError
@@ -138,7 +139,7 @@ from app.apply_harvest_reversa import (  # noqa: F401 - re-export estable
 )
 from app.apply_store import intento_normal_abierto
 from app.db import tx_durable
-from app.optimizer import harvest_destino
+from app.optimizer import harvest_destino, hygiene
 
 if TYPE_CHECKING:
     from app.apply import Aplicador
@@ -790,6 +791,24 @@ def _paso_readback(
     return "avanza", None
 
 
+def _cierra_destino_apagado(
+    conn: psycopg.Connection,
+    aplicador,
+    job: _Job,
+    ctx: _Contexto,
+    queue_id: int | None,
+) -> tuple[str, AlertaHarvest]:
+    """Cierra un job a medias sin mandar nada a un destino apagado. Solo retira
+    el bloqueo de origen que consta creado por Orbit."""
+    if job.fase == "pending":
+        detalle = etiquetas.COSECHA_APAGADA_BLOQUEO_DUDOSO
+    elif job.external_ids.get("negative_creada") is True:
+        detalle = _reversa_automatica(conn, aplicador, job, ctx)
+    else:
+        detalle = etiquetas.COSECHA_APAGADA_BLOQUEO_AJENO
+    return _falla_job(conn, job, hygiene.MOTIVO_DESTINO_APAGADO, queue_id=queue_id, detalle=detalle)
+
+
 def _continua_job(
     conn: psycopg.Connection, aplicador, job: _Job, *, queue_id: int | None
 ) -> tuple[str, AlertaHarvest | None]:
@@ -800,6 +819,10 @@ def _continua_job(
         ctx = _contexto(conn, job)
     except ValueError as exc:
         return _falla_job(conn, job, str(exc), queue_id=queue_id)
+    if job.fase in ("pending", "negative_created") and not harvest_destino.destino_encendido(
+        conn, job.plataforma, ctx.destino_campana, ctx.destino_grupo
+    ):
+        return _cierra_destino_apagado(conn, aplicador, job, ctx, queue_id)
     if job.fase == "pending":
         estado, alerta = _paso_negative(conn, aplicador, job, ctx, queue_id)
         if estado != "avanza":

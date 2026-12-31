@@ -33,6 +33,7 @@ from app.optimizer import proteccion as subproteccion
 if TYPE_CHECKING:
     from app.apply import Aplicador
     from app.apply_cola import FilaCola
+    from app.optimizer.caso import VersionProteccion
 
 GRACIA_REACTIVACION = dt.timedelta(days=7)
 
@@ -752,6 +753,7 @@ def revalida_negative(
     *,
     evidencia_grupos: dict | None = None,
     temporada_neg: tuple[Decimal | None, dt.date | None] | None = None,
+    proteccion_version: VersionProteccion | None = None,
 ) -> str | None:
     """Re-validacion de un negative con evidencia fresca al reloj de liberacion."""
     grupo = fila.ad_entity_id
@@ -793,7 +795,21 @@ def revalida_negative(
         piso_negative=piso,
     )
     if resultado.kind == "negative":
-        return None
+        if proteccion_version is None:
+            return None
+        veto = proteccion_venta.veredictos_de_bloqueo(
+            conn,
+            platform,
+            grupo,
+            [fila.search_term],
+            version=proteccion_version,
+            ventana_desde=terminos.window_start,
+            ventana_hasta=terminos.window_end,
+            ahora=ahora,
+        ).get(fila.search_term)
+        if veto == hygiene.MOTIVO_TERMINO_SIN_MEDIR:
+            return MOTIVO_ESPERA_PROTECCION
+        return veto
     if term.orders is not None and term.orders > 0:
         return MOTIVO_VENDIO_EN_VENTANA
     return MOTIVO_YA_NO_CALIFICA

@@ -20,6 +20,7 @@ from psycopg.types.json import Json
 from app import (
     apply,
     apply_harvest,
+    apply_negative,
     apply_producto,
     apply_revalidacion,
     notifica,
@@ -487,6 +488,7 @@ def _revalida_negative(
     *,
     evidencia_grupos: dict | None = None,
     temporada_neg=None,
+    proteccion_version: VersionProteccion | None = None,
 ) -> str | None:
     return apply_revalidacion.revalida_negative(
         conn,
@@ -495,6 +497,7 @@ def _revalida_negative(
         ahora,
         evidencia_grupos=evidencia_grupos,
         temporada_neg=temporada_neg,
+        proteccion_version=proteccion_version,
     )
 
 
@@ -535,14 +538,17 @@ def _revalida(
     if rama == "pause_producto":
         return apply_producto.revalida_pause_producto(conn, aplicador, fila, ahora)
     if rama == "negative":
-        return _revalida_negative(
+        motivo = _revalida_negative(
             conn,
             platform,
             fila,
             ahora,
             evidencia_grupos=evidencia_grupos,
             temporada_neg=temporada_neg,
+            proteccion_version=proteccion_cache.version if proteccion_cache else None,
         )
+        # Antes de la cuota: un bloqueo que ya vive es descarte, no fallo.
+        return motivo if motivo is not None else apply_negative.bloqueo_ya_vive(aplicador, fila)
     return apply_harvest.revalida_harvest(conn, platform, fila, ahora)
 
 
