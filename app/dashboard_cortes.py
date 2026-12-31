@@ -15,7 +15,7 @@ from psycopg.rows import tuple_row
 from app.api import propuestas_campana_visibles
 from app.api_common import _dec_str
 from app.api_precios import _dinero_2
-from app.apply_harvest import ROLES_DISCOVERY
+from app.apply_harvest_list import ROLES_DISCOVERY
 from app.dashboard_pagina import _CAMPANA_ANCESTRO, _JOINS_ANCESTROS
 from app.dashboard_salud import motivo_es
 from app.db import cursor_dict

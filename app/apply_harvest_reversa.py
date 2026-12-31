@@ -10,8 +10,8 @@ from __future__ import annotations
 import psycopg
 from psycopg.types.json import Json
 
-from app import apply
-from app.ads.client import AdsApiError, AdsClientError
+from app import apply_store
+from app.ads.client import AdsApiError, AdsApiErrorMutacion, AdsClientError
 from app.ads.sp_wire import id_de_ack as _id_de_ack
 from app.apply_estados import (
     AccionCambio,
@@ -128,7 +128,7 @@ def _post_delete_reversa(
     """Nucleo compartido de delete de reversa (ledger pre-HTTP + POST + check 207)."""
     filtro = f"{clase}IdFilter" if clase == "keyword" else "negativeKeywordIdFilter"
     payload = {filtro: {"include": [str(objeto_id)]}}
-    id_attempt = apply._ledger(conn, decision_id, "reversa", payload, quota_cobrada=False)
+    id_attempt = apply_store._ledger(conn, decision_id, "reversa", payload, quota_cobrada=False)
     if id_attempt is None:
         return (None, None)
     conn.commit()
@@ -137,8 +137,8 @@ def _post_delete_reversa(
             resp = cliente.borrar_keyword(objeto_id)
         else:
             resp = cliente.borrar_negative(objeto_id)
-    except apply.AdsApiErrorMutacion as exc:
-        apply._sella_ledger(
+    except AdsApiErrorMutacion as exc:
+        apply_store._sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
         conn.commit()
@@ -153,11 +153,11 @@ def _post_delete_reversa(
         if capturar_ambiguo:
             return (id_attempt, None)
         raise
-    ack = apply._json_seguro(resp)
+    ack = apply_store._json_seguro(resp)
     clave = "keywordId" if clase == "keyword" else "negativeKeywordId"
     if _reversa_rechazada(ack, clave, objeto_id):
         with tx_durable(conn):
-            apply._sella_ledger(
+            apply_store._sella_ledger(
                 conn, id_attempt, ack=ack, resultado=_resultado_reversa_rechazada(ack)
             )
         return (None, None)
@@ -174,7 +174,7 @@ def _reversa_delete(
     if id_attempt is None or ack is None:
         return False
     with tx_durable(conn):
-        apply._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
+        apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
     return True
 
 
@@ -424,14 +424,14 @@ def ejecuta_reversa_harvest(
         vivas = {
             str(x.get("keywordId"))
             for x in items
-            if str(x.get("state", "")).upper() != apply.ESTADO_WIRE_ARCHIVED
+            if str(x.get("state", "")).upper() != apply_store.ESTADO_WIRE_ARCHIVED
         }
         if paso.objeto_id in vivas:
             with tx_durable(conn):
-                apply._sella_ledger(conn, id_attempt, ack=ack, resultado="fallo:sigue_vivo")
+                apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="fallo:sigue_vivo")
             return (False, f"reversa: {quien} {paso.objeto_id} sigue vivo")
         with tx_durable(conn):
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
     return (True, "reversa: ok")
 
 
@@ -459,7 +459,7 @@ def _confirma_por_lectura(conn: psycopg.Connection, decision_id: int, paso: Paso
     nace y se sella en la misma transaccion, con un ack que declara su fuente
     (no es un ACK remoto), asi la reanudacion no lo repite."""
     filtro = "keywordIdFilter" if paso.clase == "keyword" else "negativeKeywordIdFilter"
-    id_attempt = apply._ledger(
+    id_attempt = apply_store._ledger(
         conn,
         decision_id,
         "reversa",
@@ -469,7 +469,7 @@ def _confirma_por_lectura(conn: psycopg.Connection, decision_id: int, paso: Paso
     if id_attempt is None:
         return False
     with tx_durable(conn):
-        apply._sella_ledger(
+        apply_store._sella_ledger(
             conn,
             id_attempt,
             ack={"conciliado": True, "fuente": "list", "leido": "ausente"},

@@ -26,8 +26,8 @@ from test_fabrica_f2 import _skip_db
 from test_fabrica_f2_hermanas import _corre_harvest_grupo, _grupo_listo, _job_de
 from test_schema import _test_dsn
 
-from app.apply_harvest import plan_reversa_harvest
 from app.apply_harvest_list import ROLES_DISCOVERY
+from app.apply_harvest_reversa import plan_reversa_harvest
 from app.optimizer import harvest_destino
 from app.optimizer.harvest_destino import DestinoHarvest, SaltoHarvest
 

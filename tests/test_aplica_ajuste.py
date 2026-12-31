@@ -19,6 +19,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import apply, apply_ajustes
 from app.ads.campana_config import ConfigCampana
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.config import AdsCredentials
 from app.campana_ajustes import (
     CambiarAjusteUbicacion,
@@ -406,7 +407,7 @@ def test_put_rechazado_deja_fila_pendiente_y_manda_una_campana(monkeypatch):
             camp,
             CambiarPresupuesto(presupuesto_diario=Decimal("120")),
         )
-        with pytest.raises(apply.AdsApiErrorMutacion, match="nope"):
+        with pytest.raises(AdsApiErrorMutacion, match="nope"):
             apply_ajustes.aplica_ajuste_campana(
                 conn,
                 plan,
@@ -1842,7 +1843,7 @@ def test_aplica_entidad_que_no_es_campana_rechazado(monkeypatch):
 def test_put_207_con_error_de_tope_aborta(monkeypatch):
     """M42: un 207 con errores de tope lanza (no cuenta como exito)."""
     with _db("orbit_aj_m42") as conn:
-        from app.ads.write import AdsApiErrorMutacion
+        from app.ads.client import AdsApiErrorMutacion
 
         camp, _cfg = _siembra(conn)
         remoto = {EXTERNA: {"budget": {"budget": 100.0, "budgetType": "DAILY"}}}
@@ -1872,7 +1873,7 @@ def test_put_207_con_error_de_tope_aborta(monkeypatch):
 def test_put_207_con_error_anidado_aborta(monkeypatch):
     """M43: un 207 con errores anidados por item lanza."""
     with _db("orbit_aj_m43") as conn:
-        from app.ads.write import AdsApiErrorMutacion
+        from app.ads.client import AdsApiErrorMutacion
 
         camp, _cfg = _siembra(conn)
         remoto = {EXTERNA: {"budget": {"budget": 100.0, "budgetType": "DAILY"}}}
@@ -1950,7 +1951,7 @@ def test_put_500_sale_como_error_de_amazon(monkeypatch):
                 return httpx.Response(500, json={"message": "caido"})
             return base(request)
 
-        with pytest.raises(apply.AdsApiError):
+        with pytest.raises(AdsApiError):
             apply_ajustes.aplica_ajuste_campana(
                 conn,
                 plan,
@@ -1980,7 +1981,7 @@ def test_readback_500_sale_como_error_de_amazon(monkeypatch):
                 return httpx.Response(500, json={"message": "caido"})
             return base(request)
 
-        with pytest.raises(apply.AdsApiError):
+        with pytest.raises(AdsApiError):
             apply_ajustes.aplica_ajuste_campana(
                 conn,
                 plan,
@@ -2186,7 +2187,7 @@ def test_reconcilia_sella_aunque_otro_campo_haya_cambiado(monkeypatch):
                 return httpx.Response(500, json={"message": "caido"})
             return base(request)
 
-        with pytest.raises(apply.AdsApiError):
+        with pytest.raises(AdsApiError):
             apply_ajustes.aplica_ajuste_campana(
                 conn,
                 plan,
@@ -2244,7 +2245,7 @@ def test_reconcilia_con_campo_distinto_no_sella(monkeypatch):
                 return httpx.Response(500, json={"message": "caido"})
             return base(request)
 
-        with pytest.raises(apply.AdsApiError):
+        with pytest.raises(AdsApiError):
             apply_ajustes.aplica_ajuste_campana(
                 conn,
                 plan,

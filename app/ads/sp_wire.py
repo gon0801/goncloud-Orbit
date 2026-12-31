@@ -13,11 +13,31 @@ juzgando por item con `errores_de_ack` / `errores_put` / `id_de_ack`.
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_EVEN, Decimal
+
 import httpx
 
+from app.optimizer.centavos import CENTAVO
 from app.redaction import scrub
 
 ACK_SIN_RESPUESTA = "excepcion"
+
+
+def _bid_payload(bid: Decimal) -> str:
+    """Bid quantizado a 2 decimales (presentacion sellada; el NUMERIC de
+    origen trae 4) y serializado como string: float prohibido para dinero
+    (regla 4) y json.dumps no serializa Decimal. El modo de redondeo va
+    EXPLICITO (hallazgo reviewer r1): ROUND_HALF_EVEN, el default del
+    contexto Decimal — declararlo evita que el modo dependa de un contexto
+    global que nadie mira; cambiarlo es decision del dueno en el probe 2.5.
+    ARREGLOS 02 B: el motor ya decide en centavos, para su bid esto es
+    identidad; HALF_EVEN se conserva por los bids que el motor no decide
+    (fabrica, reversas, harvest)."""
+    if not isinstance(bid, Decimal):
+        raise TypeError(
+            f"bid debe ser Decimal, no {type(bid).__name__} (float prohibido para dinero)"
+        )
+    return str(bid.quantize(CENTAVO, rounding=ROUND_HALF_EVEN))
 
 
 def ack_de(respuesta: httpx.Response) -> dict:

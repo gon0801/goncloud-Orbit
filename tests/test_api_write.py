@@ -53,7 +53,15 @@ from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
 from app import apply, apply_ajustes, apply_cola_ejecuta, apply_regreso_dueno
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.config import AdsCredentials
+from app.apply_reversa import (
+    NegativeIdNoResoluble,
+    ReversaInexistente,
+    ReversaNoAplicada,
+    ReversaYaHecha,
+    SinPerfilAjuste,
+)
 from app.main import app
 
 # BIDS 01 (1.2): los ciclos reales leen v_entidad_inerte en TX2 (lo usa
@@ -423,10 +431,10 @@ def test_reversa_endpoints_mapean_errores_409_404_422_ya_revertida(tmp_path, mon
     NegativeIdNoResoluble -> 422, ReversaYaHecha -> 409 "ya revertida" (ADV-3);
     y la respuesta 200 lleva confirmada: bool."""
     for error, codigo, fragmento in (
-        (apply.ReversaNoAplicada("no aplicada"), 409, None),
-        (apply.ReversaInexistente("no existe"), 404, None),
-        (apply.NegativeIdNoResoluble("sin id"), 422, None),
-        (apply.ReversaYaHecha("ya revertida: decision 1"), 409, "ya revertida"),
+        (ReversaNoAplicada("no aplicada"), 409, None),
+        (ReversaInexistente("no existe"), 404, None),
+        (NegativeIdNoResoluble("sin id"), 422, None),
+        (ReversaYaHecha("ya revertida: decision 1"), 409, "ya revertida"),
     ):
         _reversa_monkeypatcheada(monkeypatch, tmp_path, error=error)
         resp = TestClient(app).post(
@@ -1109,7 +1117,7 @@ def test_reversa_manual_pause_fila_no_applied_revienta(tmp_path, monkeypatch):
         handler, _v, _r = _handler_reversas()
         _creds_fake(monkeypatch)
 
-        with pytest.raises(apply.ReversaNoAplicada):
+        with pytest.raises(ReversaNoAplicada):
             apply.reversa_manual(
                 conn, tipo="pause", queue_id=q, transport=httpx.MockTransport(handler)
             )
@@ -1143,7 +1151,7 @@ def test_reversa_manual_bid_confirmada_y_no_aplicada(tmp_path, monkeypatch):
         puts = [r for r in _mutaciones(vistos) if r.method == "PUT"]
         assert [_obj_de_put(p) for p in puts] == [{"keywordId": "7201", "bid": 1.0}]
 
-        with pytest.raises(apply.ReversaNoAplicada):
+        with pytest.raises(ReversaNoAplicada):
             apply.reversa_manual(
                 conn, tipo="bid", decision_id=dec2, transport=httpx.MockTransport(handler)
             )
@@ -1197,7 +1205,7 @@ def test_reversa_manual_negative_sin_ack_resoluble(tmp_path, monkeypatch):
         handler, _v, _r = _handler_reversas()
         _creds_fake(monkeypatch)
 
-        with pytest.raises(apply.NegativeIdNoResoluble):
+        with pytest.raises(NegativeIdNoResoluble):
             apply.reversa_manual(
                 conn, tipo="negative", queue_id=q, transport=httpx.MockTransport(handler)
             )
@@ -1208,11 +1216,11 @@ def test_reversa_manual_fila_o_decision_inexistente(tmp_path, monkeypatch):
     with _db_con_rol_admin("orbit_w_rev6") as (conn, dsn_admin, _dsn_l):
         handler, _v, _r = _handler_reversas()
         _creds_fake(monkeypatch)
-        with pytest.raises(apply.ReversaInexistente):
+        with pytest.raises(ReversaInexistente):
             apply.reversa_manual(
                 conn, tipo="pause", queue_id=99999, transport=httpx.MockTransport(handler)
             )
-        with pytest.raises(apply.ReversaInexistente):
+        with pytest.raises(ReversaInexistente):
             apply.reversa_manual(
                 conn, tipo="bid", decision_id=99999, transport=httpx.MockTransport(handler)
             )
@@ -1305,7 +1313,7 @@ def test_reversa_manual_no_repite_una_reversa_confirmada(tmp_path, monkeypatch):
         primera = apply.reversa_manual(conn, tipo="pause", queue_id=q, transport=transport)
         assert primera["confirmada"] is True
 
-        with pytest.raises(apply.ReversaYaHecha, match="ya revertida"):
+        with pytest.raises(ReversaYaHecha, match="ya revertida"):
             apply.reversa_manual(conn, tipo="pause", queue_id=q, transport=transport)
 
         puts = [r for r in _mutaciones(vistos) if r.method == "PUT"]
@@ -1434,7 +1442,7 @@ def test_regresar_endpoints_mapean_errores(tmp_path, monkeypatch):
         (
             "/api/ads-optimizer/bid/regresar",
             {"hoja_id": 11, "actor": "dueno"},
-            apply.ReversaYaHecha(7),
+            ReversaYaHecha(7),
             409,
         ),
         (
@@ -1962,9 +1970,9 @@ def test_mapeo_errores_ajuste_trae_sus_codigos():
         apply_ajustes.AjusteEnCurso: 409,
         apply_ajustes.AjusteNoConfirmado: 502,
         apply_ajustes.HuellaDesactualizada: 409,
-        apply.AdsApiErrorMutacion: 502,
-        apply.AdsApiError: 502,
-        apply.SinPerfilAjuste: 503,
+        AdsApiErrorMutacion: 502,
+        AdsApiError: 502,
+        SinPerfilAjuste: 503,
     } == _ERRORES_AJUSTE
     from app.api_write import _codigo_error_ajuste
 

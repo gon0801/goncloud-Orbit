@@ -48,8 +48,8 @@ from test_temporada01_b import (
     _settings,
 )
 
+from app import apply_store, cycle_grupos, cycle_target, cycle_temporada, temporada_io
 from app import cycle as ciclo
-from app import cycle_grupos, cycle_target, cycle_temporada, temporada_io
 from app.lecturas_caso import lee_plataforma
 from app.optimizer import cortes, politica, temporada, windows
 from app.optimizer.caso import (
@@ -1380,7 +1380,7 @@ def test_temporada01_ola1_frontera_hoja_reactivacion_y_revalida_utc(db_template,
         request_payload={},
         estado="released",
     )
-    monkeypatch.setattr(apply_revalidacion.apply, "_estado_de_readback", lambda *_a: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_a: "ENABLED")
     monkeypatch.setattr(
         apply_revalidacion.windows,
         "ventana_cortes",

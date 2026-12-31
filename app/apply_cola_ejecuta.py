@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING
 import psycopg
 from psycopg import pq
 
-from app import apply, apply_producto
-from app.ads.client import AdsApiError
+from app import apply_cuota, apply_producto, apply_store
+from app.ads import client as ads_client
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.apply_cuota import CapSaturado
 from app.apply_estados import (
     RESULTADO_NO_APLICADO,
@@ -155,11 +156,11 @@ def _cliente_mutacion(aplicador: Aplicador):
 
 
 def _ejecuta_pause(conn: psycopg.Connection, aplicador: Aplicador, fila: FilaCola) -> str:
-    identidad = apply._identidad(conn, fila.ad_entity_id)
-    if identidad is None or identidad[0] not in apply._KINDS_DECISORAS:
+    identidad = apply_store._identidad(conn, fila.ad_entity_id)
+    if identidad is None or identidad[0] not in apply_store._KINDS_DECISORAS:
         _termina(conn, fila, "failed")
         return "failed"
-    id_attempt = apply._ledger(
+    id_attempt = apply_store._ledger(
         conn, fila.decision_id, "normal", fila.request_payload, quota_cobrada=True
     )
     if id_attempt is None:
@@ -172,9 +173,9 @@ def _ejecuta_pause(conn: psycopg.Connection, aplicador: Aplicador, fila: FilaCol
             resp_http = cliente.pausar_keyword(identidad[1])
         else:
             resp_http = cliente.pausar_target(identidad[1])
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         with tx_durable(conn):
-            apply._sella_ledger(
+            apply_store._sella_ledger(
                 conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
             )
             _termina(conn, fila, "failed")
@@ -183,17 +184,17 @@ def _ejecuta_pause(conn: psycopg.Connection, aplicador: Aplicador, fila: FilaCol
         ).propaga_aborto:
             raise
         return "failed"
-    ack = apply._json_seguro(resp_http)
-    _, path, contenedor, param = apply._KINDS_DECISORAS[identidad[0]]
-    estado = apply._estado_de_readback(cliente, path, contenedor, param, identidad[1])
-    verify = estado == apply.ESTADO_WIRE_PAUSED
+    ack = apply_store._json_seguro(resp_http)
+    _, path, contenedor, param = apply_store._KINDS_DECISORAS[identidad[0]]
+    estado = apply_store._estado_de_readback(cliente, path, contenedor, param, identidad[1])
+    verify = estado == apply_store.ESTADO_WIRE_PAUSED
     resultado = (
         "ok"
         if verify
         else ("fallo:divergencia_readback" if estado is not None else "fallo:readback_sin_estado")
     )
     with tx_durable(conn):
-        apply._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
+        apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
         aplicador.confirma_cercada(fila.decision_id, ack, verify)
         if estado is not None:
             conn.execute(_SQL_CACHE_ESTADO, (estado, fila.ad_entity_id))
@@ -234,12 +235,14 @@ def reversa_pause(
     del claim dentro de la transaccion que sella y actualiza el cache: si un
     sucesor tomo el claim con el LIST en vuelo, el ejecutor desplazado no sella
     ni sobreescribe `ad_entity_state`."""
-    identidad = apply._identidad(conn, fila.ad_entity_id)
-    if identidad is None or identidad[0] not in apply._KINDS_DECISORAS:
+    identidad = apply_store._identidad(conn, fila.ad_entity_id)
+    if identidad is None or identidad[0] not in apply_store._KINDS_DECISORAS:
         return False
     campo = "keywordId" if identidad[0] == "keyword" else "targetId"
-    payload = {campo: identidad[1], "state": apply.ESTADO_PUT_ENABLED}
-    id_attempt = apply._ledger(conn, fila.decision_id, "reversa", payload, quota_cobrada=False)
+    payload = {campo: identidad[1], "state": ads_client.ESTADO_PUT_ENABLED}
+    id_attempt = apply_store._ledger(
+        conn, fila.decision_id, "reversa", payload, quota_cobrada=False
+    )
     if id_attempt is None:
         return False
     conn.commit()
@@ -248,12 +251,12 @@ def reversa_pause(
             resp_http = cliente.reanudar_keyword(identidad[1])
         else:
             resp_http = cliente.reanudar_target(identidad[1])
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         cierre = tx_durable(conn) if durable else conn.transaction()
         with cierre:
             if cerca_dueno is not None:
                 cerca_dueno()
-            apply._sella_ledger(
+            apply_store._sella_ledger(
                 conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
             )
         if transicion_desde_error(
@@ -261,11 +264,11 @@ def reversa_pause(
         ).propaga_aborto:
             raise
         return False
-    ack = apply._json_seguro(resp_http)
+    ack = apply_store._json_seguro(resp_http)
     if tick is not None:
         tick()
-    _, path, contenedor, param = apply._KINDS_DECISORAS[identidad[0]]
-    estado = apply._estado_de_readback(cliente, path, contenedor, param, identidad[1])
+    _, path, contenedor, param = apply_store._KINDS_DECISORAS[identidad[0]]
+    estado = apply_store._estado_de_readback(cliente, path, contenedor, param, identidad[1])
     transicion = _aplica_lectura_reversa(
         conn,
         intento_id=id_attempt,
@@ -364,7 +367,7 @@ def _aplica_lectura_reversa(
     conciliacion."""
     evento = evento_desde_lectura_estado(
         estado_vivo,
-        destino=apply.ESTADO_WIRE_ENABLED,
+        destino=apply_store.ESTADO_WIRE_ENABLED,
         cache_previo_estado=cache_previo_estado,
         cache_previo_posterior_al_intento=cache_previo_posterior_al_intento,
     )
@@ -377,7 +380,7 @@ def _aplica_lectura_reversa(
         ack = ack_put if ack_put is not None else {"conciliado": True}
     elif transicion.accion == AccionCambio.SELLAR_PAUSADO_DUENO:
         resultado = RESULTADO_PAUSADA_POR_DUENO
-        ack = {"conciliado": True, "cache_previo": apply.ESTADO_WIRE_ENABLED}
+        ack = {"conciliado": True, "cache_previo": apply_store.ESTADO_WIRE_ENABLED}
     elif transicion.accion == AccionCambio.CONTAR_INTENTO:
         resultado = "fallo:divergencia_readback" if ack_put is not None else RESULTADO_NO_APLICADO
         ack = ack_put
@@ -388,7 +391,7 @@ def _aplica_lectura_reversa(
     with cierre:
         if cerca_dueno is not None:
             cerca_dueno()
-        apply._sella_ledger(conn, intento_id, ack=ack, resultado=resultado)
+        apply_store._sella_ledger(conn, intento_id, ack=ack, resultado=resultado)
         conn.execute(_SQL_CACHE_ESTADO, (estado_vivo, ad_entity_id))
     return transicion
 
@@ -420,12 +423,12 @@ def resuelve_reversa_abierta(
         return None
     intento_id, iniciado_el = intento
     cache_previo = conn.execute(_SQL_ESTADO_CACHE_PREVIO, (fila.ad_entity_id,)).fetchone()
-    identidad = apply._identidad(conn, fila.ad_entity_id)
-    if identidad is None or identidad[0] not in apply._KINDS_DECISORAS:
+    identidad = apply_store._identidad(conn, fila.ad_entity_id)
+    if identidad is None or identidad[0] not in apply_store._KINDS_DECISORAS:
         return decidir(EstadoCambio.INCIERTO, EventoCambio.ENTIDAD_SIN_IDENTIDAD)
-    apply._tick(tick)
-    _, path, contenedor, param = apply._KINDS_DECISORAS[identidad[0]]
-    estado = apply._estado_de_readback(cliente, path, contenedor, param, identidad[1])
+    apply_store._tick(tick)
+    _, path, contenedor, param = apply_store._KINDS_DECISORAS[identidad[0]]
+    estado = apply_store._estado_de_readback(cliente, path, contenedor, param, identidad[1])
     posterior_al_intento = (
         cache_previo is not None and cache_previo[1] is not None and cache_previo[1] >= iniciado_el
     )
@@ -489,7 +492,7 @@ def reconcilia_reversas_pause(
     confirmadas = fallidas = omitidas = pendientes_de_lectura = 0
     por_queue_id: dict[int, Transicion | None] = {}
     for fila in filas:
-        apply._tick(tick)
+        apply_store._tick(tick)
         with candado_reversa_pause(conn, fila.decision_id) as tomado:
             hechos = _hechos_reversa(conn, fila.decision_id) if tomado else None
             estado = estado_inicial_desde_hechos(
@@ -497,7 +500,7 @@ def reconcilia_reversas_pause(
                 tiene_intento_abierto=hechos.intento_abierto_id is not None if hechos else False,
                 resultado_terminal=hechos.resultado_terminal if hechos else None,
                 intentos_totales=hechos.intentos_totales if hechos else 0,
-                tope_intentos=apply.TOPE_INTENTOS,
+                tope_intentos=apply_store.TOPE_INTENTOS,
             )
             transicion = decidir(estado, EventoCambio.NUEVO_HORARIO)
             if transicion.accion == AccionCambio.LEER_RESULTADO:
@@ -567,7 +570,7 @@ def _elegible_para_put_reactivacion(
     """Guardas que condicionan cobrar cuota y enviar un nuevo PUT de reactivacion."""
     if decision.ad_entity_id in mantener:
         return False
-    if apply.gate_ancestros(conn, decision.ad_entity_id) is not None:
+    if apply_cuota.gate_ancestros(conn, decision.ad_entity_id) is not None:
         return False
     if aplicador.modo_efectivo(conn, decision.ad_entity_id, escalera_global="live") != "live":
         return False
@@ -623,7 +626,7 @@ def aplica_reactivaciones(
     Toda decision pasa por `estado_inicial_desde_hechos` + `decidir(estado,
     NUEVO_HORARIO)` bajo `candado_reversa_pause`: lo en vuelo se respeta, lo
     incierto se lee antes de mirar filtros o tope, lo pausado por el dueno o
-    agotado al tope (`apply.TOPE_INTENTOS`) no vuelve a salir, y solo lo
+    agotado al tope (`apply_store.TOPE_INTENTOS`) no vuelve a salir, y solo lo
     pendiente y elegible cobra cuota y envia PUT."""
     if not decisiones:
         return ResumenReactivacion()
@@ -633,7 +636,7 @@ def aplica_reactivaciones(
     caps_saturados: list[CapSaturado] = []
     ya_reconciliadas = reconciliadas_en_corrida or {}
     for decision in decisiones:
-        apply._tick(tick)
+        apply_store._tick(tick)
         queue_id = decision.inputs.get("queue_id")
         fila = fila_cola(conn, queue_id) if queue_id is not None else None
         if fila is None or fila.ad_entity_id != decision.ad_entity_id:
@@ -654,7 +657,7 @@ def aplica_reactivaciones(
                 tiene_intento_abierto=hechos.intento_abierto_id is not None if hechos else False,
                 resultado_terminal=hechos.resultado_terminal if hechos else None,
                 intentos_totales=hechos.intentos_totales if hechos else 0,
-                tope_intentos=apply.TOPE_INTENTOS,
+                tope_intentos=apply_store.TOPE_INTENTOS,
             )
             transicion = decidir(estado, EventoCambio.NUEVO_HORARIO)
             if transicion.accion == AccionCambio.LEER_RESULTADO:
@@ -681,7 +684,7 @@ def aplica_reactivaciones(
                     tiene_intento_abierto=False,
                     resultado_terminal=None,
                     intentos_totales=hechos.intentos_totales,
-                    tope_intentos=apply.TOPE_INTENTOS,
+                    tope_intentos=apply_store.TOPE_INTENTOS,
                 )
                 transicion = decidir(estado_post, EventoCambio.NUEVO_HORARIO)
             if transicion.accion != AccionCambio.ENVIAR:
@@ -696,12 +699,12 @@ def aplica_reactivaciones(
             ):
                 omitidas += 1
                 continue
-            usada, saturada = apply.consume_quota_y_sello(conn, platform, "pause")
+            usada, saturada = apply_cuota.consume_quota_y_sello(conn, platform, "pause")
             if not usada:
                 sin_quota += 1
                 continue
             if saturada:
-                evento = apply.evento_cap_saturado(conn, platform, "pause")
+                evento = apply_cuota.evento_cap_saturado(conn, platform, "pause")
                 if evento is not None:
                     caps_saturados.append(evento)
             try:

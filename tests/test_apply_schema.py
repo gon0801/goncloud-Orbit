@@ -1061,7 +1061,7 @@ def test_motivos_sin_aplicar_espejo_estatico_del_check():
     El marcador es el NOMBRE del constraint: las tablas nuevas de 0093
     tambien tienen un `motivo IN (` y el primer IN del archivo ya no es el
     del vocabulario."""
-    from app.apply import MOTIVOS_SIN_APLICAR
+    from app.apply_cuota import MOTIVOS_SIN_APLICAR
 
     texto = _ultima_migracion_con("decision_sin_aplicar_motivo_check")
     bloque = (
@@ -1096,7 +1096,7 @@ def test_sin_aplicar_espejo_contra_el_check_vivo():
     el CHECK que Postgres ejecuta lleva el NOMBRE de 0045 (una migracion
     futura lo encuentra sin adivinar) y su lista ES la de la constante, ni un
     motivo de mas ni de menos."""
-    from app.apply import MOTIVOS_SIN_APLICAR
+    from app.apply_cuota import MOTIVOS_SIN_APLICAR
 
     with _db_temporal_d1("orbit_dsa_espejo") as conn:
         nombre, defin = conn.execute(
@@ -1239,7 +1239,7 @@ def test_kinds_de_la_vista_huerfana_espejan_kinds_quota():
     KINDS_QUOTA (mismo patron que el espejo del motivo): agregar un kind
     aplicable sin tocar la vista deja esto rojo — la decision existiria sin
     auditoria de huerfanas."""
-    from app.apply import KINDS_QUOTA
+    from app.apply_cuota import KINDS_QUOTA
 
     bloque = (
         _ultima_migracion_con("CREATE VIEW v_decision_huerfana")
@@ -1660,7 +1660,7 @@ def test_sonda_0081_da_t_completa_y_f_sin_tabla_o_incompleta():
 
 @_skip_db
 def test_reversa_0081_quita_la_tabla_y_restaura_el_check_sin_espera_proteccion():
-    from app.apply import MOTIVO_ESPERA_PROTECCION, MOTIVOS_SIN_APLICAR
+    from app.apply_cuota import MOTIVO_ESPERA_PROTECCION, MOTIVOS_SIN_APLICAR
 
     with _db_temporal_d1("orbit_pv_rev") as conn:
         conn.execute(SQL81_REV)

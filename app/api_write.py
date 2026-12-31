@@ -42,6 +42,7 @@ from app import (
     presupuesto_io,
     propuestas_campana,
 )
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.api import ConexionLectura
 from app.campana_ajustes import _ajuste_de
 from app.db import OrbitDbError, connect
@@ -337,11 +338,11 @@ def descartar_propuesta(
 
 
 _ERRORES_REVERSA: dict[type[Exception], int] = {
-    apply.ReversaNoAplicada: 409,
-    apply.ReversaYaHecha: 409,
-    apply.ReversaInexistente: 404,
-    apply.NegativeIdNoResoluble: 422,
-    apply.SinPerfilReversa: 503,
+    apply_reversa.ReversaNoAplicada: 409,
+    apply_reversa.ReversaYaHecha: 409,
+    apply_reversa.ReversaInexistente: 404,
+    apply_reversa.NegativeIdNoResoluble: 422,
+    apply_reversa.SinPerfilReversa: 503,
 }
 
 
@@ -669,9 +670,9 @@ _ERRORES_AJUSTE: dict[type[Exception], int] = {
     apply_ajustes.AjusteEnCurso: 409,
     apply_ajustes.AjusteNoConfirmado: 502,
     apply_ajustes.HuellaDesactualizada: 409,
-    apply.AdsApiErrorMutacion: 502,
-    apply.AdsApiError: 502,
-    apply.SinPerfilAjuste: 503,
+    AdsApiErrorMutacion: 502,
+    AdsApiError: 502,
+    apply_reversa.SinPerfilAjuste: 503,
 }
 
 

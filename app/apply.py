@@ -6,9 +6,8 @@ con el scope sellado y sella ledger + resumen + cache. Vive fuera de
 app/optimizer/ como cycle.py (importa psycopg y el cliente de escritura; el
 motor sigue puro).
 
-Este modulo es el UNICO importador de `app.ads.write` para el aplicador y
-re-exporta la superficie estable de `app.apply_cuota`, `app.apply_store`,
-`app.apply_reconcilia` y `app.apply_reversa`. Incluye la lectura fresca del bid
+Este modulo es el UNICO importador de `app.ads.write` para el aplicador.
+Incluye la lectura fresca del bid
 antes del cupo y del PUT (TEMPORADA 01 E).
 
 Aislamiento por entidad (ARREGLOS 05 A.3): un fallo remoto de UNA puja
@@ -28,71 +27,28 @@ import httpx
 import psycopg
 from psycopg.errors import LockNotAvailable
 
-from app import lock, temporada_io
-from app.ads.client import AdsApiError as AdsApiError  # noqa: F401 - re-export estable
+from app import apply_cuota, apply_store, lock, temporada_io
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.config import AdsCredentials
-
-# Re-export para apply_cola/apply_harvest: solo app/apply.py importa app.ads.write,
-# asi el enum del PUT de pause/resume mantiene una sola fuente en write.py.
-from app.ads.write import (
-    ESTADO_PUT_ENABLED as ESTADO_PUT_ENABLED,
-)
-from app.ads.write import (
-    ESTADO_PUT_PAUSED as ESTADO_PUT_PAUSED,
-)
-from app.ads.write import (
-    MODO_CONFIRMADO_LIVE,
-    PLATAFORMA_MONEDA,
-    AdsApiErrorMutacion,
-    AdsWriteClient,
-    _bid_payload,
-)
-from app.apply_cuota import (  # noqa: F401 - re-export estable para apply_cola/harvest/cycle
-    _SQL_INTENTOS_BID_SIN_SELLO,
-    CAP_MAXIMO,
-    KINDS_QUOTA,
+from app.ads.sp_wire import _bid_payload
+from app.ads.write import MODO_CONFIRMADO_LIVE, PLATAFORMA_MONEDA, AdsWriteClient
+from app.apply_cuota import (
     MOTIVO_BID_CAMBIADO_FUERA,
-    MOTIVO_BID_EN_VUELO,
     MOTIVO_BID_INCOMPLETO,
-    MOTIVO_CAMPANA_NO_ENABLED,
-    MOTIVO_CHOQUE_CLAVE,
     MOTIVO_ENTIDAD_NO_DECISORA,
-    MOTIVO_ESPERA_PROTECCION,
-    MOTIVO_ESPERA_RECIENTE,
-    MOTIVO_ESPERA_TARGET,
     MOTIVO_FALLO_HTTP,
     MOTIVO_FUERA_DE_CAP,
-    MOTIVO_GRUPO_NO_ENABLED,
     MOTIVO_MODO_NO_LIVE,
-    MOTIVO_PERDIDA,
-    MOTIVO_SIN_QUOTA,
     MOTIVO_SIN_RESPUESTA,
     MOTIVO_TOPE_CICLO,
     MOTIVO_TOPE_INTENTOS,
-    MOTIVO_VIGENCIA_VENCIDA,
     MOTIVO_YA_APLICADA,
     MOTIVO_YA_INTENTADA,
-    MOTIVOS_SIN_APLICAR,
-    RESULTADO_ANCESTRO_NO_ENABLED,
-    TOPE_PUJAS_ORDINARIAS_CICLO,
     CapSaturado,
     DecisionBid,
     ResultadoAplicador,
-    _cap_de_config,
-    bids_del_ciclo,
-    bids_recuperables,
-    cap_desde_settings,
-    consume_quota,
-    consume_quota_y_sello,
-    estado_quota,
     evento_cap_saturado,
-    expira_no_intentadas,
-    gate_ancestros,
-    hojas_con_bid_sin_sello,
-    intentos_sin_sello,
-    motor_quota,
     orden_bajo_cupo,
-    prioridad_bajo_cupo,
     registra_sin_aplicar,
     reserva_cupo_ciclo,
 )
@@ -102,81 +58,21 @@ from app.apply_estados import (
     transicion_de_reserva_cupo,
     transicion_desde_error,
 )
-from app.apply_reconcilia import (  # noqa: F401 - re-export estable
-    _SQL_INTENTOS_BID_AMBIGUOS_SIN_DESENLACE,
-)
-from app.apply_reconcilia import (
-    reconcilia_bids as _reconcilia_bids_impl,
-)
-from app.apply_reversa import (  # noqa: F401 - re-export estable
-    _SQL_DECISION_POR_ID,
-    _SQL_PLATAFORMA_FILA,
-    _SQL_RESUMEN_APLICADA,
-    _SQL_REVERSA_OK,
-    NegativeIdNoResoluble,
-    ReversaInexistente,
-    ReversaNoAplicada,
-    ReversaYaHecha,
-    SinPerfilAjuste,
-    SinPerfilReversa,
-    _negative_id_del_ledger,
-    _reversa_ya_hecha,
-)
-from app.apply_reversa import (
-    reversa_bid as _reversa_bid_impl,
-)
-from app.apply_reversa import (
-    reversa_manual as _reversa_manual_impl,
-)
-from app.apply_store import (  # noqa: F401 - re-export estable
+from app.apply_reconcilia import reconcilia_bids as _reconcilia_bids_impl
+from app.apply_reversa import SinPerfilAjuste, SinPerfilReversa
+from app.apply_reversa import reversa_bid as _reversa_bid_impl
+from app.apply_reversa import reversa_manual as _reversa_manual_impl
+from app.apply_store import (
     _KINDS_DECISORAS,
-    GrupoLimitado,
-    _SQL_ACTUALIZA_CACHE,
-    _SQL_APPLIED_COUNT,
-    _SQL_CONFIRMAR_RESUMEN,
     _SQL_COUNT_INTENTOS,
-    _SQL_GUARDA_ACK,
-    _SQL_HERMANA_POR_ADGROUP,
-    _SQL_IDENTIDAD,
-    _SQL_INSERT_LEDGER,
-    _SQL_INTENTOS_HERMANA_DETALLE,
-    _SQL_MAX_SEQ,
-    _SQL_SELLA_CICLO_EJECUTOR,
-    _SQL_SELLA_LEDGER,
-    _SQL_SELLA_RESULTADO,
-    _SQL_YA_APLICADA,
-    ESTADO_WIRE_ARCHIVED,
-    ESTADO_WIRE_ENABLED,
-    ESTADO_WIRE_PAUSED,
     TOPE_INTENTOS,
-    TOPE_PAGINAS_READBACK,
     BidVigente,
+    GrupoLimitado,
     _actualiza_cache,
-    _bid_de_fila,
     _bid_de_readback,
-    _bid_leido,
     _bid_vigente,
-    _confirma_resumen,
-    _estado_de_fila,
-    _estado_de_readback,
-    _estado_leido,
-    _fila_de_filas,
-    _fila_de_lista,
-    _fila_de_readback,
-    _guarda_ack,
-    _identidad,
-    _intentos_hermana,
-    _intentos_hermana_detalle,
     _json_seguro,
-    _ledger,
-    _sella_ledger,
-    _sella_resultado,
-    _tick,
     _ya_aplicada,
-    bid_previo_comprobado,
-    estado_de_reversa,
-    hechos_reversa,
-    intento_normal_abierto,
     perfil_aceptado_de,
 )
 from app.db import tx_durable
@@ -490,7 +386,7 @@ class Aplicador:
             if not self._reserva_del_ciclo(decision):
                 descartadas.append(MOTIVO_TOPE_CICLO)
                 continue
-            usada, saturada = consume_quota_y_sello(self._conn, self._platform, "bid")
+            usada, saturada = apply_cuota.consume_quota_y_sello(self._conn, self._platform, "bid")
             if not usada:
                 descartadas.append(MOTIVO_FUERA_DE_CAP)
                 self._descarta(decision, MOTIVO_FUERA_DE_CAP)
@@ -502,10 +398,10 @@ class Aplicador:
             payload = _payload_bid(identidad[0], identidad[1], decision.new_value)
             # La reserva (cuota y fila del ledger) nace solo del dueno del
             # claim: un owner vencido no deja intencion durable ni gasta cupo.
-            _tick(self._tick_fn)
+            apply_store._tick(self._tick_fn)
             # ARREGLOS 05 B: el bid leido antes del PUT nace con la fila. Es
             # el valor al que la reversa vuelve.
-            id_attempt = _ledger(
+            id_attempt = apply_store._ledger(
                 self._conn,
                 decision.id,
                 "normal",
@@ -606,7 +502,7 @@ class Aplicador:
         misma mutacion."""
         if decision.new_value is None or decision.value_currency is None:
             return MOTIVO_BID_INCOMPLETO, None
-        identidad = _identidad(self._conn, decision.ad_entity_id)
+        identidad = apply_store._identidad(self._conn, decision.ad_entity_id)
         if identidad is None or identidad[0] not in _KINDS_DECISORAS:
             return MOTIVO_ENTIDAD_NO_DECISORA, None
         # Verificar tope antes de cobrar quota para no quemar unidades en
@@ -619,7 +515,7 @@ class Aplicador:
         # Campana y ad group ENABLED (misma fuente que la cola y los
         # reconciliadores): al decidir ya se miraron; una recuperacion horas
         # despues los vuelve a mirar.
-        if gate_ancestros(self._conn, decision.ad_entity_id) is not None:
+        if apply_cuota.gate_ancestros(self._conn, decision.ad_entity_id) is not None:
             return MOTIVO_ENTIDAD_NO_DECISORA, None
         return None, identidad
 
@@ -640,13 +536,13 @@ class Aplicador:
         self._conn.commit()
         cliente = self._cliente()
         try:
-            _tick(self._tick_fn)
+            apply_store._tick(self._tick_fn)
             resp_http = self._muta_bid(
                 cliente, identidad, decision.new_value, decision.value_currency
             )
         except AdsApiErrorMutacion as exc:
             # Rechazo determinista (4xx con cuerpo): Amazon NO la aplico.
-            _tick(self._tick_fn)
+            apply_store._tick(self._tick_fn)
             transicion = transicion_desde_error(
                 EstadoCambio.PENDIENTE, exc, es_mutacion_determinista=True
             )
@@ -655,7 +551,7 @@ class Aplicador:
                 # Cerca del claim: el sello y el desenlace solo los escribe el
                 # dueno. Con el claim en manos de otro el intento queda abierto.
                 self.exige_dueno()
-                _sella_ledger(
+                apply_store._sella_ledger(
                     self._conn,
                     id_attempt,
                     ack=None,
@@ -686,7 +582,7 @@ class Aplicador:
             # Amazon pudo aplicarla: la fila queda sin sello (el rastro).
             return "incierta"
         ack = _json_seguro(resp_http)
-        _tick(self._tick_fn)
+        apply_store._tick(self._tick_fn)
         try:
             bid_leido = self._readback(cliente, identidad)
         except AdsApiError as exc:
@@ -701,9 +597,9 @@ class Aplicador:
         resultado = "ok" if verify_ok else "fallo:divergencia_readback"
         # La lectura de vuelta pudo tardar: el dueno se vuelve a validar al
         # volver y, dentro del sello, con la fila del claim bloqueada.
-        _tick(self._tick_fn)
+        apply_store._tick(self._tick_fn)
         with tx_durable(self._conn):
-            _sella_ledger(self._conn, id_attempt, ack=ack, resultado=resultado)
+            apply_store._sella_ledger(self._conn, id_attempt, ack=ack, resultado=resultado)
             self.confirma_cercada(decision.id, ack, verify_ok, leido=bid_leido)
             _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido, decision.value_currency)
         return "aplicada" if verify_ok else "divergente"
@@ -746,7 +642,7 @@ class Aplicador:
         """Confirma el resumen solo si el claim sigue en manos de este owner
         (misma transaccion que el sello del ledger)."""
         self.exige_dueno()
-        _confirma_resumen(
+        apply_store._confirma_resumen(
             self._conn, decision_id, ack, verify_ok, self.cycle_id_ejecutor, leido=leido
         )
 

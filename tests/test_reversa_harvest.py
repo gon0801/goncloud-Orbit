@@ -207,7 +207,7 @@ def test_plan_orden_canonical_excluye_adoptadas():
     """El plan es [keyword, hermanas propias en orden ROLES_DISCOVERY,
     origen]; la adoptada no entra. Regla 9: borrar adoptadas destruiria
     negativos ajenos."""
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_plan") as conn:
         setup = _grupo_listo(conn)
@@ -228,7 +228,7 @@ def test_plan_precondiciones_fallan_cerrado():
     ValueError (el tool lo vuelve Abortar). Regla 9: sin precondiciones,
     la reversa correria sobre un harvest a medio aplicar."""
 
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_pre") as conn:
         setup = _grupo_listo(conn)
@@ -260,7 +260,7 @@ def test_r1_plan_cola_no_applied_falla_cerrado():
     (el sello no termino) -> ValueError "cola no applied". Regla 9: sin
     la guarda de `app/apply_harvest.py:1150-1152`, el plan se armaria
     sobre un harvest a medio aplicar."""
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_h2cola") as conn:
         setup = _grupo_listo(conn)
@@ -293,7 +293,7 @@ def test_r1_plan_sin_ids_falla_cerrado():
     como id."""
     from psycopg.types.json import Json
 
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_h2ids") as conn:
         setup = _grupo_listo(conn)
@@ -337,7 +337,8 @@ def test_ejecuta_orden_filas_y_readback():
     """Ejecucion completa: deletes en orden [kw, h1, h3, origen], una fila
     tipo='reversa' exenta por borrado y readback entre deletes. Regla 9:
     orden invertido dejaria el termino compitiendo con la keyword muerta."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_run") as conn:
         setup = _grupo_listo(conn)
@@ -378,7 +379,8 @@ def test_readback_vivo_detiene_antes_de_seguir():
     """Si tras el delete la hermana sigue viva (no archivo), stop: lo
     siguiente no se toca. Regla 9: sin el readback, la reversa seguiria
     borrando a ciegas."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_vivo") as conn:
         setup = _grupo_listo(conn)
@@ -409,7 +411,8 @@ def test_keyword_viva_con_identidad_discordante_detiene_reversa():
     fallo:sigue_vivo y stop; jamas ok. Regla 9 (r4): con el readback
     filtrado por identidad, la id mutada desaparecia de la lista, se
     sellaba ok y la reversa seguia borrando a ciegas."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_kwdisc") as conn:
         setup = _grupo_listo(conn)
@@ -435,7 +438,8 @@ def test_negative_viva_con_identidad_discordante_detiene_reversa():
     """Mismo bloqueante en negative: la hermana h1 queda ENABLED con otro
     termino tras su delete. El readback por ID la sigue viendo viva ->
     fallo:sigue_vivo y stop antes de h3 y origen. Regla 9 (r4)."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_negdisc") as conn:
         setup = _grupo_listo(conn)
@@ -459,7 +463,8 @@ def test_fallo_en_hermana_detiene_y_origen_intacto():
     """Delete rechazado (400) en h1: stop inmediato, origen sin tocar.
     Regla 9: sin stop, la reversa dejaria el termino compitiendo en
     origen con la keyword muerta."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_stop") as conn:
         setup = _grupo_listo(conn)
@@ -480,7 +485,8 @@ def test_crash_despues_de_keyword_reanuda_sin_repetir():
     keyword confirmada y completa el resto; la keyword tiene UNA sola fila
     reversa. Regla 9: sin salto por ledger, el reintento repetiria deletes
     confirmados."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_resume") as conn:
         setup = _grupo_listo(conn)
@@ -515,7 +521,7 @@ def test_reversa_confirmada_distingue_clase():
     negativa con la misma id."""
     from psycopg.types.json import Json as _Json
 
-    from app.apply_harvest import _reversa_confirmada
+    from app.apply_harvest_reversa import _reversa_confirmada
 
     with db_f2("orbit_rev_clase") as conn:
         setup = _grupo_listo(conn)
@@ -547,7 +553,8 @@ def test_provisional_discordante_detiene_toda_la_reversa():
     TODA la reversa antes de tocarla, origen intacto. Regla 9 (r4): sin
     distinguirla de 'ausente', se omitiria y se seguiria hasta borrar el
     origen con el objeto mutado bajo los pies."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_discord") as conn:
         setup = _grupo_listo(conn)
@@ -594,7 +601,8 @@ def test_readback_keyword_truncado_detiene_reversa():
     el LIST trunca recien en el readback, despues del delete."""
     import httpx as _httpx4
 
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_kwtrunc") as conn:
         setup = _grupo_listo(conn)
@@ -659,7 +667,8 @@ def test_reversa_resuelve_ack_potencial_y_no_borra_adoptada():
     detiene antes del siguiente delete. Regla 9 (r3): sin resolver el ACK,
     lo propio no probado quedaria sin reversa; tocando la adoptada se
     destruiria lo ajeno."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_prov") as conn:
         setup = _grupo_listo(conn)
@@ -1002,7 +1011,8 @@ def test_list_incompleto_en_provisional_cero_delete():
     omitia o se sellaba ok."""
     from psycopg.types.json import Json as _Json
 
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_rev_nokid") as conn:
         setup = _grupo_listo(conn)
@@ -1285,7 +1295,7 @@ def test_d4_solo_origen_da_cero_pasos_en_reversa_completa():
     """Precondicion del diseno (hecho de produccion): el job con forma del
     2 da plan VACIO en `plan_reversa_harvest` (sin *_creada no autoriza
     borrado). Si algun dia lo reconoce, --solo-origen sobra."""
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_d4_rev0") as conn:
         fix = _job_done_d4(conn)
@@ -1297,7 +1307,7 @@ def test_d4_solo_origen_da_cero_pasos_en_reversa_completa():
 def test_d4_solo_origen_plan_un_paso_negativo():
     """El plan solo-origen del job con forma del 2: UN paso, el negativo
     de origen. Rojo: la funcion no existe."""
-    from app.apply_harvest import plan_reversa_origen_harvest
+    from app.apply_harvest_reversa import plan_reversa_origen_harvest
 
     with db_f2("orbit_d4_plan") as conn:
         fix = _job_done_d4(conn)
@@ -1317,7 +1327,7 @@ def test_d4_solo_origen_falla_cerrado():
     solo negative_creada y, por separado, hermanas creadas: esos van por la
     reversa completa), sin verify_ok y cola no applied. Una DB por caso
     (ad_entity y decision no se re-siembran)."""
-    from app.apply_harvest import plan_reversa_origen_harvest
+    from app.apply_harvest_reversa import plan_reversa_origen_harvest
 
     with db_f2("orbit_d4_fail1") as conn:
         fix = _job_done_d4(conn, destino=("OTRA", "OTRO"))
@@ -1385,7 +1395,8 @@ def test_d4_solo_origen_ejecuta_solo_negativo_keyword_intacta():
     """MockTransport: el delete archiva el negativo y la keyword sigue
     ENABLED; UN solo delete; ledger reversa ok sin quota. Rojo: no existe
     el plan (el ejecutor se reusa)."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_origen_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_origen_harvest
 
     with db_f2("orbit_d4_ejec") as conn:
         fix = _job_done_d4(conn)
@@ -1409,7 +1420,8 @@ def test_d4_solo_origen_ejecuta_solo_negativo_keyword_intacta():
 def test_d4_solo_origen_idempotente_segunda_corrida_cero_pendientes():
     """Tras archivar, re-planear da 0 pendientes (ledger reversa ok): la
     re-corida del tool imprime 'pendientes: 0', no re-borra."""
-    from app.apply_harvest import ejecuta_reversa_harvest, plan_reversa_origen_harvest
+    from app.apply_harvest import ejecuta_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_origen_harvest
 
     with db_f2("orbit_d4_idem") as conn:
         fix = _job_done_d4(conn)

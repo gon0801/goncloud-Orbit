@@ -60,19 +60,17 @@ from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_ds
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 from app.apply_cola import fila_cola, libera_vencidos
-from app.apply_harvest import (
+from app.apply_harvest import aplica_harvest, reconcilia_harvest
+from app.apply_harvest_list import (
     MOTIVO_ARCHIVADO_EN_VUELO,
     MOTIVO_FALLO_KEYWORD,
     MOTIVO_FALLO_NEGATIVE,
     MOTIVO_KEYWORD_AUSENTE,
     AlertaHarvest,
-    aplica_harvest,
     bid_efectivo,
     bid_sugerido,
-    reconcilia_harvest,
-    reversa_harvest_completo,
-    reversa_harvest_parcial,
 )
+from app.apply_harvest_reversa import reversa_harvest_completo, reversa_harvest_parcial
 
 SQL14 = (
     Path(__file__).resolve().parent.parent / "migrations" / "0014_keyword_archivo_manual.sql"
@@ -1033,7 +1031,7 @@ def test_intencion_con_bid_efectivo_en_ledger_pre_post_sobrevive_crash(monkeypat
     el job quedo en negative_created y la cola en applying — la fila ES el
     rastro. Regla 9: escribir el ledger DESPUES del POST dejaria todo sin
     rastro y este test reventaria."""
-    from app import apply_harvest
+    from app import apply_harvest_list
 
     with _db_temporal("orbit_har_crash") as conn:
         ids = _semilla(conn)
@@ -1041,7 +1039,7 @@ def test_intencion_con_bid_efectivo_en_ledger_pre_post_sobrevive_crash(monkeypat
         q = _encola_fila(conn, dec, ids["ag"], term=TERMINO)
         handler, vistos = _handler_harvest(tumbar_keyword=True)
         monkeypatch.setattr(
-            apply_harvest, "bid_sugerido", lambda cliente, keyword_id=None: Decimal("15")
+            apply_harvest_list, "bid_sugerido", lambda cliente, keyword_id=None: Decimal("15")
         )
 
         # ARREGLOS 05 A.3: el fallo ambiguo de ESTE job ya no aborta el barrido
@@ -2310,7 +2308,7 @@ def test_id_de_ack_parsea_207_anidado_listas_y_shapes():
     ({"<recurso>": {"success": [...]}} — la forma que _parse_single_207 del
     diseno v2 parseaba) y listas de ids. Regla 9: solo claves top-level
     devolveria None para el 207 y estos asserts reventarian."""
-    from app.apply_harvest import _id_de_ack
+    from app.ads.sp_wire import id_de_ack as _id_de_ack
 
     assert _id_de_ack({"negativeKeywordId": "n-1"}, "negativeKeywordId") == "n-1"
     assert _id_de_ack({"negativeKeywordIdList": ["n-2"]}, "negativeKeywordId") == "n-2"
@@ -2380,7 +2378,7 @@ def test_identidad_normaliza_negative_exact_del_wire():
     apply_attempt 10): el matcher lo normaliza a exacto — sin la normalizacion
     el negativo YA CORTADO jamas se hallaria por identidad y la matriz §6.1
     re-postearia un duplicado. Regla 9: contra el casefold plano reventaba."""
-    from app.apply_harvest import _identidad
+    from app.apply_harvest_list import _identidad
 
     items = [
         {
@@ -2402,7 +2400,7 @@ def test_identidad_ignora_archived_el_delete_archiva():
     reconciliacion confirmaria un negativo que el dueno borro. Regla 9:
     contra el matcher con normalizacion PERO sin filtro de ARCHIVED, la fila
     archivada (que va PRIMERA) ganaria y este test reventaria."""
-    from app.apply_harvest import _identidad
+    from app.apply_harvest_list import _identidad
 
     items = [
         {  # "borrado" por POST /delete (207 success): SIGUE en el list
@@ -2440,7 +2438,7 @@ def test_solo_en_otro_ad_group_exige_otro_ad_group_y_vivo():
     variante de otro matchType en el PROPIO grupo NO son senuelo — el
     reintento sigue vivo. Regla 9: el any() viejo contaba cualquiera de esos
     items y el corte moria 'fallo:senuelo_otro_ad_group' sin senuelo real."""
-    from app.apply_harvest import _solo_en_otro_ad_group
+    from app.apply_harvest_list import _solo_en_otro_ad_group
 
     archived_mismo_grupo = [
         {
@@ -2486,7 +2484,7 @@ def test_errores_de_ack_caza_el_rechazo_por_item_del_207():
     sellado por el probe 2.5, apply_attempt 13-17): la fila RECHAZADA viaja
     en error[] y un 2xx NO es exito automatico. Regla 9: sin el lector, el
     rechazo por-item era invisible para el motor."""
-    from app.apply_harvest import _errores_de_ack
+    from app.ads.sp_wire import errores_de_ack as _errores_de_ack
 
     limpio = {"negativeKeywords": {"error": [], "success": [{"negativeKeywordId": "n-1"}]}}
     assert _errores_de_ack(limpio) == []
@@ -2507,7 +2505,7 @@ def test_reversa_rechazada_exige_sin_error_e_id_propio():
     fila, o si el id de success[] NO es el del objeto borrado (fail-closed:
     borrar OTRA cosa tampoco confirma). Regla 9: sin el veredicto, cualquier
     2xx sellaba 'ok' y la reversa mentia."""
-    from app.apply_harvest import _reversa_rechazada
+    from app.apply_harvest_list import _reversa_rechazada
 
     ok = {"keywords": {"error": [], "success": [{"index": 0, "keywordId": "k-1"}]}}
     assert _reversa_rechazada(ok, "keywordId", "k-1") is False
@@ -2771,8 +2769,8 @@ def test_perdida_harvest_deja_cero_filas_y_la_cola_en_vetoed(monkeypatch):
     visible en la fila de la cola ('vetoed'). El vocabulario y el CHECK
     conservan 'perdida' (puede haber filas historicas) pero
     libera_vencidos ya no la escribe."""
-    import app.apply
-    from app.apply import consume_quota_y_sello as _cqs
+    from app import apply_cuota
+    from app.apply_cuota import consume_quota_y_sello as _cqs
 
     with _db_temporal("orbit_har_dsa_perdida") as conn:
         ids = _semilla(conn)
@@ -2794,7 +2792,7 @@ def test_perdida_harvest_deja_cero_filas_y_la_cola_en_vetoed(monkeypatch):
                 conn.execute("RESET ROLE")
             return _cqs(conn, platform, kind)
 
-        monkeypatch.setattr(app.apply, "consume_quota_y_sello", quota_que_veta)
+        monkeypatch.setattr(apply_cuota, "consume_quota_y_sello", quota_que_veta)
 
         res = libera_vencidos(
             conn,
@@ -2938,8 +2936,14 @@ def test_arreglos04_bc_reconciliacion_no_repostea_ni_termina_con_lista_incomplet
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from app import apply as apply_mod
-    from app import apply_cola, apply_harvest, apply_harvest_reconciliacion
+    from app import (
+        apply_cola,
+        apply_cuota,
+        apply_harvest,
+        apply_harvest_reconciliacion,
+        apply_harvest_reversa,
+        apply_store,
+    )
 
     conn = Mock()
     conn.transaction.side_effect = nullcontext
@@ -2947,9 +2951,9 @@ def test_arreglos04_bc_reconciliacion_no_repostea_ni_termina_con_lista_incomplet
     def execute(sql, params=()):
         if sql == apply_harvest_reconciliacion._SQL_NEGATIVAS_APLICANDO:
             filas = [(77, 10, TERMINO, 99)]
-        elif sql == apply_harvest._SQL_EXTERNALES:
+        elif sql == apply_harvest_reversa._SQL_EXTERNALES:
             filas = [(ORIGEN_GRUPO, ORIGEN_CAMPANA)]
-        elif sql == apply_mod._SQL_COUNT_INTENTOS:
+        elif sql == apply_store._SQL_COUNT_INTENTOS:
             filas = [(1,)]
         else:
             filas = []
@@ -2958,12 +2962,12 @@ def test_arreglos04_bc_reconciliacion_no_repostea_ni_termina_con_lista_incomplet
     conn.execute.side_effect = execute
     terminaciones: list[tuple[int, str]] = []
     confirmaciones: list[int] = []
-    monkeypatch.setattr(apply_mod, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(apply_cola, "_modo_efectivo_corte", lambda *_a, **_k: "live")
-    monkeypatch.setattr(apply_mod, "_ledger", lambda *_a, **_k: 2)
-    monkeypatch.setattr(apply_mod, "_sella_ledger", lambda *_a, **_k: None)
+    monkeypatch.setattr(apply_store, "_ledger", lambda *_a, **_k: 2)
+    monkeypatch.setattr(apply_store, "_sella_ledger", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        apply_mod, "_confirma_resumen", lambda _c, dec_id, *_a: confirmaciones.append(dec_id)
+        apply_store, "_confirma_resumen", lambda _c, dec_id, *_a: confirmaciones.append(dec_id)
     )
     monkeypatch.setattr(apply_harvest, "_sella_pendientes", lambda *_a, **_k: None)
     monkeypatch.setattr(
@@ -2993,8 +2997,14 @@ def test_arreglos04_bc_reconciliacion_control_dos_paginas_confirma_sin_repost(mo
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from app import apply as apply_mod
-    from app import apply_cola, apply_harvest, apply_harvest_reconciliacion
+    from app import (
+        apply_cola,
+        apply_cuota,
+        apply_harvest,
+        apply_harvest_reconciliacion,
+        apply_harvest_reversa,
+        apply_store,
+    )
     from app.apply_store import _SQL_INTENTO_NORMAL_ABIERTO
 
     conn = Mock()
@@ -3003,7 +3013,7 @@ def test_arreglos04_bc_reconciliacion_control_dos_paginas_confirma_sin_repost(mo
     def execute(sql, params=()):
         if sql == apply_harvest_reconciliacion._SQL_NEGATIVAS_APLICANDO:
             filas = [(77, 10, TERMINO, 99)]
-        elif sql == apply_harvest._SQL_EXTERNALES:
+        elif sql == apply_harvest_reversa._SQL_EXTERNALES:
             filas = [(ORIGEN_GRUPO, ORIGEN_CAMPANA)]
         elif sql == _SQL_INTENTO_NORMAL_ABIERTO:
             # ARREGLOS 05 B: el intento abierto de la fila trae su evidencia.
@@ -3029,10 +3039,10 @@ def test_arreglos04_bc_reconciliacion_control_dos_paginas_confirma_sin_repost(mo
     conn.execute.side_effect = execute
     terminaciones: list[tuple[int, str]] = []
     confirmaciones: list[int] = []
-    monkeypatch.setattr(apply_mod, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(apply_cola, "_modo_efectivo_corte", lambda *_a, **_k: "live")
     monkeypatch.setattr(
-        apply_mod, "_confirma_resumen", lambda _c, dec_id, *_a: confirmaciones.append(dec_id)
+        apply_store, "_confirma_resumen", lambda _c, dec_id, *_a: confirmaciones.append(dec_id)
     )
     monkeypatch.setattr(apply_harvest, "_sella_pendientes", lambda *_a, **_k: None)
     monkeypatch.setattr(
@@ -3064,17 +3074,17 @@ def test_arreglos04_bc_creacion_readback_y_reversa_cero_mutacion_con_lista_incom
     from contextlib import nullcontext, suppress
     from unittest.mock import Mock
 
-    from app import apply as apply_mod
-    from app import apply_harvest
+    from app import apply_harvest, apply_harvest_list, apply_store
     from app.ads.client import AdsApiError
+    from app.apply_harvest_list import _Job
 
     conn = Mock()
     conn.transaction.side_effect = nullcontext
     conn.execute.return_value.fetchone.return_value = None
     terminaciones: list[tuple[int | None, str]] = []
     fallos_job: list[str] = []
-    monkeypatch.setattr(apply_mod, "_ledger", lambda *_a, **_k: 1)
-    monkeypatch.setattr(apply_mod, "_sella_ledger", lambda *_a, **_k: None)
+    monkeypatch.setattr(apply_store, "_ledger", lambda *_a, **_k: 1)
+    monkeypatch.setattr(apply_store, "_sella_ledger", lambda *_a, **_k: None)
     monkeypatch.setattr(
         apply_harvest, "_termina_cola", lambda _c, qid, est: terminaciones.append((qid, est))
     )
@@ -3083,7 +3093,7 @@ def test_arreglos04_bc_creacion_readback_y_reversa_cero_mutacion_con_lista_incom
         "_falla_job",
         lambda _c, _j, motivo, **_k: fallos_job.append(motivo) or ("failed", None),
     )
-    ctx = apply_harvest._Contexto(
+    ctx = apply_harvest_list._Contexto(
         plataforma="amazon_us",
         grupo_ext=ORIGEN_GRUPO,
         campana_ext=ORIGEN_CAMPANA,
@@ -3099,12 +3109,12 @@ def test_arreglos04_bc_creacion_readback_y_reversa_cero_mutacion_con_lista_incom
 
     if etapa == "creacion_negative":
         handler, vistos = _handler_lista_bc(modo, recurso="negativeKeywords")
-        job = apply_harvest._Job(1, 50, TERMINO, 10, "pending", {}, "amazon_us")
+        job = _Job(1, 50, TERMINO, 10, "pending", {}, "amazon_us")
         with suppress(AdsApiError):
             apply_harvest._paso_negative(conn, _aplicador(conn, handler, 7), job, ctx, queue_id=88)
     elif etapa == "creacion_keyword":
         handler, vistos = _handler_lista_bc(modo, recurso="keywords")
-        job = apply_harvest._Job(
+        job = _Job(
             2,
             51,
             TERMINO,
@@ -3117,7 +3127,7 @@ def test_arreglos04_bc_creacion_readback_y_reversa_cero_mutacion_con_lista_incom
             apply_harvest._paso_keyword(conn, _aplicador(conn, handler, 7), job, ctx, queue_id=89)
     else:
         handler, vistos = _handler_lista_bc(modo, recurso="keywords")
-        job = apply_harvest._Job(
+        job = _Job(
             3,
             52,
             TERMINO,
@@ -3147,8 +3157,17 @@ def test_arreglos04_bc_reversa_automatica_lista_incompleta_cero_delete_y_job_pen
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from app import apply as apply_mod
-    from app import apply_cola, apply_harvest, apply_harvest_reconciliacion, notifica
+    from app import (
+        apply_cola,
+        apply_cuota,
+        apply_harvest,
+        apply_harvest_contexto,
+        apply_harvest_reconciliacion,
+        apply_harvest_reversa,
+        apply_store,
+        notifica,
+    )
+    from app.apply_harvest_reversa import _SQL_DECISION
 
     estado = {"job": "exact_created", "cola": "applying"}
     inputs = {
@@ -3184,13 +3203,13 @@ def test_arreglos04_bc_reversa_automatica_lista_incompleta_cero_delete_y_job_pen
                 filas = [(4, 53, TERMINO, 10, estado["job"], dict(ext_job), "amazon_us")]
         elif sql == apply_harvest_reconciliacion._SQL_COLA_DE:
             filas = [(90, estado["cola"])]
-        elif sql == apply_harvest._SQL_EXTERNALES:
+        elif sql == apply_harvest_reversa._SQL_EXTERNALES:
             filas = [(ORIGEN_GRUPO, ORIGEN_CAMPANA)]
-        elif sql == apply_harvest._SQL_PADRE:
+        elif sql == apply_harvest_reversa._SQL_PADRE:
             filas = [(20,)]
-        elif sql == apply_harvest._SQL_DECISION:
+        elif sql == _SQL_DECISION:
             filas = [(Decimal("1.20"), "USD", inputs)]
-        elif sql == apply_harvest._SQL_DESTINO_PERTENECE:
+        elif sql == apply_harvest_contexto._SQL_DESTINO_PERTENECE:
             filas = [(1,)]
         elif sql == apply_harvest._SQL_JOB_FAILED:
             estado["job"] = "failed"
@@ -3211,10 +3230,10 @@ def test_arreglos04_bc_reversa_automatica_lista_incompleta_cero_delete_y_job_pen
     conn = Mock()
     conn.transaction.side_effect = nullcontext
     conn.execute.side_effect = execute
-    monkeypatch.setattr(apply_mod, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(apply_cola, "_modo_efectivo_corte", lambda *_a, **_k: "live")
-    monkeypatch.setattr(apply_mod, "_ledger", lambda *_a, **_k: 1)
-    monkeypatch.setattr(apply_mod, "_sella_ledger", lambda *_a, **_k: None)
+    monkeypatch.setattr(apply_store, "_ledger", lambda *_a, **_k: 1)
+    monkeypatch.setattr(apply_store, "_sella_ledger", lambda *_a, **_k: None)
     monkeypatch.setattr(notifica, "notifica_harvest_failed", lambda _a: True)
 
     handler_trunc, vistos_trunc = _handler_lista_bc(modo_fallo, recurso="negativeKeywords")
@@ -3252,12 +3271,12 @@ def test_arreglos04_bc_reversa_manual_filtro_perdido_y_missing_cero_delete(monke
     from contextlib import nullcontext
     from unittest.mock import Mock
 
-    from app import apply_harvest
+    from app import apply_harvest, apply_harvest_list, apply_harvest_reversa
 
     conn = Mock()
     conn.transaction.side_effect = nullcontext
-    monkeypatch.setattr(apply_harvest, "_reversa_confirmada", lambda *_a: False)
-    paso = apply_harvest.PasoReversa(
+    monkeypatch.setattr(apply_harvest_reversa, "_reversa_confirmada", lambda *_a: False)
+    paso = apply_harvest_list.PasoReversa(
         clase="negative",
         rol="category_phrase",
         ad_group_ext=ORIGEN_GRUPO,
@@ -3374,7 +3393,7 @@ def test_arreglos05_a_reversa_con_rechazo_de_identidad_cierra_el_job_y_no_repite
     propaga (el barrido se detiene), pero el job queda cerrado como fallido
     ANTES: si se quedaba en negative_created, el horario siguiente volvia a
     mandar el POST de creacion de una keyword que Amazon ya rechazo."""
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiErrorMutacion
 
     with _db_temporal("orbit_har_fail_id") as conn:
         ids = _semilla(conn)

@@ -66,6 +66,7 @@ import pytest
 from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
+from app import apply_cuota
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 from app.apply_cola import (
@@ -1951,7 +1952,7 @@ def test_estado_leido_por_list_cruza_id_y_trae_el_wire_upper():
     cruza, en el vocabulario UPPER del wire real. Regla 9: el lector viejo
     (filas[0], states 'enabled'/'userPaused' lower) devolvia None con el
     senuelo primero y desconocia 'PAUSED'/'ARCHIVED'."""
-    from app.apply import (
+    from app.apply_store import (
         ESTADO_WIRE_ARCHIVED,
         ESTADO_WIRE_ENABLED,
         ESTADO_WIRE_PAUSED,
@@ -1983,7 +1984,7 @@ def test_estado_archived_no_confirma_entidad_viva():
     MUERTA — el estado vivo del pause SOLO acepta ENABLED del wire, jamas
     'enabled' lower ni cualquier otra cosa. Regla 9: contra el comparador
     viejo (estado != 'enabled'), un ARCHIVED lower-case pasaba por vivo."""
-    from app.apply import ESTADO_WIRE_ARCHIVED, ESTADO_WIRE_ENABLED, _estado_leido
+    from app.apply_store import ESTADO_WIRE_ARCHIVED, ESTADO_WIRE_ENABLED, _estado_leido
 
     resp = httpx.Response(
         200, json={"keywords": [{"keywordId": "7201", "state": ESTADO_WIRE_ARCHIVED}]}
@@ -2001,23 +2002,23 @@ def test_estado_archived_no_confirma_entidad_viva():
 # ===========================================================================
 
 
-def test_payload_pause_usa_las_constantes_de_write_una_sola_fuente(monkeypatch):
-    """QW2: el state del REQUEST del pause/resume vive SOLO en write.py
-    (ESTADO_PUT_*); apply lo re-exporta (el unico que puede importar write)
-    y la cola lo usa. Regla 9: contra los literales sueltos (a) el re-export
-    no existia (AttributeError) y (b) el sentinel NUNCA llegaba al payload —
-    cambiar write.py dejaba el ledger del pause con el enum viejo."""
-    from app import apply
-    from app.ads.write import ESTADO_PUT_ENABLED, ESTADO_PUT_PAUSED
+def test_payload_pause_usa_las_constantes_del_cliente_una_sola_fuente(monkeypatch):
+    """QW2: el state del REQUEST del pause/resume vive SOLO en ads/client.py
+    (ESTADO_PUT_*); write.py lo importa de ahi y la cola arma su payload con el
+    mismo objeto. Regla 9: contra los literales sueltos el sentinel nunca
+    llegaba al payload y cambiar la constante dejaba el ledger con el enum
+    viejo."""
+    from app.ads import client as ads_client
+    from app.ads import write as ads_write
     from app.apply_cola import _payload_pause
 
-    assert apply.ESTADO_PUT_PAUSED == ESTADO_PUT_PAUSED, "apply re-exporta la constante"
-    assert apply.ESTADO_PUT_ENABLED == ESTADO_PUT_ENABLED
-    assert _payload_pause("keyword", "7201") == {"keywordId": "7201", "state": ESTADO_PUT_PAUSED}
-    # La corrida real del pause fija el enum tocando UN lugar (write.py): el
-    # payload del ledger la sigue SIN editar apply_cola.
-    monkeypatch.setattr(apply, "ESTADO_PUT_PAUSED", "PAUSED")
-    assert _payload_pause("keyword", "7201")["state"] == "PAUSED", "el payload vive de la constante"
+    assert ads_write.ESTADO_PUT_PAUSED is ads_client.ESTADO_PUT_PAUSED
+    assert ads_write.ESTADO_PUT_ENABLED is ads_client.ESTADO_PUT_ENABLED
+    assert _payload_pause("keyword", "7201") == {"keywordId": "7201", "state": "PAUSED"}
+    monkeypatch.setattr(ads_client, "ESTADO_PUT_PAUSED", "CENTINELA")
+    assert _payload_pause("keyword", "7201")["state"] == "CENTINELA", (
+        "el payload vive de la constante"
+    )
 
 
 @_skip_db
@@ -2927,7 +2928,7 @@ def test_libera_vencidos_calcula_evidencia_grupos_una_sola_vez(monkeypatch):
     monkeypatch.setattr(cola_mod, "descarta_esperas_proteccion", lambda _c, _p: 0)
     monkeypatch.setattr(cola_mod, "_modo_efectivo_corte", lambda *_a, **_k: "live")
     monkeypatch.setattr(cola_mod.windows, "ventanas_evidencia_ad_group", _evidencia_espia)
-    monkeypatch.setattr(cola_mod.apply, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(
         cola_mod.apply_revalidacion.temporada_io, "mult_negativa", lambda *_a, **_k: None
     )

@@ -43,7 +43,7 @@ from test_cycle import _config_version, _entidad, _estado, _metrica, _run
 
 from app import cycle as ciclo
 from app import temporada_io
-from app.apply import MOTIVOS_SIN_APLICAR
+from app.apply_cuota import MOTIVOS_SIN_APLICAR
 from app.optimizer import recuperacion, temporada
 from app.optimizer.caso import (
     BidVigente,

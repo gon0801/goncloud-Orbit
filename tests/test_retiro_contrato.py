@@ -730,7 +730,7 @@ def test_el_intento_de_recreacion_solo_gana_su_adid_y_se_cierra_una_vez():
 
 def _create_que_revienta(escritor, monkeypatch, status):
     """El POST de create responde `status` una vez; despues crea normal."""
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiErrorMutacion
 
     real = escritor.crear_product_ad
     veces = {"n": 0}

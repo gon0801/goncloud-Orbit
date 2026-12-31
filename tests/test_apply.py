@@ -59,15 +59,16 @@ import pytest
 from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
+from app.ads.client import AdsApiErrorMutacion
 from app.ads.config import AdsCredentials
-from app.ads.write import AdsApiErrorMutacion, AdsWriteClient
-from app.apply import (
+from app.ads.write import AdsWriteClient
+from app.apply import Aplicador, reversa_bid
+from app.apply_cuota import (
     MOTIVO_FALLO_HTTP,
     MOTIVO_FUERA_DE_CAP,
     MOTIVO_MODO_NO_LIVE,
     MOTIVO_TOPE_INTENTOS,
     MOTIVO_YA_APLICADA,
-    Aplicador,
     DecisionBid,
     bids_del_ciclo,
     consume_quota,
@@ -76,7 +77,6 @@ from app.apply import (
     orden_bajo_cupo,
     prioridad_bajo_cupo,
     registra_sin_aplicar,
-    reversa_bid,
 )
 from app.apply_regreso_dueno import (
     ConfirmacionDesactualizada,
@@ -895,7 +895,7 @@ def test_bid_leido_por_list_cruza_id_en_respuesta_multifila():
     lee SOLO de la fila cuyo id CRUZA con el pedido (CX6/GK8 extendido al
     list). Regla 9: el lector viejo (filas[0] del GET de una sola fila)
     devuelve None con el senuelo primero y este test reventaba."""
-    from app.apply import _bid_leido
+    from app.apply_store import _bid_leido
 
     resp = httpx.Response(
         200,
@@ -1489,7 +1489,7 @@ def test_tope_3_cuenta_solo_intentos_normal_las_reversas_no_consumen():
     GLOBAL (max+1 sobre todos los tipos), asi que la 5a fila lleva seq 5
     aunque el presupuesto normal vaya en 3. Regla 9: con el COUNT sin
     filtro el 4o paso devolvia None y este test reventaria."""
-    from app import apply as apply_mod
+    from app import apply_store
 
     with _db_temporal("orbit_apply_t3n") as conn:
         ids = _semilla(conn)
@@ -1501,7 +1501,7 @@ def test_tope_3_cuenta_solo_intentos_normal_las_reversas_no_consumen():
                 (dec, seq, tipo),
             )
 
-        id_attempt = apply_mod._ledger(
+        id_attempt = apply_store._ledger(
             conn, dec, "normal", {"keywordId": "7201", "bid": "0.85"}, quota_cobrada=False
         )
 
@@ -1791,7 +1791,7 @@ def test_estado_de_readback_por_list_pagina_hasta_hallar_la_entidad():
     """CX1/QW1 lado estado (pausas y sus reconciliaciones): mismo cruce de id
     paginando. Regla 9: la lectora de UNA pagina devolvia None (estado
     ilegible) y el corte moria como moot/divergente."""
-    from app.apply import _estado_de_readback
+    from app.apply_store import _estado_de_readback
 
     cliente = _ClienteListPaginado(
         [
@@ -1821,7 +1821,7 @@ def test_readback_paginado_corta_en_el_tope_de_paginas():
     el ciclo: corta en apply.TOPE_PAGINAS_READBACK requests. Regla 9: el
     readback de UNA pagina hace 1 request (el tope jamas se alcanza) y el
     assert de conteo reventaba."""
-    from app.apply import TOPE_PAGINAS_READBACK
+    from app.apply_store import TOPE_PAGINAS_READBACK
 
     cliente = _ClienteListPaginado(
         # nextToken SIEMPRE presente: la lista "nunca termina".
@@ -1855,7 +1855,7 @@ def test_readback_malformado_es_ambiguo_no_ausencia():
     el codigo anterior devolvia {} (= ausente) y este test reventaba porque
     nada subia."""
     from app.ads.client import AdsApiError
-    from app.apply import _bid_de_readback, _estado_de_readback
+    from app.apply_store import _bid_de_readback, _estado_de_readback
 
     for contenido in (b"no-es-json", b'["una", "lista"]'):
         cliente = _ClienteListCrudo(contenido)
@@ -1873,7 +1873,7 @@ def test_readback_sin_contenedor_es_ambiguo_no_ausencia():
     sea lista vacia): que falte es una respuesta que no entendemos. Regla 9:
     el codigo anterior caia en `filas or []` = {} y este test reventaba."""
     from app.ads.client import AdsApiError
-    from app.apply import _bid_de_readback, _estado_de_readback
+    from app.apply_store import _bid_de_readback, _estado_de_readback
 
     for pagina in (
         {"totalResults": 5},  # sin el contenedor
@@ -1894,7 +1894,7 @@ def test_fila_de_lista_malformada_es_ambigua_no_ilegible():
     (= ilegible/ausente). Regla 9: antes tragaba el ValueError/AttributeError
     y este test reventaba."""
     from app.ads.client import AdsApiError
-    from app.apply import _bid_leido, _estado_leido
+    from app.apply_store import _bid_leido, _estado_leido
 
     for resp in (
         httpx.Response(200, content=b"roto"),
@@ -2068,7 +2068,7 @@ def test_ledger_seq_global_monotonica_entre_tipos():
     comparten secuencia): 2 normales + 1 hermana + 1 reversa -> seq 1..4
     sin repetir. Regla 9: con el count de normales, la reversa repetiria
     seq 3 y dos filas compartirian secuencia."""
-    from app.apply import _ledger
+    from app.apply_store import _ledger
 
     with _db_temporal("orbit_apply_seqg") as conn:
         _con_tipo_hermana(conn)
@@ -2096,7 +2096,7 @@ def test_ledger_tope_normal_no_bloquea_hermanas_ni_reversas():
     hermanas y reversas siguen naciendo con seq global (4 y 5). Regla 9: sin
     separar responsabilidades, el tope contable bloquearia la higiene y la
     reversa de seguridad."""
-    from app.apply import _ledger
+    from app.apply_store import _ledger
 
     with _db_temporal("orbit_apply_seqtope") as conn:
         _con_tipo_hermana(conn)

@@ -19,21 +19,19 @@ from psycopg.types.json import Json
 
 from app import (
     apply,
+    apply_cuota,
     apply_harvest,
     apply_negative,
     apply_producto,
     apply_revalidacion,
+    apply_store,
     notifica,
     pausa_economica_io,
     proteccion_venta,
 )
+from app.ads import client as ads_client
 from app.ads.client import AdsApiError
-from app.apply import (
-    Aplicador,
-    CapSaturado,
-    consume_quota_y_sello,
-    evento_cap_saturado,
-)
+from app.apply import Aplicador
 from app.apply_cola_ejecuta import (  # noqa: F401 - re-export estable
     _SQL_CACHE_ESTADO,
     _SQL_FILA,
@@ -59,7 +57,9 @@ from app.apply_cola_ejecuta import (  # noqa: F401 - re-export estable
     reversa_negative,
     reversa_pause,
 )
+from app.apply_cuota import CapSaturado, consume_quota_y_sello, evento_cap_saturado
 from app.apply_estados import EstadoCambio, transicion_desde_error
+from app.apply_harvest_list import AlertaHarvest
 from app.apply_revalidacion import (  # noqa: F401 - re-export estable
     _SQL_CAMPANA_DE_GRUPO,
     _SQL_CONFIG_TARGET,
@@ -260,7 +260,7 @@ class ResultadoLiberacion:
     espera_proteccion: int = 0
     espera_reciente: int = 0
     esperas_vencidas: int = 0
-    alertas: tuple[apply_harvest.AlertaHarvest, ...] = ()
+    alertas: tuple[AlertaHarvest, ...] = ()
     caps_saturados: tuple[CapSaturado, ...] = ()
     revalidaciones_economicas: tuple[dict, ...] = ()
 
@@ -328,7 +328,7 @@ def _modo_efectivo_corte(
     escalera_global: str,
 ) -> str:
     """Re-resuelve el modo POR DECISION para un corte."""
-    identidad = apply._identidad(conn, ad_entity_id)
+    identidad = apply_store._identidad(conn, ad_entity_id)
     if identidad is None:
         return "shadow"
     if identidad[0] in ("keyword", "product_target"):
@@ -361,7 +361,7 @@ def _modo_pausa_producto(
 
 def _payload_pause(kind_entidad: str, external_id: str) -> dict:
     campo = "keywordId" if kind_entidad == "keyword" else "targetId"
-    return {campo: external_id, "state": apply.ESTADO_PUT_PAUSED}
+    return {campo: external_id, "state": ads_client.ESTADO_PUT_PAUSED}
 
 
 def _payload_term(grupo_ext: str, campana_ext: str, term: str) -> dict:
@@ -390,7 +390,7 @@ def encola_cortes(
     avisos: list[notifica.CorteEncolado] = []
     candado_tomado = False
     for dec_id, entidad, kind, term in conn.execute(_SQL_CORTES_CICLO, (cycle_id,)).fetchall():
-        identidad = apply._identidad(conn, entidad)
+        identidad = apply_store._identidad(conn, entidad)
         es_pausa_producto = (
             kind == "pause" and identidad is not None and identidad[0] == "product_ad"
         )
@@ -411,7 +411,7 @@ def encola_cortes(
         ):
             payload = _payload_pause(identidad[0], identidad[1])
         elif es_pausa_producto:
-            payload = {"adId": identidad[1], "state": apply.ESTADO_PUT_PAUSED}
+            payload = {"adId": identidad[1], "state": ads_client.ESTADO_PUT_PAUSED}
         elif kind == "pause":
             payload = {}
         else:
@@ -448,11 +448,11 @@ def encola_cortes(
             )
         except psycopg.errors.UniqueViolation:
             if modo_envelope == "live":
-                apply.registra_sin_aplicar(
+                apply_cuota.registra_sin_aplicar(
                     conn,
                     dec_id,
                     cycle_id,
-                    apply.MOTIVO_CHOQUE_CLAVE,
+                    apply_cuota.MOTIVO_CHOQUE_CLAVE,
                     detalle={"kind": kind, "entidad": entidad, "termino": term},
                 )
             choques.append(
@@ -519,7 +519,7 @@ def _revalida_negative(
 
 
 def _revalida_ancestros(conn: psycopg.Connection, fila: FilaCola) -> str | None:
-    return apply.gate_ancestros(conn, fila.ad_entity_id)
+    return apply_cuota.gate_ancestros(conn, fila.ad_entity_id)
 
 
 def _revalida(
@@ -571,8 +571,8 @@ def _revalida(
 
 def _rama(conn: psycopg.Connection, fila: FilaCola) -> str:
     if fila.kind == "pause":
-        identidad = apply._identidad(conn, fila.ad_entity_id)
-        if identidad is not None and identidad[0] in apply._KINDS_DECISORAS:
+        identidad = apply_store._identidad(conn, fila.ad_entity_id)
+        if identidad is not None and identidad[0] in apply_store._KINDS_DECISORAS:
             return "pause_hoja"
         if identidad is not None and identidad[0] == "product_ad":
             return "pause_producto"
@@ -622,7 +622,7 @@ def _procesa_harvest_liberada(
     aplicador: Aplicador,
     platform: str,
     fila: FilaCola,
-    alertas_harvest: list[apply_harvest.AlertaHarvest],
+    alertas_harvest: list[AlertaHarvest],
     caps_saturados: list[CapSaturado],
     registra,
 ) -> tuple[int, int, int, int]:
@@ -637,7 +637,7 @@ def _procesa_harvest_liberada(
         return (0, 1, 0, 0)
     if resultado_h.estado == "perdida":
         return (0, 0, 1, 0)
-    registra(fila, apply.MOTIVO_SIN_QUOTA)
+    registra(fila, apply_cuota.MOTIVO_SIN_QUOTA)
     return (0, 0, 0, 1)
 
 
@@ -669,7 +669,7 @@ def _aisla_harvest(
     aplicador: Aplicador,
     platform: str,
     fila: FilaCola,
-    alertas_harvest: list[apply_harvest.AlertaHarvest],
+    alertas_harvest: list[AlertaHarvest],
     caps_saturados: list[CapSaturado],
     registra,
 ) -> tuple[int, int, int, int]:
@@ -761,13 +761,13 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
 
     def _registra(fila: FilaCola, motivo: str) -> None:
         if cycle_id is not None and fila.decision_id is not None:
-            apply.registra_sin_aplicar(
+            apply_cuota.registra_sin_aplicar(
                 conn, fila.decision_id, cycle_id, motivo, detalle={"kind": fila.kind}
             )
 
     liberadas = aplicadas = fallidas = sin_quota = carreras = sin_respuesta = 0
     espera_target = espera_proteccion = espera_reciente = esperas_vencidas = 0
-    alertas_harvest: list[apply_harvest.AlertaHarvest] = []
+    alertas_harvest: list[AlertaHarvest] = []
     caps_saturados: list[CapSaturado] = []
     revalidaciones_economicas: list[dict] = []
     for fila in filas:
@@ -820,7 +820,7 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
             if transicion_desde_error(EstadoCambio.PENDIENTE, exc).propaga_aborto:
                 raise
             sin_respuesta += 1
-            _registra(fila, apply.MOTIVO_SIN_RESPUESTA)
+            _registra(fila, apply_cuota.MOTIVO_SIN_RESPUESTA)
             continue
         veredicto = veredicto_de_motivo(motivo)
         if veredicto.accion == "esperar":
@@ -856,7 +856,7 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
         usada, saturada = consume_quota_y_sello(conn, platform, fila.kind)
         if not usada:
             sin_quota += 1
-            _registra(fila, apply.MOTIVO_SIN_QUOTA)
+            _registra(fila, apply_cuota.MOTIVO_SIN_QUOTA)
             continue
         if saturada:
             evento = evento_cap_saturado(conn, platform, fila.kind)

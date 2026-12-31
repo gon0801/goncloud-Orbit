@@ -30,7 +30,7 @@ from test_cycle_target_ciclo import (
 from test_productos_io import _db as _db_productos
 from test_schema import _postgres_obligatorio_ausente
 
-from app import apply_cola
+from app import apply_cola, apply_store
 
 pytestmark = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -175,7 +175,7 @@ def test_grupo_compartido_revalida_con_el_respaldo_y_no_aplica_la_meta(monkeypat
     """ORBIT 07 M2: si la hoja pasa a un grupo compartido durante el veto, la
     pausa no se revalida con la meta individual congelada ni se descarta por
     alcance: resuelve la economia completa de respaldo de ese ciclo."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _ciclo_live("orbit_f4_alcance") as (conn, ids, res):
         decision_id = _decision(conn, res.cycle_id, ids["kw"])[0]
         fila = apply_cola.FilaCola(1, "pause", ids["kw"], None, decision_id, {}, "released")

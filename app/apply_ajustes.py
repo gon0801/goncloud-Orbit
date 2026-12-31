@@ -24,7 +24,7 @@ from app.ads.campana_config import (
     guarda_config,
     mezcla_observacion,
 )
-from app.apply import SinPerfilAjuste as SinPerfilAjuste
+from app.apply_reversa import SinPerfilAjuste as SinPerfilAjuste
 from app.campana_ajustes import (
     AjusteSinCambio,
     CambiarAjusteUbicacion,

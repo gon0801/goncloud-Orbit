@@ -45,7 +45,7 @@ from test_productos_io import _db as _db_productos
 from test_productos_meta_ciclo import SQL76, _decision, _settings, _target
 from test_schema import _postgres_obligatorio_ausente
 
-from app import apply_cola
+from app import apply_cola, apply_store
 from app.optimizer import productos as p
 
 pytestmark = pytest.mark.skipif(
@@ -199,7 +199,7 @@ def test_meta_posterior_se_aplica_directa_sin_rampa():
 def test_cola_conserva_la_meta_individual_si_la_economia_no_cambia(monkeypatch):
     """La pausa economica decidida al 4 % se revalida con la evaluacion fresca
     del mismo producto y sigue calificando (no se sustituye por el 20 %)."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_conserva") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)
@@ -241,7 +241,7 @@ def test_cola_resuelve_el_respaldo_cuando_el_producto_pierde_elegibilidad(monkey
     hoy), asi que la elegibilidad se pierde sin costo de hoy — cerrar la
     vigencia (transicion unica NULL -> fecha, la que permite el candado de
     sku_cost) deja a la vez el historico y el vigente en NULL."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_respaldo") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)
@@ -293,7 +293,7 @@ def test_la_seleccion_anterior_restaura_la_cascada_sin_borrar_evidencia(monkeypa
     """La seleccion auto03 conserva la meta live y devuelve la cola al camino
     anterior: usa el target congelado de la decision, no la economia fresca.
     Las evaluaciones no se borran."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_auto03") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)

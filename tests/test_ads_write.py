@@ -39,13 +39,12 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from app.ads.client import AdsApiError, AdsClient, MutationNotAllowedError
+from app.ads.client import AdsApiError, AdsApiErrorMutacion, AdsClient, MutationNotAllowedError
 from app.ads.config import AdsCredentials
 from app.ads.write import (
     MUTATION_CONTAINERS,
     MUTATION_REQUEST_TYPES,
     PLATAFORMA_MONEDA,
-    AdsApiErrorMutacion,
     AdsWriteClient,
 )
 

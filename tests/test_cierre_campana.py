@@ -367,8 +367,8 @@ def test_cola_descendiente_no_aplica_tras_paused():
         _db_temporal as _db_cola,
     )
 
-    from app.apply import MOTIVO_CAMPANA_NO_ENABLED
     from app.apply_cola import libera_vencidos
+    from app.apply_cuota import MOTIVO_CAMPANA_NO_ENABLED
 
     with _db_cola("orbit_c5_cola") as conn:
         ids = _semilla(conn)

@@ -14,7 +14,7 @@ import httpx
 import psycopg
 from psycopg import pq
 
-from app import apply
+from app import apply, apply_store
 from app.pantalla_danadas import lee_danadas
 from app.redaction import scrub
 
@@ -187,9 +187,9 @@ def regreso_del_dueno(
     # restaurar, cuantizado como el envio (el leido antes del PUT; old_value
     # solo para historia anterior a la 0095). Guarda, respuesta e historial
     # usan ese mismo valor.
-    previo = apply.bid_previo_comprobado(conn, primera[4], respaldo=primera[1])
+    previo = apply_store.bid_previo_comprobado(conn, primera[4], respaldo=primera[1])
     destino = None if previo is None else apply.bid_del_wire(previo)
-    if apply.hechos_reversa(conn, primera[4]).intento_abierto_id is not None:
+    if apply_store.hechos_reversa(conn, primera[4]).intento_abierto_id is not None:
         # Un intento abierto se resuelve SOLO por lectura, antes de la guarda: si
         # Amazon aplico el regreso y se perdio la respuesta, la ingesta sincroniza
         # el destino y la guarda de un envio nuevo lo rechazaria para siempre.
