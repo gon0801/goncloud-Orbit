@@ -39,7 +39,7 @@ from test_cycle import DECIDED_AT, _config_version, _entidad, _siembra_maestra
 from test_cycle import _corre as _corre_ciclo_fijo
 from test_cycle import _db_temporal as _db_ciclo
 from test_productos_io import _anuncio, _fila_reporte, _ingesta
-from test_productos_pausa import _impulso_abierto, _mundo_pausa, _repone, _retiro
+from test_productos_pausa import _impulso_abierto, _mundo_pausa, _pausas_de, _repone, _retiro
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import (
@@ -610,6 +610,43 @@ def test_venta_reciente_inmadura_descarta_la_pausa_al_revalidar(plantilla, dias)
         assert amazon.lists == 0
         assert _intenciones(conn) == []
         assert _retiros(conn) == []
+
+
+@pytest.mark.parametrize("dias", [1, 2], ids=["24h", "48h"])
+def test_ingesta_caida_no_propone_la_pausa_y_con_cobertura_si(plantilla, dias):
+    with _db(plantilla, f"orbit_e1_6_ciclo_{dias}") as conn:
+        _mundo_pausa(conn, sin_reporte_dias=dias)
+        _config(conn)
+
+        with _como_decide(conn):
+            sin = _ciclo_vivo(conn)
+        assert _pausas_de(conn, sin.cycle_id) == []
+
+        hoy = ahora_db(conn).date()
+        _ingesta(conn, hoy - dt.timedelta(days=3), hoy - dt.timedelta(days=1))
+        with _como_decide(conn):
+            con = _ciclo_vivo(conn)
+        assert len(_pausas_de(conn, con.cycle_id)) == 1
+
+
+def test_ingesta_caida_descarta_la_pausa_al_liberar_sin_put_ni_cuota(plantilla):
+    """La fila se encolo con el reporte al dia y al liberar ya no hay corrida
+    buena que cubra los ultimos 30 dias."""
+    with _db(plantilla, "orbit_e1_6_cola") as conn:
+        _mundo_pausa(conn)
+        _config(conn)
+        _dec, q = _propuesta(conn)
+        conn.execute(
+            "UPDATE ingest_run SET ok = false WHERE id IN (SELECT ingest_run_id FROM"
+            " ads_report_result WHERE fecha_hasta > %s)",
+            (ahora_db(conn).date() - dt.timedelta(days=30),),
+        )
+        amazon = _Amazon({"pa1": "ENABLED"})
+
+        _sin_cobro(conn, q, "venta_reciente_sin_medir", amazon, _libera(conn, amazon))
+
+        assert _cuota(conn) == []
+        assert _intenciones(conn) == []
 
 
 # ---------------------------------------------------------------------------
