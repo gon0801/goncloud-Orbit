@@ -209,14 +209,14 @@ def test_0101_adopta_cinco_grupos_y_resuelve_destinos():
             ("USPerNog", "amazon_us", "251723662158466", "522582072501798", "auto_discovery"),
         ):
             cid, _ = mapa[(grupo, disc_rol)]
-            dest = harvest_destino.resolver_destino(conn, plat, cid)
+            dest = harvest_destino.identidad_destino(conn, plat, cid)
             assert isinstance(dest, DestinoHarvest), (grupo, dest)
             assert dest.resuelto_por == harvest_destino.RESUELTO_GRUPO
             assert dest.campaign_external == exact_camp_ext
             assert dest.ad_group_external == exact_ag_ext
 
             exact_cid, _ = mapa[(grupo, "category_exact")]
-            salto = harvest_destino.resolver_destino(conn, plat, exact_cid)
+            salto = harvest_destino.identidad_destino(conn, plat, exact_cid)
             assert isinstance(salto, SaltoHarvest)
             assert salto.motivo == "origen_es_destino"
 

@@ -39,7 +39,7 @@ from app.apply_cola import libera_vencidos
 from app.optimizer.harvest_destino import (
     DestinoHarvest,
     SaltoHarvest,
-    resolver_destino,
+    identidad_destino,
 )
 from app.optimizer.replay import reproduce
 
@@ -106,7 +106,7 @@ def test_a1_sin_grupo_con_excepcion_resuelve_excepcion():
             " destino_ad_group_external, go_literal) VALUES (%s, '8001', '8101', 'go')",
             (camp,),
         )
-        destino = resolver_destino(conn, PLATFORM, camp)
+        destino = identidad_destino(conn, PLATFORM, camp)
         assert destino == DestinoHarvest(
             campaign_external="8001",
             ad_group_external="8101",
@@ -130,7 +130,7 @@ def test_a1_sin_grupo_con_terna_propia_resuelve_terna():
     with db_f2_0092("orbit_a1_ternap") as conn:
         camp = _campana(conn)
         _goal_campana_con_terna(conn, camp)
-        destino = resolver_destino(conn, PLATFORM, camp)
+        destino = identidad_destino(conn, PLATFORM, camp)
         assert isinstance(destino, DestinoHarvest)
         assert destino.campaign_external == "8001"
         assert destino.ad_group_external == "8101"
@@ -151,7 +151,7 @@ def test_a1_sin_goal_propio_resuelve_terna_de_plataforma():
     with db_f2_0092("orbit_a1_ternaplat") as conn:
         camp = _campana(conn)
         _goal_plataforma_con_terna(conn)
-        destino = resolver_destino(conn, PLATFORM, camp)
+        destino = identidad_destino(conn, PLATFORM, camp)
         assert isinstance(destino, DestinoHarvest), (
             "el caso mayoritario (241/246) debe resolver, jamas saltar"
         )
@@ -171,7 +171,7 @@ def test_a1_sin_goal_propio_resuelve_terna_de_plataforma():
 def test_a1_sin_nada_es_sin_destino_de_harvest():
     with db_f2_0092("orbit_a1_nada") as conn:
         camp = _campana(conn)
-        salto = resolver_destino(conn, PLATFORM, camp)
+        salto = identidad_destino(conn, PLATFORM, camp)
         assert salto == SaltoHarvest(motivo="sin_destino_de_harvest")
 
 
@@ -366,7 +366,7 @@ def test_a1_terna_campaign_distinta_es_inconsistente_y_cero_http():
             " harvest_ad_group_id = '8101' WHERE scope = 'campaign' AND ad_entity_id = %s",
             (phrase["camp"],),
         )
-        salto = resolver_destino(conn, PLATFORM, phrase["camp"])
+        salto = identidad_destino(conn, PLATFORM, phrase["camp"])
         assert salto == SaltoHarvest(motivo="destino_inconsistente")
         _siembra_terminos(conn, run, phrase["ag"])
         res = _corre(conn)
@@ -909,7 +909,7 @@ def test_a1_grupo_gana_a_excepcion():
             " destino_ad_group_external, go_literal) VALUES (%s, '8901', '8902', 'go')",
             (phrase["camp"],),
         )
-        destino = resolver_destino(conn, PLATFORM, phrase["camp"])
+        destino = identidad_destino(conn, PLATFORM, phrase["camp"])
         assert isinstance(destino, DestinoHarvest)
         assert destino.resuelto_por == "grupo"
         assert destino.campaign_external == exacta["camp_ext"]
@@ -949,7 +949,7 @@ def test_a1_escritor_unico_de_goals_cubre_tools():
 @_skip_db
 def test_a5_simula_excepcion_igual_a_resolver_con_excepcion_real():
     """Con la excepcion ya sembrada, simular el mismo par da el mismo
-    destino que `resolver_destino` (la sustitucion reproduce la lectura
+    destino que `identidad_destino` (la sustitucion reproduce la lectura
     real)."""
     from app.optimizer.harvest_destino import simula_excepcion
 
@@ -961,7 +961,7 @@ def test_a5_simula_excepcion_igual_a_resolver_con_excepcion_real():
             " destino_ad_group_external, go_literal) VALUES (%s, '8001', '8101', 'go')",
             (camp,),
         )
-        real = resolver_destino(conn, PLATFORM, camp)
+        real = identidad_destino(conn, PLATFORM, camp)
         assert isinstance(real, DestinoHarvest) and real.resuelto_por == "excepcion"
         assert simula_excepcion(conn, PLATFORM, camp, ("8001", "8101")) == real
 
@@ -976,7 +976,7 @@ def test_a5_simula_excepcion_sobre_campana_sin_nada():
     with db_f2_0092("orbit_a5_simnada") as conn:
         camp = _campana(conn)
         _goal_plataforma_con_terna(conn)
-        hoy = resolver_destino(conn, PLATFORM, camp)
+        hoy = identidad_destino(conn, PLATFORM, camp)
         assert isinstance(hoy, DestinoHarvest) and hoy.resuelto_por == "terna"
         despues = simula_excepcion(conn, PLATFORM, camp, ("8901", "8902"))
         assert isinstance(despues, DestinoHarvest)
@@ -1050,7 +1050,7 @@ def test_d4_terna_origen_es_destino_salta():
     with db_f2_0092("orbit_d4_terna") as conn:
         camp = _campana(conn)
         _goal_plataforma_con_terna(conn)
-        salto = resolver_destino(conn, PLATFORM, camp, origen_ad_group_external="8101")
+        salto = identidad_destino(conn, PLATFORM, camp, origen_ad_group_external="8101")
         assert salto == SaltoHarvest(motivo="origen_es_destino")
 
 
@@ -1064,7 +1064,7 @@ def test_d4_excepcion_origen_es_destino_salta():
             " destino_ad_group_external, go_literal) VALUES (%s, '8001', '8101', 'go')",
             (camp,),
         )
-        salto = resolver_destino(conn, PLATFORM, camp, origen_ad_group_external="8101")
+        salto = identidad_destino(conn, PLATFORM, camp, origen_ad_group_external="8101")
         assert salto == SaltoHarvest(motivo="origen_es_destino")
 
 
@@ -1078,7 +1078,7 @@ def test_d4_origen_distinto_sigue_cosechando():
         camp = _campana(conn)
         _goal_plataforma_con_terna(conn)
         for origen in ("8201", "otro-ag-de-otra-campana", None):
-            destino = resolver_destino(conn, PLATFORM, camp, origen_ad_group_external=origen)
+            destino = identidad_destino(conn, PLATFORM, camp, origen_ad_group_external=origen)
             assert isinstance(destino, DestinoHarvest), origen
             assert destino.resuelto_por == "terna"
         conn.execute(
@@ -1087,7 +1087,7 @@ def test_d4_origen_distinto_sigue_cosechando():
             (camp,),
         )
         for origen in ("8201", "otro-ag-de-otra-campana", None):
-            destino = resolver_destino(conn, PLATFORM, camp, origen_ad_group_external=origen)
+            destino = identidad_destino(conn, PLATFORM, camp, origen_ad_group_external=origen)
             assert isinstance(destino, DestinoHarvest), origen
             assert destino.resuelto_por == "excepcion"
 

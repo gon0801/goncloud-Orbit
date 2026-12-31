@@ -712,7 +712,7 @@ ALLOWLIST_IMPORTS_HARVEST_EXCEPCION = frozenset(
         "app.optimizer.harvest_destino.RESUELTO_EXCEPCION",
         "app.optimizer.harvest_destino.RESUELTO_GRUPO",
         "app.optimizer.harvest_destino.SaltoHarvest",
-        "app.optimizer.harvest_destino.resolver_destino",
+        "app.optimizer.harvest_destino.identidad_destino",
         "app.optimizer.harvest_destino.simula_excepcion",
     }
 )

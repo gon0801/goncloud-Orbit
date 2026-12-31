@@ -253,13 +253,13 @@ def decide(
     return SaltoHarvest(motivo=hygiene.MOTIVO_SIN_DESTINO_HARVEST)
 
 
-def resolver_destino(
+def identidad_destino(
     conn: psycopg.Connection,
     platform: str,
     campaign_ad_entity_id: int,
     origen_ad_group_external: str | None = None,
 ) -> DestinoHarvest | SaltoHarvest:
-    """Destino de harvest de una CAMPANA (ver docstring del modulo)."""
+    """Sin mirar estado: solo para comparar o migrar. Cosechar: `resolver_destino`."""
     if platform not in PLATAFORMAS_MONEDA:
         raise ValueError(
             f"plataforma fuera del vocabulario sellado {{amazon_us, amazon_mx}}: {platform!r}"
@@ -290,14 +290,14 @@ def destino_encendido(
     return fila is not None
 
 
-def resolver_destino_encendido(
+def resolver_destino(
     conn: psycopg.Connection,
     platform: str,
     campaign_ad_entity_id: int,
     origen_ad_group_external: str | None = None,
 ) -> DestinoHarvest | SaltoHarvest:
-    """`resolver_destino` para cosechar: un destino apagado es un salto."""
-    destino = resolver_destino(conn, platform, campaign_ad_entity_id, origen_ad_group_external)
+    """Destino de harvest para cosechar: un destino apagado es un salto."""
+    destino = identidad_destino(conn, platform, campaign_ad_entity_id, origen_ad_group_external)
     if isinstance(destino, DestinoHarvest) and not destino_encendido(
         conn, platform, destino.campaign_external, destino.ad_group_external
     ):
@@ -316,7 +316,7 @@ def simula_excepcion(
     misma lectura de `_lee` con la excepcion sustituida por `par`
     (camp_ext, ag_ext), pasada por la `decide` pura. No escribe nada:
     `decide` no tiene IO y `_lee` solo SELECT. Con la excepcion ya
-    sembrada y el mismo par, da lo mismo que `resolver_destino`."""
+    sembrada y el mismo par, da lo mismo que `identidad_destino`."""
     if platform not in PLATAFORMAS_MONEDA:
         raise ValueError(
             f"plataforma fuera del vocabulario sellado {{amazon_us, amazon_mx}}: {platform!r}"
