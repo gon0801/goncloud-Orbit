@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -34,6 +35,9 @@ RUIDO = (
     (re.compile(r"(?<=<pid>:)[0-9a-f]{8}\b"), "<azar>"),
     (re.compile(re.escape(socket.gethostname()), re.I), "<host>"),
 )
+
+# Literales, o una tira de espacios y comentarios.
+SQL_TROZOS = re.compile(r"('(?:[^']|'')*')|(?:\s|--[^\n]*|/\*.*?\*/)+", re.S)
 
 pruebas: dict[str, dict] = {}
 actual: list[str] | None = None
@@ -73,11 +77,23 @@ def _desde_app() -> bool:
     return False
 
 
-def _anota_sql(consulta, params) -> None:
-    hallado = ESCRITURA.search(str(consulta))
+def _huella(sql: str) -> str:
+    """Hash del texto sin espacios ni comentarios: delata un literal o un WHERE distinto."""
+    texto = SQL_TROZOS.sub(lambda m: m.group(1) or " ", sql).strip()
+    for patron, marca in RUIDO:
+        texto = patron.sub(marca, texto)
+    return hashlib.sha256(texto.encode()).hexdigest()[:12]
+
+
+def _anota_sql(cursor, consulta, params) -> None:
+    if hasattr(consulta, "as_string"):
+        consulta = consulta.as_string(cursor)
+    elif isinstance(consulta, bytes):
+        consulta = consulta.decode()
+    hallado = ESCRITURA.search(consulta)
     if actual is not None and hallado and _desde_app():
         verbo = hallado.group(1).split()[0].upper()
-        _anota(["sql", verbo, hallado.group(2).lower(), _plano(params)])
+        _anota(["sql", verbo, hallado.group(2).lower(), _huella(consulta), _plano(params)])
 
 
 def _envuelve() -> None:
@@ -85,13 +101,13 @@ def _envuelve() -> None:
     pide, pide_async = httpx.MockTransport.handle_request, httpx.MockTransport.handle_async_request
 
     def _execute(self, query, params=None, **kw):
-        _anota_sql(query, params)
+        _anota_sql(self, query, params)
         return execute(self, query, params, **kw)
 
     def _executemany(self, query, params_seq, **kw):
         params_seq = list(params_seq)
         for params in params_seq:
-            _anota_sql(query, params)
+            _anota_sql(self, query, params)
         return executemany(self, query, params_seq, **kw)
 
     def _http(request) -> None:

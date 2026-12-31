@@ -13,7 +13,8 @@ error sembrado y el 1 es lo esperado; 2 significa que un error paso en verde.
 
 `esperadas.txt` (junto a este guion) declara lo que un PR cambia a proposito:
 `s<TAB>regex<TAB>reemplazo` sobre cada evento, o `prueba<TAB>regex` para sacar
-una prueba de la comparacion.
+una prueba de la comparacion. Cada escritura lleva el hash de su SQL: un cambio a
+proposito se declara con `s<TAB>hash_viejo<TAB>hash_nuevo` (el resumen los da).
 """
 
 from __future__ import annotations
@@ -69,6 +70,10 @@ SIEMBRAS = {
             r"\g<1>encolado_at DESC, id DESC",
         ),
     ],
+    # Solo cambia un literal de un UPDATE: parametros y orden quedan iguales.
+    "llamadas:literal": [
+        ("app/cycle_persistencia.py", r"(rastro: ciclo muerto)", r"\g<1> sembrado"),
+    ],
 }
 
 
@@ -85,6 +90,7 @@ def git(*args, en=RAIZ) -> str:
 
 
 _CERROJO = threading.Lock()
+_CERROJO_BASE = threading.Lock()
 
 
 def arbol(sha: str, sufijo: str = "") -> Path:
@@ -93,13 +99,16 @@ def arbol(sha: str, sufijo: str = "") -> Path:
     with _CERROJO:
         if not destino.exists():
             git("clone", "-q", "--shared", "--no-checkout", str(RAIZ), str(destino))
+        # Sin un .git valido, `git -C` sube al repo que contiene la carpeta.
+        if not os.path.samefile(git("rev-parse", "--show-toplevel", en=destino), destino):
+            raise RuntimeError(f"{destino} no es la raiz de un clon: borrala y repite")
         git("checkout", "-q", "--force", "--detach", sha, en=destino)
         git("clean", "-qfd", en=destino)
     return destino
 
 
 def siembra(sha: str, paso: str) -> Path:
-    destino = arbol(sha, f"-siembra-{paso}")
+    destino = arbol(sha, f"-siembra-{paso.replace(':', '-')}")
     for archivo, patron, reemplazo in SIEMBRAS[paso]:
         ruta = destino / archivo
         nuevo, veces = re.subn(patron, reemplazo, ruta.read_text(encoding="utf-8"), count=1)
@@ -177,6 +186,8 @@ def pytest(tree: Path, archivos: list[str], salida: Path, dsn: str, extra: dict)
 
 
 def en_tandas(tree: Path, archivos: list[str], destino: Path, tandas: int, extra: dict) -> dict:
+    if not archivos:
+        return {}
     grupos: list[list[str]] = [[] for _ in range(min(tandas, len(archivos)))]
     pesos = [0] * len(grupos)
     for archivo in sorted(archivos, key=lambda a: -(tree / a.split("::")[0]).stat().st_size):
@@ -208,12 +219,13 @@ def lado_base(sha: str, clave: str, produce):
     fuentes = b"".join((AQUI / f).read_bytes() for f in ("registro.py", "identidad.py"))
     version = hashlib.sha256(fuentes).hexdigest()[:8]
     cache = TRABAJO / "cache" / f"{sha[:12]}-{version}-{clave}.json.gz"
-    if cache.exists():
-        return json.loads(gzip.decompress(cache.read_bytes())), True
-    datos = produce()
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_bytes(gzip.compress(json.dumps(datos).encode()))
-    return datos, False
+    with _CERROJO_BASE:  # dos siembras del mismo paso piden la misma base
+        if cache.exists():
+            return json.loads(gzip.decompress(cache.read_bytes())), True
+        datos = produce()
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(gzip.compress(json.dumps(datos).encode()))
+        return datos, False
 
 
 # --- pasos 1 y 2: contenedor temporal en goncloud ---------------------------
@@ -387,6 +399,11 @@ def paso_llamadas(base: Path, head: Path, destino: Path, args) -> tuple[list, li
         rojos.append(f"faltan {len(faltan)} pruebas en head: {faltan[:5]}")
     if distintas:
         rojos.append(f"{len(distintas)} pruebas llaman o escriben distinto: {distintas[:10]}")
+
+    def sql(lado):
+        eventos = (json.loads(e) for t in distintas for e in limpia(lado[t]["eventos"]))
+        return {" ".join(e[1:4]) for e in eventos if e[0] == "sql"}
+
     origen = "de cache" if de_cache else "corrida"
     por_ruta, por_tabla = (json.dumps(c, sort_keys=True) for c in (rutas, tablas))
     lineas = [
@@ -397,6 +414,12 @@ def paso_llamadas(base: Path, head: Path, destino: Path, args) -> tuple[list, li
         f"- fuera por esperadas.txt: {len(b) - len(comparables)}; inestables en la base:"
         f" {len(inestables)} {inestables[:5]}",
     ]
+    if distintas:
+        antes, despues = sql(b), sql(h)
+        lineas.append(
+            f"- SQL que solo esta en la base: {sorted(antes - despues)[:10]};"
+            f" solo en head: {sorted(despues - antes)[:10]}"
+        )
     return rojos, lineas
 
 
@@ -440,7 +463,7 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     # Hay pruebas intermitentes (en Windows, el reloj de Python avanza a saltos y
     # queda detras del de Postgres): solo cuenta la que head falla en todas las
     # vueltas y la base pasa en todas.
-    halladas = len(nuevas)
+    halladas = list(nuevas)
     for vuelta in range(3):
         ids = [t for t in nuevas if "::" in t][:100]
         if not ids:
@@ -465,12 +488,14 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     rojos = [f"{len(nuevas)} fallas que la base no tiene: {nuevas[:10]}"] if nuevas else []
     if not h:
         rojos.append("no corrio ninguna prueba")
+    faltan = sorted(t for t in b if t not in h)
     conteo = {e: list(h.values()).count(e) for e in ("ok", "falla", "saltada")}
     previas = sum(1 for e in b.values() if e == "falla")
     return rojos, [
         f"- head: {json.dumps(conteo)}; fallas en la base: {previas}"
         f" (base {'de cache' if de_cache else 'corrida'}); intermitentes descartadas al repetir:"
-        f" {halladas - len(nuevas)}"
+        f" {len(halladas) - len(nuevas)} {[t for t in halladas if t not in nuevas]}",
+        f"- pruebas de la base que faltan en head: {len(faltan)} {faltan}",
     ]
 
 
@@ -483,7 +508,7 @@ def main() -> int:
     args = args.parse_args()
     pedidos = [PASOS[int(p) - 1] if p.isdigit() else p for p in args.pasos.split(",")]
     if args.siembra:
-        pedidos = [p for p in pedidos if p in SIEMBRAS]
+        pedidos = [s for s in SIEMBRAS if s.split(":")[0] in pedidos]
     args.base_sha = git("rev-parse", f"{args.base}^{{commit}}")
     args.head_sha = git("rev-parse", f"{args.head}^{{commit}}")
     destino = (
@@ -493,21 +518,26 @@ def main() -> int:
 
     def paso(nombre: str):
         inicio = time.monotonic()
+        # Con siembra hay dos del paso 3: cada una con su arbol y sus salidas.
+        etiqueta = nombre.replace(":", "-")
+        salidas = destino / etiqueta if args.siembra else destino
+        salidas.mkdir(exist_ok=True)
         try:
             # Arbol propio por paso: corren a la vez.
-            base = arbol(args.base_sha, f"-{nombre}")
+            base = arbol(args.base_sha, f"-{etiqueta}")
             head = (
                 siembra(args.head_sha, nombre)
                 if args.siembra
-                else arbol(args.head_sha, f"-{nombre}-head")
+                else arbol(args.head_sha, f"-{etiqueta}-head")
             )
-            rojos, lineas = globals()[f"paso_{nombre}"](base, head, destino, args)
+            funcion = globals()[f"paso_{nombre.split(':')[0]}"]
+            rojos, lineas = funcion(base, head, salidas, args)
         except Exception as exc:  # noqa: BLE001 - un paso que no corre es rojo
             # El traceback completo queda aparte; al resumen solo va la ultima linea.
-            (destino / f"{nombre}.error.txt").write_text(str(exc), encoding="utf-8")
+            (salidas / f"{etiqueta}.error.txt").write_text(str(exc), encoding="utf-8")
             ultima = str(exc).strip().splitlines()[-1]
             rojos, lineas = (
-                [f"no corrio ({type(exc).__name__}): ver {nombre}.error.txt: {ultima}"],
+                [f"no corrio ({type(exc).__name__}): ver {etiqueta}.error.txt: {ultima}"],
                 [],
             )
         return nombre, rojos, lineas, time.monotonic() - inicio
@@ -519,7 +549,9 @@ def main() -> int:
         texto += ["Con un error sembrado en head por paso: cada paso tiene que salir en rojo.", ""]
     for nombre, rojos, lineas, segundos in hechos:
         estado = "ROJO" if rojos else "VERDE"
-        texto += [f"## {PASOS.index(nombre) + 1}. {nombre}: {estado} ({segundos:.0f} s)"]
+        texto += [
+            f"## {PASOS.index(nombre.split(':')[0]) + 1}. {nombre}: {estado} ({segundos:.0f} s)"
+        ]
         texto += [f"- ROJO: {r[:600]}" for r in rojos] + lineas + [""]
     (destino / "resumen.md").write_text("\n".join(texto), encoding="utf-8")
     print("\n".join(texto))
