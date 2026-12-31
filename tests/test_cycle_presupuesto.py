@@ -1046,6 +1046,7 @@ def test_reconcilia_presupuesto_parsea_httpx_response_y_aisla_errores_5xx():
             fabrica_defecto=lambda *a, **kw: None,
             lotes_live_nuevos=(),
             ahora=_ANCLA,
+            dsn=conn.info.dsn,
         )
         assert fallo is False
         assert "presupuesto_reconcilia_error" in notas

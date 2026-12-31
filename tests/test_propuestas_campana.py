@@ -25,6 +25,7 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app import propuestas_campana as p
 from app.api import _SQL_PROPUESTAS_CAMPANA, campaign_proposals
+from app.apply_reversa import SinPerfilAplicar
 
 FECHA = dt.date(2026, 9, 9)
 
@@ -760,8 +761,6 @@ def test_bn1_degraded_persiste_con_flag_en_conexion_de_produccion(tmp_path, monk
     from test_cycle_apply import _corre as corre_apply
     from test_cycle_apply import _db_temporal as _db_prod
 
-    from app import cycle as ciclo
-
     for flag in (True, False):
         with _db_prod("orbit_bn1_adv01c") as (setup, conectar):
             _siembra_maestra(setup, escalera="live")
@@ -778,7 +777,7 @@ def test_bn1_degraded_persiste_con_flag_en_conexion_de_produccion(tmp_path, monk
             )
 
             def fabrica_que_aborta(*_a, **_k):
-                raise ciclo.SinPerfilAplicar("secrets ilegibles (simulado)")
+                raise SinPerfilAplicar("secrets ilegibles (simulado)")
 
             conn = conectar(autocommit=False)
             conn.execute("SET TIME ZONE 'UTC'")

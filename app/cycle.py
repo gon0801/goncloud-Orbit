@@ -32,7 +32,6 @@ from app import (
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.cycle_apply import (  # noqa: F401 - re-export publico
     ApplyAbortado,
-    SinPerfilAplicar,
     _fase_apply,
     _fase_reconciliacion,
     _guard_apply,

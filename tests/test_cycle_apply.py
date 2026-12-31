@@ -88,6 +88,7 @@ from app import cycle as ciclo
 from app import cycle_apply, cycle_persistencia
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
+from app.apply_reversa import SinPerfilAplicar
 
 SQL14 = (
     Path(__file__).resolve().parent.parent / "migrations" / "0014_keyword_archivo_manual.sql"
@@ -975,7 +976,7 @@ def test_live_fabrica_aborta_senal_degraded_persistida():
         _config_live_caps(setup)
 
         def fabrica_que_aborta(*_args, **_kwargs):
-            raise ciclo.SinPerfilAplicar("secrets ilegibles (simulado)")
+            raise SinPerfilAplicar("secrets ilegibles (simulado)")
 
         conn = conectar(autocommit=False)  # como app.db.connect + app.cli
         conn.execute("SET TIME ZONE 'UTC'")

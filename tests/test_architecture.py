@@ -2540,11 +2540,17 @@ def test_ciclo_no_importa_eras():
         assert _importa_eras(APP / nombre) == [], nombre
 
 
+def test_cycle_presupuesto_no_importa_a_quien_lo_llama():
+    """Ni diferido: la CLI vive en cli_presupuesto y las excepciones en apply_reversa."""
+    llamadores = ("app.cycle", "app.cli", "app.cycle_apply")
+    assert _violaciones(_imports_runtime(APP / "cycle_presupuesto.py"), llamadores) == []
+
+
 def test_cycle_no_reexporta_simbolos_fuera_de_su_api_publica():
     ruta = APP / "cycle.py"
     arbol = ast.parse(ruta.read_text(encoding="utf-8"))
     usados = {nodo.id for nodo in ast.walk(arbol) if isinstance(nodo, ast.Name)}
-    publicos = {"SinPerfilAplicar", "pendiente_bid", "MOTIVO_PRODUCTO_SIN_EVIDENCIA"}
+    publicos = {"pendiente_bid", "MOTIVO_PRODUCTO_SIN_EVIDENCIA"}
     sobrantes: list[str] = []
     for nodo in arbol.body:
         if not isinstance(nodo, ast.ImportFrom):

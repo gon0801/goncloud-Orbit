@@ -82,6 +82,10 @@ class SinPerfilReversa(Exception):
     """Sin perfil ACEPTADO para la plataforma en /v2/profiles (503)."""
 
 
+class SinPerfilAplicar(Exception):
+    """La fabrica del aplicador no encontro perfil ACEPTADO para la plataforma."""
+
+
 class SinPerfilAjuste(Exception):
     """Sin perfil ACEPTADO para la plataforma al aplicar un ajuste (503)."""
 
