@@ -30,7 +30,7 @@ from test_cycle_target_ciclo import (
 from test_productos_io import _db as _db_productos
 from test_schema import _postgres_obligatorio_ausente
 
-from app import apply_cola, apply_store
+from app import apply_cola, apply_revalidacion, apply_store
 
 pytestmark = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -121,6 +121,12 @@ def _ciclo_live(prefijo: str):
         yield conn, ids, res
 
 
+def _revalida_pause(conn, aplicador, fila, ahora, evidencias=None):
+    caches = apply_revalidacion.CachesBarrido("amazon_us", ahora)
+    caches.prepara(conn, "pause")
+    return apply_revalidacion.revalida_pause(conn, aplicador, fila, caches, evidencias)
+
+
 def test_hoja_de_grupo_apto_puja_con_la_meta_4_y_no_sube_a_10():
     with _ciclo_live("orbit_f4_meta") as (conn, ids, res):
         assert _target(conn, res.cycle_id, ids["kw"]) == (Decimal("4"), "margen_producto")
@@ -185,11 +191,11 @@ def test_grupo_compartido_revalida_con_el_respaldo_y_no_aplica_la_meta(monkeypat
             {"_cliente": lambda self: object(), "cycle_id_ejecutor": res.cycle_id},
         )()
         ahora = dt.datetime.now(dt.UTC)
-        antes = apply_cola._revalida_pause(conn, aplicador, "amazon_us", fila, ahora)
+        antes = _revalida_pause(conn, aplicador, fila, ahora)
         assert antes != "alcance_cambio"
         _comparte_grupo(conn, ids)
         evidencias: list[dict] = []
-        despues = apply_cola._revalida_pause(conn, aplicador, "amazon_us", fila, ahora, evidencias)
+        despues = _revalida_pause(conn, aplicador, fila, ahora, evidencias)
         assert despues != "alcance_cambio"
         assert despues == "ya_no_califica"
         [evidencia] = evidencias
@@ -205,7 +211,7 @@ def test_pausa_con_margen_familia_se_revalida_con_la_familia_congelada():
         assert res.status == "done", res.notes
         assert _target(conn, res.cycle_id, ids["kw"]) == (Decimal("29.5"), "margen_familia")
         inputs = _decision(conn, res.cycle_id, ids["kw"])[2]
-        vigente = apply_cola._target_pause_vigente(
+        vigente = apply_revalidacion._target_pause_vigente(
             conn, "amazon_us", ids["kw"], res.cycle_id, inputs
         )
         assert vigente == (Decimal("29.5"), "margen_familia")

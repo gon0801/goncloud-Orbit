@@ -23,10 +23,8 @@ from app import (
     apply_harvest,
     apply_negative,
     apply_producto,
-    apply_revalidacion,
     apply_store,
     notifica,
-    pausa_economica_io,
     proteccion_venta,
 )
 from app.ads import client as ads_client
@@ -85,24 +83,22 @@ from app.apply_revalidacion import (  # noqa: F401 - re-export estable
     MOTIVO_REACTIVACION_MANUAL,
     MOTIVO_VENDIO_EN_VENTANA,
     MOTIVO_YA_NO_CALIFICA,
+    CachesBarrido,
     VeredictoRevalidacion,
     _alcance_cambio,
     _economia_elegida,
     _familia_respaldo,
-    _gracia_activa,
-    _hay_goal,
-    _modo_pausa_economica,
     _peldano_congelado,
     _producto_fresco,
     _registra_evidencia,
     _settings_vigentes,
-    _target_pause_vigente,
     _target_pause_vigente_detalle,
-    detecta_reactivacion,
+    revalida_negative,
+    revalida_pause,
     veredicto_de_motivo,
 )
-from app.optimizer import cortes, productos, windows
 from app.optimizer import goals as g
+from app.optimizer import productos
 from app.optimizer.caso import VERSIONES_PROTECCION_VENTA, VersionProteccion
 
 # Ventana de veto de 48h al encolar (sellado 2).
@@ -464,60 +460,6 @@ def encola_cortes(
     )
 
 
-def _revalida_pause(
-    conn: psycopg.Connection,
-    aplicador: Aplicador,
-    platform: str,
-    fila: FilaCola,
-    ahora: dt.datetime,
-    evidencias: list[dict] | None = None,
-    proteccion_cache: proteccion_venta.CacheProteccion | None = None,
-    *,
-    evidencia_grupos: dict | None = None,
-    temporada_ctx=None,
-    cache_reciente=None,
-) -> str | None:
-    """Wrapper estable sobre `apply_revalidacion.revalida_pause` (respeta parches del modulo)."""
-    return apply_revalidacion.revalida_pause(
-        conn,
-        aplicador,
-        platform,
-        fila,
-        ahora,
-        evidencias,
-        proteccion_cache,
-        evidencia_grupos=evidencia_grupos,
-        temporada_ctx=temporada_ctx,
-        cache_reciente=cache_reciente,
-        gracia_activa_fn=_gracia_activa,
-        detecta_reactivacion_fn=detecta_reactivacion,
-        modo_economica_fn=_modo_pausa_economica,
-        target_vigente_fn=_target_pause_vigente,
-        hay_goal_fn=_hay_goal,
-    )
-
-
-def _revalida_negative(
-    conn: psycopg.Connection,
-    platform: str,
-    fila: FilaCola,
-    ahora: dt.datetime,
-    *,
-    evidencia_grupos: dict | None = None,
-    temporada_neg=None,
-    proteccion_version: VersionProteccion | None = None,
-) -> str | None:
-    return apply_revalidacion.revalida_negative(
-        conn,
-        platform,
-        fila,
-        ahora,
-        evidencia_grupos=evidencia_grupos,
-        temporada_neg=temporada_neg,
-        proteccion_version=proteccion_version,
-    )
-
-
 def _revalida_ancestros(conn: psycopg.Connection, fila: FilaCola) -> str | None:
     return apply_cuota.gate_ancestros(conn, fila.ad_entity_id)
 
@@ -525,48 +467,23 @@ def _revalida_ancestros(conn: psycopg.Connection, fila: FilaCola) -> str | None:
 def _revalida(
     conn: psycopg.Connection,
     aplicador: Aplicador,
-    platform: str,
     fila: FilaCola,
-    ahora: dt.datetime,
+    caches: CachesBarrido,
     evidencias: list[dict] | None = None,
-    proteccion_cache: proteccion_venta.CacheProteccion | None = None,
-    evidencia_grupos: dict | None = None,
-    temporada_ctx=None,
-    temporada_neg=None,
-    cache_reciente=None,
 ) -> str | None:
     motivo = _revalida_ancestros(conn, fila)
     if motivo is not None:
         return motivo
     rama = _rama(conn, fila)
     if rama == "pause_hoja":
-        return _revalida_pause(
-            conn,
-            aplicador,
-            platform,
-            fila,
-            ahora,
-            evidencias,
-            proteccion_cache,
-            evidencia_grupos=evidencia_grupos,
-            temporada_ctx=temporada_ctx,
-            cache_reciente=cache_reciente,
-        )
+        return revalida_pause(conn, aplicador, fila, caches, evidencias)
     if rama == "pause_producto":
-        return apply_producto.revalida_pause_producto(conn, aplicador, fila, ahora)
+        return apply_producto.revalida_pause_producto(conn, aplicador, fila, caches.ahora)
     if rama == "negative":
-        motivo = _revalida_negative(
-            conn,
-            platform,
-            fila,
-            ahora,
-            evidencia_grupos=evidencia_grupos,
-            temporada_neg=temporada_neg,
-            proteccion_version=proteccion_cache.version if proteccion_cache else None,
-        )
+        motivo = revalida_negative(conn, fila, caches)
         # Antes de la cuota: un bloqueo que ya vive es descarte, no fallo.
         return motivo if motivo is not None else apply_negative.bloqueo_ya_vive(aplicador, fila)
-    return apply_harvest.revalida_harvest(conn, platform, fila, ahora)
+    return apply_harvest.revalida_harvest(conn, caches.platform, fila, caches.ahora)
 
 
 def _rama(conn: psycopg.Connection, fila: FilaCola) -> str:
@@ -686,16 +603,6 @@ def _aisla_harvest(
         return (0, 1, 0, 0)
 
 
-def _carga_cache_reciente(conn, platform: str, ahora: dt.datetime):
-    """SAVEPOINT: un fallo del lector deja las filas economicas en espera y el
-    resto del barrido sigue (las pujas ya escritas no dependen de esto)."""
-    try:
-        with conn.transaction():
-            return pausa_economica_io.lee_cache_reciente(conn, platform, ahora=ahora)
-    except Exception:
-        return None
-
-
 def _espera_reciente_vencida(fila: FilaCola, ahora: dt.datetime) -> bool:
     """Tope duro de la espera, medido desde COALESCE(released_at, encolado_at)."""
     if fila.esperando_desde is None or ahora.tzinfo is None:
@@ -735,29 +642,22 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
     el rastro que la conciliacion del ciclo siguiente resuelve con una
     lectura. Los fallos globales (claim perdido, base indisponible, identidad
     o permisos invalidos) siguen propagando y detienen el barrido.
-
-    Precalcula `windows.ventanas_evidencia_ad_group` a lo sumo UNA vez por
-    barrido para las filas `pause`/`negative` (lazy en la primera que llega a
-    revalidacion), evitando re-agregar 80 dias de metricas por cada corte
-    `pause`/`negative`. Las filas `harvest` siguen delegando en
-    `apply_harvest.revalida_harvest`.
     """
     if proteccion_version is not None and proteccion_version not in VERSIONES_PROTECCION_VENTA:
         raise ValueError(f"version de proteccion desconocida: {proteccion_version!r}")
     descartadas = _descartes_al_apagar_proteccion(conn, platform, proteccion_version)
     descartadas += _descartes_al_apagar_economica(conn, platform, modo_economica)
     filas = [FilaCola(*f) for f in conn.execute(_SQL_VENCIDAS, (platform, ahora)).fetchall()]
-    proteccion_cache = (
-        proteccion_venta.lee_cache(conn, platform, ahora, version=proteccion_version)
-        if proteccion_version is not None
-        else None
+    caches = CachesBarrido(
+        platform,
+        ahora,
+        modo_economica,
+        proteccion=(
+            proteccion_venta.lee_cache(conn, platform, ahora, version=proteccion_version)
+            if proteccion_version is not None
+            else None
+        ),
     )
-    evidencia_grupos: dict | None = None
-    hoy_utc = ahora.astimezone(dt.UTC).date() if ahora.tzinfo is not None else ahora.date()
-    sin_cargar = object()
-    cache_reciente = sin_cargar
-    temporada_ctx = sin_cargar
-    temporada_neg = sin_cargar
 
     def _registra(fila: FilaCola, motivo: str) -> None:
         if cycle_id is not None and fila.decision_id is not None:
@@ -785,37 +685,9 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
             conn.execute(_SQL_DESCARTA, (MOTIVO_MODO_NO_LIVE, fila.id, "released"))
             descartadas.append(MOTIVO_MODO_NO_LIVE)
             continue
-        if evidencia_grupos is None and fila.kind in ("pause", "negative"):
-            evidencia_grupos = windows.ventanas_evidencia_ad_group(conn, platform, ahora)
-        # P03: el cache reciente se carga UNA vez, antes de juzgar la primera
-        # fila `pause` del barrido (no depende del motivo ni del orden).
-        if fila.kind == "pause" and cache_reciente is sin_cargar:
-            cache_reciente = (
-                _carga_cache_reciente(conn, platform, ahora) if modo_economica == "live" else None
-            )
-        if fila.kind == "pause" and temporada_ctx is sin_cargar:
-            temporada_ctx = apply_revalidacion.temporada_io.lee_contexto_revalidacion(
-                conn, platform, hoy_utc
-            )
-        if fila.kind == "negative" and temporada_neg is sin_cargar:
-            temporada_neg = (
-                apply_revalidacion.temporada_io.mult_negativa(conn, platform, hoy_utc),
-                apply_revalidacion.temporada_io.cerca_plataforma(conn, platform, hoy_utc),
-            )
+        caches.prepara(conn, fila.kind)
         try:
-            motivo = _revalida(
-                conn,
-                aplicador,
-                platform,
-                fila,
-                ahora,
-                revalidaciones_economicas,
-                proteccion_cache,
-                evidencia_grupos,
-                None if temporada_ctx is sin_cargar else temporada_ctx,
-                None if temporada_neg is sin_cargar else temporada_neg,
-                None if cache_reciente is sin_cargar else cache_reciente,
-            )
+            motivo = _revalida(conn, aplicador, fila, caches, revalidaciones_economicas)
         except AdsApiError as exc:
             if transicion_desde_error(EstadoCambio.PENDIENTE, exc).propaga_aborto:
                 raise
@@ -886,6 +758,3 @@ def libera_vencidos(  # noqa: C901, PLR0915 - matriz de desenlaces del barrido P
         caps_saturados=tuple(caps_saturados),
         revalidaciones_economicas=tuple(revalidaciones_economicas),
     )
-
-
-_ = cortes  # re-exportado para parches de tests sobre `apply_cola.cortes`
