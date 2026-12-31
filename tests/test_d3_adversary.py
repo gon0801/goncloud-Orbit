@@ -153,7 +153,7 @@ def test_apagar_goal_confirma_negative_aplicado_sin_reintentar_post(ya_aplicado)
             apply_harvest_list, "_lista_completa", return_value=[negativo] if ya_aplicado else []
         ),
         patch.object(apply_harvest, "_sella_pendientes"),
-        patch.object(apply_harvest, "_termina_cola"),
+        patch.object(apply_harvest_list, "_termina_cola"),
         patch.object(apply_store, "_confirma_resumen"),
         patch.object(apply_harvest_reconciliacion, "_aprende_negative", return_value=(None, None)),
         patch.object(apply_harvest_reconciliacion.biblioteca, "avisa_si_fallo"),

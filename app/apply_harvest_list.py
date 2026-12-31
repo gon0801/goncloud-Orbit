@@ -13,6 +13,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import httpx
+import psycopg
+from psycopg.types.json import Json
 
 from app import apply_store
 from app.ads.client import AdsApiError, AdsClientError
@@ -137,6 +139,34 @@ def _job_de_fila(fila) -> _Job:
         fase=fila[4],
         external_ids=dict(fila[5] or {}),
         plataforma=fila[6],
+    )
+
+
+_SQL_AVANZA_FASE = """
+UPDATE harvest_job SET fase = %s, external_ids = %s, updated_at = now() WHERE id = %s
+"""
+
+_SQL_UPDATE_IDS = """
+UPDATE harvest_job SET external_ids = %s, updated_at = now() WHERE id = %s
+"""
+
+
+def _avanza(conn: psycopg.Connection, job: _Job, fase: str | None, ids: dict | None = None) -> None:
+    ext = dict(job.external_ids)
+    if ids:
+        ext.update({k: v for k, v in ids.items() if v is not None})
+    job.external_ids = ext
+    if fase is not None:
+        job.fase = fase
+        conn.execute(_SQL_AVANZA_FASE, (fase, Json(ext), job.id))
+    else:
+        conn.execute(_SQL_UPDATE_IDS, (Json(ext), job.id))
+
+
+def _termina_cola(conn: psycopg.Connection, queue_id: int, estado: str) -> None:
+    sello = "applied_at" if estado == "applied" else "failed_at"
+    conn.execute(
+        f"UPDATE apply_queue SET estado = %s, {sello} = now() WHERE id = %s", (estado, queue_id)
     )
 
 
