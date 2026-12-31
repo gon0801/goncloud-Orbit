@@ -433,7 +433,7 @@
       {
         "cap": 10,
         "motor": "ads_optimizer:amazon_us:bid",
-        "quota_date": "2026-12-15",
+        "quota_date": "<hoy_utc>",
         "used": 1
       }
     ],
@@ -1704,7 +1704,7 @@
       {
         "cap": 100000,
         "motor": "ads_optimizer:amazon_mx:bid",
-        "quota_date": "2026-12-15",
+        "quota_date": "<hoy_utc>",
         "used": 2
       }
     ],
