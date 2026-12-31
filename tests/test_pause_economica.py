@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from app import apply_revalidacion, apply_store
+from app import apply_cuota, apply_revalidacion, apply_store
 from app.optimizer import bid, windows
 
 HOY = dt.datetime(2026, 9, 24, 10, 0, tzinfo=dt.UTC)
@@ -217,7 +217,7 @@ def test_target_revalidacion_usa_goal_vigente_y_margen_del_ciclo():
                 return Cursor(("{" + '"target":{"target_aplicado":"30"}}',))
             if sql == apply_cola._SQL_CONFIG_TARGET:
                 return Cursor(({"ads_target_acos_pct_amazon_us": "10"},))
-            if sql == apply_cola.apply._SQL_GOALS_ENTIDAD:
+            if sql == apply_cuota._SQL_GOALS_ENTIDAD:
                 return Cursor(
                     many=(
                         (
@@ -360,7 +360,7 @@ def test_target_revalidacion_sin_goal_habilitado_da_none(enabled, mode):
                 return Cursor(('{"target":{"target_aplicado":"30"}}',))
             if sql == apply_cola._SQL_CONFIG_TARGET:
                 return Cursor(({},))
-            if sql == apply_cola.apply._SQL_GOALS_ENTIDAD:
+            if sql == apply_cuota._SQL_GOALS_ENTIDAD:
                 return Cursor(
                     many=(
                         (
@@ -410,7 +410,7 @@ def test_target_revalidacion_peldano_margen_con_goal_sin_target():
                 return Cursor(('{"target":{"target_aplicado":"30"}}',))
             if sql == apply_cola._SQL_CONFIG_TARGET:
                 return Cursor(({},))
-            if sql == apply_cola.apply._SQL_GOALS_ENTIDAD:
+            if sql == apply_cuota._SQL_GOALS_ENTIDAD:
                 return Cursor(
                     many=(
                         (

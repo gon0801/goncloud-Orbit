@@ -3,7 +3,7 @@
 Particion de Ola D3b sin cambio de comportamiento:
 - `app.apply_harvest_list`: tipos, `ListaIncompleta`, `_lista_completa`, identidad y acks.
 - `app.apply_harvest_contexto`: resolucion del destino y del bid por defecto
-  (`_contexto`, `_contexto_congelado`, `_goal_del_grupo`), del congelado F2 o
+  (`_contexto`, `_contexto_congelado`), del congelado F2 o
   del goal fresco (ARREGLOS 05 B, presupuesto de tamano).
 - `app.apply_harvest_reversa`: reversa automatica, parcial, completa y manual.
 - `app.apply_harvest_hermanas`: fase de higiene `hermanas_negadas`.

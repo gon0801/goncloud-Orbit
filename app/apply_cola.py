@@ -18,7 +18,6 @@ from psycopg import pq
 from psycopg.types.json import Json
 
 from app import (
-    apply,
     apply_cuota,
     apply_harvest,
     apply_negative,
@@ -301,15 +300,7 @@ def hay_cortes_sin_atender(
 
 def _meet_goals(conn: psycopg.Connection, platform: str, campaign_id, escalera_global: str) -> str:
     """Meet escalera + goal (precedencia campana > plataforma)."""
-    goal_campana: g.Goal | None = None
-    goal_plataforma: g.Goal | None = None
-    for f in conn.execute(apply._SQL_GOALS_ENTIDAD, (platform, campaign_id)).fetchall():
-        goal = g.Goal(*f)
-        if goal.scope == "campaign":
-            goal_campana = goal
-        else:
-            goal_plataforma = goal
-    resuelto = g.resuelve_goal(goal_campana, goal_plataforma)
+    resuelto = apply_cuota.goal_vigente(conn, platform, campaign_id)
     if resuelto is None or not resuelto.enabled:
         return "shadow"
     return g.modo_efectivo(escalera_global, resuelto.mode)

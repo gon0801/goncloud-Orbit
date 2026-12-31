@@ -52,7 +52,6 @@ from app.apply_estados import (
     decidir,
     transicion_desde_error,
 )
-from app.apply_harvest_contexto import _goal_del_grupo
 from app.apply_harvest_list import AlertaHarvest, ResumenReconciliacion, _coincidencias, _Job
 from app.apply_harvest_reversa import _SQL_DECISION
 from app.apply_negative import (
@@ -154,7 +153,7 @@ def revalida_harvest(
     firma del motor y no se persisten."""
     grupo = fila.ad_entity_id
     padre = conn.execute(apply_harvest_reversa._SQL_PADRE, (grupo,)).fetchone()
-    goal = _goal_del_grupo(conn, platform, padre[0]) if padre is not None else None
+    goal = apply_cuota.goal_vigente(conn, platform, padre[0]) if padre is not None else None
     if goal is None or not goal.enabled:
         return "ya_no_califica"
     decision = conn.execute(_SQL_DECISION, (fila.decision_id,)).fetchone()
@@ -196,7 +195,7 @@ def revalida_harvest(
     config: hygiene.ConfigHarvest | None = None
     keywords: frozenset[str] = frozenset()
     if destino is None:
-        goal = _goal_del_grupo(conn, platform, padre[0]) if padre is not None else None
+        goal = apply_cuota.goal_vigente(conn, platform, padre[0]) if padre is not None else None
         if (
             goal is not None
             and goal.harvest_campaign_id is not None

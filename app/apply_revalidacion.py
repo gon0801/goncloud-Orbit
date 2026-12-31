@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Literal
 import psycopg
 
 from app import (
-    apply,
     apply_cuota,
     apply_store,
     economia_revalidacion_io,
@@ -394,14 +393,7 @@ def _target_pause_vigente_detalle(
                 else productos.ECONOMIA_AUTO03
             )
         detalle["version"] = economia
-        campana = plataforma = None
-        for f in conn.execute(apply._SQL_GOALS_ENTIDAD, (platform, estado[0])).fetchall():
-            goal = g.Goal(*f)
-            if goal.scope == "campaign":
-                campana = goal
-            else:
-                plataforma = goal
-        elegido = g.resuelve_goal(campana, plataforma)
+        elegido = apply_cuota.goal_vigente(conn, platform, estado[0])
         if elegido is None or not elegido.enabled or elegido.mode == "off":
             return (None, None, detalle)
         setting = g.target_desde_settings(settings, platform)
@@ -531,15 +523,10 @@ def _floor_ceiling_hoja(
 ) -> tuple[Decimal, Decimal]:
     """Resuelve piso y techo efectivos de la hoja via el goal de su campana."""
     campana_rv = conn.execute(_SQL_CAMPANA_DE_GRUPO, (grupo,)).fetchone()[0]
-    goal_campana = goal_plataforma = None
-    for fila_g in conn.execute(apply._SQL_GOALS_ENTIDAD, (platform, campana_rv)).fetchall():
-        goal_rv = g.Goal(*fila_g)
-        if fila_g[0] == "campaign":
-            goal_campana = goal_rv
-        else:
-            goal_plataforma = goal_rv
     moneda_hoja = motor_bid.PLATAFORMAS_MONEDA[platform]
-    return g.resuelve_floor_ceiling(g.resuelve_goal(goal_campana, goal_plataforma), moneda_hoja)
+    return g.resuelve_floor_ceiling(
+        apply_cuota.goal_vigente(conn, platform, campana_rv), moneda_hoja
+    )
 
 
 def revalida_pause(
