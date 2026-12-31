@@ -133,6 +133,7 @@ from app.apply_reversa import (
 )
 from app.apply_store import (  # noqa: F401 - re-export estable
     _KINDS_DECISORAS,
+    GrupoLimitado,
     _SQL_ACTUALIZA_CACHE,
     _SQL_APPLIED_COUNT,
     _SQL_CONFIRMAR_RESUMEN,
@@ -397,6 +398,7 @@ class Aplicador:
         inciertos = 0
         caps_saturados: list[CapSaturado] = []
         lote_cortado_429 = False
+        grupo_limitado = False
         for decision in ordenadas:
             modo = self.modo_efectivo(self._conn, decision, escalera_global=escalera_global)
             if modo != "live":
@@ -438,7 +440,20 @@ class Aplicador:
             cliente = self._cliente()
             try:
                 _, path, contenedor, param = _KINDS_DECISORAS[identidad[0]]
-                vigente = _bid_vigente(cliente, path, contenedor, param, identidad[1])
+                vigente = _bid_vigente(
+                    cliente, path, contenedor, param, identidad[1], grupo_limitado=grupo_limitado
+                )
+            except GrupoLimitado:
+                grupo_limitado = True
+                skips.append(MOTIVO_SIN_RESPUESTA)
+                registra_sin_aplicar(
+                    self._conn,
+                    decision.id,
+                    self.cycle_id_ejecutor,
+                    MOTIVO_SIN_RESPUESTA,
+                    detalle={"http": "429", "ruta": "grupo"},
+                )
+                continue
             except AdsApiError as exc:
                 if transicion_desde_error(EstadoCambio.PENDIENTE, exc).propaga_aborto:
                     raise
@@ -691,22 +706,18 @@ class Aplicador:
                 # Fallo global: el intento queda abierto, sin sello.
                 raise
             return "incierta"
-        verify_ok = bid_leido is not None and bid_leido == _bid_quantizado(decision.new_value)
-        resultado = (
-            "ok"
-            if verify_ok
-            else (
-                "fallo:divergencia_readback" if bid_leido is not None else "fallo:readback_sin_bid"
-            )
-        )
+        if bid_leido is None:
+            # Sin puja que leer no hay evidencia: queda para la conciliacion.
+            return "incierta"
+        verify_ok = bid_leido == _bid_quantizado(decision.new_value)
+        resultado = "ok" if verify_ok else "fallo:divergencia_readback"
         # La lectura de vuelta pudo tardar: el dueno se vuelve a validar al
         # volver y, dentro del sello, con la fila del claim bloqueada.
         _tick(self._tick_fn)
         with tx_durable(self._conn):
             _sella_ledger(self._conn, id_attempt, ack=ack, resultado=resultado)
             self.confirma_cercada(decision.id, ack, verify_ok, leido=bid_leido)
-            if bid_leido is not None:
-                _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido)
+            _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido)
         return "aplicada" if verify_ok else "divergente"
 
     def exige_dueno(self) -> None:
