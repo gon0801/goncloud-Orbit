@@ -16,8 +16,8 @@ from decimal import Decimal
 import psycopg
 
 from app import (
-    apply,
     apply_cola,
+    apply_cuota,
     notifica,
     pausa_economica_io,
     propuestas_campana,
@@ -37,9 +37,9 @@ MOTIVO_SIN_GOAL = "sin_goal"
 MOTIVO_GOAL_DISABLED = "goal_disabled"
 MOTIVO_GOAL_MODE_OFF = "goal_mode_off"
 MOTIVO_ESTADO_NO_ENABLED = "estado_no_enabled"
-MOTIVO_CAMPANA_NO_ENABLED = apply.MOTIVO_CAMPANA_NO_ENABLED
-MOTIVO_GRUPO_NO_ENABLED = apply.MOTIVO_GRUPO_NO_ENABLED
-MOTIVO_BID_EN_VUELO = apply.MOTIVO_BID_EN_VUELO
+MOTIVO_CAMPANA_NO_ENABLED = apply_cuota.MOTIVO_CAMPANA_NO_ENABLED
+MOTIVO_GRUPO_NO_ENABLED = apply_cuota.MOTIVO_GRUPO_NO_ENABLED
+MOTIVO_BID_EN_VUELO = apply_cuota.MOTIVO_BID_EN_VUELO
 MOTIVO_ENTIDAD_INERTE = "entidad_inerte"
 MOTIVO_COOLDOWN_7D = "cooldown_7d"
 MOTIVO_SIN_TARGET = "sin_target"

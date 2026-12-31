@@ -30,12 +30,8 @@ from test_apply import (
 from test_schema import _postgres_obligatorio_ausente
 
 from app import apply_cuota
-from app.apply import (
-    MOTIVO_FUERA_DE_CAP,
-    Aplicador,
-    bids_del_ciclo,
-    bids_recuperables,
-)
+from app.apply import Aplicador
+from app.apply_cuota import MOTIVO_FUERA_DE_CAP, bids_del_ciclo, bids_recuperables
 from tests.helpers.pg import db_desde_template
 
 _skip_db = pytest.mark.skipif(

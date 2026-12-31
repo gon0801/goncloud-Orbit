@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from app import apply
+from app import apply_store
 from app.ads.client import AdsApiError, AdsClientError
 from app.ads.sp_wire import (
     errores_de_ack as _errores_de_ack,
@@ -28,7 +28,7 @@ from app.ads.sp_wire import (
 from app.apply_estados import EventoCambio, evento_desde_lectura_objeto
 
 if TYPE_CHECKING:
-    from app.apply import CapSaturado
+    from app.apply_cuota import CapSaturado
 
 logger = logging.getLogger(__name__)
 
@@ -207,9 +207,9 @@ _MATCH_POR_CONTENEDOR = {
 }
 _ESTADOS_LIST = frozenset(
     {
-        apply.ESTADO_WIRE_ENABLED,
-        apply.ESTADO_WIRE_PAUSED,
-        apply.ESTADO_WIRE_ARCHIVED,
+        apply_store.ESTADO_WIRE_ENABLED,
+        apply_store.ESTADO_WIRE_PAUSED,
+        apply_store.ESTADO_WIRE_ARCHIVED,
     }
 )
 
@@ -310,7 +310,7 @@ def _lista_completa(
 def _identidad(items: list[dict], ad_group_id: str, keyword_text: str) -> dict | None:
     """IDENTIDAD COMPLETA viva: mismo adGroupId + mismo texto + match EXACT."""
     for item in items:
-        if str(item.get("state", "")).upper() == apply.ESTADO_WIRE_ARCHIVED:
+        if str(item.get("state", "")).upper() == apply_store.ESTADO_WIRE_ARCHIVED:
             continue
         if str(item.get("adGroupId", "")) != str(ad_group_id):
             continue
@@ -327,7 +327,7 @@ def _coincidencias(items: list[dict], ad_group_id: str, keyword_text: str) -> li
     return [
         item
         for item in items
-        if str(item.get("state", "")).upper() != apply.ESTADO_WIRE_ARCHIVED
+        if str(item.get("state", "")).upper() != apply_store.ESTADO_WIRE_ARCHIVED
         and str(item.get("adGroupId", "")) == str(ad_group_id)
         and item.get("keywordText") == keyword_text
         and str(item.get("matchType", "")).casefold().replace("negative_", "") == "exact"
@@ -339,7 +339,7 @@ def _solo_en_otro_ad_group(items: list[dict], ad_group_id: str, keyword_text: st
     if _identidad(items, ad_group_id, keyword_text) is not None:
         return False
     for item in items:
-        if str(item.get("state", "")).upper() == apply.ESTADO_WIRE_ARCHIVED:
+        if str(item.get("state", "")).upper() == apply_store.ESTADO_WIRE_ARCHIVED:
             continue
         if str(item.get("adGroupId", "")) == str(ad_group_id):
             continue

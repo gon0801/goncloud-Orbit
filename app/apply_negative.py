@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from app import apply, biblioteca
+from app import biblioteca
+from app.ads.client import AdsApiErrorMutacion
 from app.apply_estados import (
     RESULTADO_NO_APLICADO,
     RESULTADO_OK,
@@ -218,7 +219,7 @@ def _ejecuta_negative(conn: psycopg.Connection, aplicador: Aplicador, fila: Fila
         resp_http = cliente.crear_negative_exacto(
             payload["adGroupId"], payload["campaignId"], payload["keywordText"]
         )
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         with tx_durable(conn):
             _sella_ledger(
                 conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
@@ -370,7 +371,7 @@ def reversa_negative(
     conn.commit()
     try:
         resp_http = cliente.borrar_negative(negative_id)
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         _sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )

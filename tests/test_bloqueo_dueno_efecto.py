@@ -512,9 +512,9 @@ def test_aprobacion_us_usa_el_perfil_de_us(monkeypatch):
 
 def test_allowlist_y_el_motor_no_importa_el_efecto():
     ruta = "app/bloqueo_dueno_efecto.py"
-    assert ruta in PERMITIDOS_IMPORTAR_ADS_WRITE
-    assert "quota negative" in PERMITIDOS_IMPORTAR_ADS_WRITE[ruta]
-    assert "app.ads.write" in _imports_runtime(RAIZ / ruta)
+    # escribe con el cliente que arma `apply`: no necesita permiso propio
+    assert ruta not in PERMITIDOS_IMPORTAR_ADS_WRITE
+    assert "app.ads.write" not in _imports_runtime(RAIZ / ruta)
     assert "app.ads.write" not in _imports_runtime(RAIZ / "app/bloqueo_dueno.py")
     prohibidos = ("app.bloqueo_dueno", "app.bloqueo_dueno_efecto")
     modulos_ciclo = sorted(

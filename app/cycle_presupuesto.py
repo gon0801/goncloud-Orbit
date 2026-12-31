@@ -23,9 +23,10 @@ from typing import Any
 import psycopg
 from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_presupuestos, config_write, cycle_notifica, presupuesto_io
+from app import apply_presupuestos, config_write, cycle_notifica, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
+from app.apply_reversa import SinPerfilAjuste
 from app.cycle_target import _resuelve_target_ciclo
 from app.db import connect, tx_durable
 from app.optimizer import goals as g
@@ -235,7 +236,7 @@ def construye_cliente_presupuesto(
             tick=tick,
         )
         cliente = ap._cliente()
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         if ap is not None and callable(getattr(ap, "close", None)):
             with contextlib.suppress(Exception):

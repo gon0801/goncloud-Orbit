@@ -245,8 +245,8 @@ def test_structure_plan_sin_io_en_runtime():
 
 
 # ORBIT 04 decision 9 (r2 codex 5): quien puede importar el cliente de
-# ESCRITURA de Amazon Ads. Importadores reales: apply (aplicador),
-# archivar (escritor del retiro y del impulso) y bloqueo_dueno_efecto.
+# ESCRITURA de Amazon Ads. Importadores principales: apply (aplicador) y
+# archivar (escritor del retiro y del impulso).
 # Crecer la allowlist exige editar este archivo = decision visible en diff
 # y review, jamas derivacion silenciosa (mismo trato que ALLOWLIST_TAMANO).
 PERMITIDOS_IMPORTAR_ADS_WRITE = {
@@ -259,12 +259,6 @@ PERMITIDOS_IMPORTAR_ADS_WRITE = {
         "construye el escritor del retiro y del impulso: no lee decision ni "
         "apply_queue y concentra las operaciones de product ads para que el "
         "importador de app.ads.write siga siendo uno por camino"
-    ),
-    "app/bloqueo_dueno_efecto.py": (
-        "accion del dueno, no decision del motor (JEV ADS 03): resuelve el "
-        "modo igual que aplica_ajuste_campana y no consume la quota negative. "
-        "El CLI importa tarde y queda fuera: el importador sigue siendo uno "
-        "por camino"
     ),
     "app/fabrica_motor.py": (
         "ARREGLOS 05 D: el motor de la fabrica creaba con `httpx.Client` y su "
@@ -2568,7 +2562,9 @@ def test_cycle_no_reexporta_simbolos_fuera_de_su_api_publica():
     )
 
 
-@pytest.mark.parametrize("nombre", ("retiro_anuncios.py", "bloqueo_dueno_efecto.py"))
+@pytest.mark.parametrize(
+    "nombre", ("apply.py", "apply_harvest.py", "retiro_anuncios.py", "bloqueo_dueno_efecto.py")
+)
 def test_sin_reexportaciones(nombre):
     """Cada nombre se importa de su modulo dueno, no de paso por otro."""
     arbol = ast.parse((APP / nombre).read_text(encoding="utf-8"))

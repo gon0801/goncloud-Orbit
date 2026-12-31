@@ -11,7 +11,19 @@ from unittest.mock import MagicMock, Mock, patch
 import httpx
 import pytest
 
-from app import apply, apply_cola, apply_harvest, apply_harvest_reconciliacion
+from app import (
+    apply,
+    apply_cola,
+    apply_cuota,
+    apply_harvest,
+    apply_harvest_contexto,
+    apply_harvest_list,
+    apply_harvest_reconciliacion,
+    apply_harvest_reversa,
+    apply_store,
+)
+from app.apply_harvest_list import _Job
+from app.apply_harvest_reversa import _SQL_DECISION
 from app.db import _SQL_CONFIG_VIGENTE
 from app.optimizer import harvest_destino, hygiene, windows
 from tools import reversa_harvest
@@ -47,7 +59,7 @@ def _escenario_harvest(caso: str):
         cycle_id_ejecutor=7,
         modo_efectivo=Mock(return_value="shadow"),
     )
-    contexto = apply_harvest._Contexto(
+    contexto = apply_harvest_list._Contexto(
         "amazon_mx",
         "origen-ag",
         "origen-c",
@@ -68,16 +80,16 @@ def test_apagar_goal_detiene_harvest_encolado_en_live():
     conn, cliente, aplicador, contexto = _escenario_harvest("apagado")
     with ExitStack() as stack:
         for modulo, nombre, valor in (
-            (apply, "gate_ancestros", None),
-            (apply, "consume_quota_y_sello", (True, False)),
-            (apply, "_ledger", 1),
-            (apply_harvest, "_contexto", contexto),
-            (apply_harvest, "_lista_completa", []),
+            (apply_cuota, "gate_ancestros", None),
+            (apply_cuota, "consume_quota_y_sello", (True, False)),
+            (apply_store, "_ledger", 1),
+            (apply_harvest_contexto, "_contexto", contexto),
+            (apply_harvest_list, "_lista_completa", []),
             (apply_harvest, "revalida_harvest", None),
             (
                 apply_harvest,
                 "_nace_job",
-                apply_harvest._Job(1, 99, "arras", 10, "pending", {}, "amazon_mx"),
+                _Job(1, 99, "arras", 10, "pending", {}, "amazon_mx"),
             ),
             (apply_cola, "_modo_efectivo_corte", "shadow"),
         ):
@@ -100,7 +112,7 @@ def test_apagar_goal_confirma_negative_aplicado_sin_reintentar_post(ya_aplicado)
     def execute(sql, params=()):
         filas = {
             apply_harvest_reconciliacion._SQL_NEGATIVAS_APLICANDO: [(1, 10, "arras", 99)],
-            apply_harvest._SQL_EXTERNALES: [("origen", "campana")],
+            apply_harvest_reversa._SQL_EXTERNALES: [("origen", "campana")],
             # ARREGLOS 05 B: la fila applying trae su intento abierto, nacido
             # con la evidencia de que la identidad no estaba viva.
             _SQL_INTENTO_NORMAL_ABIERTO: [
@@ -135,14 +147,14 @@ def test_apagar_goal_confirma_negative_aplicado_sin_reintentar_post(ya_aplicado)
         "state": "ENABLED",
     }
     with (
-        patch.object(apply, "gate_ancestros", return_value=None),
+        patch.object(apply_cuota, "gate_ancestros", return_value=None),
         patch.object(apply_cola, "_modo_efectivo_corte", return_value="shadow"),
         patch.object(
-            apply_harvest, "_lista_completa", return_value=[negativo] if ya_aplicado else []
+            apply_harvest_list, "_lista_completa", return_value=[negativo] if ya_aplicado else []
         ),
         patch.object(apply_harvest, "_sella_pendientes"),
         patch.object(apply_harvest, "_termina_cola"),
-        patch.object(apply, "_confirma_resumen"),
+        patch.object(apply_store, "_confirma_resumen"),
         patch.object(apply_harvest_reconciliacion, "_aprende_negative", return_value=(None, None)),
         patch.object(apply_harvest_reconciliacion.biblioteca, "avisa_si_fallo"),
     ):
@@ -153,7 +165,7 @@ def test_apagar_goal_confirma_negative_aplicado_sin_reintentar_post(ya_aplicado)
 
 def test_apagar_goal_cierra_higiene_sin_crear_hermanas():
     """El evento ya aplicado queda done y reversible al apagar el goal."""
-    rol = apply_harvest.ROLES_DISCOVERY[0]
+    rol = apply_harvest_list.ROLES_DISCOVERY[0]
     externos = {
         "keyword_id": "k-1",
         "keyword_creada": True,
@@ -181,7 +193,7 @@ def test_apagar_goal_cierra_higiene_sin_crear_hermanas():
     ):
         resumen = apply_harvest_reconciliacion.reconcilia_harvest(conn, aplicador, "amazon_mx")
     assert resumen.jobs_done == 1
-    assert resumen.alertas[0].motivo == apply_harvest.MOTIVO_HERMANAS_PENDIENTES
+    assert resumen.alertas[0].motivo == apply_harvest_list.MOTIVO_HERMANAS_PENDIENTES
     aplicador._cliente.assert_not_called()
 
 
@@ -190,11 +202,11 @@ def test_job_que_espera_quota_revalida_antes_de_aplicar():
     conn, cliente, aplicador, contexto = _escenario_harvest("quota")
     with ExitStack() as stack:
         for modulo, nombre, valor in (
-            (apply, "gate_ancestros", None),
-            (apply, "consume_quota_y_sello", (True, False)),
-            (apply, "_ledger", 1),
-            (apply_harvest, "_contexto", contexto),
-            (apply_harvest, "_lista_completa", []),
+            (apply_cuota, "gate_ancestros", None),
+            (apply_cuota, "consume_quota_y_sello", (True, False)),
+            (apply_store, "_ledger", 1),
+            (apply_harvest_contexto, "_contexto", contexto),
+            (apply_harvest_list, "_lista_completa", []),
             (apply_harvest_reconciliacion, "_cola_de", (1, "released")),
             (apply_harvest_reconciliacion, "revalida_harvest", "ya_no_califica"),
             (apply_cola, "_modo_efectivo_corte", "live"),
@@ -246,8 +258,8 @@ def test_revalidacion_harvest_respeta_target_del_goal(target_congelado):
         "live",
     )
     filas = {
-        apply_harvest._SQL_DECISION: [(None, None, {"target_acos_pct_usado": target_congelado})],
-        apply_harvest._SQL_PADRE: [(100,)],
+        _SQL_DECISION: [(None, None, {"target_acos_pct_usado": target_congelado})],
+        apply_harvest_reversa._SQL_PADRE: [(100,)],
         # La revalida consulta Temporada (`cerca_plataforma`); el doble debe
         # responder la config real: settings vacios = no hay
         # `ads_temporada_amazon_mx`, asi que la cerca esta ausente y la
@@ -255,7 +267,7 @@ def test_revalidacion_harvest_respeta_target_del_goal(target_congelado):
         _SQL_CONFIG_VIGENTE: [(1, {})],
         # D.4: la revalida lee el external del origen para el resolutor;
         # "301" != destino "201" (el escenario sigue siendo grupo valido).
-        apply_harvest._SQL_EXTERNALES: [("301", "300")],
+        apply_harvest_reversa._SQL_EXTERNALES: [("301", "300")],
         apply._SQL_GOALS_ENTIDAD: [goal],
         harvest_destino._SQL_GRUPO: [(1, "category_phrase", "200", "201")],
         harvest_destino._SQL_EXCEPCION: [],
@@ -300,8 +312,8 @@ def test_revalidacion_harvest_respeta_target_del_goal(target_congelado):
 @pytest.mark.parametrize("intentos_previos", [0, 1])
 def test_reversa_no_borra_objetos_adoptados_o_de_procedencia_incierta(intentos_previos):
     """Una lectura LIST no demuestra que este job creo los objetos."""
-    job = apply_harvest._Job(2, 22, "kit arras", 202, "pending", {}, "amazon_mx")
-    contexto = apply_harvest._Contexto(
+    job = _Job(2, 22, "kit arras", 202, "pending", {}, "amazon_mx")
+    contexto = apply_harvest_list._Contexto(
         plataforma="amazon_mx",
         grupo_ext="origin-b",
         campana_ext="campaign-b",
@@ -336,16 +348,14 @@ def test_reversa_no_borra_objetos_adoptados_o_de_procedencia_incierta(intentos_p
     assert apply_harvest._paso_keyword(conn, aplicador, job, contexto, None)[0] == "avanza"
     job.fase = "done"
     filas = {
-        apply_harvest._SQL_JOB_POR_ID: [
+        apply_harvest_reversa._SQL_JOB_POR_ID: [
             (2, 22, job.search_term, 202, "done", job.external_ids, "amazon_mx")
         ],
-        apply_harvest._SQL_VERIFY_OK: [(True,)],
-        apply_harvest._SQL_ULTIMA_COLA: [("applied",)],
-        apply_harvest._SQL_DECISION: [
-            (None, None, {"goal": {"harvest": {"ad_group_id": "exact"}}})
-        ],
-        apply_harvest._SQL_EXTERNALES: [("origin-b", "campaign-b")],
-        apply_harvest._SQL_ACKS_HERMANA: [],
+        apply_harvest_reversa._SQL_VERIFY_OK: [(True,)],
+        apply_harvest_reversa._SQL_ULTIMA_COLA: [("applied",)],
+        _SQL_DECISION: [(None, None, {"goal": {"harvest": {"ad_group_id": "exact"}}})],
+        apply_harvest_reversa._SQL_EXTERNALES: [("origin-b", "campaign-b")],
+        apply_harvest_reversa._SQL_ACKS_HERMANA: [],
     }
 
     def execute(sql, params=()):
@@ -360,9 +370,9 @@ def test_reversa_no_borra_objetos_adoptados_o_de_procedencia_incierta(intentos_p
         assert job.external_ids["negative_creada"] == "incierta"
         assert job.external_ids["keyword_creada"] == "incierta"
         with pytest.raises(ValueError, match="procedencia"):
-            apply_harvest.plan_reversa_harvest(conn, 2)
+            apply_harvest_reversa.plan_reversa_harvest(conn, 2)
     else:
-        pasos = apply_harvest.plan_reversa_harvest(conn, 2)[3]
+        pasos = apply_harvest_reversa.plan_reversa_harvest(conn, 2)[3]
         assert pasos == []
 
 
@@ -371,7 +381,7 @@ def test_reversa_automatica_no_borra_keyword_sin_post_propio():
     conn = Mock()
     conn.transaction.side_effect = lambda: nullcontext()
     conn.execute.return_value.fetchone.return_value = (False,)
-    contexto = apply_harvest._Contexto(
+    contexto = apply_harvest_list._Contexto(
         "amazon_mx",
         "origen",
         "campana",
@@ -384,7 +394,7 @@ def test_reversa_automatica_no_borra_keyword_sin_post_propio():
         "grupo",
         1,
     )
-    job = apply_harvest._Job(1, 99, "arras", 10, "pending", {}, "amazon_mx")
+    job = _Job(1, 99, "arras", 10, "pending", {}, "amazon_mx")
     cliente = Mock()
     cliente.crear_negative_exacto.return_value = httpx.Response(200, json={})
     ajena = {
@@ -400,9 +410,9 @@ def test_reversa_automatica_no_borra_keyword_sin_post_propio():
 
     aplicador = SimpleNamespace(_cliente=lambda: cliente, _profile_id="perfil")
     with (
-        patch.object(apply_harvest, "_lista_completa", side_effect=lista),
-        patch.object(apply, "_ledger", return_value=1),
-        patch.object(apply_harvest, "_reversa_delete", return_value=True) as borrado,
+        patch.object(apply_harvest_list, "_lista_completa", side_effect=lista),
+        patch.object(apply_store, "_ledger", return_value=1),
+        patch.object(apply_harvest_reversa, "_reversa_delete", return_value=True) as borrado,
         patch.object(apply_harvest, "_falla_job", return_value=("failed", None)),
     ):
         apply_harvest._paso_negative(conn, aplicador, job, contexto, None)
@@ -422,7 +432,7 @@ def test_reversa_no_borra_keyword_ajena_sin_confirmacion(ack_keyword):
     conn = Mock()
     conn.transaction.side_effect = lambda: nullcontext()
     conn.execute.return_value.fetchone.return_value = None
-    contexto = apply_harvest._Contexto(
+    contexto = apply_harvest_list._Contexto(
         "amazon_mx",
         "origen",
         "campana",
@@ -435,7 +445,7 @@ def test_reversa_no_borra_keyword_ajena_sin_confirmacion(ack_keyword):
         "grupo",
         1,
     )
-    job = apply_harvest._Job(
+    job = _Job(
         1,
         99,
         "arras",
@@ -460,10 +470,10 @@ def test_reversa_no_borra_keyword_ajena_sin_confirmacion(ack_keyword):
 
     aplicador = SimpleNamespace(_cliente=lambda: cliente, _profile_id="perfil")
     with (
-        patch.object(apply_harvest, "_lista_completa", side_effect=lista),
-        patch.object(apply_harvest, "bid_sugerido", return_value=None),
-        patch.object(apply, "_ledger", return_value=1),
-        patch.object(apply_harvest, "_reversa_delete", return_value=True) as borrado,
+        patch.object(apply_harvest_list, "_lista_completa", side_effect=lista),
+        patch.object(apply_harvest_list, "bid_sugerido", return_value=None),
+        patch.object(apply_store, "_ledger", return_value=1),
+        patch.object(apply_harvest_reversa, "_reversa_delete", return_value=True) as borrado,
         patch.object(apply_harvest, "_falla_job", return_value=("failed", None)),
     ):
         assert apply_harvest._paso_keyword(conn, aplicador, job, contexto, None)[0] == "failed"
@@ -481,7 +491,7 @@ def test_reversa_no_borra_negative_ajeno_sin_confirmacion(ack_negative):
     """Tampoco se borra un negative sin ID confirmado por el ACK."""
     conn = Mock()
     conn.transaction.side_effect = lambda: nullcontext()
-    contexto = apply_harvest._Contexto(
+    contexto = apply_harvest_list._Contexto(
         "amazon_mx",
         "origen",
         "campana",
@@ -494,7 +504,7 @@ def test_reversa_no_borra_negative_ajeno_sin_confirmacion(ack_negative):
         "grupo",
         1,
     )
-    job = apply_harvest._Job(1, 99, "arras", 10, "pending", {}, "amazon_mx")
+    job = _Job(1, 99, "arras", 10, "pending", {}, "amazon_mx")
     cliente = Mock()
     cliente.crear_negative_exacto.return_value = httpx.Response(207, json=ack_negative)
     ajeno = {
@@ -511,9 +521,9 @@ def test_reversa_no_borra_negative_ajeno_sin_confirmacion(ack_negative):
 
     aplicador = SimpleNamespace(_cliente=lambda: cliente, _profile_id="perfil")
     with (
-        patch.object(apply_harvest, "_lista_completa", side_effect=lista),
-        patch.object(apply, "_ledger", return_value=1),
-        patch.object(apply_harvest, "_reversa_delete", return_value=True) as borrado,
+        patch.object(apply_harvest_list, "_lista_completa", side_effect=lista),
+        patch.object(apply_store, "_ledger", return_value=1),
+        patch.object(apply_harvest_reversa, "_reversa_delete", return_value=True) as borrado,
         patch.object(apply_harvest, "_falla_job", return_value=("failed", None)),
     ):
         assert apply_harvest._paso_negative(conn, aplicador, job, contexto, None)[0] == "failed"
@@ -522,7 +532,7 @@ def test_reversa_no_borra_negative_ajeno_sin_confirmacion(ack_negative):
 
 def test_reversa_rechaza_go_de_solo_espacios():
     """La ceremonia no abre el cliente Amazon con un literal vacio."""
-    paso = apply_harvest.PasoReversa("keyword", None, "exact", "k-1")
+    paso = apply_harvest_list.PasoReversa("keyword", None, "exact", "k-1")
     huella = reversa_harvest._huella_pasos([paso])
     with (
         patch.object(reversa_harvest, "_dsn_decide", return_value="fake"),

@@ -67,7 +67,7 @@ from test_schema import _postgres_obligatorio_ausente
 from app import cycle as ciclo
 from app import notifica
 from app.ads.config import AdsCredentials
-from app.apply import (
+from app.apply_cuota import (
     KINDS_QUOTA,
     CapSaturado,
     bids_del_ciclo,

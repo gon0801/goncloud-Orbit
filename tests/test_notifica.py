@@ -50,7 +50,8 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app import notifica, notifica_contribucion
 from app.apply_cola import fila_cola, libera_vencidos
-from app.apply_harvest import MOTIVO_FALLO_KEYWORD, aplica_harvest
+from app.apply_harvest import aplica_harvest
+from app.apply_harvest_list import MOTIVO_FALLO_KEYWORD
 from app.cycle import corre_ciclo
 from app.spapi import avisos as spapi_avisos
 
@@ -1260,7 +1261,7 @@ def test_fase_notifica_mapea_alerta_harvest_fallida_a_nota():
     from dataclasses import replace
 
     from app import cycle as ciclo
-    from app.apply_harvest import AlertaHarvest
+    from app.apply_harvest_list import AlertaHarvest
 
     alerta = AlertaHarvest(
         motivo="fallo_definitivo",
@@ -1308,7 +1309,7 @@ def test_fase_notifica_mapea_alerta_hermanas_a_nota_veraz():
     from dataclasses import replace as _replace
 
     from app import cycle as ciclo
-    from app.apply_harvest import MOTIVO_HERMANAS_PENDIENTES, AlertaHarvest
+    from app.apply_harvest_list import MOTIVO_HERMANAS_PENDIENTES, AlertaHarvest
 
     alerta = AlertaHarvest(
         motivo=MOTIVO_HERMANAS_PENDIENTES,

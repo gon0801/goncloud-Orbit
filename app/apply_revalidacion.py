@@ -19,6 +19,8 @@ import psycopg
 
 from app import (
     apply,
+    apply_cuota,
+    apply_store,
     economia_revalidacion_io,
     productos_io,
     proteccion_venta,
@@ -46,13 +48,13 @@ MOTIVO_ALCANCE_CAMBIO = "alcance_cambio"
 # Sin evaluacion de producto del ciclo que decide: no hay meta de producto
 # comprobable y la pausa economica no se resuelve con una evaluacion ajena.
 MOTIVO_SIN_EVALUACION_FRESCA = "sin_evaluacion_fresca"
-MOTIVO_ESPERA_TARGET = apply.MOTIVO_ESPERA_TARGET
-MOTIVO_ESPERA_PROTECCION = apply.MOTIVO_ESPERA_PROTECCION
+MOTIVO_ESPERA_TARGET = apply_cuota.MOTIVO_ESPERA_TARGET
+MOTIVO_ESPERA_PROTECCION = apply_cuota.MOTIVO_ESPERA_PROTECCION
 MOTIVO_PROTECCION_APAGADA = "proteccion_apagada"
-MOTIVO_CAMPANA_NO_ENABLED = apply.MOTIVO_CAMPANA_NO_ENABLED
-MOTIVO_GRUPO_NO_ENABLED = apply.MOTIVO_GRUPO_NO_ENABLED
+MOTIVO_CAMPANA_NO_ENABLED = apply_cuota.MOTIVO_CAMPANA_NO_ENABLED
+MOTIVO_GRUPO_NO_ENABLED = apply_cuota.MOTIVO_GRUPO_NO_ENABLED
 
-MOTIVO_ESPERA_RECIENTE = apply.MOTIVO_ESPERA_RECIENTE
+MOTIVO_ESPERA_RECIENTE = apply_cuota.MOTIVO_ESPERA_RECIENTE
 MOTIVOS_ESPERA = frozenset({MOTIVO_ESPERA_TARGET, MOTIVO_ESPERA_PROTECCION, MOTIVO_ESPERA_RECIENTE})
 
 # El PAUSE antiguo no consume target; el economico resuelve el vigente.
@@ -517,13 +519,15 @@ def revalida_pause(
     hay_goal_fn=_hay_goal,
 ) -> str | None:
     """Re-validacion de un pause: LIST fresco + regla completa al reloj de liberacion."""
-    identidad = apply._identidad(conn, fila.ad_entity_id)
-    if identidad is None or identidad[0] not in apply._KINDS_DECISORAS:
+    identidad = apply_store._identidad(conn, fila.ad_entity_id)
+    if identidad is None or identidad[0] not in apply_store._KINDS_DECISORAS:
         return MOTIVO_ENTIDAD_NO_VIVA
     kind, external_id = identidad
-    _, path, contenedor, param = apply._KINDS_DECISORAS[kind]
-    estado = apply._estado_de_readback(aplicador._cliente(), path, contenedor, param, external_id)
-    if estado != apply.ESTADO_WIRE_ENABLED:
+    _, path, contenedor, param = apply_store._KINDS_DECISORAS[kind]
+    estado = apply_store._estado_de_readback(
+        aplicador._cliente(), path, contenedor, param, external_id
+    )
+    if estado != apply_store.ESTADO_WIRE_ENABLED:
         return MOTIVO_ENTIDAD_NO_VIVA
     if gracia_activa_fn(conn, fila.ad_entity_id, ahora):
         return MOTIVO_REACTIVACION_MANUAL

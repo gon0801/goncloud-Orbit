@@ -24,12 +24,21 @@ import psycopg
 from psycopg import pq
 from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_cola, apply_harvest, cycle_presupuesto, notifica
+from app import (
+    apply,
+    apply_cola,
+    apply_cuota,
+    apply_harvest,
+    apply_store,
+    cycle_presupuesto,
+    notifica,
+)
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError, AdsCredentials
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.apply_cuota import CapSaturado
 from app.apply_estados import AccionCambio
+from app.apply_reversa import SinPerfilAjuste
 from app.apply_ubicacion import (
     aplica_automaticos,
     es_identidad_rechazada,
@@ -144,7 +153,7 @@ def _aplicador_real(
 ) -> Aplicador:
     """Fabrica por defecto del aplicador (credenciales + perfil aceptado)."""
     credentials = AdsCredentials.from_secrets_dir()
-    perfil = apply.perfil_aceptado_de(credentials, platform, transport=transport)
+    perfil = apply_store.perfil_aceptado_de(credentials, platform, transport=transport)
     if perfil is None:
         raise SinPerfilAplicar(f"sin perfil aceptado para {platform} en /v2/profiles")
     return Aplicador(
@@ -253,7 +262,7 @@ def _reconcilia_ubicaciones_aislado(
         return False
     try:
         res_ubic = reconcilia_automaticos(conn, aplicador._cliente(), platform, tick=guard)
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         msg = scrub(str(exc)) or type(exc).__name__
         if es_identidad_rechazada(exc):
@@ -351,7 +360,7 @@ def _fase_reconciliacion(
                 job_key=job_key,
                 tick=guard,
             )
-        except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+        except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
             conn.rollback()
             clave = (
                 "apply_error"
@@ -377,7 +386,7 @@ def _fase_reconciliacion(
                 except (
                     AdsClientError,
                     SinPerfilAplicar,
-                    apply.SinPerfilAjuste,
+                    SinPerfilAjuste,
                     AdsConfigError,
                 ) as exc:
                     conn.rollback()
@@ -433,7 +442,7 @@ def _fase_reconciliacion(
         reconciliacion = apply_harvest.reconcilia_harvest(conn, aplicador, platform)
         confirmados, fallidos = apply.reconcilia_bids(conn, aplicador, platform)
         rec_rev = apply_cola.reconcilia_reversas_pause(conn, aplicador, platform, tick=guard)
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         _cierra_instancia(aplicador)
         return _Reconciliacion(
@@ -533,7 +542,7 @@ def _aplica_ubicaciones_en_fase(
         }
         caps_saturados += res_ubic_a.caps_saturados
         return False
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         notas["ubicaciones_error"] = scrub(str(exc)) or type(exc).__name__
         return True
 
@@ -630,7 +639,7 @@ def _fase_apply(
             }
         if not solo_presupuestos and modo.modo == "live" and reconciliacion.aplicador is not None:
             res_bids = aplicador.aplica_bids(
-                apply.bids_recuperables(conn, origen), escalera_global=modo.modo
+                apply_cuota.bids_recuperables(conn, origen), escalera_global=modo.modo
             )
             notas["bids_aplicados"] = res_bids.aplicadas
             notas["bids_descartados"] = len(res_bids.descartadas)
@@ -704,7 +713,7 @@ def _fase_apply(
                 origen=origen,
                 settings=settings,
                 pujas_completas=not res_bids.inciertos
-                and not apply.bids_recuperables(conn, origen),
+                and not apply_cuota.bids_recuperables(conn, origen),
                 guard=guard,
                 notas=notas,
                 caps_saturados=caps_saturados,

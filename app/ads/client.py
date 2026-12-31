@@ -84,6 +84,17 @@ RETRY_AFTER_MAX_SECONDS = 60.0
 _ABSOLUTE_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
 
 
+# SELLADO el 2026-08-27 por la corrida de reactivacion (autorizada por el
+# dueno, evidencia out/reactiva-campanas-20260827.log): el state del REQUEST
+# en el PUT v3 de pause/resume es UPPER — 'paused' minuscula respondio 400
+# con el enum exacto [ENABLED, PROPOSED, PAUSED] y 'PAUSED' respondio 207
+# success con readback PAUSED (la hipotesis 'userPaused'/'enabled' quedo
+# REFUTADA). El READBACK compara contra el wire VERIFICADO del list
+# (ESTADO_WIRE_* de app/apply_store.py: ENABLED/PAUSED/ARCHIVED UPPER).
+ESTADO_PUT_PAUSED = "PAUSED"
+ESTADO_PUT_ENABLED = "ENABLED"
+
+
 class AdsClientError(Exception):
     """Base de los errores propios del cliente de Amazon Ads.
 
@@ -105,6 +116,31 @@ class AdsApiError(AdsClientError):
 
     status: int | None = None
     cuerpo: str | None = None
+
+
+class AdsApiErrorMutacion(AdsApiError):
+    """La API rechazo una mutacion (>=400) y el RECHAZO trae cuerpo.
+
+    Hoy AdsApiError pierde el body (redaccion del read client: solo status +
+    metodo + path) y el `resultado` del ledger heredaria esa perdida (r1 del
+    brief §13). `cuerpo` lleva un snippet del body JSON SANEADO (scrub: los
+    errores de Amazon pueden ecoar tokens) y truncado a ~500 chars — evidencia
+    para el ledger, no un volcado."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        cuerpo: str,
+        status: int,
+        method: str,
+        path: str,
+    ) -> None:
+        super().__init__(message)
+        self.cuerpo = scrub(cuerpo)
+        self.status = status
+        self.method = method
+        self.path = path
 
 
 class AdsAuthError(AdsClientError):

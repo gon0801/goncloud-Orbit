@@ -1413,7 +1413,7 @@ def test_arreglos05_a_rechazo_de_identidad_no_se_aisla_por_fila(monkeypatch):
     5xx, la red o un rechazo 400 de ESA fila. Un 401/403 de identidad o
     permisos no es un desenlace de la fila: se propaga y la fase se detiene."""
     from app import apply_cola
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiErrorMutacion
 
     def rechazo(status: int) -> AdsApiErrorMutacion:
         return AdsApiErrorMutacion(
@@ -2093,10 +2093,9 @@ def test_arreglos05_a_rechazo_de_identidad_en_la_recuperacion_de_cosecha(monkeyp
 
     from test_apply_harvest import _aplicador
 
-    from app import apply, apply_cola
+    from app import apply_cola, apply_cuota, apply_harvest_list
     from app import apply_harvest_reconciliacion as recuperacion
-    from app.ads.client import AdsApiError
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiError, AdsApiErrorMutacion
 
     estado = {"job": "exact_created", "cola": "applying"}
 
@@ -2117,10 +2116,10 @@ def test_arreglos05_a_rechazo_de_identidad_en_la_recuperacion_de_cosecha(monkeyp
     conn = Mock()
     conn.transaction.side_effect = nullcontext
     conn.execute.side_effect = execute
-    monkeypatch.setattr(apply, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(apply_cola, "_modo_efectivo_corte", lambda *_a, **_k: "live")
     job = SimpleNamespace(id=53, decision_id=90, ad_entity_id=1, fase="exact_created")
-    monkeypatch.setattr(recuperacion._ejecucion, "_job_de_fila", lambda _fila: job)
+    monkeypatch.setattr(apply_harvest_list, "_job_de_fila", lambda _fila: job)
     monkeypatch.setattr(recuperacion, "_cola_de", lambda _conn, _decision: (90, "applying"))
     alcance: list = []
     aplicador = _aplicador(conn, lambda request: None, 7)
@@ -2163,8 +2162,7 @@ def test_arreglos05_a_reversa_manual_con_rechazo_de_identidad_no_es_un_500(monke
 
     from app import apply_cola
     from app import apply_reversa as manual
-    from app.ads.client import AdsApiError
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiError, AdsApiErrorMutacion
 
     def rechazo(status: int) -> AdsApiErrorMutacion:
         return AdsApiErrorMutacion(
@@ -2223,14 +2221,14 @@ def test_arreglos05_a_la_puja_rechazada_no_se_cierra_sin_el_claim(monkeypatch):
     escribia sin la cerca. Si el claim cambiaba entre ese aviso y la
     escritura, el ciclo desplazado cerraba la puja. Ahora el cierre pasa por
     la cerca: el intento queda abierto y nada se cierra."""
-    from app import apply
+    from app import apply_store
 
     with _db("orbit_a05_cierre_sin_claim") as (conn, _extra):
         _semilla_live(conn)
         amazon = _Amazon(**REMOTO_INICIAL, rechaza_identidad=403)
         senal: dict = {}
         amazon.al_rechazo_identidad = lambda: senal.__setitem__("visto", True)
-        aviso_previo = apply._tick
+        aviso_previo = apply_store._tick
 
         def aviso_y_pierde(fn):
             aviso_previo(fn)
@@ -2241,7 +2239,7 @@ def test_arreglos05_a_la_puja_rechazada_no_se_cierra_sin_el_claim(monkeypatch):
                     (JOB_KEY,),
                 )
 
-        monkeypatch.setattr(apply, "_tick", aviso_y_pierde)
+        monkeypatch.setattr(apply_store, "_tick", aviso_y_pierde)
 
         res = _corre(conn, factory=_directa(amazon))
 
@@ -2366,7 +2364,7 @@ def test_arreglos05_a_la_reversa_de_cosecha_propaga_el_rechazo_de_identidad(monk
     from types import SimpleNamespace
 
     from app import apply_harvest_reversa
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiErrorMutacion
 
     class Cliente:
         def borrar_negative(self, _neg_id):

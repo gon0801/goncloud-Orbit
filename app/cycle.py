@@ -20,7 +20,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.errors import LockNotAvailable
 
 from app import (
-    apply,
+    apply_cuota,
     cycle_persistencia,
     cycle_presupuesto,
     lock,
@@ -291,7 +291,7 @@ def _corre_fases(
         with conn.transaction():
             cycle_persistencia._cierra_envelope(conn, cycle_id, "skipped", 0, notas)
         return ResultadoCiclo(cycle_id, "skipped", 0, notas)
-    apply.expira_no_intentadas(
+    apply_cuota.expira_no_intentadas(
         conn, platform, hoy=decided_at.astimezone(dt.UTC).date(), cycle_id_ejecutor=cycle_id
     )
     pendientes, target_ciclo, avisos_destino, lotes_live_presup = [], None, (), ()

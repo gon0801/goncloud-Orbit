@@ -12,8 +12,8 @@ from dataclasses import replace
 
 import psycopg
 
-from app import apply, notifica
-from app.ads.client import AdsApiError
+from app import apply_cuota, apply_store, notifica
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.sp_wire import (
     errores_de_ack as _errores_de_ack,
 )
@@ -177,7 +177,7 @@ def _post_hermana(
     conn: psycopg.Connection, cliente, job: _Job, rol: str, ag_ext: str, camp_ext: str
 ) -> tuple[str | None, int | None, str | None, dict | None]:
     """UN intento POST a una hermana ausente del previo."""
-    if apply._intentos_hermana(conn, job.decision_id, ag_ext) >= TOPE_INTENTOS_HERMANA:
+    if apply_store._intentos_hermana(conn, job.decision_id, ag_ext) >= TOPE_INTENTOS_HERMANA:
         return ("tope_intentos", None, None, None)
     payload = {
         "adGroupId": ag_ext,
@@ -186,14 +186,14 @@ def _post_hermana(
         "matchType": "NEGATIVE_EXACT",
         "state": "ENABLED",
     }
-    id_attempt = apply._ledger(conn, job.decision_id, "hermana", payload, quota_cobrada=False)
+    id_attempt = apply_store._ledger(conn, job.decision_id, "hermana", payload, quota_cobrada=False)
     if id_attempt is None:
         return ("tope_intentos", None, None, None)
     conn.commit()
     try:
         resp = cliente.crear_negative_exacto(ag_ext, camp_ext, job.search_term)
-    except apply.AdsApiErrorMutacion as exc:
-        apply._sella_ledger(
+    except AdsApiErrorMutacion as exc:
+        apply_store._sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
         conn.commit()
@@ -204,16 +204,16 @@ def _post_hermana(
         return (_motivo_rechazo_hermana(rol, exc.status), None, None, None)
     except AdsApiError as exc_ambigua:
         return (_motivo_ambiguo_hermana(exc_ambigua), None, None, None)
-    ack = apply._json_seguro(resp)
+    ack = apply_store._json_seguro(resp)
     errores = _errores_de_ack(ack)
     neg_id = _id_de_ack(ack, "negativeKeywordId")
     if errores or neg_id is None:
         motivo = _motivo_rechazo_hermana(rol, None) if errores else "ack_sin_id"
         with tx_durable(conn):
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado=f"fallo:{motivo}")
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=f"fallo:{motivo}")
         return (motivo, None, None, None)
     with tx_durable(conn):
-        apply._guarda_ack(conn, id_attempt, ack)
+        apply_store._guarda_ack(conn, id_attempt, ack)
     return (None, id_attempt, neg_id, ack)
 
 
@@ -250,7 +250,7 @@ def _paso_hermanas(
             )
             _termina_cola_si_applying(conn, queue_id, termina_cola_fn=termina_cola_fn)
         return "done", None
-    if apply.gate_ancestros(conn, job.ad_entity_id) is not None:
+    if apply_cuota.gate_ancestros(conn, job.ad_entity_id) is not None:
         for rol in pendientes:
             hermanas[rol] = {"motivo": "ancestro_no_enabled"}
         with tx_durable(conn):
@@ -295,7 +295,7 @@ def _paso_hermanas(
         ag_ext = objetivo[rol]["ad_group_id"]
         camp_ext = objetivo[rol]["campaign_id"]
         halladas = _coincidencias(previo, ag_ext, job.search_term)
-        intentos = apply._intentos_hermana_detalle(conn, job.decision_id, ag_ext)
+        intentos = apply_store._intentos_hermana_detalle(conn, job.decision_id, ag_ext)
         probadas = [x for x in halladas if str(x.get("keywordId")) in _acks_hermana(intentos)]
         abiertas = [i for (i, _ack, abierta) in intentos if abierta]
         if probadas:
@@ -307,7 +307,7 @@ def _paso_hermanas(
                         continue
                     _id = _id_de_ack(_ack, "negativeKeywordId")
                     if _id is not None and str(_id) in prob_ids:
-                        apply._sella_resultado(conn, _i, "ok")
+                        apply_store._sella_resultado(conn, _i, "ok")
             hermanas[rol] = {"negative_id": propia.get("keywordId"), "creada": True}
             continue
         if abiertas:
@@ -352,11 +352,11 @@ def _paso_hermanas(
             halladas = _coincidencias(posterior, ag_ext, job.search_term)
             if neg_id in {str(x.get("keywordId")) for x in halladas}:
                 with tx_durable(conn):
-                    apply._sella_resultado(conn, id_attempt, "ok")
+                    apply_store._sella_resultado(conn, id_attempt, "ok")
                 hermanas[rol] = {"negative_id": neg_id, "creada": True}
             else:
                 with tx_durable(conn):
-                    apply._sella_resultado(conn, id_attempt, "fallo:ack_sin_prueba")
+                    apply_store._sella_resultado(conn, id_attempt, "fallo:ack_sin_prueba")
                 if halladas:
                     hermanas[rol] = {
                         "negative_id": halladas[0].get("keywordId"),

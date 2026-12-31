@@ -43,7 +43,7 @@ from app.secrets import directorio_secretos
 if TYPE_CHECKING:
     # Solo anotacion: importarlo en runtime crearia el ciclo
     # apply_harvest -> notifica -> apply_harvest.
-    from app.apply_harvest import AlertaHarvest
+    from app.apply_harvest_list import AlertaHarvest
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)

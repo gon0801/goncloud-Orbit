@@ -76,7 +76,9 @@ import httpx
 from app.ads.campana_config import LLAVES_CUERPO_PUT
 from app.ads.client import (
     DEFAULT_BASE_URL,
-    AdsApiError,
+    ESTADO_PUT_ENABLED,
+    ESTADO_PUT_PAUSED,
+    AdsApiErrorMutacion,
     AdsClient,
     MutationNotAllowedError,
     _clean_path,
@@ -163,15 +165,6 @@ MUTATION_CONTAINERS: MappingProxyType[str, str] = MappingProxyType(
     }
 )
 
-# SELLADO el 2026-08-27 por la corrida de reactivacion (autorizada por el
-# dueno, evidencia out/reactiva-campanas-20260827.log): el state del REQUEST
-# en el PUT v3 de pause/resume es UPPER — 'paused' minuscula respondio 400
-# con el enum exacto [ENABLED, PROPOSED, PAUSED] y 'PAUSED' respondio 207
-# success con readback PAUSED (la hipotesis 'userPaused'/'enabled' quedo
-# REFUTADA). El READBACK compara contra el wire VERIFICADO del list
-# (ESTADO_WIRE_* de app/apply.py: ENABLED/PAUSED/ARCHIVED UPPER).
-ESTADO_PUT_PAUSED = "PAUSED"
-ESTADO_PUT_ENABLED = "ENABLED"
 # Mismo enum UPPER del PUT v3 (sello 2026-08-27: [ENABLED, PROPOSED, PAUSED]).
 ESTADO_PUT_PROPOSED = "PROPOSED"
 # Create de product ad: solo estados vivos del wire; ARCHIVED no se crea.
@@ -237,48 +230,6 @@ def _texto_no_vacio(valor: object, nombre: str) -> str:
     if not isinstance(texto, str) or not texto.strip():
         raise ValueError(f"{nombre} debe ser texto no vacio; llego {texto!r}")
     return texto
-
-
-def _bid_payload(bid: Decimal) -> str:
-    """Bid quantizado a 2 decimales (presentacion sellada; el NUMERIC de
-    origen trae 4) y serializado como string: float prohibido para dinero
-    (regla 4) y json.dumps no serializa Decimal. El modo de redondeo va
-    EXPLICITO (hallazgo reviewer r1): ROUND_HALF_EVEN, el default del
-    contexto Decimal — declararlo evita que el modo dependa de un contexto
-    global que nadie mira; cambiarlo es decision del dueno en el probe 2.5.
-    ARREGLOS 02 B: el motor ya decide en centavos, para su bid esto es
-    identidad; HALF_EVEN se conserva por los bids que el motor no decide
-    (fabrica, reversas, harvest)."""
-    if not isinstance(bid, Decimal):
-        raise TypeError(
-            f"bid debe ser Decimal, no {type(bid).__name__} (float prohibido para dinero)"
-        )
-    return str(bid.quantize(CENTAVO, rounding=ROUND_HALF_EVEN))
-
-
-class AdsApiErrorMutacion(AdsApiError):
-    """La API rechazo una mutacion (>=400) y el RECHAZO trae cuerpo.
-
-    Hoy AdsApiError pierde el body (redaccion del read client: solo status +
-    metodo + path) y el `resultado` del ledger heredaria esa perdida (r1 del
-    brief §13). `cuerpo` lleva un snippet del body JSON SANEADO (scrub: los
-    errores de Amazon pueden ecoar tokens) y truncado a ~500 chars — evidencia
-    para el ledger, no un volcado."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        cuerpo: str,
-        status: int,
-        method: str,
-        path: str,
-    ) -> None:
-        super().__init__(message)
-        self.cuerpo = scrub(cuerpo)
-        self.status = status
-        self.method = method
-        self.path = path
 
 
 def _snippet_cuerpo(resp: httpx.Response, tope: int = 500) -> str:

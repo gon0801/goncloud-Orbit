@@ -14,8 +14,8 @@ from dataclasses import replace
 import psycopg
 
 from app import (
-    apply,
     apply_cola,
+    apply_cuota,
     apply_negative,
     cycle_presupuesto,
     pausa_economica_io,
@@ -213,7 +213,7 @@ def _recorre_plataforma(
         claves_released = frozenset()
     inertes = {f[0] for f in conn.execute(_SQL_INERTES, (platform,)).fetchall()}
     grupos_pausa_producto = apply_cola.grupos_con_pausa_producto(conn, platform)
-    hojas_bid_en_vuelo = apply.hojas_con_bid_sin_sello(conn, platform)
+    hojas_bid_en_vuelo = apply_cuota.hojas_con_bid_sin_sello(conn, platform)
     tiene_grupos_fabrica = bool(conn.execute(_SQL_TIENE_GRUPOS_FABRICA).fetchone()[0])
     corte_pause_por_grupo: dict[int, windows.EvidenciaAdGroup | None] = {}
     politica = g.politica_bid_desde_settings(settings, platform)

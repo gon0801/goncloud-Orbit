@@ -1283,7 +1283,7 @@ def test_d4_contexto_fresco_origen_es_destino_aborta():
     congelado, forma de la 2311): terna viva = origen -> _contexto levanta
     origen_es_destino antes de armar el POST. Alcanza por continuacion de un
     job en vuelo con la cola applying (la revalida solo corre en released)."""
-    from app import apply_harvest as _ejecucion
+    from app import apply_harvest_contexto, apply_harvest_list
 
     with db_f2_0092("orbit_d4_fresco") as conn:
         _gpo, _run = _base_ciclo(conn, con_goals=False)
@@ -1335,4 +1335,4 @@ def test_d4_contexto_fresco_origen_es_destino_aborta():
             (job_id,),
         ).fetchone()
         with pytest.raises(ValueError, match="origen_es_destino"):
-            _ejecucion._contexto(conn, _ejecucion._job_de_fila(fila))
+            apply_harvest_contexto._contexto(conn, apply_harvest_list._job_de_fila(fila))
