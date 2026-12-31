@@ -102,8 +102,10 @@ def arbol(sha: str, sufijo: str = "") -> Path:
         # Sin un .git valido, `git -C` sube al repo que contiene la carpeta.
         if not os.path.samefile(git("rev-parse", "--show-toplevel", en=destino), destino):
             raise RuntimeError(f"{destino} no es la raiz de un clon: borrala y repite")
-        git("checkout", "-q", "--force", "--detach", sha, en=destino)
-        git("clean", "-qfd", en=destino)
+        # longpaths: en Windows las rutas de docs/ no caben dentro del arbol.
+        largo = ("-c", "core.longpaths=true")
+        git(*largo, "checkout", "-q", "--force", "--detach", sha, en=destino)
+        git(*largo, "clean", "-qfd", en=destino)
     return destino
 
 
@@ -508,7 +510,8 @@ def main() -> int:
     args = args.parse_args()
     pedidos = [PASOS[int(p) - 1] if p.isdigit() else p for p in args.pasos.split(",")]
     if args.siembra:
-        pedidos = [s for s in SIEMBRAS if s.split(":")[0] in pedidos]
+        # Un paso pide todas sus siembras; `llamadas:literal` pide solo esa.
+        pedidos = [s for s in SIEMBRAS if s in pedidos or s.split(":")[0] in pedidos]
     args.base_sha = git("rev-parse", f"{args.base}^{{commit}}")
     args.head_sha = git("rev-parse", f"{args.head}^{{commit}}")
     destino = (
