@@ -133,6 +133,7 @@ from app.apply_reversa import (
 )
 from app.apply_store import (  # noqa: F401 - re-export estable
     _KINDS_DECISORAS,
+    GrupoLimitado,
     _SQL_ACTUALIZA_CACHE,
     _SQL_APPLIED_COUNT,
     _SQL_CONFIRMAR_RESUMEN,
@@ -397,6 +398,7 @@ class Aplicador:
         inciertos = 0
         caps_saturados: list[CapSaturado] = []
         lote_cortado_429 = False
+        grupo_limitado = False
         for decision in ordenadas:
             modo = self.modo_efectivo(self._conn, decision, escalera_global=escalera_global)
             if modo != "live":
@@ -438,7 +440,20 @@ class Aplicador:
             cliente = self._cliente()
             try:
                 _, path, contenedor, param = _KINDS_DECISORAS[identidad[0]]
-                vigente = _bid_vigente(cliente, path, contenedor, param, identidad[1])
+                vigente = _bid_vigente(
+                    cliente, path, contenedor, param, identidad[1], grupo_limitado=grupo_limitado
+                )
+            except GrupoLimitado:
+                grupo_limitado = True
+                skips.append(MOTIVO_SIN_RESPUESTA)
+                registra_sin_aplicar(
+                    self._conn,
+                    decision.id,
+                    self.cycle_id_ejecutor,
+                    MOTIVO_SIN_RESPUESTA,
+                    detalle={"http": "429", "ruta": "grupo"},
+                )
+                continue
             except AdsApiError as exc:
                 if transicion_desde_error(EstadoCambio.PENDIENTE, exc).propaga_aborto:
                     raise

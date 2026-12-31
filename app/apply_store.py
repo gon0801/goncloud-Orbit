@@ -518,21 +518,38 @@ class BidVigente:
     propia: bool
 
 
+class GrupoLimitado(Exception):
+    """429 en `/sp/adGroups/list`: solo afecta a las hojas que heredan la puja."""
+
+
 def _bid_vigente(
-    cliente: AdsWriteClient, path: str, contenedor: str, id_campo: str, external_id: str
+    cliente: AdsWriteClient,
+    path: str,
+    contenedor: str,
+    id_campo: str,
+    external_id: str,
+    *,
+    grupo_limitado: bool = False,
 ) -> BidVigente | None:
-    """Lectura previa al PUT. None = sin la hoja, sin su grupo o sin puja legible."""
+    """Lectura previa al PUT. None = sin la hoja, sin su grupo o sin puja legible.
+    Con `grupo_limitado`, o si la ruta del grupo da 429, lanza `GrupoLimitado`."""
     fila = _fila_de_readback(cliente, path, contenedor, id_campo, external_id)
     propia = fila.get("bid") is not None
     if not propia:
         grupo = fila.get("adGroupId")
         if grupo is None:
             return None
-        fila = {
-            "bid": _fila_de_readback(
+        if grupo_limitado:
+            raise GrupoLimitado
+        try:
+            del_grupo = _fila_de_readback(
                 cliente, "/sp/adGroups/list", "adGroups", "adGroupId", str(grupo)
-            ).get("defaultBid")
-        }
+            )
+        except AdsApiError as exc:
+            if exc.status == 429:
+                raise GrupoLimitado from exc
+            raise
+        fila = {"bid": del_grupo.get("defaultBid")}
     valor = _bid_de_fila(fila)
     return None if valor is None else BidVigente(valor, propia)
 

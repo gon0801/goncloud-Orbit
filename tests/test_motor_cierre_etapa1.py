@@ -8,12 +8,16 @@ desechable con TODAS las migraciones y Amazon simulado con
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 
 import httpx
-from test_arreglos05_a_ciclo import REMOTO_INICIAL, _atiende, _db, _directa
-from test_cycle import DECIDED_AT
-from test_cycle_apply import secrets_falsos  # noqa: F401 - fixture de la fabrica real
+from test_arreglos05_a_ciclo import KW2, REMOTO_INICIAL, _atiende, _db, _directa
+from test_cycle import DECIDED_AT, _entidad, _estado, _metrica, _obs, _rango
+from test_cycle_apply import (
+    _agrega_kw2,
+    secrets_falsos,  # noqa: F401 - fixture de la fabrica real
+)
 from test_motor_seis_arreglos import (
     COSECHA,
     DIA,
@@ -21,6 +25,7 @@ from test_motor_seis_arreglos import (
     _alertas_de_cosecha,
     _AmazonCortes,
     _AmazonCosecha,
+    _AmazonHereda,
     _apaga,
     _atiende_cortes,
     _como_app_decide,  # noqa: F401 - fixture autouse: el ciclo corre como app_decide
@@ -30,9 +35,12 @@ from test_motor_seis_arreglos import (
     _job,
     _mundo_bloqueo,
     _mundo_cosecha,
+    _mundo_hereda,
     _skip_db,
 )
 from test_notifica import _canal
+
+HOJA_2 = "9204"
 
 
 # Punto 7: la espera por proteccion se ve en las notas
@@ -124,3 +132,68 @@ def test_e4_bloqueo_adoptado_como_incierto_dice_que_pudo_crearse(tmp_path, monke
 
         assert "pudo crearse" in aviso and "revísalo" in aviso
         assert amazon.altas("/sp/negativeKeywords/delete") == 0
+
+
+# Punto 3: un 429 al leer el grupo no corta las pujas propias
+class _AmazonDosHeredadas(_AmazonHereda):
+    """`_AmazonHereda` con una segunda segmentacion sin puja propia."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        respuesta = super().__call__(request)
+        if request.url.path != "/sp/targets/list":
+            return respuesta
+        filas = respuesta.json()["targetingClauses"]
+        return httpx.Response(
+            200, json={"targetingClauses": [*filas, {**filas[0], "targetId": HOJA_2}]}
+        )
+
+
+def _mundo_lote_mixto(conn) -> dict:
+    """Dos heredadas y una keyword con puja propia en otro grupo, las tres con
+    evidencia para bajar. `hoja2` gasta mas, asi que encabeza el lote."""
+    mundo = _mundo_hereda(conn)
+    kw2 = _agrega_kw2(conn, mundo)
+    hoja2 = _entidad(conn, "amazon_us", "product_target", HOJA_2, parent=mundo["ag"])
+    _estado(conn, hoja2, synced_at=DECIDED_AT - dt.timedelta(hours=4))
+    run_id = conn.execute("SELECT id FROM ingest_run LIMIT 1").fetchone()[0]
+    for i, fecha in enumerate(_rango(dt.date(2026, 7, 3), dt.date(2026, 8, 12))):
+        _metrica(
+            conn,
+            run_id,
+            hoja2,
+            fecha,
+            _obs(fecha),
+            cost="2.00",
+            ad_revenue="0",
+            clicks=1 if i < 10 else 0,
+            orders=0,
+            impressions=10,
+        )
+    return {**mundo, "kw2": kw2, "hoja2": hoja2}
+
+
+def _desenlaces(conn, entidad: int) -> list[tuple]:
+    return conn.execute(
+        "SELECT sa.motivo, sa.detalle->>'ruta' FROM decision d"
+        " JOIN decision_sin_aplicar sa ON sa.decision_id = d.id"
+        " WHERE d.ad_entity_id = %s AND d.kind = 'bid'",
+        (entidad,),
+    ).fetchall()
+
+
+@_skip_db
+def test_e3_un_429_del_grupo_deja_pendientes_solo_las_heredadas():
+    with _db("orbit_e1_3") as (conn, _extra):
+        mundo = _mundo_lote_mixto(conn)
+        amazon = _AmazonDosHeredadas(grupo_responde=429, **REMOTO_INICIAL)
+
+        _atiende_cortes(conn, amazon)
+
+        assert [p["keywordId"] for p in amazon.puts_bid] == [KW2]
+        assert amazon.puts_target == []
+        for hoja in (mundo["kw_bid"], mundo["hoja2"]):
+            assert _desenlaces(conn, hoja) == [("sin_respuesta", "grupo")]
+        rutas = [r.url.path for r in amazon.vistos]
+        assert rutas.count("/sp/targets/list") == 2
+        segunda_hoja = [i for i, r in enumerate(rutas) if r == "/sp/targets/list"][1]
+        assert "/sp/adGroups/list" not in rutas[segunda_hoja:], "no se vuelve a llamar al grupo"

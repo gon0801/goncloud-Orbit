@@ -127,8 +127,7 @@ MOTIVO_SALUD: dict[str, str] = {
     "entra_temporada_baja": "Orbit bajó la puja al empezar la temporada baja",
     "ajusta_temporada_baja": ("Orbit ajustó la puja al cambiar la reducción de la temporada baja"),
     "sale_temporada_baja": "Orbit regresó la puja al terminar la temporada baja",
-    # TEMPORADA 01 D: los retenidos de la baja, el techo de subidas y el
-    # regreso que espera por campana topada.
+    # TEMPORADA 01 D: retenidos de la baja, techo de subidas y regreso que espera por tope.
     "temporada_baja": "Estamos en temporada baja: Orbit solo recorta si pierde dinero",
     "techo_de_baja": ("La puja no sube más: tocaría el techo que protege el ahorro de la baja"),
     "regreso_espera_presupuesto": "Su regreso espera: la campaña anda sin presupuesto",
@@ -325,8 +324,7 @@ NIVEL: dict[str, str] = {
     "ad_group": "el grupo de anuncios",
 }
 
-# Propuestas (CORTES UI 01): la pausa se nombra por `kind:entidad_kind`;
-# negative y harvest no dependen de la entidad.
+# Propuestas (CORTES UI 01): pausa por `kind:entidad_kind`; negative y harvest, solo por kind.
 PROPUESTA: dict[str, str] = {
     "pause:keyword": "Apagar palabra",
     "pause:product_target": "Apagar segmentación de producto",
@@ -687,8 +685,7 @@ MOTIVO_CIERRE_JEV: dict[str, str] = {
     "sin_api_key": "sin llave del proveedor",
 }
 
-# Frase fija con la que el ciclo marca que el modo en vivo corrio en
-# practica (notes.degradacion_live; goals.resuelve_modo).
+# Marca del ciclo en vivo que corrio en practica (notes.degradacion_live; goals.resuelve_modo).
 DEGRADACION_CICLO: dict[str, str] = {
     "live degradado a shadow: sin modulo apply en PR1": (
         "Se pidió el modo en vivo, pero el ciclo corrió en práctica"
