@@ -46,50 +46,12 @@ PROHIBIDOS_PUERTA = ("httpx", "app.ads", "<import-relativo-nivel-2>")
 MAX_LINEAS_MODULO = 900
 # path relativo (posix) -> razon escrita. Sacar una entrada exige que el
 # modulo haya bajado del umbral; agregarla exige razon y review.
-ALLOWLIST_TAMANO = {
-    "app/etiquetas.py": (
-        "CLARIDAD 01 H/I: registro unico de etiquetas de pantalla. Es dato "
-        "(un dict por vocabulario, con las constantes del modulo dueno como "
-        "claves), no logica; las comprobaciones de vocabulario cerrado al "
-        "importar y el registro que viaja al navegador (formato.js) recorren "
-        "el registro entero. Partirlo por dominio volveria a los diccionarios "
-        "sueltos que H borro — no se parte por partir"
-    ),
-}
+ALLOWLIST_TAMANO: dict[str, str] = {}
 
 # Fase 3.5 (ratchet solo-a-la-baja): techo de lineas por modulo allowlisted.
 # Un monolito historico puede adelgazar (y al bajar <= 900 sale de la allowlist),
 # pero NUNCA crecer silenciosamente sin justificar el techo en review.
-ALLOWLIST_TAMANO_TECHO: dict[str, int] = {
-    # TEMPORADA 01 B: los tres textos de Salud de los motivos de temporada.
-    # ENVIOS 01: tres vocabularios de la pantalla /envios (estado, tipo
-    # logistico y motivo de atencion) y la fuente `envios_meli`; despues el
-    # AUTO-04: el kind de cuota
-    # `ubicacion` que muestra Salud (una linea).
-    # P03: ocho etiquetas de la pausa economica v2 (cinco motivos, espera,
-    # cortacircuito y descarte), una linea cada una: +8 exacto sobre 1059.
-    # P09 (ORBIT 19): vocabulario estado_oferta_destacada (5 estados + registro
-    # + DOMINIOS_JS): +10 exacto sobre 1067.
-    # MELI ADS 01 M5: tres vocabularios humanos de la pantalla /cortes
-    # (tipo_propuesta_meli, estado_propuesta_meli, causa_retencion_meli) y las
-    # dos fuentes `meli_ads_detalle`/`meli_ads_backfill` en FUENTE_INGESTA:
-    # +35 exacto sobre 1077.
-    # MELI CAMPANAS 01: tres tipos nuevos en tipo_propuesta_meli
-    # (mover_campana, iniciar_prueba y terminar_prueba): +3 exacto sobre 1112.
-    # PROMOCIONES 01 P2: motivo `en_promocion` en motivo_precio: +1 exacto
-    # sobre 1115.
-    # PROMOCIONES 01 P3: las tres fuentes de ingesta de promociones
-    # (promos_meli, promos_amazon_mx y promos_amazon_us) en FUENTE_INGESTA:
-    # +3 exacto sobre 1116 (1119 con las dos entradas de la Ola 2).
-    # PROMOCIONES 01 P5: cuatro vocabularios de la pantalla /promociones
-    # (paga_promo, veredicto_promo, motivo_promo y estado_oferta_promo):
-    # +47 exacto sobre 1119.
-    # PROMOCIONES 01 P6: el vocabulario estado_accion_promo (8 estados, su
-    # registro y la entrada del dominio): +14 exacto sobre 1166.
-    # Seis arreglos del motor: textos de los saltos nuevos de /salud
-    # (busquedas que vendieron, ya bloqueadas y destino apagado), sobre 1180.
-    "app/etiquetas.py": 1195,
-}
+ALLOWLIST_TAMANO_TECHO: dict[str, int] = {}
 
 
 def _es_bloque_type_checking(nodo: ast.stmt) -> bool:
@@ -2758,9 +2720,12 @@ def _imports_internos_raiz_app(ruta: Path) -> list[str]:
 
 
 def test_etiquetas_es_hoja_pura(tmp_path):
-    """app/etiquetas.py es registro de datos puro: no importa ningun modulo app.* ni relativo."""
+    """app/etiquetas.py es registro de datos puro: solo importa etiquetas_comercio,
+    otra hoja de datos sin imports app.* ni relativos."""
     propios = _imports_internos_raiz_app(APP / "etiquetas.py")
-    assert propios == [], f"app/etiquetas.py debe ser hoja pura sin imports app.*: {propios}"
+    assert propios == ["app", "app.etiquetas_comercio"], f"app/etiquetas.py importa {propios}"
+    propios = _imports_internos_raiz_app(APP / "etiquetas_comercio.py")
+    assert propios == [], f"app/etiquetas_comercio.py debe ser hoja pura: {propios}"
     # Prueba del propio candado: detecta `from . import X` (level=1).
     trampa = tmp_path / "etiquetas_trampa.py"
     trampa.write_text("from . import optimizer\nfrom .optimizer import bid\n", encoding="utf-8")
