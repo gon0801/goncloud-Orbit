@@ -97,19 +97,13 @@ def identidad_del_payload(payload: dict) -> Identidad:
 
 
 # Bloqueos confirmados sin reversa: el bloqueo del corte (resumen verificado) y
-# el de origen de una cosecha (ledger del envio o el id que el job adopto).
+# el de origen de una cosecha (el id que su job guarda al confirmar el alta).
 _SQL_BLOQUEOS_CONFIRMADOS = """
 WITH confirmados AS (
     SELECT da.decision_id, da.confirmed_at AS confirmado
       FROM decision_application da
       JOIN decision d ON d.id = da.decision_id
      WHERE d.kind = 'negative' AND da.verify_ok IS TRUE
-    UNION ALL
-    SELECT a.decision_id, a.finished_at
-      FROM apply_attempt a
-      JOIN decision d ON d.id = a.decision_id
-     WHERE d.kind = 'harvest' AND a.tipo = 'normal' AND a.resultado LIKE 'ok%%'
-       AND a.request_payload->>'matchType' = 'NEGATIVE_EXACT'
     UNION ALL
     SELECT j.decision_id, j.updated_at
       FROM harvest_job j

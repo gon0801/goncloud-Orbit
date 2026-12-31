@@ -170,7 +170,7 @@ def revalida_harvest(
             # roto) el origen es desconocido y se resuelve como antes.
             externos = conn.execute(_ejecucion._SQL_EXTERNALES, (grupo,)).fetchone()
             destino = (
-                harvest_destino.resolver_destino_encendido(
+                harvest_destino.resolver_destino(
                     conn,
                     platform,
                     padre[0],

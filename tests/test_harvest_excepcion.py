@@ -23,7 +23,7 @@ from test_fabrica_f2 import _semilla_grupo, db_f2
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app.goals_write import GoalInvalido
-from app.optimizer.harvest_destino import DestinoHarvest, resolver_destino
+from app.optimizer.harvest_destino import DestinoHarvest, identidad_destino
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -483,7 +483,7 @@ def test_migrar_go_huella_distinta_aborta(capsys, monkeypatch):
 @_skip_db
 def test_migrar_go_completo_escribe_fila_leida_y_resuelve_excepcion(capsys, monkeypatch):
     """Ceremonia completa: exactamente una fila con los externos LEIDOS
-    de `ad_entity` y `go_literal` tal cual; `resolver_destino` da
+    de `ad_entity` y `go_literal` tal cual; `identidad_destino` da
     `excepcion` con ese par (readback del go y del test)."""
     mod = _carga_tool()
     with db_f2("orbit_a5_go_ok") as conn:
@@ -507,7 +507,7 @@ def test_migrar_go_completo_escribe_fila_leida_y_resuelve_excepcion(capsys, monk
             " go_literal FROM harvest_excepcion"
         ).fetchall()
         assert fila == [(origen_id, "8001", "8101", _GO_DUENO)]
-        res = resolver_destino(conn, "amazon_us", origen_id)
+        res = identidad_destino(conn, "amazon_us", origen_id)
         assert isinstance(res, DestinoHarvest)
         assert res.resuelto_por == "excepcion"
         assert (res.campaign_external, res.ad_group_external) == ("8001", "8101")
@@ -837,7 +837,7 @@ def test_limpiar_go_completo_limpia_5_bid_intacto(capsys, monkeypatch):
         assert [(f[1], f[2], f[3]) for f in despues] == [(None, None, Decimal("11.6200"))] * 5
         assert all(f[4] != antes[f[0]] for f in despues)
         phrase = g["roles"]["category_phrase"]["camp"]
-        res = resolver_destino(conn, "amazon_us", phrase)
+        res = identidad_destino(conn, "amazon_us", phrase)
         assert isinstance(res, DestinoHarvest)
         assert res.resuelto_por == "grupo" and res.motivo is None
         plat = conn.execute(

@@ -113,7 +113,7 @@ def _contexto_congelado(
     ):
         raise ValueError(hygiene.MOTIVO_ORIGEN_ES_DESTINO)
     if congelado.get("resuelto_por") == harvest_destino.RESUELTO_GRUPO and padre is not None:
-        vigente = harvest_destino.resolver_destino(conn, job.plataforma, padre[0])
+        vigente = harvest_destino.identidad_destino(conn, job.plataforma, padre[0])
         if not (
             isinstance(vigente, harvest_destino.DestinoHarvest)
             and vigente.resuelto_por == harvest_destino.RESUELTO_GRUPO

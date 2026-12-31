@@ -50,7 +50,6 @@ from app import (
     apply,
     apply_cola,
     apply_negative,
-    apply_store,
     cycle_persistencia,
     proteccion_venta,
     temporada_io,
@@ -547,32 +546,6 @@ def test_p4_cada_bloqueo_confirmado_usa_su_propia_fecha():
         assert vetos == {"sin clics despues": "ya_bloqueado"}
 
 
-@_skip_db
-def test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta():
-    """`apply_negative.bloqueos_confirmados`: la cosecha deja su bloqueo en el
-    ledger aunque el job no haya terminado."""
-    with _db("orbit_m4_cosecha") as (conn, _extra):
-        _mundo_bloqueo(conn, cubierto_hasta=HOY)
-        ciclo = _atiende_cortes(conn, _AmazonCortes(**REMOTO_INICIAL))
-        decision = conn.execute(
-            "SELECT id, ad_entity_id, search_term FROM decision"
-            " WHERE cycle_id = %s AND kind = 'harvest'",
-            (ciclo.cycle_id,),
-        ).fetchone()
-        intento = apply_store._ledger(
-            conn,
-            decision[0],
-            "normal",
-            {"adGroupId": "9101", "keywordText": decision[2], "matchType": "NEGATIVE_EXACT"},
-            quota_cobrada=True,
-        )
-        apply_store._sella_ledger(conn, intento, ack={}, resultado="ok")
-
-        bloqueos = apply_negative.bloqueos_confirmados(conn, "amazon_us")
-
-        assert (decision[1], decision[2]) in bloqueos
-
-
 # ---------------------------------------------------------------------------
 # Punto 2: no cosechar hacia un destino apagado
 # ---------------------------------------------------------------------------
@@ -796,6 +769,23 @@ def test_p2_job_con_bloqueo_propio_lo_retira_y_cierra(tmp_path, monkeypatch):
         assert [n["state"] for n in amazon.negativos] == ["ARCHIVED"]
         (aviso,) = _alertas_de_cosecha(mensajes)
         assert "destino_apagado" in aviso and "reversa: ok" in aviso
+
+
+@_skip_db
+def test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta():
+    """`apply_negative.bloqueos_confirmados`: el bloqueo de la cosecha cuenta
+    desde que se envia, aunque el job no haya terminado."""
+    with _db("orbit_m4_cosecha") as (conn, _extra):
+        mundo = _mundo_cosecha(conn, "terna")
+        amazon = _AmazonCosecha()
+        assert (
+            _deja_job_a_medias(
+                conn, mundo, amazon, falla="/sp/keywords/list", tras="/sp/negativeKeywords"
+            )
+            == "negative_created"
+        )
+
+        assert (mundo["ag"], COSECHA) in apply_negative.bloqueos_confirmados(conn, "amazon_us")
 
 
 @_skip_db
