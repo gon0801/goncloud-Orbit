@@ -437,11 +437,18 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     b, de_cache = lado_base(args.base_sha, "bateria", lambda: bateria(base, "base"))
     h = bateria(head, "head")
     nuevas = [t for t, e in h.items() if e == "falla" and b.get(t) != "falla"]
-    if nuevas:
-        ids = [t for t in nuevas if "::" in t][:100]
-        if ids:
-            otra = en_tandas(head, ids, destino / "bateria-repite", 1, {})
-            nuevas = [t for t in nuevas if otra.get(t, {}).get("estado", "falla") == "falla"]
+    ambiente = 0
+    ids = [t for t in nuevas if "::" in t][:100]
+    if ids:
+        # En los dos lados a la vez: el reloj de WSL y la carga tambien tiran pruebas.
+        previas_ids = [t for t in ids if t in b]
+        with ThreadPoolExecutor(2) as hilos:
+            otra_h = hilos.submit(en_tandas, head, ids, destino / "bateria-repite", 1, {})
+            otra_b = en_tandas(base, previas_ids, destino / "bateria-repite-base", 1, {})
+            otra_h = otra_h.result()
+        siguen = [t for t in nuevas if otra_h.get(t, {}).get("estado", "falla") == "falla"]
+        nuevas = [t for t in siguen if otra_b.get(t, {}).get("estado") != "falla"]
+        ambiente = len(siguen) - len(nuevas)
     rojos = [f"{len(nuevas)} fallas que la base no tiene: {nuevas[:10]}"] if nuevas else []
     if not h:
         rojos.append("no corrio ninguna prueba")
@@ -449,7 +456,7 @@ def paso_bateria(base: Path, head: Path, destino: Path, args) -> tuple[list, lis
     previas = sum(1 for e in b.values() if e == "falla")
     return rojos, [
         f"- head: {json.dumps(conteo)}; fallas en la base: {previas}"
-        f" (base {'de cache' if de_cache else 'corrida'})"
+        f" (base {'de cache' if de_cache else 'corrida'}); fallan en los dos al repetir: {ambiente}"
     ]
 
 
