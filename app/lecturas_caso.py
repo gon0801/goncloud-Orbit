@@ -598,96 +598,112 @@ class LecturasPlataforma:
         return cambios[-1], _lee_efecto(conn, self, hoja_id, cambios, cortes).efecto
 
 
+@dataclass(frozen=True)
+class Ventanas:
+    d: dt.date
+    desde: dt.date
+    hasta: dt.date
+    rec_desde: dt.date
+    ant_hasta: dt.date
+    cal_desde: dt.date
+    ayer: dt.date
+
+    @classmethod
+    def del_dia(cls, d: dt.date) -> Ventanas:
+        hasta = d - dt.timedelta(days=DIAS_MADUREZ)
+        rec_desde = hasta - dt.timedelta(days=DIAS_TRAMO_RECIENTE - 1)
+        return cls(
+            d=d,
+            desde=d - dt.timedelta(days=DIAS_LOOKBACK),
+            hasta=hasta,
+            rec_desde=rec_desde,
+            ant_hasta=rec_desde - dt.timedelta(days=1),
+            cal_desde=d - dt.timedelta(days=2 * DIAS_LOOKBACK),
+            ayer=d - dt.timedelta(days=DIAS_INMADUROS_HASTA),
+        )
+
+
+@dataclass(frozen=True)
+class Tramos:
+    filas: list
+    filas_cerca: list | None
+    cercas: dict[int, dt.date]
+    rec_desde_plataforma: dt.date
+    desde_plataforma: dt.date
+    desde_historia: dt.date
+    cambios: dict
+    historia: dict | None
+
+
 def _lee_tramos(
     conn: Conexion,
     plataforma: Plataforma,
-    d: dt.date,
-    desde: dt.date,
-    hasta: dt.date,
-    rec_desde: dt.date,
-    ant_hasta: dt.date,
-    cal_desde: dt.date,
-    ayer: dt.date,
-    fuente_nom: str,
+    vent: Ventanas,
+    *,
+    fuente: str,
     pv_nom: dict[str, Any],
     moneda: str,
     temporada_plat: TemporadaPlataforma | None,
     recuperacion: InsumosRecuperacion | None,
     memoria_historia: int,
     visto_el: dt.datetime | None,
-) -> tuple[
-    list, list | None, dict[int, dt.date], dt.date, dt.date, dt.date, dict, dict, dict, dict | None
-]:
+) -> Tramos:
     """Las DOS corridas de tramos y la historia extendida (TEMPORADA 01 D,
     decision 8 del plan): corrida CON cerca (unnest hoja/cerca) y corrida SIN
     cerca (cerca de plataforma para el resto y rolls de grupo/cuenta)."""
-    desde_historia, manos_por_hoja, fines_por_hoja, cambios_90, historia = _historia_temporada(
+    desde_historia, _manos, _fines, cambios, historia = _historia_temporada(
         conn,
         plataforma,
-        d,
-        desde,
+        vent.d,
+        vent.desde,
         visto_el,
         activa=temporada_plat is not None or recuperacion is not None,
         memoria_dias=memoria_historia,
     )
-    cerca_plat = (
-        temporada_plat.estado.cerca_plataforma
-        if temporada_plat is not None and temporada_plat.en_vivo
-        else None
-    )
+    en_vivo = temporada_plat is not None and temporada_plat.en_vivo
+    cerca_plat = temporada_plat.estado.cerca_plataforma if en_vivo else None
     cercas: dict[int, dt.date] = {}
-    if temporada_plat is not None and temporada_plat.en_vivo and historia:
+    if en_vivo and historia:
         for hoja_h, hist_h in historia.items():
-            cerca_h = temporada.cerca_hoja_de(_cadena_desde(hist_h, None), d)
+            cerca_h = temporada.cerca_hoja_de(_cadena_desde(hist_h, None), vent.d)
             if cerca_h is not None:
                 cercas[hoja_h] = cerca_h
-    rec_desde_2 = max(rec_desde, cerca_plat) if cerca_plat is not None else rec_desde
-    desde_2 = max(desde, cerca_plat) if cerca_plat is not None else desde
-    filas_tramos = conn.execute(
-        _SQL_TRAMOS.format(fuente=fuente_nom),
-        {
-            **pv_nom,
-            "rec_ini": rec_desde_2,
-            "rec_fin": hasta,
-            "ant_ini": desde_2,
-            "ant_fin": ant_hasta,
-            "plataforma": plataforma,
-            "moneda": moneda,
-            "desde": cal_desde,
-            "hasta": ayer,
-        },
+    rec_desde_plat = max(vent.rec_desde, cerca_plat) if cerca_plat is not None else vent.rec_desde
+    desde_plat = max(vent.desde, cerca_plat) if cerca_plat is not None else vent.desde
+    comunes = {
+        **pv_nom,
+        "rec_fin": vent.hasta,
+        "ant_fin": vent.ant_hasta,
+        "plataforma": plataforma,
+        "moneda": moneda,
+        "desde": vent.cal_desde,
+        "hasta": vent.ayer,
+    }
+    filas = conn.execute(
+        _SQL_TRAMOS.format(fuente=fuente),
+        {**comunes, "rec_ini": rec_desde_plat, "ant_ini": desde_plat},
     ).fetchall()
-    filas_tramos_cerca = None
+    filas_cerca = None
     if cercas:
-        hojas_cerca = list(cercas)
-        cercas_orden = [cercas[h] for h in hojas_cerca]
-        filas_tramos_cerca = conn.execute(
-            _SQL_TRAMOS_CERCA.format(fuente=fuente_nom),
+        filas_cerca = conn.execute(
+            _SQL_TRAMOS_CERCA.format(fuente=fuente),
             {
-                **pv_nom,
-                "rec_ini": rec_desde,
-                "rec_fin": hasta,
-                "ant_ini": desde,
-                "ant_fin": ant_hasta,
-                "hojas": hojas_cerca,
-                "cercas": cercas_orden,
-                "plataforma": plataforma,
-                "moneda": moneda,
-                "desde": cal_desde,
-                "hasta": ayer,
+                **comunes,
+                "rec_ini": vent.rec_desde,
+                "ant_ini": vent.desde,
+                "hojas": list(cercas),
+                "cercas": list(cercas.values()),
             },
         ).fetchall()
-    return (
-        filas_tramos,
-        filas_tramos_cerca,
-        cercas,
-        rec_desde_2,
-        desde_2,
-        desde_historia,
-        manos_por_hoja,
-        fines_por_hoja,
-        cambios_90,
-        historia,
+    return Tramos(
+        filas=filas,
+        filas_cerca=filas_cerca,
+        cercas=cercas,
+        rec_desde_plataforma=rec_desde_plat,
+        desde_plataforma=desde_plat,
+        desde_historia=desde_historia,
+        cambios=cambios,
+        historia=historia,
     )
 
 
@@ -720,47 +736,24 @@ def lee_plataforma(
     memoria_historia = 365
     if temporada_plat is None and recuperacion is not None:
         memoria_historia = recuperacion.memoria_dias
-    d = decidido_el.astimezone(dt.UTC).date()
-    hasta = d - dt.timedelta(days=DIAS_MADUREZ)
-    desde = d - dt.timedelta(days=DIAS_LOOKBACK)
-    rec_desde = hasta - dt.timedelta(days=DIAS_TRAMO_RECIENTE - 1)
-    ant_hasta = rec_desde - dt.timedelta(days=1)
-    cal_desde = d - dt.timedelta(days=2 * DIAS_LOOKBACK)
-    ayer = d - dt.timedelta(days=DIAS_INMADUROS_HASTA)
-    pre_desde = d - dt.timedelta(days=DIAS_PRECIO_DESDE)
-    fresco = d - dt.timedelta(days=DIAS_FRESCURA_BIDS)
-    inm_desde = d - dt.timedelta(days=DIAS_INMADUROS_DESDE)
-    moneda = economia.moneda
+    vent = Ventanas.del_dia(decidido_el.astimezone(dt.UTC).date())
+    pre_desde = vent.d - dt.timedelta(days=DIAS_PRECIO_DESDE)
+    fresco = vent.d - dt.timedelta(days=DIAS_FRESCURA_BIDS)
+    inm_desde = vent.d - dt.timedelta(days=DIAS_INMADUROS_DESDE)
     fuente_nom, pv_nom = _fuente_nombrada(visto_el)
-    (
-        filas_tramos,
-        filas_tramos_cerca,
-        cercas,
-        rec_desde_2,
-        desde_2,
-        desde_historia,
-        _manos_por_hoja,
-        _fines_por_hoja,
-        cambios_90,
-        historia,
-    ) = _lee_tramos(
+    tramos = _lee_tramos(
         conn,
         plataforma,
-        d,
-        desde,
-        hasta,
-        rec_desde,
-        ant_hasta,
-        cal_desde,
-        ayer,
-        fuente_nom,
-        pv_nom,
-        moneda,
-        temporada_plat,
-        recuperacion,
-        memoria_historia,
-        visto_el,
+        vent,
+        fuente=fuente_nom,
+        pv_nom=pv_nom,
+        moneda=economia.moneda,
+        temporada_plat=temporada_plat,
+        recuperacion=recuperacion,
+        memoria_historia=memoria_historia,
+        visto_el=visto_el,
     )
+    cercas = tramos.cercas
     filas_hojas = conn.execute(_SQL_HOJAS, (plataforma,)).fetchall()
     filas_precio = conn.execute(
         _SQL_PRECIO.format(fuente=fuente_nom),
@@ -769,33 +762,35 @@ def lee_plataforma(
             "pre_ini": pre_desde,
             "pre_fin": fresco,
             "inm_ini": inm_desde,
-            "inm_fin": ayer,
+            "inm_fin": vent.ayer,
             "plataforma": plataforma,
-            "moneda": moneda,
+            "moneda": economia.moneda,
             "desde": pre_desde,
-            "hasta": ayer,
+            "hasta": vent.ayer,
         },
     ).fetchall()
     eventos_campana: dict[int, list[dt.date]] = {}
     eventos_grupo: dict[int, list[dt.date]] = {}
     if version_economia is not None:
         corte = visto_el if visto_el is not None else decidido_el
-        bajo = dt.datetime.combine(cal_desde, dt.time.min, tzinfo=dt.UTC)
+        bajo = dt.datetime.combine(vent.cal_desde, dt.time.min, tzinfo=dt.UTC)
         for consulta, destino in (
             (_SQL_EVENTOS_CAMPANA, eventos_campana),
             (_SQL_AJUSTES_CAMPANA, eventos_campana),
+            (_SQL_PRECIOS_GRUPO, eventos_grupo),
+            (_SQL_ANUNCIOS_NUEVOS, eventos_grupo),
+            (_SQL_CORTES_GRUPO, eventos_grupo),
         ):
             for entidad, sello in conn.execute(consulta, (plataforma, bajo, corte)).fetchall():
                 destino.setdefault(entidad, []).append(sello.astimezone(dt.UTC).date())
-        for consulta in (_SQL_PRECIOS_GRUPO, _SQL_ANUNCIOS_NUEVOS, _SQL_CORTES_GRUPO):
-            for entidad, sello in conn.execute(consulta, (plataforma, bajo, corte)).fetchall():
-                eventos_grupo.setdefault(entidad, []).append(sello.astimezone(dt.UTC).date())
-    dias = frozenset(f for fila in filas_tramos for f in (fila[14] or ()))
+    dias = frozenset(f for fila in tramos.filas for f in (fila[14] or ()))
     presupuesto = (
         _presupuesto_campanas(
             conn,
             plataforma,
-            frozenset(ultimos_dias_ingesta_campanas(conn, plataforma, ayer, visto_el=visto_el)),
+            frozenset(
+                ultimos_dias_ingesta_campanas(conn, plataforma, vent.ayer, visto_el=visto_el)
+            ),
             campana_topada,
             visto_el,
         )
@@ -818,19 +813,19 @@ def lee_plataforma(
             rec_h = max(rec, cerca_h) if cerca_h is not None else rec
             des_h = max(des, cerca_h) if cerca_h is not None else des
             niveles[hoja] = EvidenciaNivel(
-                reciente=_tramo(fr, (c_r, p_r, v_r, g_r, i_r), rec_h, hasta, dias),
-                antiguo=_tramo(fa, (c_a, p_a, v_a, g_a, i_a), des_h, ant_hasta, dias),
+                reciente=_tramo(fr, (c_r, p_r, v_r, g_r, i_r), rec_h, vent.hasta, dias),
+                antiguo=_tramo(fa, (c_a, p_a, v_a, g_a, i_a), des_h, vent.ant_hasta, dias),
             )
         return niveles
 
-    evid_sin_cerca = _niveles_de(filas_tramos, rec_desde_2, desde_2)
+    evid_sin_cerca = _niveles_de(tramos.filas, tramos.rec_desde_plataforma, tramos.desde_plataforma)
     por_hoja = evid_sin_cerca
-    niveles_rolls = evid_sin_cerca
     if cercas:
-        evid_cerca = _niveles_de(filas_tramos_cerca or [], rec_desde, desde, cercas_hoja=cercas)
+        evid_cerca = _niveles_de(
+            tramos.filas_cerca or [], vent.rec_desde, vent.desde, cercas_hoja=cercas
+        )
         por_hoja = {h: ev for h, ev in evid_sin_cerca.items() if h not in cercas}
         por_hoja.update(evid_cerca)
-        niveles_rolls = evid_sin_cerca
     activas: dict[int, int] = {}
     miembros: dict[int, list[int]] = {}
     campanas: dict[int, int] = {}
@@ -840,12 +835,12 @@ def lee_plataforma(
         miembros.setdefault(grupo, []).append(hoja)
     por_grupo = {}
     for grupo, hojas in miembros.items():
-        nivel = _enrolla([niveles_rolls[h] for h in hojas if h in niveles_rolls])
+        nivel = _enrolla([evid_sin_cerca[h] for h in hojas if h in evid_sin_cerca])
         if nivel is not None:
             por_grupo[grupo] = nivel
-    cuenta = _enrolla([ev for h, ev in niveles_rolls.items() if h in activas])
+    cuenta = _enrolla([ev for h, ev in evid_sin_cerca.items() if h in activas])
     precio_ok = _completo(pre_desde, fresco, dias)
-    inm_ok = _completo(inm_desde, ayer, dias)
+    inm_ok = _completo(inm_desde, vent.ayer, dias)
     precio = {}
     inmaduros = {}
     for hoja, f_pre, gasto, clics, f_inm, pedidos, _obs in filas_precio:
@@ -876,7 +871,7 @@ def lee_plataforma(
         _por_hoja=por_hoja,
         _por_grupo=por_grupo,
         _cuenta=cuenta,
-        _cambios=cambios_90,
+        _cambios=tramos.cambios,
         _precio=precio,
         _inmaduros=inmaduros,
         _campanas=campanas,
@@ -884,14 +879,14 @@ def lee_plataforma(
         _eventos_grupo={k: tuple(v) for k, v in eventos_grupo.items()},
         _version_economia=version_economia,
         _dias_con_ingesta=dias,
-        _d=d,
+        _d=vent.d,
         _visto_el=visto_el,
         _observado_por_hoja=_observado_por_hoja(
-            filas_tramos, filas_precio, filas_tramos_cerca, cercas
+            tramos.filas, filas_precio, tramos.filas_cerca, cercas
         ),
         _temporada=temporada_plat,
-        _historia=historia,
-        _historia_desde=desde_historia,
+        _historia=tramos.historia,
+        _historia_desde=tramos.desde_historia,
         _recuperacion=recuperacion,
         _presupuesto=presupuesto,
         _modo_real=modo_real,
