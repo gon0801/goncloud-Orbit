@@ -139,7 +139,7 @@ def _ciclo_previo(conn, notes: dict, *, mode="live") -> int:
 
 
 def _sin_perfil(*_args, **_kwargs):
-    from app.cycle_apply import SinPerfilAplicar
+    from app.apply_reversa import SinPerfilAplicar
 
     raise SinPerfilAplicar("sin perfil de Amazon en el laboratorio")
 

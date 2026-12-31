@@ -38,7 +38,7 @@ from app.ads.config import AdsConfigError, AdsCredentials
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.apply_cuota import CapSaturado
 from app.apply_estados import AccionCambio
-from app.apply_reversa import SinPerfilAjuste
+from app.apply_reversa import SinPerfilAjuste, SinPerfilAplicar
 from app.apply_ubicacion import (
     aplica_automaticos,
     es_identidad_rechazada,
@@ -59,10 +59,6 @@ install_scrub_filter(logger)
 
 class ApplyAbortado(Exception):
     """Ownership-check pre-HTTP (decision 11): el lock del job ya NO es nuestro."""
-
-
-class SinPerfilAplicar(Exception):
-    """La fabrica del aplicador no encontro perfil ACEPTADO para la plataforma."""
 
 
 _SQL_SELLA_APPLY = """

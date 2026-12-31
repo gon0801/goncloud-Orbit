@@ -26,7 +26,7 @@ from psycopg.types.json import Json
 from app import apply_cola, lock, productos_io, temporada_io
 from app.cycle_serializacion import _Pendiente
 from app.optimizer import temporada
-from app.optimizer.caso import _a_json as _caso_json
+from app.optimizer.caso import a_json
 
 if TYPE_CHECKING:
     from app.cycle_grupos import _Contadores
@@ -347,7 +347,7 @@ def pendiente_reactivacion(
             "pausa_decision_id": r.pausa_decision_id,
             "queue_id": r.queue_id,
             "temporada_episodio_id": r.episodio_id,
-            "estacion": _caso_json(estacion),
+            "estacion": a_json(estacion),
         },
     )
 
