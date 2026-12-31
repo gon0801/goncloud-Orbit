@@ -46,6 +46,7 @@ from app.apply_ubicacion import (
     hay_pendientes_automaticos,
     reconcilia_automaticos,
 )
+from app.cycle_target import Corrida
 from app.db import tx_durable
 from app.lock import SQL_OWNER as _SQL_OWNER_LOCK
 from app.optimizer import goals as g
@@ -545,33 +546,21 @@ def _aplica_ubicaciones_en_fase(
 
 def _fase_apply(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    cycle_id: int,
-    modo: g.ModoEfectivo,
-    platform: str,
-    decided_at: dt.datetime,
-    job_key: str,
-    owner: str,
-    guard: Callable[[], None],
-    aplicador_factory: Callable[..., Aplicador] | None = None,
+    reconciliacion: _Reconciliacion,
     proteccion_version: VersionProteccion | None = None,
     avisos_destino: tuple[notifica.SaltoDestinoGrupo, ...] = (),
-    origen: int | None = None,
-    reconciliacion: _Reconciliacion | None = None,
-    settings: dict | None = None,
     lotes_live_presupuesto: tuple[int, ...] = (),
     solo_presupuestos: bool = False,
     grupo_presupuesto_id: int | None = None,
 ) -> _FaseApply:
     """Cortes a la cola y, en live, pujas, liberacion de cortes y reactivaciones.
 
-    `cycle_id` es el envelope de esta corrida: quien confirma y a quien se
-    atribuyen los desenlaces. `origen` es el ciclo que decidio; por omision es
-    el propio, y en un ejecutor de recuperacion es el ciclo que recupera.
-
-    `reconciliacion` es la conciliacion que el ciclo ya corrio ANTES de decidir
-    (ARREGLOS 05 A.2). Sin ella esta fase la corre aqui misma, como siempre:
-    conciliar y aplicar es una unidad para quien la llama suelta.
+    El envelope de la corrida es quien confirma y a quien se atribuyen los
+    desenlaces. El origen es el ciclo que decidio: el propio, o el que un
+    ejecutor de recuperacion recupera. `reconciliacion` es la conciliacion que
+    el ciclo ya corrio ANTES de decidir (ARREGLOS 05 A.2).
 
     Por fases (ARREGLOS 05 A.3): cada fase deja su resultado en notes['apply']
     antes de pasar a la siguiente, y un fallo global aborta las que faltan sin
@@ -582,32 +571,16 @@ def _fase_apply(
     indisponible o la identidad y permisos: despues ninguno sale otra
     mutacion. Un 5xx no autoriza repetir la misma mutacion: la decision
     incierta queda sin sello y solo la conciliacion la resuelve."""
-    origen = cycle_id if origen is None else origen
+    cycle_id, platform, modo = corrida.cycle_id, corrida.platform, corrida.modo
+    settings, decided_at, guard = corrida.settings, corrida.decided_at, corrida.guard
+    origen = cycle_id if corrida.origen is None else corrida.origen
     notas: dict = {}
     fallo = False
     avisos: tuple[notifica.CorteEncolado, ...] = ()
     alertas_harvest: list = []
     caps_saturados: list = []
     aplicador = None
-    conciliar_aqui = reconciliacion is None
-    reconciliacion = reconciliacion or _Reconciliacion(aplicador=None, notas={})
     try:
-        if conciliar_aqui:
-            reconciliacion = _fase_reconciliacion(
-                conn,
-                modo=modo,
-                platform=platform,
-                cycle_id_ejecutor=cycle_id,
-                job_key=job_key,
-                owner=owner,
-                guard=guard,
-                aplicador_factory=aplicador_factory,
-                origen=origen if origen != cycle_id else None,
-                settings=settings,
-                ahora=decided_at,
-                solo_presupuestos=solo_presupuestos,
-                grupo_presupuesto_id=grupo_presupuesto_id,
-            )
         fallo = (not solo_presupuestos) and modo.modo == "live" and reconciliacion.aplicador is None
         notas.update(reconciliacion.notas)
         alertas_harvest = list(reconciliacion.alertas)
@@ -619,8 +592,8 @@ def _fase_apply(
                     conn,
                     platform=platform,
                     cycle_id_ejecutor=cycle_id,
-                    owner=owner,
-                    job_key=job_key,
+                    owner=corrida.owner,
+                    job_key=corrida.job_key,
                     tick=guard,
                 )
             with conn.transaction():
@@ -742,11 +715,11 @@ def _fase_apply(
             conn,
             platform=platform,
             cycle_id=cycle_id,
-            owner=owner,
-            job_key=job_key,
+            owner=corrida.owner,
+            job_key=corrida.job_key,
             guard=guard,
             cliente_presupuesto=reconciliacion.cliente_presupuesto,
-            aplicador_factory=aplicador_factory,
+            aplicador_factory=corrida.aplicador_factory,
             fabrica_defecto=_aplicador_real,
             lotes_live_nuevos=lotes_live_presupuesto,
             ahora=decided_at,

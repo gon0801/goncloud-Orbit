@@ -23,7 +23,7 @@ from app import apply_presupuestos, cycle_notifica, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
 from app.apply_reversa import SinPerfilAjuste, SinPerfilAplicar
-from app.cycle_target import _resuelve_target_ciclo
+from app.cycle_target import Corrida, _resuelve_target_ciclo
 from app.db import tx_durable
 from app.optimizer import goals as g
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -629,19 +629,10 @@ def fase_apply_presupuestos(
 
 def corre_solo_presupuestos(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    cycle_id: int,
-    config_id: int | None,
-    settings: dict,
-    modo: g.ModoEfectivo,
-    platform: str,
-    decided_at: dt.datetime,
     contadores: Any,
-    job_key: str,
-    owner: str,
     reconciliacion: Any,
-    guard: Callable[[], None],
-    aplicador_factory: Callable[..., Any] | None,
     solo_recup: bool,
     grupo_presupuesto_id: int | None,
     cierra_envelope: Callable[..., bool],
@@ -649,6 +640,8 @@ def corre_solo_presupuestos(
     fase_apply_fn: Callable[..., Any],
 ) -> tuple[str, int, str]:
     """Ejecuta un envelope `solo_presupuestos` sin escribir `decision_committed_at`."""
+    cycle_id, config_id, platform = corrida.cycle_id, corrida.config_id, corrida.platform
+    settings, decided_at = corrida.settings, corrida.decided_at
     cuerpo: dict[str, Any] = {"solo_presupuestos": True, "solo_recuperacion": solo_recup}
     status = "done"
     lotes_live: tuple[int, ...] = ()
@@ -688,17 +681,8 @@ def corre_solo_presupuestos(
                     )
     fase = fase_apply_fn(
         conn,
-        cycle_id=cycle_id,
-        origen=None,
-        modo=modo,
-        platform=platform,
-        decided_at=decided_at,
-        job_key=job_key,
-        owner=owner,
-        guard=guard,
-        aplicador_factory=aplicador_factory,
+        corrida,
         reconciliacion=reconciliacion,
-        settings=settings,
         lotes_live_presupuesto=lotes_live,
         solo_presupuestos=True,
         grupo_presupuesto_id=grupo_presupuesto_id,
@@ -711,7 +695,15 @@ def corre_solo_presupuestos(
         conn.execute("SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
     )
     cycle_notifica.notifica_solo_presupuestos(
-        conn, cycle_id, platform, modo.modo, status, n_fin, cuerpo, fase.notas or {}, guard
+        conn,
+        cycle_id,
+        platform,
+        corrida.modo.modo,
+        status,
+        n_fin,
+        cuerpo,
+        fase.notas or {},
+        corrida.guard,
     )
     notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
     if solo_recup:
