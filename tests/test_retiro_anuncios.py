@@ -22,6 +22,9 @@ from test_migracion_0069 import SQL69
 from test_schema import _postgres_obligatorio_ausente
 
 from app import retiro_anuncios as ra
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_reconcilia as ra_reconcilia
+from app import retiro_anuncios_regreso as ra_regreso
 from tests.test_ads_write import _token_response, make_write_client
 
 SQL20 = (
@@ -74,9 +77,9 @@ def _retira(conn, plan, *, go="go dueno", actor=None, **kw) -> int:
     """ejecuta_retiro con autorizacion humana: cuantos sello esta llamada.
     Si alguno queda por reintentar levanta con su detalle por anuncio."""
     resultados = ra.ejecuta_retiro(
-        conn, plan, autorizacion=ra.AutorizacionHumana(go, actor or go), **kw
+        conn, plan, autorizacion=ra_base.AutorizacionHumana(go, actor or go), **kw
     )
-    falta = ra.no_resueltos(resultados)
+    falta = ra_base.no_resueltos(resultados)
     if falta is not None:
         raise RuntimeError(falta)
     return sum(1 for r in resultados if r.resultado in ("retirado", "adoptado"))
@@ -85,8 +88,8 @@ def _retira(conn, plan, *, go="go dueno", actor=None, **kw) -> int:
 def _regresa(conn, *, retiro_ids, go="go dueno", actor=None, **kw) -> int:
     """repone con autorizacion humana: cuantos regreso. Si alguno falla
     levanta nombrandolo."""
-    resultados = ra.repone(
-        conn, retiro_ids=retiro_ids, autorizacion=ra.AutorizacionHumana(go, actor or go), **kw
+    resultados = ra_regreso.repone(
+        conn, retiro_ids=retiro_ids, autorizacion=ra_base.AutorizacionHumana(go, actor or go), **kw
     )
     fallidos = [f"{r.ad_id_externo} ({r.detalle})" for r in resultados if r.resultado == "fallo"]
     regresados = sum(1 for r in resultados if r.regresado)
@@ -98,8 +101,8 @@ def _regresa(conn, *, retiro_ids, go="go dueno", actor=None, **kw) -> int:
 def _recrea(conn, *, retiro_ids, go="go dueno", actor=None, **kw) -> int:
     """recrea con autorizacion humana: cuantos recreo. Si alguno falla
     levanta nombrandolo."""
-    resultados = ra.recrea(
-        conn, retiro_ids=retiro_ids, autorizacion=ra.AutorizacionHumana(go, actor or go), **kw
+    resultados = ra_regreso.recrea(
+        conn, retiro_ids=retiro_ids, autorizacion=ra_base.AutorizacionHumana(go, actor or go), **kw
     )
     fallidos = [f"{r.ad_id_externo} ({r.detalle})" for r in resultados if r.resultado == "fallo"]
     recreados = sum(1 for r in resultados if r.regresado)
@@ -677,10 +680,10 @@ def test_repone_archived_recrea_con_la_linea():
         _retira(conn, plan, go="go dueno", escritor=escritor)
         (ret,) = conn.execute("SELECT id FROM anuncio_retiro").fetchall()
         escritor2, _puts2 = _escritor(_fila("ad-1", "ARCHIVED"))
-        (res,) = ra.repone(
+        (res,) = ra_regreso.repone(
             conn,
             retiro_ids=(ret[0],),
-            autorizacion=ra.AutorizacionHumana("go dueno", "dueno"),
+            autorizacion=ra_base.AutorizacionHumana("go dueno", "dueno"),
             escritor=escritor2,
         )
         assert res.resultado == "requiere_recreacion"
@@ -1538,9 +1541,11 @@ def test_r09r5_nq_reintento_cierra_intencion_con_retiro_ya_sellado():
             conn, "amazon_mx", listing_ids=(lid,), motivo="sin_pedidos", conservar_grupo_id=None
         )
         anuncio = plan.anuncios[0]
-        ent = conn.execute(ra._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
-        ra._abre_intencion(conn, plan, "lote-hist", None, ent, anuncio, "reversa", "dueno", None)
-        rid = ra._sella_retiro(
+        ent = conn.execute(ra_base._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
+        ra_base._abre_intencion(
+            conn, plan, "lote-hist", None, ent, anuncio, "reversa", "dueno", None
+        )
+        rid = ra_base._sella_retiro(
             conn, plan, "lote-hist", None, ent, anuncio, "reversa", "dueno", "confirmada"
         )
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (1,)
@@ -1634,7 +1639,7 @@ def test_r09r5_reconcilia_paused_sella():
         _pid, lid = _producto(conn)
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, puts = _escritor(_fila("ad-1", "PAUSED"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == []
         assert res == [(iid, "sellado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (1,)
@@ -1653,7 +1658,7 @@ def test_r09r5_reconcilia_enabled_reintenta():
         _pid, lid = _producto(conn)
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, puts = _escritor(_fila("ad-1", "ENABLED"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == [("ad-1", "PAUSED")]
         assert res == [(iid, "sellado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (1,)
@@ -1667,7 +1672,7 @@ def test_r09r5_reconcilia_archived_cierra():
         _pid, lid = _producto(conn)
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, puts = _escritor(_fila("ad-1", "ARCHIVED"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == []
         assert res == [(iid, "cerrado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (0,)
@@ -1685,7 +1690,7 @@ def test_r09r5_reconcilia_inexistente_cierra():
         _pid, lid = _producto(conn)
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, puts = _escritor({})
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == []
         assert res == [(iid, "cerrado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (0,)
@@ -1716,7 +1721,7 @@ def test_r09r5_reconcilia_impulso_terminado():
         conn.commit()
         iid = _intencion_pendiente(conn, lid, "ad-1", motivo="impulso", impulso_id=imp)
         escritor, puts = _escritor(_fila("ad-1", "PAUSED"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert res == [(iid, "sellado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (1,)
 
@@ -1746,7 +1751,7 @@ def test_r09r5_reconcilia_list_caido_no_tumba():
             {**_fila("ad-1", "PAUSED"), **_fila("ad-2", "PAUSED")},
             lists_que_fallan=set(range(1, 40)),
         )
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert res == []
         assert puts == []
         assert conn.execute(
@@ -2038,9 +2043,11 @@ def test_r09r5_10q_base_falla_en_cierre_reintento_cierra():
     with _db_i4("orbit_i4_r510q") as conn:
         lid, plan = _retiro_listo(conn)
         anuncio = plan.anuncios[0]
-        ent = conn.execute(ra._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
-        ra._abre_intencion(conn, plan, "lote-10q", None, ent, anuncio, "reversa", "dueno", None)
-        rid = ra._sella_retiro(
+        ent = conn.execute(ra_base._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
+        ra_base._abre_intencion(
+            conn, plan, "lote-10q", None, ent, anuncio, "reversa", "dueno", None
+        )
+        rid = ra_base._sella_retiro(
             conn, plan, "lote-10q", None, ent, anuncio, "reversa", "dueno", "confirmada"
         )
         assert _cuenta(conn) == (1, 1, 0)
@@ -2094,8 +2101,8 @@ def test_r09r5_r06_cierre_confirma():
         )
         conn.commit()
         anuncio = plan.anuncios[0]
-        ent = conn.execute(ra._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
-        iid = ra._abre_intencion(
+        ent = conn.execute(ra_base._SQL_ENTIDAD_DE_ANUNCIO, ("amazon_mx", "ad-1")).fetchone()[0]
+        iid = ra_base._abre_intencion(
             conn, plan, "lote-r06", None, ent, anuncio, "reversa", "dueno", None
         )
 
@@ -2119,7 +2126,7 @@ def test_r09r5_r06_cierre_confirma():
                 return self._real.execute(sql, params)
 
         with pytest.raises(_Muerte10):
-            ra._sella_retiro(
+            ra_base._sella_retiro(
                 _ConnFallaCierre(conn),
                 plan,
                 "lote-r06",
@@ -2147,7 +2154,7 @@ def test_r09r5_reconcilia_rechazo_cierra():
         _pid, lid = _producto(conn)
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, puts = _escritor(_fila("ad-1", "ENABLED"), rechaza_put={"ad-1"})
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == []  # el 400 no aplica nada
         assert res == [(iid, "cerrado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (0,)
@@ -2167,7 +2174,7 @@ def test_r09r5_reconcilia_incierto_sigue_pendiente():
         escritor, puts = _escritor(
             _fila("ad-1", "ENABLED"), puts_500_que_aplican={"ad-1"}, stale_lists={3}
         )
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert puts == [("ad-1", "PAUSED")]
         assert res == []
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (0,)
@@ -2201,7 +2208,7 @@ def test_r09r6_r12b_reconcilia_ya_estaba_sella(monkeypatch):
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, _puts = _escritor(_fila("ad-1", "ENABLED"))
         monkeypatch.setattr(archivar, "pausar_anuncios", _pausa_con_resultado("ya_estaba"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert res == [(iid, "sellado")]
         assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone() == (1,)
         assert conn.execute(
@@ -2239,7 +2246,7 @@ def test_r09r6_r15b_reconcilia_no_existe_cierra(monkeypatch):
         iid = _intencion_pendiente(conn, lid, "ad-1")
         escritor, _puts = _escritor(_fila("ad-1", "ENABLED"))
         monkeypatch.setattr(archivar, "pausar_anuncios", _pausa_con_resultado("no_existe"))
-        res = ra.reconcilia_intenciones(conn, escritor=escritor)
+        res = ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor)
         assert res == [(iid, "cerrado")]
         assert _cuenta(conn) == (0, 0, 1)
 

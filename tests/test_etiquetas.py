@@ -24,7 +24,7 @@ from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.pantalla_dinero import TIPOS, UBICACIONES, EstrategiaPuja
 from app.precio.siembra import Bloqueo as BloqueoSiembra
 from app.propuestas_campana import TIPO_RIESGO
-from app.retiro_anuncios import MotivoRetiro, ResultadoRegreso, ResultadoRetiro
+from app.retiro_anuncios_base import MotivoRetiro, ResultadoRegreso, ResultadoRetiro
 
 VOCABULARIOS_DUENOS = (
     ("plataforma", PLATAFORMAS_MONEDA),

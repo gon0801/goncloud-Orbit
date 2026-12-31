@@ -12,6 +12,8 @@ from decimal import Decimal
 
 from app import goals_write, retiro_anuncios
 from app import impulso as im
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app.impulso_preview import _SQL_ESTADO_LOTE, AccionVigia, PausadorDeCampanas
 from app.redaction import scrub
 
@@ -191,7 +193,7 @@ def _vigila_uno(conn, pausador, fila, *, hoy, escritor_retiro):
                 motivo="impulso",
                 conservar_grupo_id=grupo,
             )
-            pendientes = retiro_anuncios.retiros_pendientes_de_impulso(conn, imp, plan)
+            pendientes = ra_reconcilia.retiros_pendientes_de_impulso(conn, imp, plan)
             if pendientes.anuncios:
                 if escritor_retiro is None:
                     from app.ads import archivar
@@ -202,11 +204,11 @@ def _vigila_uno(conn, pausador, fila, *, hoy, escritor_retiro):
                 resultados = retiro_anuncios.ejecuta_retiro(
                     conn,
                     pendientes,
-                    autorizacion=retiro_anuncios.AutorizacionHumana(go, "impulso-vigia"),
+                    autorizacion=ra_base.AutorizacionHumana(go, "impulso-vigia"),
                     impulso_id=imp,
                     escritor=escritor_retiro,
                 )
-                falta = retiro_anuncios.no_resueltos(resultados)
+                falta = ra_base.no_resueltos(resultados)
                 if falta is not None:
                     raise RuntimeError(falta)
                 if hecho == "nada":
@@ -260,7 +262,7 @@ def vigila(
 ) -> list[AccionVigia]:
     acciones = []
     reconcilia_huerfanos(conn, pausador)
-    retiro_anuncios.reconcilia_intenciones(conn, escritor=escritor_retiro)
+    ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor_retiro)
     escritores: dict[str, object] = {}
     for fila in conn.execute(_SQL_VIVOS).fetchall():
         platform = fila[1]

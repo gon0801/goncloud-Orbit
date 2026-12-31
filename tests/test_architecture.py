@@ -2578,6 +2578,21 @@ def test_cycle_no_reexporta_simbolos_fuera_de_su_api_publica():
     )
 
 
+@pytest.mark.parametrize("nombre", ("retiro_anuncios.py", "bloqueo_dueno_efecto.py"))
+def test_sin_reexportaciones(nombre):
+    """Cada nombre se importa de su modulo dueno, no de paso por otro."""
+    arbol = ast.parse((APP / nombre).read_text(encoding="utf-8"))
+    usados = {nodo.id for nodo in ast.walk(arbol) if isinstance(nodo, ast.Name)}
+    sobrantes = [
+        f"{nodo.module}.{alias.name}"
+        for nodo in arbol.body
+        if isinstance(nodo, ast.ImportFrom) and (nodo.module or "").startswith("app")
+        for alias in nodo.names
+        if (alias.asname or alias.name) not in usados
+    ]
+    assert not sobrantes, sorted(sobrantes)
+
+
 def test_candado_eras_caza_import_sembrado(tmp_path):
     """M.3: el detector muerde: un import de eras en cycle sale listado."""
     sembrado = tmp_path / "cycle.py"
