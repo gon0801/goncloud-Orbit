@@ -799,11 +799,27 @@ def _cierra_destino_apagado(
     queue_id: int | None,
 ) -> tuple[str, AlertaHarvest]:
     """Cierra un job a medias sin mandar nada a un destino apagado. Solo retira
-    el bloqueo de origen que consta creado por Orbit."""
-    if job.fase == "pending":
-        detalle = etiquetas.COSECHA_APAGADA_BLOQUEO_DUDOSO
-    elif job.external_ids.get("negative_creada") is True:
+    el bloqueo de origen que consta creado por Orbit; el aviso dice lo que
+    consta en el job y en sus intentos."""
+    creada = job.external_ids.get("negative_creada")
+    if creada is True:
         detalle = _reversa_automatica(conn, aplicador, job, ctx)
+    elif creada == "incierta" or (
+        job.fase == "pending"
+        and intento_normal_abierto(
+            conn,
+            job.decision_id,
+            identidad={
+                "adGroupId": ctx.grupo_ext,
+                "keywordText": job.search_term,
+                "matchType": _IDENTIDAD_NEG,
+            },
+        )
+        is not None
+    ):
+        detalle = etiquetas.COSECHA_APAGADA_BLOQUEO_DUDOSO
+    elif job.fase == "pending":
+        detalle = etiquetas.COSECHA_APAGADA_SIN_BLOQUEO
     else:
         detalle = etiquetas.COSECHA_APAGADA_BLOQUEO_AJENO
     return _falla_job(conn, job, hygiene.MOTIVO_DESTINO_APAGADO, queue_id=queue_id, detalle=detalle)
