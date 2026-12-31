@@ -281,36 +281,6 @@ def _gates_entidad(
     return (goal, motivo)
 
 
-def _resuelve_target_y_procedencia(
-    goal: g.Goal,
-    setting_target: Decimal | None,
-    margen_plataforma: Decimal | None,
-    target_margen_familia: Decimal | None,
-    *,
-    target_margen_producto: Decimal | None = None,
-) -> tuple[Decimal | None, str | None]:
-    """Calcula `(target, procedencia)` validando los peldanos una sola vez."""
-    target = g.cascada_target_acos(
-        goal.target_acos_pct,
-        setting_target,
-        margen_plataforma,
-        goal.scope,
-        target_margen_familia,
-        target_margen_producto=target_margen_producto,
-    )
-    if target is None:
-        return None, None
-    procedencia = g.peldano_target_acos(
-        goal.target_acos_pct,
-        goal.scope,
-        margen_plataforma,
-        setting_target,
-        target_margen_familia,
-        target_margen_producto=target_margen_producto,
-    )
-    return target, procedencia
-
-
 def _config_harvest_de(
     conn: psycopg.Connection,
     goal: g.Goal,
@@ -464,8 +434,11 @@ def _procesa_grupo(
         None,
         ancla_grupo=contexto.familias_ciclo.anclas_grupo.get(grupo_id),
     )
-    target, procedencia = _resuelve_target_y_procedencia(
-        goal, contexto.setting_target, contexto.margen_plataforma, target_margen_familia
+    target, procedencia = g.meta_acos(
+        goal,
+        contexto.setting_target,
+        margen=contexto.margen_plataforma,
+        margen_familia=target_margen_familia,
     )
     if target is None:
         contadores.skips_termino[MOTIVO_SIN_TARGET] += len(terminos.terminos)

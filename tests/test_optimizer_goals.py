@@ -124,10 +124,14 @@ def test_cascada_peldano_por_peldano_discriminando():
     setting (30); margen presente gana al setting (20); todos None ->
     None (T.1 retiro el cache del estado y el default 55). Cada peldano
     es discriminado con los demas presentes."""
-    assert g.cascada_target_acos(Decimal("25"), Decimal("30")) == Decimal("25")
-    assert g.cascada_target_acos(None, Decimal("30")) == Decimal("30")
-    assert g.cascada_target_acos(None, Decimal("30"), Decimal("20")) == Decimal("20")
-    assert g.cascada_target_acos(None, None) is None
+    con_target = _goal(target_acos_pct=Decimal("25"))
+    assert g.meta_acos(con_target, Decimal("30")) == (Decimal("25"), "goal_plataforma")
+    assert g.meta_acos(None, Decimal("30")) == (Decimal("30"), "setting_plataforma")
+    assert g.meta_acos(None, Decimal("30"), margen=Decimal("20")) == (
+        Decimal("20"),
+        "margen_plataforma",
+    )
+    assert g.meta_acos(None, None) == (None, None)
 
 
 def test_clave_target_plataforma_sellada():
@@ -171,15 +175,15 @@ def test_target_invalido_es_config_corrupta_no_ausente():
     # la cascada valida IGUAL cada peldano (goal lo cubre el CHECK en DB;
     # setting no). re.escape: los nombres de peldano llevan puntos
     # (hallazgo CodeRabbit RUF043: sin escapar son comodin de regex).
-    with pytest.raises(ValueError, match="setting ads_target_acos_pct"):
-        g.cascada_target_acos(None, Decimal("0"))
-    with pytest.raises(ValueError, match=re.escape("goal.target_acos_pct")):
-        g.cascada_target_acos(Decimal("0"), Decimal("30"))
-    with pytest.raises(ValueError, match=re.escape("target_margen")):
-        g.cascada_target_acos(None, None, Decimal("-5"))
+    with pytest.raises(ValueError, match="setting_plataforma"):
+        g.meta_acos(None, Decimal("0"))
+    with pytest.raises(ValueError, match=re.escape("goal_plataforma")):
+        g.meta_acos(_goal(target_acos_pct=Decimal("0")), Decimal("30"))
+    with pytest.raises(ValueError, match=re.escape("margen_plataforma")):
+        g.meta_acos(None, None, margen=Decimal("-5"))
     # NaN de Decimal (is_finite False), mismo trato
     with pytest.raises(ValueError):
-        g.cascada_target_acos(None, Decimal("NaN"))
+        g.meta_acos(None, Decimal("NaN"))
 
 
 def test_confianza_ausente_lee_default_por_plataforma():
@@ -622,6 +626,18 @@ def _settings_target(us=None, mx=None) -> dict:
     return settings
 
 
+def _meta(campana, plataforma, settings, platform, margen=None, familia=None, producto=None):
+    """meta_acos compuesta como la componen sus llamadores: resuelve el goal y
+    lee el setting de la plataforma."""
+    return g.meta_acos(
+        g.resuelve_goal(campana, plataforma),
+        g.target_desde_settings(settings, platform),
+        margen=margen,
+        margen_familia=familia,
+        margen_producto=producto,
+    )
+
+
 def test_peldanos_vocabulario_exacto():
     """El vocabulario de los SEIS peldanos es EXACTO y sellado (BIDS 02
     T.1 retiro los dos ultimos; AUTO-03: margen_producto tercero, entre
@@ -644,9 +660,7 @@ def test_peldano_goal_campana_gana_y_reporta_su_nombre():
     campana = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("18"))
     plataforma = _goal(target_acos_pct=Decimal("25"))
     settings = _settings_target(us=30)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana, plataforma, settings, Decimal("28"), "amazon_us"
-    )
+    valor, peldano = _meta(campana, plataforma, settings, "amazon_us")
     assert valor == Decimal("18")
     assert peldano == "goal_campana"
 
@@ -656,9 +670,7 @@ def test_peldano_goal_plataforma_gana_y_reporta_su_nombre():
     nombre), pisando al setting."""
     plataforma = _goal(target_acos_pct=Decimal("25"))
     settings = _settings_target(us=30)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, plataforma, settings, Decimal("28"), "amazon_us"
-    )
+    valor, peldano = _meta(None, plataforma, settings, "amazon_us")
     assert valor == Decimal("25")
     assert peldano == "goal_plataforma"
 
@@ -667,49 +679,29 @@ def test_peldano_setting_plataforma_gana_y_reporta_su_nombre():
     """Peldaño 3: sin goals, el setting de config gana. La clave es POR
     plataforma (clave_target_plataforma): amazon_us y amazon_mx leen la suya."""
     settings = _settings_target(us=30, mx=40)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, settings, Decimal("28"), "amazon_us"
-    )
+    valor, peldano = _meta(None, None, settings, "amazon_us")
     assert valor == Decimal("30")
     assert peldano == "setting_plataforma"
-    valor_mx, peldano_mx = g.cascada_target_acos_con_procedencia(
-        None, None, settings, Decimal("28"), "amazon_mx"
-    )
+    valor_mx, peldano_mx = _meta(None, None, settings, "amazon_mx")
     assert valor_mx == Decimal("40")
     assert peldano_mx == "setting_plataforma"
-
-
-def test_peldano_cache_estado_ya_no_decide():
-    """T.1 (BIDS 02 s2): retirado el peldano cache_estado, un acos_target
-    del estado ya no decide (ni siquiera presente): sin goal, margen ni
-    setting, la escalera devuelve None."""
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, {}, Decimal("28"), "amazon_us"
-    )
-    assert valor is None
-    assert peldano is None
 
 
 def test_peldano_sin_ninguno_devuelve_none():
     """T.1 (BIDS 02 s2): retirado el default 55 (un target inventado
     contradice la regla 3), sin goal, margen ni setting la escalera
     devuelve None y cada llamador trata el hueco."""
-    valor, peldano = g.cascada_target_acos_con_procedencia(None, None, {}, None, "amazon_us")
+    valor, peldano = _meta(None, None, {}, "amazon_us")
     assert valor is None
     assert peldano is None
 
 
 def test_peldano_margen_gana_entre_goal_y_setting():
     """Rojo (b) ORBIT 06 2.3: con margen resuelto y sin goals, el peldano
-    nuevo gana sobre el setting y reporta su nombre EXACTO en
-    ambas variantes."""
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, _settings_target(us=30), Decimal("28"), "amazon_us", Decimal("20")
-    )
+    nuevo gana sobre el setting y reporta su nombre EXACTO."""
+    valor, peldano = _meta(None, None, _settings_target(us=30), "amazon_us", Decimal("20"))
     assert valor == Decimal("20")
     assert peldano == "margen_plataforma"
-    assert g.cascada_target_acos(None, Decimal("30"), Decimal("20"), None) == Decimal("20")
-    assert g.peldano_target_acos(None, None, Decimal("20"), Decimal("30")) == "margen_plataforma"
 
 
 def test_peldano_margen_no_pisa_goals():
@@ -718,25 +710,17 @@ def test_peldano_margen_no_pisa_goals():
     campana = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("18"))
     plataforma = _goal(target_acos_pct=Decimal("25"))
     settings = _settings_target(us=30)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana, plataforma, settings, Decimal("28"), "amazon_us", Decimal("20")
-    )
+    valor, peldano = _meta(campana, plataforma, settings, "amazon_us", Decimal("20"))
     assert (valor, peldano) == (Decimal("18"), "goal_campana")
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, plataforma, settings, Decimal("28"), "amazon_us", Decimal("20")
-    )
+    valor, peldano = _meta(None, plataforma, settings, "amazon_us", Decimal("20"))
     assert (valor, peldano) == (Decimal("25"), "goal_plataforma")
     # campana con target None + margen: el margen SI gana (el pisa es solo
     # entre goals; el None del goal resuelto cae como antes)
     campana_none = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=None)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana_none, plataforma, settings, Decimal("28"), "amazon_us", Decimal("20")
-    )
+    valor, peldano = _meta(campana_none, plataforma, settings, "amazon_us", Decimal("20"))
     assert (valor, peldano) == (Decimal("20"), "margen_plataforma")
     # margen None = cascada vieja exacta
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, settings, Decimal("28"), "amazon_us", None
-    )
+    valor, peldano = _meta(None, None, settings, "amazon_us", None)
     assert (valor, peldano) == (Decimal("30"), "setting_plataforma")
 
 
@@ -746,26 +730,22 @@ def test_peldano_margen_gana_con_goal_campana_null_a1():
     de campana tapa al de plataforma pero deja pasar al margen."""
     campana_null = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=None)
     plataforma = _goal(target_acos_pct=Decimal("25"))
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana_null, plataforma, _settings_target(us=30), Decimal("28"), "amazon_us", Decimal("20")
+    valor, peldano = _meta(
+        campana_null, plataforma, _settings_target(us=30), "amazon_us", Decimal("20")
     )
     assert (valor, peldano) == (Decimal("20"), "margen_plataforma")
 
 
 def test_peldano_margen_invalido_revienta():
     """Rojo (b): margen presente pero invalido (cero/negativo) revienta
-    ruidoso con el nombre del parametro (regla 3: jamas un target cero;
-    segunda vuelta: el candidato se llama target_margen, D-2.3.13)."""
-    with pytest.raises(ValueError, match=re.escape("target_margen")):
-        g.cascada_target_acos_con_procedencia(None, None, {}, None, "amazon_us", Decimal("0"))
-    with pytest.raises(ValueError, match=re.escape("target_margen")):
-        g.cascada_target_acos(None, None, Decimal("-5"))
+    ruidoso con el nombre del peldano (regla 3: jamas un target cero)."""
+    with pytest.raises(ValueError, match=re.escape("margen_plataforma")):
+        _meta(None, None, {}, "amazon_us", Decimal("0"))
 
 
 def test_procedencia_compatible_con_el_motor_campana_con_target_none():
-    """Compatibilidad con el camino del motor (cero cambio de comportamiento):
-    el motor resuelve con resuelve_goal (la campaña PISA SIEMPRE que existe) y
-    la cascada vieja salta el target None del goal resuelto al SETTING. Un goal
+    """El goal se resuelve con resuelve_goal (la campaña PISA SIEMPRE que
+    existe) y la cascada salta el target None del goal resuelto al SETTING. Un goal
     de campaña con target None NO puede caer al target del goal de plataforma:
     el motor jamás lo usaría (resuelto=goal_campana, su target None -> setting).
     Si el dashboard reportara 'goal_plataforma' ahí, mentiría sobre lo que el
@@ -773,15 +753,11 @@ def test_procedencia_compatible_con_el_motor_campana_con_target_none():
     campana = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=None)
     plataforma = _goal(target_acos_pct=Decimal("25"))
     settings = _settings_target(us=30)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana, plataforma, settings, Decimal("28"), "amazon_us"
-    )
+    valor, peldano = _meta(campana, plataforma, settings, "amazon_us")
     assert valor == Decimal("30")  # el 25 de la plataforma NO gana
     assert peldano == "setting_plataforma"
     # sin setting: None (T.1 retiro cache y default), tampoco al goal de plataforma
-    valor2, peldano2 = g.cascada_target_acos_con_procedencia(
-        campana, plataforma, {}, Decimal("28"), "amazon_us"
-    )
+    valor2, peldano2 = _meta(campana, plataforma, {}, "amazon_us")
     assert valor2 is None
     assert peldano2 is None
 
@@ -789,9 +765,9 @@ def test_procedencia_compatible_con_el_motor_campana_con_target_none():
 def test_peldano_margen_no_lo_bloquea_goal_campana_sin_target():
     """Rojo (h, A2): espejo de los goals REALES 6 y 7 de produccion
     (campana, target NULL, creados para floor/ceiling; campanas 3909 y
-    3926): con target_margen resuelto, AMBAS variantes dan el margen (el
-    None campana bloquea goal_plataforma pero NO al peldano nuevo); sin
-    target_margen cae al setting, jamas a goal_plataforma. `enabled` es
+    3926): con margen resuelto da el margen (el None campana bloquea
+    goal_plataforma pero NO al peldano nuevo); sin margen cae al setting,
+    jamas a goal_plataforma. `enabled` es
     irrelevante aqui: la cascada no lo lee (solo target_acos_pct)."""
     camp6 = _goal(
         scope="campaign",
@@ -812,150 +788,103 @@ def test_peldano_margen_no_lo_bloquea_goal_campana_sin_target():
     plataforma = _goal(target_acos_pct=Decimal("25"))
     settings = _settings_target(us=30)
     for campana in (camp6, camp7):
-        valor, peldano = g.cascada_target_acos_con_procedencia(
-            campana,
-            plataforma,
-            settings,
-            Decimal("28"),
-            "amazon_us",
-            target_margen=Decimal("20"),
-        )
+        valor, peldano = _meta(campana, plataforma, settings, "amazon_us", margen=Decimal("20"))
         assert (valor, peldano) == (Decimal("20"), "margen_plataforma")
-        resuelto = g.resuelve_goal(campana, plataforma)
-        assert g.cascada_target_acos(
-            resuelto.target_acos_pct,
-            Decimal("30"),
-            target_margen=Decimal("20"),
-            scope_goal=resuelto.scope,
-        ) == Decimal("20")
-        assert (
-            g.peldano_target_acos(
-                resuelto.target_acos_pct,
-                resuelto.scope,
-                Decimal("20"),
-                Decimal("30"),
-            )
-            == "margen_plataforma"
-        )
         # sin candidato: setting (el 25 de plataforma sigue bloqueado)
-        valor2, peldano2 = g.cascada_target_acos_con_procedencia(
-            campana, plataforma, settings, Decimal("28"), "amazon_us"
-        )
+        valor2, peldano2 = _meta(campana, plataforma, settings, "amazon_us")
         assert (valor2, peldano2) == (Decimal("30"), "setting_plataforma")
 
 
-def test_procedencia_equivale_a_la_cascada_del_motor():
-    """Mismo valor que la cascada vieja en los casos discriminados (regla 2):
-    la variante con procedencia es una REFINACION de la cascada del motor, no
-    otra aritmética. El motor ya resolvió el goal (resuelve_goal), así que el
-    par (goal_campana, goal_plataforma) se compara contra
-    cascada_target_acos(resuelto.target, setting, margen)."""
-    casos = [
-        (None, None, {}, None, "amazon_us"),
-        (None, None, {"ads_target_acos_pct_amazon_us": 30}, None, "amazon_us"),
-        (None, None, {}, Decimal("28"), "amazon_us"),
-        (None, _goal(target_acos_pct=Decimal("25")), {}, None, "amazon_us"),
-        # rama elif con target None (hallazgo reviewer): goal de plataforma
-        # presente pero sin target -> setting, mismo camino que el motor
-        (
-            None,
-            _goal(target_acos_pct=None),
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-        ),
-        (
-            _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("18")),
-            _goal(target_acos_pct=Decimal("25")),
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-        ),
-        (
-            _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=None),
-            _goal(target_acos_pct=Decimal("25")),
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-        ),
-        # ORBIT 06 2.3: con margen resuelto, ambas cascadas lo pisan igual
-        # (entre goal y setting) y reportan el peldano nuevo
-        (
-            None,
-            None,
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-            Decimal("20"),
-        ),
-        (
-            _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("18")),
-            _goal(target_acos_pct=Decimal("25")),
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-            Decimal("20"),
-        ),
-        (
-            _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=None),
-            _goal(target_acos_pct=Decimal("25")),
-            {"ads_target_acos_pct_amazon_us": 30},
-            Decimal("28"),
-            "amazon_us",
-            Decimal("20"),
-        ),
-    ]
-    for caso in casos:
-        goal_campana, goal_plataforma, settings, cache, platform = caso[:5]
-        margen = caso[5] if len(caso) > 5 else None
-        resuelto = g.resuelve_goal(goal_campana, goal_plataforma)
-        # el motor normaliza el setting con target_desde_settings ANTES de la
-        # cascada vieja (cycle.py): la comparacion usa la MISMA fuente.
-        # T.1: el cache ya no entra a las variantes del motor (ni decide en
-        # la variante con procedencia): viaja en los casos pero no se pasa.
-        esperado = g.cascada_target_acos(
-            resuelto.target_acos_pct if resuelto is not None else None,
-            g.target_desde_settings(settings, platform),
-            margen,
-            resuelto.scope if resuelto is not None else None,
-        )
-        valor, peldano = g.cascada_target_acos_con_procedencia(
-            goal_campana, goal_plataforma, settings, cache, platform, margen
-        )
-        assert valor == esperado
-        assert (
-            g.peldano_target_acos(
-                resuelto.target_acos_pct if resuelto is not None else None,
-                resuelto.scope if resuelto is not None else None,
-                margen,
-                g.target_desde_settings(settings, platform),
-            )
-            == peldano
-        )
+# Tabla de resultados de meta_acos sin target de goal: que peldano gana segun
+# cuales de los cuatro de abajo estan presentes (producto, familia, plataforma,
+# setting; "x" = presente).
+_TABLA_META = {
+    "----": None,
+    "---x": "setting_plataforma",
+    "--x-": "margen_plataforma",
+    "--xx": "margen_plataforma",
+    "-x--": "margen_familia",
+    "-x-x": "margen_familia",
+    "-xx-": "margen_familia",
+    "-xxx": "margen_familia",
+    "x---": "margen_producto",
+    "x--x": "margen_producto",
+    "x-x-": "margen_producto",
+    "x-xx": "margen_producto",
+    "xx--": "margen_producto",
+    "xx-x": "margen_producto",
+    "xxx-": "margen_producto",
+    "xxxx": "margen_producto",
+}
+_VALOR_PELDANO = {
+    "goal_campana": Decimal("11"),
+    "goal_plataforma": Decimal("12"),
+    "margen_producto": Decimal("13"),
+    "margen_familia": Decimal("14"),
+    "margen_plataforma": Decimal("15"),
+    "setting_plataforma": Decimal("16"),
+}
+
+
+def _goal_de_tabla(scope, target):
+    if scope == "campaign":
+        return _goal(scope=scope, ad_entity_id=1, platform=None, target_acos_pct=target)
+    return _goal(target_acos_pct=target)
+
+
+@pytest.mark.parametrize("presentes", sorted(_TABLA_META))
+def test_tabla_de_meta_acos(presentes):
+    """Con target en el goal gana el goal; sin goal o con goal sin target
+    decide la tabla."""
+    peldanos = ("margen_producto", "margen_familia", "margen_plataforma", "setting_plataforma")
+    producto, familia, margen, setting = (
+        _VALOR_PELDANO[p] if marca == "x" else None
+        for p, marca in zip(peldanos, presentes, strict=True)
+    )
+    kwargs = {"margen": margen, "margen_familia": familia, "margen_producto": producto}
+    gana = _TABLA_META[presentes]
+    for goal in (None, _goal_de_tabla("campaign", None), _goal_de_tabla("platform", None)):
+        assert g.meta_acos(goal, setting, **kwargs) == (_VALOR_PELDANO.get(gana), gana)
+    for scope, peldano in (("campaign", "goal_campana"), ("platform", "goal_plataforma")):
+        goal = _goal_de_tabla(scope, _VALOR_PELDANO[peldano])
+        assert g.meta_acos(goal, setting, **kwargs) == (_VALOR_PELDANO[peldano], peldano)
+
+
+@pytest.mark.parametrize("malo", ["0", "-1", "NaN", "Infinity"])
+@pytest.mark.parametrize("peldano", list(_VALOR_PELDANO)[1:])
+def test_meta_acos_peldano_invalido_revienta_aunque_gane_otro(peldano, malo):
+    goal = _goal_de_tabla("campaign", _VALOR_PELDANO["goal_campana"])
+    valor = Decimal(malo)
+    if peldano == "goal_plataforma":
+        goal = _goal_de_tabla("platform", valor)
+    argumento = {
+        "margen_producto": "margen_producto",
+        "margen_familia": "margen_familia",
+        "margen_plataforma": "margen",
+    }.get(peldano)
+    setting = valor if peldano == "setting_plataforma" else None
+    kwargs = {argumento: valor} if argumento else {}
+    with pytest.raises(ValueError, match=re.escape(peldano)):
+        g.meta_acos(goal, setting, **kwargs)
 
 
 def test_procedencia_peldano_invalido_revienta_no_cae_al_siguiente():
-    """Regla 3 (mismo criterio que la cascada vieja): un peldaño PRESENTE pero
+    """Regla 3: un peldaño PRESENTE pero
     invalido (<= 0, no finito) revienta ruidosamente, jamas cae al siguiente.
     Los nombres de peldaño llevan guion bajo (no puntos): re.escape evita el
-    comodin de regex (patron del test de la cascada vieja). T.1: el cache
-    ya no decide pero se sigue validando (compat posicional)."""
+    comodin de regex."""
     campana_malo = _goal(
         scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("0")
     )
     with pytest.raises(ValueError, match=re.escape("goal_campana")):
-        g.cascada_target_acos_con_procedencia(campana_malo, None, {}, None, "amazon_us")
+        _meta(campana_malo, None, {}, "amazon_us")
     plataforma_mala = _goal(target_acos_pct=Decimal("-5"))
     with pytest.raises(ValueError, match=re.escape("goal_plataforma")):
-        g.cascada_target_acos_con_procedencia(None, plataforma_mala, {}, None, "amazon_us")
-    with pytest.raises(ValueError, match=re.escape("cache_acos_target")):
-        g.cascada_target_acos_con_procedencia(None, None, {}, Decimal("-5"), "amazon_us")
+        _meta(None, plataforma_mala, {}, "amazon_us")
     # setting corrupto: target_desde_settings (REUTILIZADA, no reimplementada)
     # revienta con la clave sellada en el mensaje
     with pytest.raises(ValueError, match="ads_target_acos_pct_amazon_us"):
-        g.cascada_target_acos_con_procedencia(
-            None, None, {"ads_target_acos_pct_amazon_us": 0}, None, "amazon_us"
-        )
+        _meta(None, None, {"ads_target_acos_pct_amazon_us": 0}, "amazon_us")
 
 
 def test_modo_pausa_economica_fail_closed_por_mercado():
@@ -1059,9 +988,7 @@ def test_familia_sin_margen_cae_a_plataforma():
         mala, None, Decimal("0.5"), _HOY_A5, Decimal("20"), Decimal("20"), tiene_previo=False
     )
     assert (res.aplicado, res.motivo, res.convergiendo) == (None, "cobertura_baja", False)
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, {}, None, "amazon_mx", Decimal("20"), res.aplicado
-    )
+    valor, peldano = _meta(None, None, {}, "amazon_mx", Decimal("20"), res.aplicado)
     assert (valor, peldano) == (Decimal("20"), "margen_plataforma")
 
 
@@ -1173,18 +1100,11 @@ def test_familia_sin_familia_con_previo_converge_y_satura_como_plataforma():
 
 def test_peldano_familia_gana_entre_goal_y_plataforma():
     """Precedencia: goal > margen_familia > margen_plataforma > setting."""
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        None, None, {}, None, "amazon_mx", Decimal("20"), Decimal("10")
-    )
+    valor, peldano = _meta(None, None, {}, "amazon_mx", Decimal("20"), Decimal("10"))
     assert (valor, peldano) == (Decimal("10"), "margen_familia")
-    assert g.peldano_target_acos(None, None, Decimal("20"), None, Decimal("10")) == (
-        "margen_familia"
-    )
     # Goal sigue ganando (lane 6); sin familia, plataforma intacta.
     campana = _goal(scope="campaign", ad_entity_id=1, platform=None, target_acos_pct=Decimal("15"))
-    valor, peldano = g.cascada_target_acos_con_procedencia(
-        campana, None, {}, None, "amazon_mx", Decimal("20"), Decimal("10")
-    )
+    valor, peldano = _meta(campana, None, {}, "amazon_mx", Decimal("20"), Decimal("10"))
     assert (valor, peldano) == (Decimal("15"), "goal_campana")
 
 

@@ -93,48 +93,16 @@ def test_meta_topada_en_45():
 
 
 def test_goal_con_target_gana_a_la_meta_del_producto():
-    assert g.cascada_target_acos(
-        Decimal("18"),
-        Decimal("30"),
-        Decimal("12"),
-        "campaign",
-        Decimal("20"),
-        target_margen_producto=Decimal("4"),
-    ) == Decimal("18")
-    assert (
-        g.peldano_target_acos(
-            Decimal("18"),
-            "campaign",
-            Decimal("12"),
-            Decimal("30"),
-            Decimal("20"),
-            target_margen_producto=Decimal("4"),
-        )
-        == "goal_campana"
+    campana = g.Goal(
+        "campaign", 1, None, Decimal("18"), None, None, "USD", None, None, None, True, "live"
     )
-    sin_goal = (None, Decimal("30"), Decimal("12"), None, Decimal("20"))
-    assert g.cascada_target_acos(*sin_goal, target_margen_producto=Decimal("4")) == Decimal("4")
-    assert (
-        g.peldano_target_acos(
-            None,
-            None,
-            Decimal("12"),
-            Decimal("30"),
-            Decimal("20"),
-            target_margen_producto=Decimal("4"),
-        )
-        == "margen_producto"
-    )
-    assert g.cascada_target_acos_con_procedencia(
-        None,
-        None,
-        {},
-        None,
-        "amazon_mx",
-        Decimal("12"),
-        Decimal("20"),
-        target_margen_producto=Decimal("4"),
-    ) == (Decimal("4"), "margen_producto")
+    abajo = {
+        "margen": Decimal("12"),
+        "margen_familia": Decimal("20"),
+        "margen_producto": Decimal("4"),
+    }
+    assert g.meta_acos(campana, Decimal("30"), **abajo) == (Decimal("18"), "goal_campana")
+    assert g.meta_acos(None, Decimal("30"), **abajo) == (Decimal("4"), "margen_producto")
 
 
 def test_grupo_no_apto_queda_sin_meta():

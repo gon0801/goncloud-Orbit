@@ -506,13 +506,10 @@ def _resuelve_target_en_dia(
         idx_c -= 1
     idx_s = bisect.bisect_right(cfgs_ts, visto_el) - 1
     settings: Mapping[str, Any] = cfgs_settings[idx_s] if idx_s >= 0 else {}
-    valor, _proc = g.cascada_target_acos_con_procedencia(
-        goals_camp.get(cid),
-        goal_plat,
-        settings,
-        None,
-        plataforma,
-        target_margen=target_margen,
+    valor, _proc = g.meta_acos(
+        g.resuelve_goal(goals_camp.get(cid), goal_plat),
+        g.target_desde_settings(settings, plataforma),
+        margen=target_margen,
     )
     return None if valor is None else valor.quantize(CENTAVO, rounding=ROUND_HALF_EVEN)
 
