@@ -26,9 +26,27 @@ from test_cycle_apply import (
     _agrega_kw2,
     secrets_falsos,  # noqa: F401 - fixture de la fabrica real
 )
+from test_cycle_ubicacion import (
+    _AHORA,
+    _OWNER,
+    _AmazonE2E,
+    _como_decide,
+    _crea_campana_e2e,
+    _fabrica_e2e,
+    _ingest_e2e,
+    _settings_live,
+    _siembra_base_mx,
+    _siembra_bid_recortable,
+    _siembra_subida_lista,
+)
+from test_cycle_ubicacion import (
+    _db as _db_ubicacion,
+)
 from test_motor_seis_arreglos import (
     COSECHA,
     DIA,
+    GRUPO_HOJA,
+    HOJA,
     HOY,
     _alertas_de_cosecha,
     _AmazonCortes,
@@ -53,6 +71,7 @@ from test_notifica import _canal
 from test_temporada01_f import _config, _episodio
 
 from app import apply_reconcilia
+from app import cycle as ciclo
 
 HOJA_2 = "9204"
 
@@ -349,3 +368,107 @@ def test_e1_si_el_proceso_muere_al_cerrar_no_queda_nada_a_medias(monkeypatch):
         _concilia(conn, amazon, 10)
 
         assert _motivos_sin_aplicar(conn, decision) == ["perdida"]
+
+
+# Punto 2: la lectura de vuelta sin puja no sella el intento
+class _AmazonOcultaPuja(_AmazonHereda):
+    """Tras el PUT, el LIST aun no muestra la puja hasta `al_dia()`."""
+
+    oculta = False
+
+    def al_dia(self) -> None:
+        self.oculta = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.oculta and request.url.path == "/sp/targets/list":
+            self.vistos.append(request)
+            fila = {"targetId": HOJA, "adGroupId": GRUPO_HOJA, "state": "ENABLED"}
+            return httpx.Response(200, json={"targetingClauses": [fila]})
+        respuesta = super().__call__(request)
+        if request.url.path == "/sp/targets" and request.method == "PUT":
+            self.oculta = True
+        return respuesta
+
+
+@_skip_db
+@pytest.mark.parametrize("del_dueno", [None, 0.55], ids=["la_enviada", "otra_del_dueno"])
+def test_e2_el_ejecutor_del_mismo_dia_concilia_la_lectura_sin_puja(del_dueno):
+    with _db("orbit_e1_2") as (conn, _extra):
+        mundo = _mundo_hereda(conn)
+        amazon = _AmazonOcultaPuja()
+
+        primero = _atiende(conn, factory=_directa(amazon))
+
+        decision = _decision_hoja(conn, mundo)
+        assert _sellos_normales(conn, decision) == [None]
+        assert json.loads(primero.ciclo.notes)["apply"]["bids_inciertos"] == 1
+        assert _huerfana(conn, decision)
+        config_id, _settings = _config(conn)
+        episodio = _episodio(conn, config_id, primero.ciclo.cycle_id, DECIDED_AT, cerrado=False)
+        conn.execute(
+            "INSERT INTO temporada_efecto (episodio_id, ad_entity_id, decision_id, tipo)"
+            " VALUES (%s, %s, %s, 'entra')",
+            (episodio, mundo["kw_bid"], decision),
+        )
+        amazon.al_dia()
+        if del_dueno is not None:
+            amazon.propia = del_dueno
+
+        _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + dt.timedelta(hours=1))
+
+        assert len(amazon.puts_target) == 1
+        desenlace = conn.execute(
+            "SELECT desenlace FROM temporada_efecto WHERE decision_id = %s", (decision,)
+        ).fetchone()
+        exclusiones = conn.execute("SELECT count(*) FROM temporada_exclusion").fetchone()
+        valor, moneda = _cache_hoja(conn, mundo)
+        assert moneda == "USD"
+        if del_dueno is None:
+            assert _sellos_normales(conn, decision) == ["ok:reconciliado"]
+            assert float(valor) == amazon.puts_target[0]["bid"]
+            assert (desenlace, exclusiones) == (("confirmado",), (0,))
+        else:
+            assert _sellos_normales(conn, decision) == ["fallo:divergencia_readback"]
+            assert float(valor) == del_dueno
+            assert exclusiones == (1,)
+
+
+class _AmazonPujaSinLectura(_AmazonE2E):
+    """El LIST de keywords deja de traer `bid` despues del primer PUT de puja."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        respuesta = super().__call__(request)
+        if self.puts_bid and request.url.path == "/sp/keywords/list":
+            filas = [{"keywordId": ext, "state": "ENABLED"} for ext in self.bids]
+            return httpx.Response(200, json={"keywords": filas})
+        return respuesta
+
+
+@_skip_db
+def test_e2_una_puja_sin_leer_descarta_el_ajuste_de_ubicacion_del_mercado():
+    with _db_ubicacion() as (conn, dsn):
+        _siembra_base_mx(conn, settings=_settings_live(bid_politica="niveles_v3"))
+        ingest = _ingest_e2e(conn)
+        campana = _crea_campana_e2e(conn, ext="92001", kw_exts=("kw-92001",), top=0)
+        _siembra_subida_lista(conn, campana, ingest, con_metricas_hoja=False)
+        _siembra_bid_recortable(conn, campana["hojas"][0], ingest)
+        amazon = _AmazonPujaSinLectura(
+            campanas={"92001": {"top": 0, "estrategia": "LEGACY_FOR_SALES"}},
+            bids={"kw-92001": "2.00"},
+        )
+
+        with _como_decide(conn, dsn) as c_dec:
+            res = ciclo.atender_plataforma(
+                c_dec,
+                "amazon_mx",
+                owner=_OWNER,
+                ahora=_AHORA,
+                heartbeat_cada=1,
+                aplicador_factory=_fabrica_e2e(amazon),
+            )
+
+        assert json.loads(res.ciclo.notes)["apply"]["bids_inciertos"] == 1
+        assert amazon.puts_campana == []
+        assert conn.execute("SELECT motivo FROM ubicacion_sin_aplicar").fetchall() == [
+            ("pujas_pendientes",)
+        ]

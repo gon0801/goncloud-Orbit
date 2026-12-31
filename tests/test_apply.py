@@ -1544,20 +1544,19 @@ def test_readback_que_devuelve_otra_entidad_no_confirma_ni_toca_cache():
         ap = _aplicador(conn, handler, ids["ciclo_ejec"])
         res = ap.aplica_bids(bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live")
 
-        assert res.aplicadas == 0
+        assert res.aplicadas == 0 and res.inciertos == 1
         assert len(_puts(vistos)) == 1 and len(_lists(vistos)) == 2
         cache = conn.execute(
             "SELECT current_bid FROM ad_entity_state WHERE ad_entity_id = %s", (ids["kw"],)
         ).fetchone()[0]
         assert cache == Decimal("1.00"), "cache INTACTO: la fila leida era de OTRA entidad"
-        resumen = conn.execute(
-            "SELECT verify_ok FROM decision_application WHERE decision_id = %s", (dec,)
-        ).fetchone()
-        assert resumen == (False,)
+        assert conn.execute(
+            "SELECT count(*) FROM decision_application WHERE decision_id = %s", (dec,)
+        ).fetchone() == (0,)
         resultado = conn.execute(
             "SELECT resultado FROM apply_attempt WHERE decision_id = %s", (dec,)
         ).fetchone()[0]
-        assert resultado == "fallo:readback_sin_bid", "sin evidencia de ESTA entidad"
+        assert resultado is None, "sin evidencia de ESTA entidad el intento queda abierto"
 
 
 @_skip_db

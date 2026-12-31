@@ -706,22 +706,18 @@ class Aplicador:
                 # Fallo global: el intento queda abierto, sin sello.
                 raise
             return "incierta"
-        verify_ok = bid_leido is not None and bid_leido == _bid_quantizado(decision.new_value)
-        resultado = (
-            "ok"
-            if verify_ok
-            else (
-                "fallo:divergencia_readback" if bid_leido is not None else "fallo:readback_sin_bid"
-            )
-        )
+        if bid_leido is None:
+            # Sin puja que leer no hay evidencia: queda para la conciliacion.
+            return "incierta"
+        verify_ok = bid_leido == _bid_quantizado(decision.new_value)
+        resultado = "ok" if verify_ok else "fallo:divergencia_readback"
         # La lectura de vuelta pudo tardar: el dueno se vuelve a validar al
         # volver y, dentro del sello, con la fila del claim bloqueada.
         _tick(self._tick_fn)
         with tx_durable(self._conn):
             _sella_ledger(self._conn, id_attempt, ack=ack, resultado=resultado)
             self.confirma_cercada(decision.id, ack, verify_ok, leido=bid_leido)
-            if bid_leido is not None:
-                _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido)
+            _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido)
         return "aplicada" if verify_ok else "divergente"
 
     def exige_dueno(self) -> None:
