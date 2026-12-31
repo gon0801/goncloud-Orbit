@@ -2842,9 +2842,9 @@ def test_reconcilia_bids_reutiliza_cliente_entre_ambiguos_y_sin_sello(monkeypatc
 
         def execute(self, sql, params=None):
             if "fallo:readback_ambiguo" in sql:
-                return _Cur([(1, 10, 100, Decimal("5.00"), Decimal("4.50"))])
+                return _Cur([(1, 10, 100, Decimal("5.00"), Decimal("4.50"), "MXN", True)])
             if "finished_at IS NULL" in sql:
-                return _Cur([(2, 20, {}, 200, Decimal("3.50"), "MXN")])
+                return _Cur([(2, 20, 200, Decimal("4.00"), Decimal("3.50"), "MXN", False)])
             return _Cur([])
 
         def transaction(self):
@@ -2864,6 +2864,9 @@ def test_reconcilia_bids_reutiliza_cliente_entre_ambiguos_y_sin_sello(monkeypatc
             # ARREGLOS 05 A: la confirmacion pasa por la cerca del claim del
             # aplicador; aqui solo se cuenta.
             confirmaciones.append(decision_id)
+
+        def exige_dueno(self):
+            pass
 
     monkeypatch.setattr(apply_reconcilia, "gate_ancestros", lambda _c, _e: None)
     monkeypatch.setattr(apply_reconcilia, "_identidad", lambda _c, eid: ("keyword", str(eid)))

@@ -314,8 +314,8 @@ def test_arreglos05_a_5xx_en_el_primer_bid_no_frena_el_segundo():
         res2 = _corre(conn, factory=_directa(amazon))
 
         # La conciliacion la resuelve leyendo: Amazon conservo el bid anterior,
-        # asi que queda como divergencia de readback (no aplicada).
-        assert _desenlace(conn, incierta) == "aplicada:False", (
+        # asi que queda perdida (no aplicada).
+        assert _desenlace(conn, incierta) == "perdida", (
             "la conciliacion la resuelve leyendo, sin reenviar"
         )
         assert (
