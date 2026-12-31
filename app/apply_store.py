@@ -110,16 +110,13 @@ _SQL_APPLIED_COUNT = """
 UPDATE optimizer_cycle SET applied_count = coalesce(applied_count, 0) + 1 WHERE id = %s
 """
 
-# La hoja que heredaba la puja del grupo no tenia moneda: la de su plataforma.
+# La hoja que heredaba la puja del grupo no tenia moneda: la de la decision.
 _SQL_ACTUALIZA_CACHE = """
-UPDATE ad_entity_state s
+UPDATE ad_entity_state
    SET current_bid = %s,
-       bid_currency = coalesce(
-           s.bid_currency,
-           (CASE e.platform WHEN 'amazon_mx' THEN 'MXN' ELSE 'USD' END)::currency),
+       bid_currency = coalesce(bid_currency, %s::currency),
        synced_at = now()
-  FROM ad_entity e
- WHERE e.id = s.ad_entity_id AND s.ad_entity_id = %s
+ WHERE ad_entity_id = %s
 """
 
 _SQL_HERMANA_POR_ADGROUP = """
@@ -622,9 +619,11 @@ def _confirma_resumen(
     )
 
 
-def _actualiza_cache(conn: psycopg.Connection, ad_entity_id: int, bid_leido: Decimal) -> None:
+def _actualiza_cache(
+    conn: psycopg.Connection, ad_entity_id: int, bid_leido: Decimal, moneda: str | None
+) -> None:
     """El cache queda con LO LEIDO del readback (sellado 16)."""
-    conn.execute(_SQL_ACTUALIZA_CACHE, (bid_leido, ad_entity_id))
+    conn.execute(_SQL_ACTUALIZA_CACHE, (bid_leido, moneda, ad_entity_id))
 
 
 def _tick(tick: Callable[[], None] | None) -> None:
