@@ -2002,7 +2002,7 @@ def test_estado_archived_no_confirma_entidad_viva():
 # ===========================================================================
 
 
-def test_payload_pause_usa_las_constantes_del_cliente_una_sola_fuente(monkeypatch):
+def test_payload_pause_usa_las_constantes_de_write_una_sola_fuente(monkeypatch):
     """QW2: el state del REQUEST del pause/resume vive SOLO en ads/client.py
     (ESTADO_PUT_*); write.py lo importa de ahi y la cola arma su payload con el
     mismo objeto. Regla 9: contra los literales sueltos el sentinel nunca

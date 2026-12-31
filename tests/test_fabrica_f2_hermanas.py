@@ -1096,18 +1096,16 @@ def test_lista_completa_enum_solo_espacios_es_incompleta(campo):
 
 
 def test_lectores_nuevos_usen_list_sellado_sin_profile_del_caller():
-    from app import apply_harvest_list
-
     """B-C/TN02: `_lista_completa` es el unico lector de listas, lee por la
     puerta sellada `list_sellado` (scope de la instancia) y no acepta
     `profile_id` del caller; `_lista_todos` y `_lista_filtrada` fueron
     retirados."""
     import inspect as _inspect
 
-    import app.apply_harvest as _ah
+    from app import apply_harvest_list
 
-    assert not hasattr(_ah, "_lista_todos")
-    assert not hasattr(_ah, "_lista_filtrada")
+    assert not hasattr(apply_harvest_list, "_lista_todos")
+    assert not hasattr(apply_harvest_list, "_lista_filtrada")
     fn = apply_harvest_list._lista_completa
     assert "profile_id" not in _inspect.signature(fn).parameters
     fuente = _inspect.getsource(fn)

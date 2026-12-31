@@ -115,7 +115,7 @@ _SQL_DUENO_CERCA = "SELECT owner FROM ads_optimizer_lock WHERE job_key = %s FOR 
 
 
 def _bid_quantizado(bid: Decimal) -> Decimal:
-    """Decimal quantizado con la MISMA fuente que el wire (`app.ads.write._bid_payload`)."""
+    """Decimal quantizado con la MISMA fuente que el wire (`app.ads.sp_wire._bid_payload`)."""
     return Decimal(_bid_payload(bid))
 
 
