@@ -1,7 +1,7 @@
 """Resolucion de targets por margen de plataforma y por familia del ciclo (Fase 3.4).
 
 Agrupa los SQL de medicion de margen (plataforma y familia), los previos de
-hoja/grupo y los tipos `_TargetCiclo`, `_PrevioHoja`, `_FamiliasCiclo`. Sin
+hoja/grupo y los tipos `Corrida`, `_TargetCiclo`, `_PrevioHoja`, `_FamiliasCiclo`. Sin
 imports de `app.cycle` (DAG: `cycle -> cycle_target -> cycle_serializacion`).
 """
 
@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import psycopg
 from psycopg.rows import dict_row
@@ -99,6 +100,25 @@ SELECT c.id, c.mode, c.decision_committed_at IS NOT NULL AS comprometida, c.note
  ORDER BY c.id DESC
  LIMIT 200
 """
+
+
+@dataclass(frozen=True)
+class Corrida:
+    """Lo que no cambia en un envelope ya abierto: lo comparten la decision, el
+    apply y los presupuestos. `origen` es el ciclo que se recupera, o None."""
+
+    cycle_id: int
+    origen: int | None
+    config_id: int | None
+    settings: dict
+    modo: g.ModoEfectivo
+    platform: str
+    decided_at: dt.datetime
+    job_key: str
+    owner: str
+    guard: Callable[[], None]
+    tick: Callable[[], None]
+    aplicador_factory: Callable[..., Any] | None = None
 
 
 @dataclass(frozen=True)

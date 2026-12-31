@@ -1,6 +1,6 @@
 """Exhaustividad del registro hoja `app/etiquetas.py` contra sus dominios duenos.
 
-`app/etiquetas.py` es una hoja de datos pura (cero imports de `app.*`).
+`app/etiquetas.py` es una hoja de datos pura (solo importa `etiquetas_comercio`).
 Este modulo conserva todas las garantias que antes corrian en import-time y
 comprueba que cada vocabulario dueno este cubierto al 100 % en `ETIQUETAS`.
 """
