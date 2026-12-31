@@ -11,7 +11,7 @@ DoD (regla 9: cada candado se demuestra fallando contra el codigo anterior):
 5. Apagar la fraccion = config nueva SIN la clave y el resolver cae al manual
    (fraccion ausente -> sin_fraccion).
 6. La pantalla /settings muestra la procedencia del target vigente por
-   plataforma (consume cascada_target_acos_con_procedencia).
+   plataforma (consume meta_acos).
 """
 
 from __future__ import annotations

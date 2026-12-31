@@ -31,7 +31,6 @@ from app.cycle_grupos import (
     SalidaRecorrido,
     _Contadores,
     _gates_entidad,
-    _resuelve_target_y_procedencia,
 )
 from app.cycle_serializacion import _proteccion_activa, pendiente_bid
 from app.cycle_sombra import (
@@ -251,12 +250,8 @@ def _prepara_hoja(  # noqa: PLR0915 - preparacion unica de una hoja
         familias_ciclo, campaign_id, entidad_id
     )
     previo = familias_ciclo.previos.get(entidad_id)
-    target_base = g.cascada_target_acos(
-        goal.target_acos_pct,
-        setting_target,
-        margen_plataforma,
-        goal.scope,
-        target_margen_familia,
+    target_base, _ = g.meta_acos(
+        goal, setting_target, margen=margen_plataforma, margen_familia=target_margen_familia
     )
     meta_viva = _meta_viva(
         productos_ciclo, goal=goal, ad_group_id=ad_group_id, previo=previo, destino=target_base
@@ -272,12 +267,12 @@ def _prepara_hoja(  # noqa: PLR0915 - preparacion unica de una hoja
     if meta_viva is not None:
         assert productos_ciclo is not None
         productos_ciclo.hojas_aptas[entidad_id] = meta_viva.product_id
-    target, procedencia = _resuelve_target_y_procedencia(
+    target, procedencia = g.meta_acos(
         goal,
         setting_target,
-        margen_plataforma,
-        target_margen_familia,
-        target_margen_producto=target_margen_producto,
+        margen=margen_plataforma,
+        margen_familia=target_margen_familia,
+        margen_producto=target_margen_producto,
     )
     if target is None:
         _anota_sombra(

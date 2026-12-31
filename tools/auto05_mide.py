@@ -656,15 +656,12 @@ def _lee_targets_cascada(
             hoja_val, hoja_proc = hoja_por_campana.get(cid, (None, None))
             t_prod = hoja_val if hoja_proc == "margen_producto" else None
             t_fam = hoja_val if hoja_proc == "margen_familia" else None
-            valor, proc = g.cascada_target_acos_con_procedencia(
-                goals_camp.get(cid),
-                g_plat,
-                settings,
-                None,
-                plat,
-                target_margen=t_margen_plat,
-                target_margen_familia=t_fam,
-                target_margen_producto=t_prod,
+            valor, proc = g.meta_acos(
+                g.resuelve_goal(goals_camp.get(cid), g_plat),
+                g.target_desde_settings(settings, plat),
+                margen=t_margen_plat,
+                margen_familia=t_fam,
+                margen_producto=t_prod,
             )
             if valor is not None:
                 valor = valor.quantize(CENTAVO, rounding=ROUND_HALF_EVEN)

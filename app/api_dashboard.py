@@ -489,13 +489,10 @@ def settings(conn: ConexionLectura) -> dict:
     }
     for plataforma in PLATAFORMAS_MONEDA:
         goal_id, goal = goal_plataforma.get(plataforma, (None, None))
-        valor, peldano = g.cascada_target_acos_con_procedencia(
-            None,
+        valor, peldano = g.meta_acos(
             goal,
-            settings_actual,
-            None,
-            plataforma,
-            _target_margen_del_ciclo(conn, plataforma),
+            g.target_desde_settings(settings_actual, plataforma),
+            margen=_target_margen_del_ciclo(conn, plataforma),
         )
         peldanos[plataforma] = peldano
         fraccion = g.fraccion_desde_settings(settings_actual, plataforma)

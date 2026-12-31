@@ -102,7 +102,7 @@ SELECT inputs FROM decision WHERE id = %s
 """
 
 _SQL_PAUSE_TARGET_STATE = """
-SELECT ag.parent_id, s.acos_target
+SELECT ag.parent_id
   FROM ad_entity e
   JOIN ad_entity ag ON ag.id = e.parent_id AND ag.kind = 'ad_group'
   JOIN ad_entity_state s ON s.ad_entity_id = e.id
@@ -366,7 +366,7 @@ def _target_pause_vigente_detalle(
     *,
     evaluacion_fresca: bool = True,
 ) -> tuple[Decimal | None, str | None, dict]:
-    """Resuelve la cascada del ciclo que decidio con goal y cache frescos.
+    """Resuelve la cascada del ciclo que decidio con el goal fresco.
 
     `evaluacion_fresca` llega en False desde un ejecutor de recuperacion
     (ARREGLOS 05 A): ese ciclo no decide ni evalua productos, y la evaluacion
@@ -404,9 +404,8 @@ def _target_pause_vigente_detalle(
         elegido = g.resuelve_goal(campana, plataforma)
         if elegido is None or not elegido.enabled or elegido.mode == "off":
             return (None, None, detalle)
-        destino, _ = g.cascada_target_acos_con_procedencia(
-            campana, plataforma, settings, estado[1], platform, margen
-        )
+        setting = g.target_desde_settings(settings, platform)
+        destino, _ = g.meta_acos(elegido, setting, margen=margen)
         detalle["destino"] = str(destino) if destino is not None else None
         if (
             economia == productos.POLITICA_ECONOMIA
@@ -448,15 +447,8 @@ def _target_pause_vigente_detalle(
         else:
             producto = _peldano_congelado(inputs, "margen_producto")
             familia = _peldano_congelado(inputs, "margen_familia")
-        target, procedencia = g.cascada_target_acos_con_procedencia(
-            campana,
-            plataforma,
-            settings,
-            estado[1],
-            platform,
-            margen,
-            familia,
-            target_margen_producto=producto,
+        target, procedencia = g.meta_acos(
+            elegido, setting, margen=margen, margen_familia=familia, margen_producto=producto
         )
         detalle["procedencia"] = procedencia
         detalle["target"] = str(target) if target is not None else None
