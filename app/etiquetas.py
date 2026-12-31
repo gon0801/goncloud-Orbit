@@ -3,7 +3,8 @@
 Cada dominio traduce los codigos internos de un vocabulario a palabras de la
 persona que usa Orbit. Hoja de datos PURA sin imports de dominio: la
 exhaustividad se verifica en `tests/test_etiquetas.py` y `tests/test_architecture.py`
-impide acoplarlo a `app.*` salvo a `etiquetas_comercio`, otra hoja de datos. Lo usan plantillas, APIs del dashboard y `notifica`.
+impide acoplarlo a `app.*` salvo a `etiquetas_comercio`.
+Lo usan plantillas, APIs del dashboard y `notifica`.
 
 `etiqueta` nunca devuelve snake_case: un codigo desconocido sale sin guiones
 bajos y con mayuscula inicial, y deja un aviso en el log para agregarlo aqui.

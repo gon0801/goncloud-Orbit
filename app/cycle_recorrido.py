@@ -147,7 +147,6 @@ def _arma_contexto(
     proteccion_version: VersionProteccion | None,
     decisor,
 ) -> tuple[ContextoHoja, _TargetCiclo, EconomiaPlataforma]:
-    """Lecturas por lote de la plataforma, antes de recorrer hojas y grupos."""
     setting_target = g.target_desde_settings(settings, platform)
     target_ciclo = _resuelve_target_ciclo(
         conn,

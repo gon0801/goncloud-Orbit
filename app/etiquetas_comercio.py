@@ -1,5 +1,4 @@
-"""Vocabularios de comercio del registro de `app.etiquetas`: precio, estimacion,
-retiro, siembra, producto, envios y promociones. Hoja de datos PURA."""
+"""Vocabularios de comercio de `app.etiquetas`. Hoja de datos PURA."""
 
 from __future__ import annotations
 

@@ -2720,8 +2720,7 @@ def _imports_internos_raiz_app(ruta: Path) -> list[str]:
 
 
 def test_etiquetas_es_hoja_pura(tmp_path):
-    """app/etiquetas.py es registro de datos puro: solo importa etiquetas_comercio,
-    otra hoja de datos sin imports app.* ni relativos."""
+    """app/etiquetas.py es registro de datos puro: solo importa etiquetas_comercio."""
     propios = _imports_internos_raiz_app(APP / "etiquetas.py")
     assert propios == ["app", "app.etiquetas_comercio"], f"app/etiquetas.py importa {propios}"
     propios = _imports_internos_raiz_app(APP / "etiquetas_comercio.py")

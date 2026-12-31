@@ -239,9 +239,6 @@ def _libera_lock(hb, conn: psycopg.Connection, job_key: str, owner: str) -> None
 
 @dataclass
 class _Decidido:
-    """Lo que la decision deja al apply y al cierre. Un ejecutor no decide: solo
-    trae `status` y `cuerpo`."""
-
     status: str
     cuerpo: dict
     pendientes: list = field(default_factory=list)
@@ -259,7 +256,6 @@ def _fase_decision(
     ciclos_muertos: list[int],
     proteccion_version,
 ) -> _Decidido:
-    """TX2 (lecturas y decisores) y TX3, que compromete todo en una sola transaccion."""
     cycle_id, platform, modo = corrida.cycle_id, corrida.platform, corrida.modo
     settings, decided_at = corrida.settings, corrida.decided_at
     config_id = corrida.config_id
