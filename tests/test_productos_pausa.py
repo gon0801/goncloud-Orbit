@@ -257,10 +257,12 @@ def _goal_live(conn) -> None:
     )
 
 
-def _mundo_pausa(conn) -> dict:
+def _mundo_pausa(conn, *, sin_reporte_dias: int = 0) -> dict:
     """El producto SKU-A (anuncio pa1, ENABLED, alta hace 200 dias) gasto
     2 USD con 4 clics cada dia de [D-60, D-30) sin vender, con cobertura S6:
-    120 clics y 60 USD, sobre los limites por omision (100 clics, 40 USD)."""
+    120 clics y 60 USD, sobre los limites por omision (100 clics, 40 USD).
+    El reporte cubre ademas [D-30, D-1] sin filas, como la descarga diaria;
+    `sin_reporte_dias` deja sin cubrir los ultimos dias."""
     m = _mundo(conn)
     _goal_live(conn)
     conn.execute("UPDATE ad_entity SET first_seen_at = now() - interval '200 days'")
@@ -270,6 +272,8 @@ def _mundo_pausa(conn) -> dict:
         for f in fechas
     ]
     _ingesta(conn, fechas[0], fechas[-1], filas)
+    hasta = fechas[-1] + dt.timedelta(days=30 - sin_reporte_dias)
+    _ingesta(conn, fechas[-1] + dt.timedelta(days=1), hasta)
     return m
 
 
@@ -704,7 +708,8 @@ def _ventana_anterior() -> list[dt.date]:
 
 def _historia_anterior(conn, *, asin: str, sku: str, ad: str, observado: str = "31 days"):
     """[D-90, D-60) observado hace `observado` por una corrida integra de
-    entonces: 4 clics y 2 USD por dia, sin ventas."""
+    entonces: 4 clics y 2 USD por dia, sin ventas. Su reporte cubre tambien los
+    30 dias siguientes sin filas, la ventana reciente de entonces."""
     run = conn.execute(
         "INSERT INTO ingest_run (source, started_at, finished_at, ok) VALUES"
         " ('amazon_ads_products_v3', now() - %s::interval, now() - %s::interval, true)"
@@ -716,7 +721,7 @@ def _historia_anterior(conn, *, asin: str, sku: str, ad: str, observado: str = "
         "INSERT INTO ads_report_result (ingest_run_id, profile_id, platform, report_name,"
         " source_report_id, status, fecha_desde, fecha_hasta, cobertura_integra)"
         " VALUES (%s, 301, 'amazon_us', 'productos', %s, 'written', %s, %s, true)",
-        (run, f"hist-{run}", fechas[0], fechas[-1]),
+        (run, f"hist-{run}", fechas[0], fechas[-1] + dt.timedelta(days=30)),
     )
     for f in fechas:
         _observacion(conn, run, f, asin=asin, sku=sku, ad=ad, observado=observado)
