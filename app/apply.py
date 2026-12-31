@@ -106,9 +106,6 @@ from app.apply_reconcilia import (  # noqa: F401 - re-export estable
     _SQL_INTENTOS_BID_AMBIGUOS_SIN_DESENLACE,
 )
 from app.apply_reconcilia import (
-    _reconcilia_ambiguos_sellados as _reconcilia_ambiguos_sellados_impl,
-)
-from app.apply_reconcilia import (
     reconcilia_bids as _reconcilia_bids_impl,
 )
 from app.apply_reversa import (  # noqa: F401 - re-export estable
@@ -236,17 +233,6 @@ def _payload_bid(kind_entidad: str, external_id: str, bid: Decimal) -> dict:
     """Payload EXACTO del ledger: MISMO shape y MISMA serializacion que el write client."""
     campo = "keywordId" if kind_entidad == "keyword" else "targetId"
     return {campo: external_id, "bid": _bid_payload(bid)}
-
-
-def _reconcilia_ambiguos_sellados(
-    conn: psycopg.Connection,
-    aplicador: Aplicador,
-    platform: str,
-    cliente_holder: list,
-) -> tuple[int, int]:
-    return _reconcilia_ambiguos_sellados_impl(
-        conn, aplicador, platform, cliente_holder, bid_quantizado=_bid_quantizado
-    )
 
 
 def reconcilia_bids(
@@ -601,7 +587,9 @@ class Aplicador:
                 self._conn, decision_id=decision.id, leido=vigente.valor
             )
             if vigente.propia:
-                _actualiza_cache(self._conn, decision.ad_entity_id, vigente.valor)
+                _actualiza_cache(
+                    self._conn, decision.ad_entity_id, vigente.valor, decision.value_currency
+                )
 
     def _guarda_de_datos(self, decision: DecisionBid) -> tuple[str | None, tuple[str, str] | None]:
         """Guardas LOCALES de datos previas al LIST (cero HTTP): bid completo,
@@ -717,7 +705,7 @@ class Aplicador:
         with tx_durable(self._conn):
             _sella_ledger(self._conn, id_attempt, ack=ack, resultado=resultado)
             self.confirma_cercada(decision.id, ack, verify_ok, leido=bid_leido)
-            _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido)
+            _actualiza_cache(self._conn, decision.ad_entity_id, bid_leido, decision.value_currency)
         return "aplicada" if verify_ok else "divergente"
 
     def exige_dueno(self) -> None:

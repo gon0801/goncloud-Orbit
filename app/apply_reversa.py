@@ -227,7 +227,7 @@ def _confirma_reversa_bid_por_lectura(
             },
             resultado=RESULTADO_OK,
         )
-        _actualiza_cache(conn, decision.ad_entity_id, previo)
+        _actualiza_cache(conn, decision.ad_entity_id, previo, decision.value_currency)
     return True
 
 
@@ -235,7 +235,7 @@ def _aplica_lectura_reversa_bid(
     conn: psycopg.Connection,
     *,
     intento_id: int,
-    ad_entity_id: int,
+    decision: DecisionBid,
     bid_vivo: Decimal | None,
     destino: Decimal,
     escritos: frozenset[Decimal],
@@ -270,7 +270,7 @@ def _aplica_lectura_reversa_bid(
         else:
             _sella_ledger(conn, intento_id, ack=ack, resultado=resultado)
         if bid_vivo is not None:
-            _actualiza_cache(conn, ad_entity_id, bid_vivo)
+            _actualiza_cache(conn, decision.ad_entity_id, bid_vivo, decision.value_currency)
     return transicion
 
 
@@ -327,7 +327,7 @@ def reversa_bid(
             resuelta = _aplica_lectura_reversa_bid(
                 conn,
                 intento_id=abierto,
-                ad_entity_id=decision.ad_entity_id,
+                decision=decision,
                 bid_vivo=None if vivo is None else bid_quantizado(vivo),
                 destino=destino,
                 escritos=escritos,
@@ -392,7 +392,7 @@ def reversa_bid(
         resuelta = _aplica_lectura_reversa_bid(
             conn,
             intento_id=id_attempt,
-            ad_entity_id=decision.ad_entity_id,
+            decision=decision,
             bid_vivo=None,
             destino=destino,
             escritos=escritos,
@@ -403,7 +403,7 @@ def reversa_bid(
     resuelta = _aplica_lectura_reversa_bid(
         conn,
         intento_id=id_attempt,
-        ad_entity_id=decision.ad_entity_id,
+        decision=decision,
         bid_vivo=bid_quantizado(bid_leido),
         destino=destino,
         escritos=escritos,

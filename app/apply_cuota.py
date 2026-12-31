@@ -629,8 +629,8 @@ SELECT sg.status, sc.status
 # sin finished_at. Se filtra por plataforma porque los locks de ciclo son por
 # plataforma (reversa y probe quedan fuera de reconciliacion).
 _SQL_INTENTOS_BID_SIN_SELLO = """
-SELECT a.id, a.decision_id, a.request_payload, d.ad_entity_id, d.new_value,
-       d.value_currency
+SELECT a.id, a.decision_id, d.ad_entity_id, d.old_value, d.new_value,
+       d.value_currency, FALSE AS sellado
   FROM apply_attempt a
   JOIN decision d ON d.id = a.decision_id
   JOIN optimizer_cycle oc ON oc.id = d.cycle_id
