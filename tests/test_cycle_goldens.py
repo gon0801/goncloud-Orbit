@@ -414,10 +414,13 @@ def _snapshot(conn: psycopg.Connection) -> dict:
             }
         )
 
+    # La base exige que la cuota sea de su dia UTC: ese dia se guarda como
+    # marca para que el golden no caduque. Otra fecha queda literal y falla.
+    hoy_base = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
     cuotas = [
         {
             "motor": fila[0],
-            "quota_date": _iso(fila[1]),
+            "quota_date": "<hoy_utc>" if fila[1] == hoy_base else _iso(fila[1]),
             "used": fila[2],
             "cap": fila[3],
         }
