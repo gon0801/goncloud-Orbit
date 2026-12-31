@@ -12,7 +12,15 @@ import datetime as dt
 import json
 
 import httpx
-from test_arreglos05_a_ciclo import KW2, REMOTO_INICIAL, _atiende, _db, _directa
+import pytest
+from test_arreglos05_a_ciclo import (
+    KW2,
+    REMOTO_INICIAL,
+    _atiende,
+    _db,
+    _directa,
+    _Muerte,
+)
 from test_cycle import DECIDED_AT, _entidad, _estado, _metrica, _obs, _rango
 from test_cycle_apply import (
     _agrega_kw2,
@@ -28,17 +36,23 @@ from test_motor_seis_arreglos import (
     _AmazonHereda,
     _apaga,
     _atiende_cortes,
+    _cache_hoja,
     _como_app_decide,  # noqa: F401 - fixture autouse: el ciclo corre como app_decide
+    _decision_hoja,
     _deja_job_a_medias,
     _encola_la_cosecha,
     _encola_y_deja_solo_el_bloqueo,
     _job,
+    _motivos_sin_aplicar,
     _mundo_bloqueo,
     _mundo_cosecha,
     _mundo_hereda,
     _skip_db,
 )
 from test_notifica import _canal
+from test_temporada01_f import _config, _episodio
+
+from app import apply_reconcilia
 
 HOJA_2 = "9204"
 
@@ -197,3 +211,141 @@ def test_e3_un_429_del_grupo_deja_pendientes_solo_las_heredadas():
         assert rutas.count("/sp/targets/list") == 2
         segunda_hoja = [i for i, r in enumerate(rutas) if r == "/sp/targets/list"][1]
         assert "/sp/adGroups/list" not in rutas[segunda_hoja:], "no se vuelve a llamar al grupo"
+
+
+# Punto 1: una lectura atrasada no cierra una puja como perdida
+class _AmazonLeeAtrasado(_AmazonHereda):
+    """El LIST de segmentaciones segun `lectura`: al dia, sin la hoja, sin
+    poder leerse (500) o sin terminar nunca de paginar."""
+
+    lectura = "al_dia"
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/sp/targets/list" and self.lectura != "al_dia":
+            self.vistos.append(request)
+            if self.lectura == "500":
+                return httpx.Response(500, json={"code": "INTERNAL_ERROR"})
+            siguiente = {"nextToken": "mas"} if self.lectura == "sin_fin" else {}
+            return httpx.Response(200, json={"targetingClauses": [], **siguiente})
+        return super().__call__(request)
+
+
+def _put_sin_respuesta(conn, *, aplicado=False):
+    mundo = _mundo_hereda(conn)
+    amazon = _AmazonLeeAtrasado()
+    amazon.pierde_put = not aplicado
+    amazon.aplica_y_pierde = aplicado
+    _atiende(conn, factory=_directa(amazon))
+    amazon.pierde_put = amazon.aplica_y_pierde = False
+    return mundo, amazon, _decision_hoja(conn, mundo)
+
+
+def _concilia(conn, amazon, horas: int, lectura: str = "ausente"):
+    amazon.lectura = lectura
+    ahora = DECIDED_AT + dt.timedelta(hours=horas)
+    return _atiende(conn, factory=_directa(amazon), ahora=ahora)
+
+
+def _sellos_normales(conn, decision) -> list:
+    filas = conn.execute(
+        "SELECT resultado FROM apply_attempt WHERE decision_id = %s AND tipo = 'normal'",
+        (decision,),
+    ).fetchall()
+    return [resultado for (resultado,) in filas]
+
+
+def _huerfana(conn, decision) -> bool:
+    fila = conn.execute("SELECT 1 FROM v_decision_huerfana WHERE decision_id = %s", (decision,))
+    return fila.fetchone() is not None
+
+
+@_skip_db
+@pytest.mark.parametrize("temporada_abierta", [False, True], ids=["sin_temporada", "temporada"])
+def test_e1_la_hoja_que_no_sale_en_el_listado_se_cierra_a_la_tercera_lectura(temporada_abierta):
+    with _db("orbit_e1_1") as (conn, _extra):
+        mundo, amazon, decision = _put_sin_respuesta(conn)
+        if temporada_abierta:
+            config_id, _settings = _config(conn)
+            ciclo_id = conn.execute("SELECT max(id) FROM optimizer_cycle").fetchone()[0]
+            episodio = _episodio(conn, config_id, ciclo_id, DECIDED_AT, cerrado=False)
+            conn.execute(
+                "INSERT INTO temporada_efecto (episodio_id, ad_entity_id, decision_id, tipo)"
+                " VALUES (%s, %s, %s, 'entra')",
+                (episodio, mundo["kw_bid"], decision),
+            )
+
+        for horas in (1, 4):
+            _concilia(conn, amazon, horas)
+            assert _motivos_sin_aplicar(conn, decision) == []
+            assert _sellos_normales(conn, decision) == [None]
+            assert _huerfana(conn, decision)
+        _concilia(conn, amazon, 7)
+
+        assert _motivos_sin_aplicar(conn, decision) == ["perdida"]
+        assert _sellos_normales(conn, decision) == ["fallo:readback_sin_bid"]
+        assert not _huerfana(conn, decision)
+        assert len(amazon.puts_target) == 1
+        if temporada_abierta:
+            assert conn.execute(
+                "SELECT desenlace FROM temporada_efecto WHERE decision_id = %s", (decision,)
+            ).fetchone() == ("sin_aplicar",)
+
+
+@_skip_db
+@pytest.mark.parametrize("fallo", ["500", "sin_fin"])
+def test_e1_una_lectura_que_no_se_completa_no_cuenta(fallo):
+    """El primer fallo deja el intento sellado como ambiguo: la conciliacion
+    sigue por la otra ruta, con la misma cuenta."""
+    with _db("orbit_e1_1f") as (conn, _extra):
+        _mundo, amazon, decision = _put_sin_respuesta(conn)
+
+        _concilia(conn, amazon, 1, fallo)
+        assert _sellos_normales(conn, decision) == ["fallo:readback_ambiguo"]
+        _concilia(conn, amazon, 4)
+        _concilia(conn, amazon, 7, fallo)
+        _concilia(conn, amazon, 10)
+        assert _motivos_sin_aplicar(conn, decision) == []
+        _concilia(conn, amazon, 13)
+
+        assert _motivos_sin_aplicar(conn, decision) == ["perdida"]
+        assert len(amazon.puts_target) == 1
+
+
+@_skip_db
+def test_e1_dos_lecturas_atrasadas_y_la_tercera_confirma():
+    with _db("orbit_e1_1c") as (conn, _extra):
+        mundo, amazon, decision = _put_sin_respuesta(conn, aplicado=True)
+
+        _concilia(conn, amazon, 1)
+        _concilia(conn, amazon, 4)
+        _concilia(conn, amazon, 7, "al_dia")
+
+        assert _sellos_normales(conn, decision) == ["ok:reconciliado"]
+        assert _motivos_sin_aplicar(conn, decision) == []
+        nueva, moneda = _cache_hoja(conn, mundo)
+        assert (float(nueva), moneda) == (amazon.puts_target[0]["bid"], "USD")
+
+
+@_skip_db
+def test_e1_si_el_proceso_muere_al_cerrar_no_queda_nada_a_medias(monkeypatch):
+    with _db("orbit_e1_1m") as (conn, _extra):
+        _mundo, amazon, decision = _put_sin_respuesta(conn)
+        _concilia(conn, amazon, 1)
+        _concilia(conn, amazon, 4)
+
+        def muere(*args, **kwargs):
+            raise _Muerte("el proceso cayo dentro de la transaccion que cierra")
+
+        monkeypatch.setattr(apply_reconcilia, "registra_sin_aplicar", muere)
+        with pytest.raises(_Muerte):
+            _concilia(conn, amazon, 7)
+        monkeypatch.undo()
+        assert _sellos_normales(conn, decision) == [None]
+        assert conn.execute(
+            "SELECT count(*) FROM apply_attempt WHERE decision_id = %s AND tipo = 'probe'",
+            (decision,),
+        ).fetchone() == (2,)
+
+        _concilia(conn, amazon, 10)
+
+        assert _motivos_sin_aplicar(conn, decision) == ["perdida"]

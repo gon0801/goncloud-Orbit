@@ -69,10 +69,46 @@ def _con_efecto_temporada_abierto(conn: psycopg.Connection, decision_id: int) ->
 def _registra_perdida(
     conn: psycopg.Connection, aplicador: Aplicador, decision_id: int, sello: str
 ) -> None:
-    """La hoja existe y no tiene puja propia: el PUT no se aplico."""
+    """Amazon no muestra puja propia en la hoja: el PUT no se aplico."""
     registra_sin_aplicar(
         conn, decision_id, aplicador.cycle_id_ejecutor, MOTIVO_PERDIDA, detalle={"sello": sello}
     )
+
+
+# Ejecutores distintos con una lectura completa sin puja visible antes de darla por perdida.
+CICLOS_SIN_PUJA = 3
+
+_SQL_CICLOS_SIN_PUJA = """
+SELECT count(DISTINCT request_payload->>'ciclo') FROM apply_attempt
+ WHERE decision_id = %s AND tipo = 'probe' AND resultado = 'ok:sin_puja_visible'
+"""
+
+
+def _anota_sin_puja(
+    conn: psycopg.Connection,
+    aplicador: Aplicador,
+    decision_id: int,
+    id_sin_sello: int | None = None,
+) -> None:
+    """Una lectura completa que no muestra la puja: Amazon puede ir atrasado.
+    La decision se cierra como perdida hasta la de un tercer ejecutor."""
+    with tx_durable(conn):
+        aplicador.exige_dueno()
+        id_probe = _ledger(
+            conn,
+            decision_id,
+            "probe",
+            {"ciclo": aplicador.cycle_id_ejecutor},
+            quota_cobrada=False,
+        )
+        _sella_ledger(conn, id_probe, ack=None, resultado="ok:sin_puja_visible")
+        if conn.execute(_SQL_CICLOS_SIN_PUJA, (decision_id,)).fetchone()[0] < CICLOS_SIN_PUJA:
+            return
+        sello = "fallo:readback_ambiguo"
+        if id_sin_sello is not None:
+            sello = "fallo:readback_sin_bid"
+            _sella_ledger(conn, id_sin_sello, ack=None, resultado=sello)
+        _registra_perdida(conn, aplicador, decision_id, sello)
 
 
 def _reconcilia_ambiguos_sellados(
@@ -101,7 +137,9 @@ def _reconcilia_ambiguos_sellados(
         kind, external_id = identidad
         _, path, contenedor, param = _KINDS_DECISORAS[kind]
         try:
-            fila = _fila_de_readback(cliente_holder[0], path, contenedor, param, external_id)
+            fila = _fila_de_readback(
+                cliente_holder[0], path, contenedor, param, external_id, exige_completa=True
+            )
         except AdsApiError as exc:
             if transicion_desde_error(EstadoCambio.INCIERTO, exc).propaga_aborto:
                 raise
@@ -109,9 +147,7 @@ def _reconcilia_ambiguos_sellados(
             continue
         bid_leido = _bid_de_fila(fila)
         if bid_leido is None:
-            if fila:
-                with tx_durable(conn):
-                    _registra_perdida(conn, aplicador, decision_id, "fallo:readback_ambiguo")
+            _anota_sin_puja(conn, aplicador, decision_id)
             fallidas += 1
             continue
         ack = {"fuente": "readback", "bid": str(bid_leido)}
@@ -217,7 +253,9 @@ def reconcilia_bids(
         kind, external_id = identidad
         _, path, contenedor, param = _KINDS_DECISORAS[kind]
         try:
-            fila = _fila_de_readback(cliente_holder[0], path, contenedor, param, external_id)
+            fila = _fila_de_readback(
+                cliente_holder[0], path, contenedor, param, external_id, exige_completa=True
+            )
         except AdsApiError as exc:
             if transicion_desde_error(EstadoCambio.INCIERTO, exc).propaga_aborto:
                 raise
@@ -227,11 +265,7 @@ def reconcilia_bids(
             continue
         bid_leido = _bid_de_fila(fila)
         if bid_leido is None:
-            # No encontrada: espera a la siguiente lectura.
-            if fila:
-                with tx_durable(conn):
-                    _sella_ledger(conn, id_attempt, ack=None, resultado="fallo:readback_sin_bid")
-                    _registra_perdida(conn, aplicador, decision_id, "fallo:readback_sin_bid")
+            _anota_sin_puja(conn, aplicador, decision_id, id_attempt)
             fallidas += 1
             continue
         if bid_leido == bid_quantizado(new_value):

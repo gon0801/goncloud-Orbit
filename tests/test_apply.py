@@ -2871,7 +2871,7 @@ def test_reconcilia_bids_reutiliza_cliente_entre_ambiguos_y_sin_sello(monkeypatc
     monkeypatch.setattr(
         apply_reconcilia,
         "_fila_de_readback",
-        lambda _cli, _p, _c, _k, ext: {"bid": "4.50" if ext == "100" else "3.50"},
+        lambda _cli, _p, _c, _k, ext, **_kw: {"bid": "4.50" if ext == "100" else "3.50"},
     )
     monkeypatch.setattr(apply_reconcilia, "_ledger", lambda *_a, **_k: 99)
     monkeypatch.setattr(apply_reconcilia, "_sella_ledger", lambda *_a, **_k: None)

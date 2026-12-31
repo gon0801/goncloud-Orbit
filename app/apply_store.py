@@ -474,9 +474,18 @@ def _fila_de_lista(resp: httpx.Response, contenedor: str, id_campo: str, externa
 
 
 def _fila_de_readback(
-    cliente: AdsWriteClient, path: str, contenedor: str, id_campo: str, external_id: str
+    cliente: AdsWriteClient,
+    path: str,
+    contenedor: str,
+    id_campo: str,
+    external_id: str,
+    *,
+    exige_completa: bool = False,
 ) -> dict:
-    """La fila de ESTA entidad recorriendo TODAS las paginas del LIST de readback."""
+    """La fila de ESTA entidad recorriendo TODAS las paginas del LIST de readback.
+
+    Con `exige_completa`, llegar al tope con paginas pendientes es una lectura
+    fallida y no una entidad ausente."""
     token: str | None = None
     for _ in range(TOPE_PAGINAS_READBACK):
         body = {"nextToken": token} if token else {}
@@ -495,6 +504,8 @@ def _fila_de_readback(
         token = data.get("nextToken")
         if not token:
             return {}
+    if exige_completa:
+        raise AdsApiError(f"readback incompleto: POST {path} paso del tope de paginas")
     return {}
 
 
