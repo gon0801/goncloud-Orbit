@@ -3968,6 +3968,7 @@ def test_productos_sin_clics_api_forma_y_422(monkeypatch):
             conn.execute("SELECT count(*) FROM impulso").fetchone()[0],
             conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone()[0],
         )
+        monkeypatch.setattr("app.api_dashboard._hoy_pantalla", lambda *_: tp.HOY)
         resp = _cliente(dsn, monkeypatch).get(
             "/api/dashboard/productos-sin-clics", params={"plataforma": "amazon_mx"}
         )

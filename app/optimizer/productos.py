@@ -143,7 +143,7 @@ MOTIVOS_PRODUCTO: dict[str, str] = {
     "vendio_en_ventana": "el producto vendió en la ventana de la pausa",
     "venta_otro_sku": "ventas atribuidas de otro SKU en la ventana: no son cero ventas",
     "venta_reciente_producto": "una venta reciente del producto aún no madura: la pausa espera",
-    "venta_reciente_sin_medir": "un día reciente al que le falta una métrica: la pausa espera",
+    "venta_reciente_sin_medir": "un día reciente sin dato completo del reporte: la pausa espera",
     "bajo_limites": "no llega a los clics o al gasto mínimos de la pausa",
     "impulso_abierto": "un impulso abierto del producto: sus anuncios quedan bajo el vigía",
     "sin_anuncios_elegibles": "ningún anuncio del producto está al alcance de la pausa",
