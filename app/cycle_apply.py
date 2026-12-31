@@ -659,6 +659,7 @@ def _fase_apply(
                 "sin_quota": res_cola.sin_quota,
                 "carreras_perdidas": res_cola.carreras_perdidas,
                 "espera_target": res_cola.espera_target,
+                "espera_proteccion": res_cola.espera_proteccion,
                 "espera_reciente": res_cola.espera_reciente,
                 "esperas_vencidas": res_cola.esperas_vencidas,
             }

@@ -1314,13 +1314,10 @@ def test_temporada01_b_ambigua_sin_puja_legible_reintenta(db_template):
         ).fetchone()[0]
         == 0
     )
-    assert (
-        conn.execute(
-            "SELECT count(*) FROM apply_attempt WHERE decision_id = %s AND tipo = 'probe'",
-            (amb["dec"],),
-        ).fetchone()[0]
-        == 0
-    ), "sin rastro de divergencia sin valor legible"
+    assert conn.execute(
+        "SELECT resultado FROM apply_attempt WHERE decision_id = %s AND tipo = 'probe'",
+        (amb["dec"],),
+    ).fetchall() == [("ok:sin_puja_visible",)], "solo la cuenta de lecturas, sin divergencia"
 
     # Ciclo 2: la fila aparece con el DESTINO: la lectura confirma la entrada
     # original (jamás otro recorte sobre el bid ya reducido).

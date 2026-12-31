@@ -1268,11 +1268,14 @@ def test_p3_put_sin_respuesta_y_sin_puja_propia_cierra_perdida(temporada_abierta
             )
         amazon.pierde_put = False
 
-        _atiende(conn, factory=_directa(amazon), ahora=DECIDED_AT + DIA)
+        for horas, motivos in ((1, []), (4, []), (7, ["perdida"])):
+            ahora = DECIDED_AT + dt.timedelta(hours=horas)
+            _atiende(conn, factory=_directa(amazon), ahora=ahora)
+            assert _motivos_sin_aplicar(conn, decision) == motivos, horas
 
-        assert _motivos_sin_aplicar(conn, decision) == ["perdida"]
         intentos = conn.execute(
-            "SELECT resultado FROM apply_attempt WHERE decision_id = %s", (decision,)
+            "SELECT resultado FROM apply_attempt WHERE decision_id = %s AND tipo = 'normal'",
+            (decision,),
         ).fetchall()
         assert intentos == [("fallo:readback_sin_bid",)]
 

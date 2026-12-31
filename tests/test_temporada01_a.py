@@ -717,7 +717,9 @@ def test_temporada01_a_estado_de_baja_con_mantener_pausada(tmp_path, monkeypatch
         # bid de su grupo (kw_grupo ya tiene decision y no entra en la
         # explicacion).
         assert estado["sin_tocar"] == 1
-        assert estado["frase_sin_tocar"] == ("Sin tocar: 1. 1 usan el bid de su grupo.")
+        assert estado["frase_sin_tocar"] == (
+            "Sin tocar: 1. De ellas, 1 usa la puja de su grupo; Orbit también puede ajustarla."
+        )
         assert [p["ad_entity_id"] for p in estado["pausadas"]] == [kw_pausada]
         # Las dos contraejemplos NO aparecen: la pausa tardia sin marca de
         # temporada es la ultima aplicada de su keyword (el ancla de
