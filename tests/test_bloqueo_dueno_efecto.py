@@ -39,6 +39,7 @@ from app.ads.config import AdsCredentials
 from app.ads.write import AdsWriteClient
 from app.apply import Aplicador
 from app.apply_cola import _ejecuta_negative, fila_cola
+from app.bloqueo_dueno import lee_pausas
 from app.redaction import REDACTED, register_secret
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -1707,7 +1708,7 @@ def test_arreglos04_bb_reparacion_precondiciones_quitar_y_aprobar(monkeypatch):
         quitado = efecto.quitar(conn, origen.veredicto_id, transport=tp, precondicion=pre_paused)
         assert quitado == efecto.Efecto(200, veredicto_id=origen.veredicto_id, paso="revertido")
         assert len([r for r in vistos if r.url.path == "/sp/negativeKeywords/delete"]) == 1
-        assert efecto.lee_pausas(conn)["amazon_mx"].aprobados == 1, (
+        assert lee_pausas(conn)["amazon_mx"].aprobados == 1, (
             "reparar no cuenta como rechazo del dueno en pausa_de"
         )
         vistos.clear()

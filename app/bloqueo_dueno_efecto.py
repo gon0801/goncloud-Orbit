@@ -25,13 +25,7 @@ from app.apply_harvest import (
     _coincidencias,
     _lista_completa,
 )
-from app.bloqueo_dueno import (  # noqa: F401 - re-export estable
-    PASOS_VIVOS,
-    interruptor_encendido,
-    lee_pausas,
-)
-from app.bloqueo_dueno_store import (  # noqa: F401 - re-export estable
-    _PASOS_HUERFANOS,
+from app.bloqueo_dueno_store import (
     _PASOS_QUITAR,
     ESTADOS_REPARACION_QUITAR,
     Efecto,
@@ -48,7 +42,6 @@ from app.bloqueo_dueno_store import (  # noqa: F401 - re-export estable
     _insert_efecto,
     _insert_veredicto,
     _interruptor,
-    _llave,
     _motor,
     _pausada,
     _por_id,

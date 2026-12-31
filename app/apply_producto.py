@@ -34,6 +34,8 @@ import psycopg
 
 from app import apply, productos_io
 from app import retiro_anuncios as ra
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app.ads import archivar
 from app.ads.client import AdsApiError
 from app.apply_estados import EstadoCambio, transicion_desde_error
@@ -201,9 +203,9 @@ def _revalida(
     vista = archivar.leer_anuncios(aplicador._cliente(), [identidad[1]]).get(identidad[1])
     if vista is None or vista.get("state") != archivar.ESTADO_HABILITADO:
         return MOTIVO_ENTIDAD_NO_VIVA
-    if conn.execute(ra._SQL_YA_RETIRADO, (fila.ad_entity_id,)).fetchone() is not None:
+    if conn.execute(ra_base._SQL_YA_RETIRADO, (fila.ad_entity_id,)).fetchone() is not None:
         return MOTIVO_REGRESADO
-    ajena = conn.execute(ra._SQL_INTENCION_ABIERTA, (fila.ad_entity_id,)).fetchone()
+    ajena = conn.execute(ra_base._SQL_INTENCION_ABIERTA, (fila.ad_entity_id,)).fetchone()
     if ajena is not None and ajena[1] != fila.decision_id:
         return MOTIVO_RETIRO_EN_CURSO
     return None
@@ -272,10 +274,10 @@ def ejecuta_pause_producto(conn: psycopg.Connection, aplicador: Aplicador, fila:
         (resultado,) = ra.ejecuta_retiro(
             conn,
             plan,
-            autorizacion=ra.AutorizacionDeDecision(fila.decision_id, fila.id),
+            autorizacion=ra_base.AutorizacionDeDecision(fila.decision_id, fila.id),
             escritor=aplicador._cliente(),
         )
-    except ra.AutorizacionInvalida as exc:
+    except ra_base.AutorizacionInvalida as exc:
         _sella_fallida(conn, fila.id, id_attempt, None, f"fallo:autorizacion_invalida: {exc}")
         return "failed"
     except AdsApiError as exc:
@@ -316,7 +318,7 @@ def reconcilia_pause_producto(conn: psycopg.Connection, aplicador: Aplicador, fi
     - Amazon no responde: None, la fila espera al proximo ciclo.
 
     Devuelve "applied", "failed" o None."""
-    estado, retiro_id = ra.resuelve_intencion_de_decision(
+    estado, retiro_id = ra_reconcilia.resuelve_intencion_de_decision(
         conn, fila.decision_id, aplicador._cliente()
     )
     if estado == "pendiente":

@@ -11,6 +11,7 @@ import pytest
 from psycopg import pq
 
 from app import bloqueo_dueno_efecto, cycle, db, redaction, retiro_anuncios
+from app import retiro_anuncios_base as ra_base
 from app.precio import corrida as precio_corrida
 from tests.helpers.pg import db_desde_template, pg_disponible
 
@@ -156,7 +157,7 @@ def test_bloqueo_dueno_suelta_lock_en_inerror_y_retiro_deja_idle():
             assert bloqueo_dueno_efecto._toma(conn2, 42, "abc123") is True
             bloqueo_dueno_efecto._suelta(conn2, 42, "abc123")
 
-            with retiro_anuncios._bloqueados(conn1, ["k1", "k2"]):
+            with ra_base._bloqueados(conn1, ["k1", "k2"]):
                 pass
             assert conn1.info.transaction_status == pq.TransactionStatus.IDLE
         finally:

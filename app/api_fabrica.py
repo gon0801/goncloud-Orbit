@@ -25,6 +25,8 @@ from app import fabrica_web as fw
 from app import familias
 from app import impulso_io as io
 from app import retiro_anuncios as ra
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_regreso as ra_regreso
 from app.api import ConexionLectura
 from app.api_common import mensaje_validacion
 from app.api_write import exige_token
@@ -695,14 +697,14 @@ def retiro_ejecutar(_token: Annotated[str, Depends(exige_token)], cuerpo: Cuerpo
             resultados = ra.ejecuta_retiro(
                 conn,
                 plan,
-                autorizacion=ra.AutorizacionHumana(cuerpo.confirmacion, cuerpo.actor),
+                autorizacion=ra_base.AutorizacionHumana(cuerpo.confirmacion, cuerpo.actor),
                 impulso_id=imp,
             )
         except ValueError as exc:
             raise fw.error(422, str(exc)) from None
         except RuntimeError as exc:
             raise fw.error(502, f"Retiro no ejecutado: {exc}") from None
-        lote = ra.lote_retiro_de_plan(plan)
+        lote = ra_base.lote_retiro_de_plan(plan)
         ids = fw.retiros_abiertos_de_lote(conn, lote)
         return {
             "retirados": sum(1 for r in resultados if r.fuera),
@@ -723,7 +725,7 @@ def _regresa_retiros(cuerpo, verbo: str, literal: str, regresar):
             raise fw.error(404, "Algun retiro pedido no existe.")
         if cuerpo.confirmacion != f"{literal} {len(cuerpo.retiro_ids)} ANUNCIOS":
             raise fw.error(422, "La confirmación no coincide con la operación.")
-        autorizacion = ra.AutorizacionHumana(cuerpo.confirmacion, cuerpo.actor)
+        autorizacion = ra_base.AutorizacionHumana(cuerpo.confirmacion, cuerpo.actor)
         try:
             resultados = regresar(conn, autorizacion)
         except ValueError as exc:
@@ -747,7 +749,7 @@ def retiro_reponer(_token: Annotated[str, Depends(exige_token)], cuerpo: CuerpoR
         cuerpo,
         "reponer",
         "REGRESAR",
-        lambda conn, autorizacion: ra.repone(
+        lambda conn, autorizacion: ra_regreso.repone(
             conn,
             retiro_ids=tuple(cuerpo.retiro_ids),
             autorizacion=autorizacion,
@@ -771,7 +773,7 @@ def retiro_recrear(_token: Annotated[str, Depends(exige_token)], cuerpo: CuerpoR
         cuerpo,
         "recrear",
         "RECREAR",
-        lambda conn, autorizacion: ra.recrea(
+        lambda conn, autorizacion: ra_regreso.recrea(
             conn, retiro_ids=tuple(cuerpo.retiro_ids), autorizacion=autorizacion
         ),
     )
