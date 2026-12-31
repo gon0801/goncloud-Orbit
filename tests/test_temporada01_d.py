@@ -1388,17 +1388,10 @@ def test_temporada01_ola1_frontera_hoja_reactivacion_y_revalida_utc(db_template,
     )
     aplicador = type("A", (), {"cycle_id_ejecutor": cyc, "_cliente": lambda self: None})()
     evidencias: list[dict] = []
-    apply_revalidacion.revalida_pause(
-        conn,
-        aplicador,
-        "amazon_mx",
-        fila,
-        ahora_m7,
-        evidencias,
-        evidencia_grupos={},
-        modo_economica_fn=lambda *_c: "live",
-        detecta_reactivacion_fn=lambda _c, _e: False,
-    )
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_c: "live")
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda _c, _e: False)
+    caches = apply_revalidacion.CachesBarrido("amazon_mx", ahora_m7, evidencia={})
+    apply_revalidacion.revalida_pause(conn, aplicador, fila, caches, evidencias)
     assert evidencias, "la pausa economica debe registrar su evidencia"
     assert evidencias[-1]["exceso_minimo"] == str(motor_bid.EXCESO_MINIMO["MXN"] * 2), (
         f"esperaba exceso_minimo x2 en baja UTC, llego {evidencias[-1]['exceso_minimo']}"

@@ -33,6 +33,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 from app import apply_cola, productos_io
 from app import cycle as ciclo
 from app.apply_cola import FilaCola
+from app.apply_revalidacion import CachesBarrido
 from app.cycle_grupos import lee_goals
 from app.optimizer import productos as p
 from app.optimizer.replay import reproduce
@@ -508,10 +509,10 @@ def test_revalida_lanza_ante_un_kind_o_una_entidad_sin_rama():
         def fila(kind: str, entidad: int) -> FilaCola:
             return FilaCola(1, kind, entidad, None, 1, {}, "released")
 
-        ahora = ahora_db(conn)
+        caches = CachesBarrido("amazon_us", ahora_db(conn))
         assert apply_cola._rama(conn, fila("pause", m["pa"])) == "pause_producto"
         with pytest.raises(ValueError, match="sin rama para resume"):
-            apply_cola._revalida(conn, object(), "amazon_us", fila("resume", m["kw"]), ahora)
+            apply_cola._revalida(conn, object(), fila("resume", m["kw"]), caches)
 
 
 # ---------------------------------------------------------------------------

@@ -23,7 +23,7 @@ from test_cycle_target_ciclo import _mundo_familia
 from test_productos_io import _db as _db_productos
 from test_productos_meta_ciclo import SQL76
 
-from app import apply, apply_cola, productos_io
+from app import apply_cola, apply_revalidacion, apply_store, productos_io
 from app.optimizer import productos as p
 
 REFERENCIA = "ORBIT 07 M2 sobre c4121c5 (M1) / f86ed7dc (AUTO-03)"
@@ -155,14 +155,15 @@ def _ventas_sin_costo(conn, producto: int, *, dias: int = 40) -> None:
 
 
 def _revalida(conn, cycle_id: int, decision_id: int, kw: int) -> dict:
-    apply._estado_de_readback = lambda *_: "ENABLED"
+    apply_store._estado_de_readback = lambda *_: "ENABLED"
     evidencias: list[dict] = []
-    resultado = apply_cola._revalida_pause(
+    caches = apply_revalidacion.CachesBarrido("amazon_us", dt.datetime.now(dt.UTC))
+    caches.prepara(conn, "pause")
+    resultado = apply_revalidacion.revalida_pause(
         conn,
         _aplicador(cycle_id),
-        "amazon_us",
         apply_cola.FilaCola(1, "pause", kw, None, decision_id, {}, "released"),
-        dt.datetime.now(dt.UTC),
+        caches,
         evidencias,
     )
     return {"resultado": resultado, "evidencias": evidencias}

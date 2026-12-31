@@ -41,7 +41,7 @@ from test_temporada01_b import (
     _siembra_metricas,
 )
 
-from app import apply_cola, cycle_persistencia, temporada_io
+from app import apply_cola, apply_revalidacion, cycle_persistencia, temporada_io
 from app import cycle as ciclo
 from app.optimizer import temporada
 
@@ -370,7 +370,7 @@ def test_temporada01_f_reactivar_no_bloquea_pausas():
         conn.execute(
             "UPDATE ad_entity_state SET status = 'ENABLED' WHERE ad_entity_id = %s", (ids["kw"],)
         )
-        assert apply_cola.detecta_reactivacion(conn, ids["kw"]) is False, (
+        assert apply_revalidacion.detecta_reactivacion(conn, ids["kw"]) is False, (
             "la pausa que la temporada deshizo no es terreno del dueno"
         )
 

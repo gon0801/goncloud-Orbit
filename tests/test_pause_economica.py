@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from app import apply_store
+from app import apply_revalidacion, apply_store
 from app.optimizer import bid, windows
 
 HOY = dt.datetime(2026, 9, 24, 10, 0, tzinfo=dt.UTC)
@@ -16,8 +16,6 @@ FIN = dt.date(2026, 9, 14)
 def _sin_temporada(monkeypatch):
     """Las pruebas de este modulo no juzgan temporada: la frontera fresca se
     anula para no depender de la lectura de contexto (stubs de Conn viejos)."""
-    from app import apply_revalidacion
-
     monkeypatch.setattr(apply_revalidacion.temporada_io, "frontera_hoja", lambda *_a, **_k: None)
 
 
@@ -53,6 +51,10 @@ def _cache_completo():
         _dias_plataforma=dias,
         _series={},
     )
+
+
+def _caches(reciente=None):
+    return apply_revalidacion.CachesBarrido("amazon_us", HOY, evidencia={}, reciente=reciente)
 
 
 def _cache_incompleto():
@@ -166,30 +168,29 @@ def test_revalida_pause_economica_con_venta_tardia(monkeypatch, cost, revenue, t
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
     # P03: la revalidacion economica exige el modo del mercado en `live`.
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal(target), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal(target), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte(cost, revenue),
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
     assert (
-        apply_cola._revalida_pause(
-            Conn(), aplicador, "amazon_us", fila, HOY, cache_reciente=_cache_completo()
-        )
+        apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches(_cache_completo()))
         == esperado
     )
 
@@ -237,7 +238,7 @@ def test_target_revalidacion_usa_goal_vigente_y_margen_del_ciclo():
                 )
             raise AssertionError(sql)
 
-    assert apply_cola._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (
+    assert apply_revalidacion._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (
         Decimal("20"),
         "goal_campana",
     )
@@ -261,30 +262,29 @@ def test_pause_antigua_con_venta_tardia_conserva_corte_si_exceso_sigue_alto(monk
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
     # P03: la revalidacion economica exige el modo del mercado en `live`.
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal("20"), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte("100", "100"),
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
     assert (
-        apply_cola._revalida_pause(
-            Conn(), aplicador, "amazon_us", fila, HOY, cache_reciente=_cache_completo()
-        )
+        apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches(_cache_completo()))
         is None
     )
 
@@ -312,15 +312,15 @@ def test_revalida_pause_sin_target_espera_solo_con_goal(monkeypatch, hay_goal, e
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_target_pause_vigente", lambda *_, **__: (None, None))
-    monkeypatch.setattr(apply_cola, "_hay_goal", lambda *_: hay_goal)
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_target_pause_vigente", lambda *_, **__: (None, None))
+    monkeypatch.setattr(apply_revalidacion, "_hay_goal", lambda *_: hay_goal)
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
-    assert apply_cola._revalida_pause(Conn(), aplicador, "amazon_us", fila, HOY) == esperado
+    assert apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches()) == esperado
 
 
 def test_negativos_no_pausan_ni_abstencion_ruidosa():
@@ -381,7 +381,10 @@ def test_target_revalidacion_sin_goal_habilitado_da_none(enabled, mode):
                 )
             raise AssertionError(sql)
 
-    assert apply_cola._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (None, None)
+    assert apply_revalidacion._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (
+        None,
+        None,
+    )
 
 
 def test_target_revalidacion_peldano_margen_con_goal_sin_target():
@@ -428,7 +431,7 @@ def test_target_revalidacion_peldano_margen_con_goal_sin_target():
                 )
             raise AssertionError(sql)
 
-    assert apply_cola._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (
+    assert apply_revalidacion._target_pause_vigente(Conn(), "amazon_us", 2423, 42, {}) == (
         Decimal("30"),
         "margen_plataforma",
     )
@@ -485,27 +488,28 @@ def test_flag_apagado_revalidacion_legada_no_adopta_regla_economica(monkeypatch)
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "off")
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "off")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal("20"), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte("100", "100"),
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
     assert (
-        apply_cola._revalida_pause(Conn(), aplicador, "amazon_us", fila, HOY)
+        apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches())
         == apply_cola.MOTIVO_VENDIO_EN_VENTANA
     )
 
@@ -534,35 +538,30 @@ def test_fila_economica_que_solo_califica_umbral_sigue_aplicando(monkeypatch):
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal("20"), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte("50", "0", clicks=300, orders=0),
     )
     evidencias_b: list = []
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
     assert (
-        apply_cola._revalida_pause(
-            Conn(),
-            aplicador,
-            "amazon_us",
-            fila,
-            HOY,
-            evidencias_b,
-            cache_reciente=_cache_completo(),
+        apply_revalidacion.revalida_pause(
+            Conn(), aplicador, fila, _caches(_cache_completo()), evidencias_b
         )
         is None
     )
@@ -592,20 +591,21 @@ def test_evidencia_registra_version_efectiva_no_nominal(monkeypatch):
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "off")
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "off")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal("20"), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte("100", "500"),
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
@@ -613,7 +613,7 @@ def test_evidencia_registra_version_efectiva_no_nominal(monkeypatch):
     )()
     evidencias: list = []
     assert (
-        apply_cola._revalida_pause(Conn(), aplicador, "amazon_us", fila, HOY, evidencias)
+        apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches(), evidencias)
         == "ya_no_califica"
     )
     assert evidencias[0]["version"] is None
@@ -651,28 +651,27 @@ def test_revalida_no_espera_reciente_si_la_madura_ya_no_cruza(monkeypatch):
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_modo_pausa_economica", lambda *_: "live")
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_: "live")
     monkeypatch.setattr(
-        apply_cola, "_target_pause_vigente", lambda *_, **__: (Decimal("20"), "goal_campana")
+        apply_revalidacion,
+        "_target_pause_vigente",
+        lambda *_, **__: (Decimal("20"), "goal_campana"),
     )
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
     # 300 de gasto para 1000 de venta al 20 %: NO cruza 3x (600) por si solo.
     monkeypatch.setattr(
-        apply_cola.windows, "ventana_cortes", lambda *_, **__: _corte("300", "1000")
+        apply_revalidacion.windows, "ventana_cortes", lambda *_, **__: _corte("300", "1000")
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 300})()
     )
     fila = apply_cola.FilaCola(1, "pause", 2423, None, 1, {}, "released")
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
     assert (
-        apply_cola._revalida_pause(
-            Conn(), aplicador, "amazon_us", fila, HOY, cache_reciente=_cache_incompleto()
-        )
+        apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches(_cache_incompleto()))
         == "ya_no_califica"
     )
 
@@ -716,24 +715,21 @@ def test_revalida_pausa_por_umbral_con_procedencia_producto_sin_target(monkeypat
 
     monkeypatch.setattr(apply_store, "_identidad", lambda *_: ("keyword", "2423"))
     monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
-    monkeypatch.setattr(apply_cola, "_gracia_activa", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "detecta_reactivacion", lambda *_: False)
-    monkeypatch.setattr(apply_cola, "_target_pause_vigente", lambda *_, **__: (None, None))
-    monkeypatch.setattr(apply_cola.windows, "ventanas_evidencia_ad_group", lambda *_: {})
+    monkeypatch.setattr(apply_revalidacion, "_gracia_activa", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda *_: False)
+    monkeypatch.setattr(apply_revalidacion, "_target_pause_vigente", lambda *_, **__: (None, None))
     monkeypatch.setattr(
-        apply_cola.windows,
+        apply_revalidacion.windows,
         "ventana_cortes",
         lambda *_, **__: _corte("100", "100", clicks=300, orders=0),
     )
     monkeypatch.setattr(
-        apply_cola.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 100})()
+        apply_revalidacion.cortes, "umbral_corte", lambda *_, **__: type("U", (), {"umbral": 100})()
     )
     evidencias: list[dict] = []
     monkeypatch.setattr(
         apply_cola, "_registra_evidencia", lambda _conn, _cid, ev, item: ev.append(item)
     )
-    from app import apply_revalidacion
-
     monkeypatch.setattr(
         apply_revalidacion,
         "_registra_evidencia",
@@ -743,7 +739,7 @@ def test_revalida_pausa_por_umbral_con_procedencia_producto_sin_target(monkeypat
     aplicador = type(
         "Aplicador", (), {"_cliente": lambda self: object(), "cycle_id_ejecutor": 42}
     )()
-    assert apply_cola._revalida_pause(Conn(), aplicador, "amazon_us", fila, HOY, evidencias) is None
+    assert apply_revalidacion.revalida_pause(Conn(), aplicador, fila, _caches(), evidencias) is None
     [evidencia] = evidencias
     assert evidencia["target"] is None and evidencia["exceso"] is None
     assert evidencia["resultado"] == "califica"
