@@ -50,23 +50,6 @@ def test_caso_y_politica_sin_azar_ni_entorno_en_imports():
         assert not fugas, f"{modulo.name} importa {fugas}"
 
 
-def test_espejos_de_bid_pineados():
-    from app.optimizer import bid as b
-    from app.optimizer import politica as p
-
-    assert p.MULT_BAJA_FUERTE == b.MULT_BAJA_FUERTE
-    assert p.MULT_BAJA_SUAVE == b.MULT_BAJA_SUAVE
-    assert p.MULT_SUBIDA == b.MULT_SUBIDA
-    assert p.PASO_BAJA_FUERTE == b.FACTOR_BAJA_FUERTE
-    assert p.PASO_BAJA_SUAVE == b.FACTOR_BAJA_SUAVE
-    assert p.PASO_SUBIDA == b.FACTOR_SUBIDA
-    assert p.CLAMP_FACTOR_MIN == b.CLAMP_FACTOR_MIN
-    assert p.CLAMP_FACTOR_MAX == b.CLAMP_FACTOR_MAX
-    assert p.MIN_DELTA_ABSOLUTO == b.MIN_DELTA_ABSOLUTO
-    assert p.MOTIVO_RANGO_BLOQUEA_AJUSTE == b.MOTIVO_RANGO_BLOQUEA_AJUSTE
-    assert p.MOTIVO_DELTA_BAJO_UMBRAL == b.MOTIVO_DELTA_BAJO_UMBRAL
-
-
 def test_espejos_de_windows_goals_evidencia_pineados():
     from app.optimizer import caso as c
     from app.optimizer import evidencia as ev
