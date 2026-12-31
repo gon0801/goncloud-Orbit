@@ -52,11 +52,12 @@ from app import (
     apply_negative,
     apply_store,
     cycle_persistencia,
+    proteccion_venta,
     temporada_io,
 )
 from app import cycle as ciclo_mod
 from app.ads.client import AdsApiError
-from app.optimizer import temporada
+from app.optimizer import temporada, windows
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -507,6 +508,43 @@ def test_p4_una_reversa_que_no_se_aplico_deja_el_termino_bloqueado():
 
         assert not _decidio_bloqueo(conn, mundo, ciclo.cycle_id)
         assert _skips(conn, ciclo.cycle_id)["ya_bloqueado"] == 1
+
+
+@_skip_db
+def test_p4_cada_bloqueo_confirmado_usa_su_propia_fecha():
+    with _db("orbit_m4_fechas") as (conn, _extra):
+        mundo = _mundo_bloqueo(conn, cubierto_hasta=HOY)
+        terminos = ("sin clics despues", "con clics despues", "sin confirmar")
+        for termino in terminos:
+            fecha = HOY - 18 * DIA
+            _termino(
+                conn,
+                mundo["run_id"],
+                mundo["grupo"],
+                termino,
+                fecha,
+                _obs(fecha),
+                cost="0.50",
+                ad_revenue="0",
+                clicks=1,
+                orders=0,
+            )
+
+        vetos = proteccion_venta.vetos_de_bloqueo(
+            conn,
+            "amazon_us",
+            mundo["grupo"],
+            terminos,
+            terminos=windows.terminos_cortes(conn, mundo["grupo"], DECIDED_AT),
+            confirmados={
+                (mundo["grupo"], "sin clics despues"): HOY - 12 * DIA,
+                (mundo["grupo"], "con clics despues"): HOY - 20 * DIA,
+            },
+            version=None,
+            ahora=DECIDED_AT,
+        )
+
+        assert vetos == {"sin clics despues": "ya_bloqueado"}
 
 
 @_skip_db

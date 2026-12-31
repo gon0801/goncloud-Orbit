@@ -52,7 +52,7 @@ from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
 from app import cycle as ciclo
-from app import cycle_hoja, cycle_serializacion, cycle_target
+from app import cycle_grupos, cycle_hoja, cycle_serializacion, cycle_target
 from app.optimizer import bid as bid_mod
 from app.optimizer import cortes
 from app.optimizer import windows as w
@@ -3668,7 +3668,7 @@ def _corre_decisora_niveles(monkeypatch, caso: CasoHoja, tick=lambda: None):
             "ENABLED",
             None,
         ),
-        contexto=cycle_hoja.ContextoHoja(
+        contexto=cycle_grupos.ContextoHoja(
             platform="amazon_us",
             setting_target=None,
             goals=(goal, {}),
@@ -3687,8 +3687,12 @@ def _corre_decisora_niveles(monkeypatch, caso: CasoHoja, tick=lambda: None):
             politica_economica=None,
             economia_live=False,
             lecturas=lecturas,
+            keywords_propias={},
+            bloqueos={},
+            tiene_grupos_fabrica=False,
+            proteccion_version=None,
         ),
-        salida=cycle_hoja.SalidaRecorrido(
+        salida=cycle_grupos.SalidaRecorrido(
             contadores=contadores,
             pendientes=pendientes,
             reservas_harvest=ReservasHarvest(),

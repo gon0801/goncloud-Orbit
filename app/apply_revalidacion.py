@@ -795,16 +795,14 @@ def revalida_negative(
         piso_negative=piso,
     )
     if resultado.kind == "negative":
-        if proteccion_version is None:
-            return None
-        veto = proteccion_venta.veredictos_de_bloqueo(
+        veto = proteccion_venta.vetos_de_bloqueo(
             conn,
             platform,
             grupo,
             [fila.search_term],
+            terminos=terminos,
+            confirmados={},
             version=proteccion_version,
-            ventana_desde=terminos.window_start,
-            ventana_hasta=terminos.window_end,
             ahora=ahora,
         ).get(fila.search_term)
         if veto == hygiene.MOTIVO_TERMINO_SIN_MEDIR:

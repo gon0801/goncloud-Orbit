@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -19,6 +19,7 @@ from app import (
     apply,
     apply_cola,
     notifica,
+    pausa_economica_io,
     propuestas_campana,
     proteccion_venta,
     temporada_io,
@@ -26,9 +27,11 @@ from app import (
 from app.cycle_serializacion import _Pendiente, _pendiente_termino
 from app.cycle_sombra import _ProductosCiclo
 from app.cycle_target import _FamiliasCiclo, _margen_familia_de_hoja
+from app.lecturas_caso import LecturasPlataforma
 from app.optimizer import cortes, harvest_destino, hygiene, temporada, windows
 from app.optimizer import goals as g
 from app.optimizer.caso import VersionProteccion
+from app.optimizer.politica import decide
 
 MOTIVO_SIN_GOAL = "sin_goal"
 MOTIVO_GOAL_DISABLED = "goal_disabled"
@@ -158,6 +161,46 @@ class _Contadores:
     # AUTO-05: evaluaciones de grupos presupuestarios y autorizaciones cambio_total en TX2.
     presupuestos: list = field(default_factory=list)
     presupuestos_auth_pendientes: list = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ContextoHoja:
+    platform: str
+    setting_target: Decimal | None
+    goals: tuple[g.Goal | None, dict[int, g.Goal]]
+    modo: str
+    decided_at: dt.datetime
+    evidencia_ad_groups: dict[int, windows.EvidenciaAdGroup]
+    bloqueadas: set[tuple[int, str, str | None]]
+    inertes: set[int]
+    margen_plataforma: Decimal | None
+    snapshot_margen: dict
+    familias_ciclo: _FamiliasCiclo
+    modo_economica: str
+    politica: str | None
+    politica_economica: str | None
+    economia_live: bool
+    lecturas: LecturasPlataforma | None
+    keywords_propias: Mapping[int, frozenset[str]]
+    bloqueos: Mapping[tuple[int, str], dt.date]
+    tiene_grupos_fabrica: bool
+    proteccion_version: VersionProteccion | None
+    grupos_pausa_producto: frozenset[int] = frozenset()
+    hojas_bid_en_vuelo: frozenset[int] = frozenset()
+    proteccion_cache: proteccion_venta.CacheProteccion | None = None
+    claves_released: frozenset[tuple[int, str, str | None]] = frozenset()
+    reciente_cache: pausa_economica_io.CacheRecienteEconomica | None = None
+    decisor: Callable = decide
+
+
+@dataclass
+class SalidaRecorrido:
+    contadores: _Contadores
+    pendientes: list[_Pendiente]
+    reservas_harvest: ReservasHarvest
+    corte_pause_por_grupo: dict[int, windows.EvidenciaAdGroup | None]
+    tick: Callable[[], None]
+    pausas_diferidas: list = field(default_factory=list)
 
 
 def lee_goals(
@@ -374,29 +417,13 @@ def _saltos_previos(
 
 def _procesa_grupo(
     conn: psycopg.Connection,
-    *,
     fila,
-    platform: str,
-    setting_target: Decimal | None,
-    goals: tuple[g.Goal | None, dict[int, g.Goal]],
-    modo: str,
-    decided_at: dt.datetime,
-    contadores: _Contadores,
-    pendientes: list[_Pendiente],
-    tick,
-    evidencia_ad_groups: dict[int, windows.EvidenciaAdGroup],
-    keywords_propias: Mapping[int, frozenset[str]],
-    bloqueadas: set[tuple[int, str, str | None]],
-    margen_plataforma: Decimal | None,
-    snapshot_margen: dict,
-    familias_ciclo: _FamiliasCiclo,
-    tiene_grupos_fabrica: bool = True,
-    reservas_harvest: ReservasHarvest | None = None,
-    proteccion_version: VersionProteccion | None = None,
-    bloqueos: Mapping[tuple[int, str], dt.date] | None = None,
+    contexto: ContextoHoja,
+    salida: SalidaRecorrido,
 ) -> None:
     grupo_id, campaign_id, status, status_campana, grupo_external = fila
-    reservas = reservas_harvest if reservas_harvest is not None else ReservasHarvest()
+    platform, decided_at = contexto.platform, contexto.decided_at
+    contadores = salida.contadores
     plat_t = contadores.temporada_plat
     en_live = plat_t is not None and plat_t.en_vivo
     cerca_plat = plat_t.estado.cerca_plataforma if en_live else None
@@ -407,7 +434,7 @@ def _procesa_grupo(
     contadores.terminos += len(terminos.terminos)
     goal, motivo = _gates_entidad(
         conn,
-        goals,
+        contexto.goals,
         campaign_id=campaign_id,
         entidad_id=grupo_id,
         status=status,
@@ -416,47 +443,52 @@ def _procesa_grupo(
     )
     if motivo is not None:
         contadores.skips_termino[motivo] += len(terminos.terminos)
-        tick()
+        salida.tick()
         return
     assert goal is not None
     libres = tuple(
-        t for t in terminos.terminos if (grupo_id, "term_cut", t.search_term) not in bloqueadas
+        t
+        for t in terminos.terminos
+        if (grupo_id, "term_cut", t.search_term) not in contexto.bloqueadas
     )
     bloqueados = len(terminos.terminos) - len(libres)
     if bloqueados:
         contadores.skips_termino[MOTIVO_VETO_PENDIENTE] += bloqueados
         terminos = replace(terminos, terminos=libres)
-    evidencia = evidencia_ad_groups.get(grupo_id)
+    evidencia = contexto.evidencia_ad_groups.get(grupo_id)
     corte_negativo = cortes.umbral_corte(evidencia, "negative", mult_baja=mult_neg)
     piso_neg = cortes.piso_corte(evidencia, platform, mult_baja=mult_neg)
     target_margen_familia, snapshot_fam = _margen_familia_de_hoja(
-        familias_ciclo, campaign_id, None, ancla_grupo=familias_ciclo.anclas_grupo.get(grupo_id)
+        contexto.familias_ciclo,
+        campaign_id,
+        None,
+        ancla_grupo=contexto.familias_ciclo.anclas_grupo.get(grupo_id),
     )
     target, procedencia = _resuelve_target_y_procedencia(
-        goal, setting_target, margen_plataforma, target_margen_familia
+        goal, contexto.setting_target, contexto.margen_plataforma, target_margen_familia
     )
     if target is None:
         contadores.skips_termino[MOTIVO_SIN_TARGET] += len(terminos.terminos)
-        tick()
+        salida.tick()
         return
     assert procedencia is not None
     destino = (
         harvest_destino.resolver_destino_encendido(
             conn, platform, campaign_id, origen_ad_group_external=grupo_external
         )
-        if tiene_grupos_fabrica
+        if contexto.tiene_grupos_fabrica
         else None
     )
     config_harvest, keywords, motivo_salto = _config_harvest_de(conn, goal, platform, destino)
     if config_harvest is not None and config_harvest.campaign_id:
-        keywords = keywords | reservas.textos(config_harvest.campaign_id)
+        keywords = keywords | salida.reservas_harvest.textos(config_harvest.campaign_id)
     _registra_destino(
         conn,
         platform,
         campaign_id,
         destino,
         contadores,
-        tiene_grupos=tiene_grupos_fabrica,
+        tiene_grupos=contexto.tiene_grupos_fabrica,
     )
     resultados = hygiene.decide_hygiene(
         platform=platform,
@@ -464,49 +496,23 @@ def _procesa_grupo(
         target_acos_pct=target,
         config_harvest=config_harvest,
         keywords_existentes=keywords,
-        keywords_propias=keywords_propias.get(grupo_id, frozenset()),
+        keywords_propias=contexto.keywords_propias.get(grupo_id, frozenset()),
         umbral_negative=corte_negativo.umbral,
         piso_negative=piso_neg.piso_cost,
     )
-    tick()
-    ya_puestos = set()
-    for resultado in resultados:
-        confirmado = (bloqueos or {}).get((grupo_id, resultado.search_term))
-        if resultado.kind != "negative" or confirmado is None:
-            continue
-        # Actividad posterior al dia siguiente de la confirmacion (UTC contra la
-        # hora del mercado) dentro de la ventana madura: ese bloqueo ya no actua.
-        desde = max(terminos.window_start, confirmado + dt.timedelta(days=2))
-        if not windows.termino_con_clics(
-            conn, grupo_id, resultado.search_term, desde=desde, hasta=terminos.window_end
-        ):
-            ya_puestos.add(resultado.search_term)
-    a_bloquear = [
-        r.search_term
-        for r in resultados
-        if r.kind == "negative" and r.search_term not in ya_puestos
-    ]
-    vetos = (
-        proteccion_venta.veredictos_de_bloqueo(
-            conn,
-            platform,
-            grupo_id,
-            a_bloquear,
-            version=proteccion_version,
-            ventana_desde=terminos.window_start,
-            ventana_hasta=terminos.window_end,
-            ahora=decided_at,
-        )
-        if proteccion_version is not None and a_bloquear
-        else {}
+    salida.tick()
+    vetos = proteccion_venta.vetos_de_bloqueo(
+        conn,
+        platform,
+        grupo_id,
+        [r.search_term for r in resultados if r.kind == "negative"],
+        terminos=terminos,
+        confirmados=contexto.bloqueos,
+        version=contexto.proteccion_version,
+        ahora=decided_at,
     )
+    resultados = hygiene.veta_negativos(resultados, vetos)
     for termino, resultado in zip(terminos.terminos, resultados, strict=True):
-        if resultado.kind == "negative" and resultado.search_term in ya_puestos:
-            contadores.skips_termino[hygiene.MOTIVO_YA_BLOQUEADO] += 1
-            continue
-        if resultado.kind == "negative" and resultado.search_term in vetos:
-            contadores.skips_termino[vetos[resultado.search_term]] += 1
-            continue
         if resultado.kind is None:
             motivo = resultado.motivo
             if motivo_salto is not None and motivo == hygiene.MOTIVO_HARVEST_SIN_CONFIG:
@@ -515,25 +521,25 @@ def _procesa_grupo(
             continue
         if resultado.kind == "harvest":
             assert config_harvest is not None and config_harvest.campaign_id is not None
-            reservas.reserva(
+            salida.reservas_harvest.reserva(
                 ClaveHarvest(
                     campaign_destino=config_harvest.campaign_id,
                     texto_normalizado=hygiene.normaliza_texto(resultado.search_term),
                 )
             )
-        pendientes.append(
+        salida.pendientes.append(
             _pendiente_termino(
                 grupo_id,
                 termino,
                 resultado,
                 platform=platform,
-                modo=modo,
+                modo=contexto.modo,
                 goal=goal,
                 terminos=terminos,
                 target=target,
                 procedencia=procedencia,
                 snapshot=(
-                    snapshot_margen
+                    contexto.snapshot_margen
                     if procedencia == "margen_plataforma"
                     else (snapshot_fam if procedencia == "margen_familia" else None)
                 ),

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import cycle, cycle_hoja, cycle_target
+from app import cycle, cycle_grupos, cycle_hoja, cycle_target
 from app.optimizer import bid, goals, windows
 from app.optimizer.caso import (
     BidVigente,
@@ -166,7 +166,7 @@ def _corre_hoja(
             "ENABLED",
             None,
         ),
-        contexto=cycle_hoja.ContextoHoja(
+        contexto=cycle_grupos.ContextoHoja(
             platform="amazon_us",
             setting_target=None,
             goals=(goal, {}),
@@ -185,9 +185,13 @@ def _corre_hoja(
             politica_economica=bid.POLITICA_PAUSE_ECONOMICA_V2 if econ else None,
             economia_live=False,
             lecturas=lecturas,
+            keywords_propias={},
+            bloqueos={},
+            tiene_grupos_fabrica=False,
+            proteccion_version=None,
             reciente_cache=_cache_ceros() if econ else None,
         ),
-        salida=cycle_hoja.SalidaRecorrido(
+        salida=cycle_grupos.SalidaRecorrido(
             contadores=contadores,
             pendientes=pendientes,
             reservas_harvest=ReservasHarvest(),
