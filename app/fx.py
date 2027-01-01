@@ -188,8 +188,6 @@ def plan_tasas(
     return tasas, skips
 
 
-_formato_skip_reason = formato_skip_reason
-
 # PK (rate_date, base, quote): conflicto = no-op REAL. Nunca UPDATE.
 _SQL_INSERTAR = """
 INSERT INTO fx_rate (rate_date, base_currency, quote_currency, rate, ingest_run_id)
@@ -228,7 +226,7 @@ def sync_fx(conn: psycopg.Connection, ruta_sqlite: Path | str) -> ResultadoSync:
                     conflictos += 1
                     skips["ya publicada (conflicto PK)"] += 1
 
-            skip_reason = _formato_skip_reason(skips)
+            skip_reason = formato_skip_reason(skips)
             sellar_run(
                 conn,
                 run_id,
@@ -246,7 +244,7 @@ def sync_fx(conn: psycopg.Connection, ruta_sqlite: Path | str) -> ResultadoSync:
         ok=True,
         rows_written=insertadas,
         rows_skipped=sum(skips.values()),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=formato_skip_reason(skips),
         filas_origen=len(origen),
         tasas_finales=len(tasas),
         rango_min=min((t.rate_date for t in tasas), default=None),
