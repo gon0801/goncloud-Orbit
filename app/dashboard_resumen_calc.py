@@ -146,10 +146,12 @@ def roas_texto(cost: Decimal | None, ad_revenue: Decimal | None) -> str | None:
     return str(ratio)
 
 
-def totales_dias(dias: Sequence[Dia], dias_rango: int) -> dict:
-    """Totales del rango desde las sumas (regla 6)."""
+def totales_dias(dias: Sequence[Dia | Mapping], dias_rango: int) -> dict:
+    """Totales del rango desde las sumas (regla 6); acepta `Dia` o filas de la serie."""
     agregado = agrega_filas(
-        {
+        dia
+        if isinstance(dia, Mapping)
+        else {
             "cost": dia.cost,
             "ad_revenue": dia.ad_revenue,
             "clicks": dia.clicks,

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
-from app.dashboard_resumen import acos_texto, agrega_filas, roas_texto, variacion
+from app.dashboard_resumen import totales_dias, variacion
 from app.etiquetas import etiqueta as etiqueta_de
 from app.formato import fecha_corta as _fecha_corta
 
@@ -121,29 +121,6 @@ def _dias_gasto_sin_venta_cerrados(series: list[dict]) -> tuple[list[dict], int]
     todos = _dias_gasto_sin_venta(series)
     cerrados = [fila for fila in todos if fila.get("inmaduro") is not True]
     return cerrados, len(todos) - len(cerrados)
-
-
-def _totales_filas(filas: list[dict], dias_rango: int) -> dict:
-    agregado = agrega_filas(filas)
-    alineado = agregado.dinero_alineado
-    return {
-        "cost": f"{agregado.cost:.4f}" if agregado.cost is not None else None,
-        "ad_revenue": f"{agregado.ad_revenue:.4f}" if agregado.ad_revenue is not None else None,
-        "clicks": agregado.clicks,
-        "orders": agregado.orders,
-        "acos": acos_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
-        "roas": roas_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
-        "sin_ventas": (
-            agregado.ad_revenue is not None
-            and agregado.ad_revenue == 0
-            and agregado.dias_ad_revenue == dias_rango
-        ),
-        "dias_con_dato": agregado.dias_con_dato,
-        "dias_cost": agregado.dias_cost,
-        "dias_ad_revenue": agregado.dias_ad_revenue,
-        "dias_clicks": agregado.dias_clicks,
-        "dinero_alineado": alineado,
-    }
 
 
 def _picos_ma7(series: list[dict]) -> dict | None:
@@ -561,8 +538,8 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
     series = list(bloque.get("series") or [])
     if len(series) < 14:
         return None
-    prev7 = _totales_filas(series[-14:-7], 7)
-    ult7 = _totales_filas(series[-7:], 7)
+    prev7 = totales_dias(series[-14:-7], 7)
+    ult7 = totales_dias(series[-7:], 7)
     var7 = variacion(ult7, prev7)
     c_ult, r_ult = _dec(ult7.get("cost")), _dec(ult7.get("ad_revenue"))
     c_prev, r_prev = _dec(prev7.get("cost")), _dec(prev7.get("ad_revenue"))

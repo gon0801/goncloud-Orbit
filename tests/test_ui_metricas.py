@@ -218,3 +218,73 @@ def test_ultima_semana_se_ordena_por_cambio_porcentual_del_gasto():
     us = _item_ultima_semana("amazon_us", _bloque(10, 15, "USD"))
     assert mx is not None and us is not None
     assert us[0] > mx[0]
+
+
+def _totales_filas_viejo(filas: list[dict], dias_rango: int) -> dict:
+    """Copia congelada de la regla que tenia `ui_metricas` antes de D.4."""
+    from app.dashboard_resumen import acos_texto, agrega_filas, roas_texto
+
+    agregado = agrega_filas(filas)
+    alineado = agregado.dinero_alineado
+    return {
+        "cost": f"{agregado.cost:.4f}" if agregado.cost is not None else None,
+        "ad_revenue": f"{agregado.ad_revenue:.4f}" if agregado.ad_revenue is not None else None,
+        "clicks": agregado.clicks,
+        "orders": agregado.orders,
+        "acos": acos_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
+        "roas": roas_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
+        "sin_ventas": (
+            agregado.ad_revenue is not None
+            and agregado.ad_revenue == 0
+            and agregado.dias_ad_revenue == dias_rango
+        ),
+        "dias_con_dato": agregado.dias_con_dato,
+        "dias_cost": agregado.dias_cost,
+        "dias_ad_revenue": agregado.dias_ad_revenue,
+        "dias_clicks": agregado.dias_clicks,
+        "dinero_alineado": alineado,
+    }
+
+
+def test_los_totales_de_la_serie_salen_de_los_totales_del_resumen():
+    """D.4: `_totales_filas` desaparece; la serie usa `totales_dias` con los mismos numeros."""
+    from decimal import Decimal
+
+    from app.dashboard_resumen import totales_dias
+
+    assert not hasattr(ui_metricas, "_totales_filas")
+    casos = [
+        [
+            {"cost": "10.0000", "ad_revenue": "25.0000", "clicks": 3, "orders": 1},
+            {"cost": "5.5000", "ad_revenue": "0.0000", "clicks": 2, "orders": 0},
+        ],
+        [
+            {"cost": "0.0000", "ad_revenue": "0.0000", "clicks": 0, "orders": 0},
+            {"cost": None, "ad_revenue": None, "clicks": None, "orders": None},
+        ],
+        [
+            {"cost": "10.0000", "ad_revenue": "80.0000", "clicks": 4, "orders": 2},
+            {"cost": "10.0000", "ad_revenue": None, "clicks": 4, "orders": None},
+        ],
+        [],
+    ]
+    for filas in casos:
+        nuevo = totales_dias(filas, 2)
+        viejo = _totales_filas_viejo(filas, 2)
+        for clave in ("cost", "ad_revenue"):
+            esperado = None if viejo[clave] is None else Decimal(viejo[clave])
+            obtenido = None if nuevo[clave] is None else Decimal(nuevo[clave])
+            assert obtenido == esperado, (clave, filas)
+        for clave in (
+            "clicks",
+            "orders",
+            "acos",
+            "roas",
+            "sin_ventas",
+            "dias_con_dato",
+            "dias_cost",
+            "dias_ad_revenue",
+            "dias_clicks",
+            "dinero_alineado",
+        ):
+            assert nuevo[clave] == viejo[clave], (clave, filas)
