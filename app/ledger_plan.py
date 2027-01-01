@@ -14,6 +14,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
+
 # (event_type, fee_category|None) -> (kind, fee_type_policy).
 # fee_type_policy None -> fee_type NULL; "category" -> fee_category (o NULL).
 # Fuera de la tabla (ARREGLOS 03 D-H): mapear_destino completa fee_type
@@ -34,6 +36,7 @@ _PLATAFORMA_ORIGEN = {
 
 MONEDAS = ("MXN", "USD")
 _MAX_DECIMALES = Decimal("0.0001")
+# La reexporta app/ledger.py (`noqa: F401`), que otra tarea del encargo tiene en su alcance.
 _RUIDO_FLOAT = Decimal("0.00001")
 _MAX_AMOUNT = Decimal(10) ** 10
 
@@ -163,23 +166,10 @@ def _money_from_payload(payload: dict[str, Any], clave: str, moneda_amount: str)
     raw = bloque.get("Amount")
     if raw is None:
         return None
-    try:
-        valor = Decimal(str(raw))
-    except Exception:
+    monto, motivo = dinero_de_real(raw)
+    if motivo is not None or monto is None or monto < 0:
         return None
-    if not valor.is_finite():
-        return None
-    if abs(valor) >= _MAX_AMOUNT:
-        return None
-    try:
-        cuantizado = valor.quantize(_MAX_DECIMALES)
-    except InvalidOperation:
-        return None
-    if abs(valor - cuantizado) >= _RUIDO_FLOAT:
-        return None
-    if cuantizado < 0:
-        return None
-    return cuantizado
+    return monto
 
 
 def _desglose_negativo_en_payload(payload: dict[str, Any], moneda_amount: str) -> int:
@@ -323,18 +313,8 @@ def _desglose_de_venta(
 
 
 def _amount_decimal(amount: float) -> Decimal | None:
-    valor = Decimal(str(amount))
-    if not valor.is_finite():
-        return None
-    if abs(valor) >= _MAX_AMOUNT:
-        return None
-    try:
-        cuantizado = valor.quantize(_MAX_DECIMALES)
-    except InvalidOperation:
-        return None
-    if abs(valor - cuantizado) >= _RUIDO_FLOAT:
-        return None
-    return cuantizado
+    monto, _ = dinero_de_real(amount)
+    return monto
 
 
 def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
@@ -355,9 +335,9 @@ def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
         return f"moneda fuera de dominio (MXN/USD): {fila.currency}"
     if not isinstance(fila.event_date, str) or _dia(fila.event_date) is None:
         return "fecha ilegible (event_date)"
-    if _amount_decimal(fila.amount) is None:
-        valor = Decimal(str(fila.amount))
-        if abs(valor) >= _MAX_AMOUNT:
+    monto, motivo = dinero_de_real(fila.amount)
+    if monto is None:
+        if motivo == FUERA_DE_RANGO:
             return "amount fuera de rango NUMERIC(14,4)"
         return "amount con mas de 4 decimales"
     if fila.dedupe_key is None or not str(fila.dedupe_key).strip():

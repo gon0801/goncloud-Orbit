@@ -38,6 +38,7 @@ from pathlib import Path
 import psycopg
 
 from app.db import connect
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.redaction import install_scrub_filter, scrub
 
@@ -48,9 +49,7 @@ SOURCE = "accounting_currency_rates"
 
 # NUMERIC(18,8): el ruido binario del REAL de SQLite (residuo << 1e-9) se
 # cuantiza; precision genuina mas alla de 8 decimales se rechaza.
-_MAX_DECIMALES = Decimal("0.00000001")
-_RUIDO_FLOAT = Decimal("0.000000001")
-_MAX_RATE = Decimal(10) ** 10
+DECIMALES = 8
 
 
 class FxError(Exception):
@@ -151,18 +150,12 @@ def _motivo_skip(fila: FilaOrigenFx) -> str | None:
         return "par de monedas no soportado"
     if _dia(fila.rate_date) is None:
         return "fecha ilegible (rate_date)"
-    valor = Decimal(str(fila.rate))
-    # Rango ANTES de cuantizar: un REAL finito gigante (1e100) revienta
-    # quantize con InvalidOperation y abortaba la corrida entera.
-    if abs(valor) >= _MAX_RATE:
+    cuantizado, motivo = dinero_de_real(fila.rate, decimales=DECIMALES)
+    if motivo == FUERA_DE_RANGO:
         return "rate fuera de rango NUMERIC(18,8)"
-    try:
-        cuantizado = valor.quantize(_MAX_DECIMALES)
-    except Exception:
-        return "rate fuera de rango NUMERIC(18,8)"
-    if abs(valor - cuantizado) >= _RUIDO_FLOAT:
+    if motivo is not None:
         return "rate con mas de 8 decimales"
-    if cuantizado <= 0:
+    if cuantizado is not None and cuantizado <= 0:
         return "rate no positivo o nulo (dato faltante)"
     return None
 
@@ -173,12 +166,9 @@ def mapear_destino(fila: FilaOrigenFx) -> TasaFx | None:
         return None
     dia = _dia(fila.rate_date)
     assert dia is not None
-    return TasaFx(
-        rate_date=dia,
-        base="USD",
-        quote="MXN",
-        rate=Decimal(str(fila.rate)).quantize(_MAX_DECIMALES),
-    )
+    tasa, _ = dinero_de_real(fila.rate, decimales=DECIMALES)
+    assert tasa is not None
+    return TasaFx(rate_date=dia, base="USD", quote="MXN", rate=tasa)
 
 
 def plan_tasas(

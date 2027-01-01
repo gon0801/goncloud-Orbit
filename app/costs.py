@@ -72,6 +72,7 @@ from typing import NamedTuple
 import psycopg
 
 from app.db import connect
+from app.dinero import FUERA_DE_RANGO, MAS_DECIMALES, dinero_de_real
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.notifica import envia_aviso
 from app.redaction import install_scrub_filter, scrub
@@ -92,12 +93,6 @@ INCLUDES_TAX = False
 
 MONEDAS = ("MXN", "USD")
 _MAX_DECIMALES = Decimal("0.0001")  # money_amount = NUMERIC(14,4)
-# Umbral ruido-binario vs precision real: un REAL de SQLite con dinero de 2
-# decimales arrastra residuos <= 1e-13 (medido: 506/2708 filas); una precision
-# genuina de mas de 4 decimales empieza en 1e-5. Entre 1e-6 y 1e-5 no hay
-# datos reales: el umbral separa ruido de dato con un orden de magnitud de margen.
-_RUIDO_FLOAT = Decimal("0.00001")
-_MAX_COSTO = Decimal(10) ** 10  # 10 enteros + 4 decimales = 14 digitos
 
 
 class CostsError(Exception):
@@ -265,12 +260,12 @@ def _motivo_rechazo(fila: FilaCosto) -> str | None:
         return "fecha de inicio ilegible (valid_from/created_at)"
     if fila.fin is not None and _dia(fila.fin) is None:
         return "fecha de cierre ilegible (valid_to)"
-    valor = Decimal(str(fila.costo))
-    if valor >= _MAX_COSTO:
+    costo, motivo = dinero_de_real(fila.costo)
+    if motivo == FUERA_DE_RANGO:
         return "costo fuera de rango NUMERIC(14,4)"
-    if abs(valor - valor.quantize(_MAX_DECIMALES)) >= _RUIDO_FLOAT:
+    if motivo == MAS_DECIMALES:
         return "costo con mas de 4 decimales"
-    if _costo_decimal(fila.costo) <= 0:
+    if costo is None or costo <= 0:
         # Un valor < 5e-5 cuantiza a 0.0000 y violaria el CHECK sku_cost_positivo.
         return "costo cero o nulo (dato faltante)"
     return None
