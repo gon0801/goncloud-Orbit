@@ -206,7 +206,7 @@ def _ahora_utc() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def _hoy_pantalla(*_plataformas: str) -> dt.date:
+def _hoy_pantalla() -> dt.date:
     """Hoy de las pantallas: el del Resumen (hoy_resumen), fecha local minima."""
     return hoy_resumen(_ahora_utc())
 
@@ -616,9 +616,7 @@ def ruido(conn: ConexionLectura, plataforma: str | None = None) -> dict:
     from app import pantalla_ruido
 
     mercado = _mercado_o_422(plataforma)
-    return pantalla_ruido.lee_ruido(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
-    ).como_dict()
+    return pantalla_ruido.lee_ruido(conn, plataforma=mercado, hoy=_hoy_pantalla()).como_dict()
 
 
 @router.get("/donde-poner-el-dinero")
@@ -628,7 +626,7 @@ def donde_poner_el_dinero(conn: ConexionLectura, plataforma: str | None = None) 
 
     mercado = _mercado_o_422(plataforma)
     return pantalla_dinero.lee_dinero(
-        conn, plataforma=mercado, hasta=_hoy_pantalla(mercado) - dt.timedelta(days=1)
+        conn, plataforma=mercado, hasta=_hoy_pantalla() - dt.timedelta(days=1)
     ).como_dict()
 
 
@@ -639,7 +637,7 @@ def productos_sin_clics(conn: ConexionLectura, plataforma: str | None = None) ->
 
     mercado = _mercado_o_422(plataforma)
     base = pantalla_productos.lee_productos(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
+        conn, plataforma=mercado, hoy=_hoy_pantalla()
     ).como_dict()
     for impulso in base["impulsos"]:
         impulso["frase_fuera_de_amazon"] = pantalla_productos.frase_fuera_de_amazon(
@@ -747,7 +745,7 @@ def busquedas_sin_venta(conn: ConexionLectura, plataforma: str | None = None) ->
 
     mercado = _mercado_o_422(plataforma)
     datos = pantalla_busquedas.lee_busquedas(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
+        conn, plataforma=mercado, hoy=_hoy_pantalla()
     ).como_dict()
     for clave in ("asins", "palabras"):
         for fila in datos[clave]:
