@@ -81,35 +81,40 @@ Con `I = P / d + E`, la forma cerrada queda:
 
 Una meta es un porcentaje. Al cambiar la cuenta, el mismo porcentaje pediría otro precio. Cada meta nueva es la que pide **el mismo precio objetivo**:
 
-1. Con los insumos de hoy (costo, comisión, retención), el envío de la última cuenta vieja y `E = 0`, se calcula `P*` con la meta vigente.
-2. La meta nueva es `margen_a_precio(P*)` con el envío y el cobro nuevos, redondeada a cuatro decimales.
+1. Con los insumos de la última cuenta disponible de la publicación (costo, comisión, retención y envío viejo) y `E = 0`, se calcula `P*` con la meta vigente.
+2. La meta nueva es `margen_a_precio(P*)` con esos mismos insumos, salvo el envío y el cobro, que salen de la muestra nueva. Se redondea a cuatro decimales.
 
-Así solo se corrige el efecto del envío. Un cambio de costo o de comisión del mismo día no se esconde en la meta.
+Solo cambia el efecto del envío: costo y comisión son los mismos en los dos pasos.
 
-- `tools/ventas_b_metas_us.py` recibe la foto del paso 1 (`listing_id,platform,goal_id,margen_goal_pct`) y escribe un CSV `listing_id,platform,goal_pct` con la comparación de `P*` antes y después. No escribe en la base. Usa `precio_estrella` y `margen_a_precio` del código, no una copia.
-- La escritura es la de siempre: `tools/precio_goal.py --csv … --mode <el que ya tenía cada meta>` con huella. Cierra la meta vieja y abre la nueva en una sola transacción; el historial queda. En `live`, el `go` cita el punto 9 del encargo; en `shadow` `--go` se rechaza y `go_literal` queda NULL por `precio_goal_live_exige_go`, así que las convertidas se reconocen por el `goal_id` de la foto y no por una marca en la base.
-- **Dos decimales de por ciento** es la escala de la base. Simulado con las 99 metas, el precio objetivo se mueve como máximo 0.021 USD.
-- **Pendientes y convertidas se distinguen por el `goal_id` de la foto del paso 1**, comparado con la meta vigente de `v_precio_goal_vigente`: pendiente es la que conserva el `goal_id` de la foto; si su vigente es otra, se salta y se lista. Una vigente distinta de la foto que no salió del lote se lista para revisar y no se toca. Repetir la herramienta no encuentra pendientes y no escribe nada, en `shadow` o en `live`.
-- **El lote es todo o nada y se comprueba antes de escribir.** La herramienta exige cuenta nueva (`disponible`, con `envio_cobrado`) para todas las pendientes de las 99. Si falta una, no escribe ninguna meta y pide la salida segura: revertir el despliegue antes de la siguiente corrida de precios. Así nunca convive una meta vieja con una cuenta nueva. Recuperadas las cuentas con `refresh_estimacion.sh`, se repite el paso 5 y las 99 se convierten una sola vez.
-- El aviso de salto mayor a 25 % de `precio_goal.py` compara `P*` con el precio actual. Como `P*` no cambia, solo puede saltar en metas que ya estaban lejos; la herramienta las lista para `--confirmar-salto`.
+**Cuenta y meta nunca se mezclan.** Dos reglas lo garantizan, no el orden de las corridas:
+
+- **Las 99 metas cambian juntas y antes de que exista una cuenta nueva.** El cálculo no necesita la cuenta nueva, solo la muestra nueva. No hay publicaciones pendientes ni segunda pasada. Las 99 tienen hoy los insumos necesarios; si a alguna le faltaran, la herramienta aborta sin escribir ninguna y se revierte el despliegue antes de la siguiente corrida.
+- **Una cuenta de US sin cobro no sirve.** En un universo con `cobra_envio`, una cuenta cuyo desglose no trae `envio_cobrado` sale `envio_sin_historia` en `leer_cuenta` y en `leer_margenes_vigentes`, con una sola función. Así, una publicación que conserva su cuenta vieja no se evalúa con la meta nueva: espera a su cuenta nueva.
+
+Cómo se hace:
+
+- `tools/ventas_b_metas_us.py --foto` guarda, fuera del repo, las 99 metas con su `id`, modo e insumos. `--calcula` lee la foto y las muestras y escribe el CSV `listing_id,platform,goal_pct`, uno por modo, con la comparación de `P*`. Nunca escribe en la base. Usa `precio_estrella` y `margen_a_precio` del código, no una copia.
+- **No se convierte dos veces.** `--calcula` exige que la meta vigente de cada publicación tenga el mismo `id` que en la foto. Si alguna cambió, porque el lote ya se aplicó o porque David la editó, aborta y dice cuál. Sirve igual en `shadow` y en `live`, sin depender de ningún texto guardado.
+- La escritura es la de siempre: `tools/precio_goal.py --csv … --mode <el que ya tenía>` con huella, todo el CSV en una transacción. Hoy las 99 están en el mismo modo, así que es un solo lote. Cierra la meta vieja y abre la nueva; el historial queda. El `go` cita el punto 9 del encargo.
+- En ese momento las cuentas viejas ya no sirven de referencia y `precio_goal.py` pide `--confirmar-salto` por publicación. Se confirma solo después de que la herramienta demostró, para las 99, que `P*` no se mueve más de 0.05 USD. Simulado hoy, se mueve como máximo 0.021 USD.
 - La herramienta se borra en el Bloque D.
 
 ## Despliegue
 
-Un solo PR de código, sin migración. Ventana del día, fuera de las horas sin despliegue y **entre dos corridas de precios**: la diaria es a las 13:10 UTC y las demás a las 15:10, 17:10, 19:10, 21:10 y 23:10.
+Un solo PR de código, sin migración. Entre dos corridas de precios y dos de estimación, fuera de las horas sin despliegue. La corrida de precios diaria es a las 13:10 UTC y las demás a las 15:10, 17:10, 19:10, 21:10 y 23:10; la estimación, a las 00:45, 06:45, 12:45 y 18:45. Los pasos 2 a 6 se hacen con el candado `/tmp/precio-spapi.lock` tomado, el mismo que usa la corrida de precios: mientras dura, no puede empezar.
 
 | Paso | Qué se hace | Si falla |
 |---|---|---|
-| 1 | Foto de las 105 cuentas, las 99 metas con su `goal_id` y su `P*` | No se sigue |
-| 2 | `desplegar.sh` y `checklist.sh` | Reversa normal del código |
-| 3 | `python -m app.envio_muestras --platform amazon_us --canal fbm`, el mismo comando del cron | Las cuentas de US quedan `envio_sin_historia`; se corrige o se revierte |
-| 4 | `refresh_estimacion.sh`, el mismo del cron | Igual que el 3 |
-| 5 | Herramienta de metas, revisión del CSV y `precio_goal.py` | Todo o nada; si falta una cuenta nueva o una vigente no es la de la foto, no se escribe ninguna meta y se reversa antes de la siguiente corrida |
-| 6 | Comparar `P*` antes y después de las 99 | Diferencia mayor a 0.05 USD: se revierte |
+| 1 | Foto de las 99 metas, sus insumos y su `P*` | No se sigue |
+| 2 | `desplegar.sh` y `checklist.sh`. Desde aquí las cuentas viejas de US no se evalúan | Reversa normal del código |
+| 3 | `python -m app.envio_muestras --platform amazon_us --canal fbm`, el mismo comando del cron | Reversa completa |
+| 4 | Herramienta de metas, revisión del CSV y `precio_goal.py` en una transacción | No se escribió ninguna; reversa completa |
+| 5 | `refresh_estimacion.sh`, el mismo del cron: aparecen las cuentas nuevas | Las publicaciones sin cuenta nueva no se evalúan; la siguiente corrida del cron lo reintenta |
+| 6 | Comparar `P*` de las cuentas nuevas contra la foto, separando lo que venga de un costo o una comisión distinta | Diferencia por envío mayor a 0.05 USD: reversa completa |
 
-Entre el paso 2 y el 5 el motor de precios no corre. Aunque corriera, está en `shadow` y no cambia precios. La corrida empareja la meta vigente con la cuenta que da `leer_cuenta` sin comprobar que sean de la misma fórmula: por eso, si el paso 5 no puede escribir las 99, se reversa antes de la siguiente corrida y no se deja meta vieja con cuenta nueva.
+Aunque una corrida se colara, el motor de precios está en `shadow` y no cambia precios.
 
-**Reversa.** Código anterior con `rollback.sh`, luego las muestras de US con el código viejo (como la fila cambia, inserta otra en pesos), la estimación, y las metas viejas desde la foto del paso 1 con `precio_goal.py`. No se borra ninguna fila.
+**Reversa.** Código anterior con `rollback.sh`, luego las muestras de US con el código viejo (como la fila cambia, inserta otra en pesos), la estimación, y las metas viejas desde la foto del paso 1 con `precio_goal.py`. Se hace con el mismo candado tomado y antes de soltarlo se comprueba que el `P*` de las 99 es el de la foto. No se borra ninguna fila.
 
 **Efecto esperado en la compuerta de precios.** El ingreso de US sube cerca de 25 % y el costo de envío cerca de 19 %. En la primera corrida, `medir_compuerta` puede retener los cambios de US por `insumo_sistemico`. Es lo correcto: nadie debe mover precios el día que cambia la cuenta. Al día siguiente compara contra las decisiones nuevas y se normaliza. No se libera a mano.
 
@@ -120,8 +125,8 @@ Entre el paso 2 y el 5 el motor de precios no corre. Aunque corriera, está en `
 | Etiqueta y comisión de envío | Pedido, porque el costo es del paquete | Sin tasa de cambio en 3 días: el pedido no entra y se cuenta | Sin ingesta de `fx_rate`: no salen muestras nuevas y rige la última en dólares | La corrida es todo o nada; repetirla no duplica | B1, B2 |
 | Envío cobrado | Pedido, del mismo registro de la venta | Sin desglose: el pedido no entra. Cero cobrado es un dato | Si contabilidad no actualiza, rige la última muestra | Igual | B1, B3 |
 | Muestra hacia estimación | Producto, con la escalera actual | Muestra en pesos o sin cobro: `envio_sin_historia`, nunca cero | Si el job de muestras no corre, la última fila válida sirve, como hoy | Una cuenta vieja se reemplaza en la siguiente estimación | B4 |
-| Cuenta hacia precio objetivo | Publicación | Componente ausente en una cuenta vieja de US: se lee como cobro cero y da el resultado viejo, coherente con la meta vieja | Estimación caída: la cuenta vence a las 48 h y el motor de precios no evalúa | Las metas cambian después de las cuentas, en una transacción | B5, B6 |
-| Metas | Lote de las 99 | Sin cuenta nueva en alguna de las 99: no se escribe ninguna meta y se reversa antes de la siguiente corrida | `precio_goal.py` exige huella: si algo cambió entre mirar y aceptar, no escribe | Se puede repetir: pendiente es la que conserva el `goal_id` de la foto; la ya convertida se salta | B7 |
+| Cuenta hacia precio objetivo | Publicación | Cuenta de US sin `envio_cobrado`: `envio_sin_historia`, no se evalúa | Estimación caída: no hay cuenta nueva y el motor de precios no evalúa esa publicación | Una cuenta vieja nunca se junta con una meta nueva, sin importar cuándo se reinicie | B5, B6, B7 |
+| Metas | Las 99 juntas, porque la cuenta cambia para todas a la vez | Faltan insumos de una: no se escribe ninguna y se revierte | `precio_goal.py` exige huella: si algo cambió entre mirar y aceptar, no escribe | Repetir la herramienta aborta: los `id` ya no son los de la foto | B7 |
 | Fees de Amazon | Publicación | Timeout, 429 o 500: `fee_no_disponible`, rige la cuenta anterior hasta 48 h. 401 o 403: igual y la corrida avisa. Sin cambio en este bloque | No aplica | No aplica | Las actuales |
 | Promociones | Publicación | Sin cuenta: `sin_datos`, como hoy | No aplica | No aplica | B8 |
 
@@ -133,7 +138,7 @@ Entre el paso 2 y el 5 el motor de precios no corre. Aunque corriera, está en `
 - **B4.** Por `sembrar` real: muestra en pesos, sin cobro o ausente deja `envio_sin_historia`. Muestra completa da el ingreso con cobro y la retención sobre el total.
 - **B5.** Propiedad sobre la fórmula: para una malla de costos, comisiones, metas, `d` y `E`, `margen_a_precio(precio_estrella(x)) = meta`. Numerador no positivo da `margen_imposible`.
 - **B6.** Por `app.cli precio` con una cuenta de US con cobro: la decisión, su `m_actual` e `i_valor` coinciden con el cálculo a mano.
-- **B7.** La herramienta conserva `P*` a menos de 0.05 USD, respeta la banda y se corre dos veces seguidas en `shadow`: la primera escribe las 99 (o ninguna si a alguna le falta cuenta nueva), la segunda no encuentra pendientes y no escribe nada, porque pendiente es la que conserva el `goal_id` de la foto y la marca no está en `go_literal`. Si falta una cuenta, no escribe ninguna meta; recuperada la cuenta antes del reintento, el reintento escribe las 99 una sola vez. Una vigente distinta de la foto que no salió del lote se lista y no se toca. Un cambio de costo del mismo día no se absorbe en la meta.
+- **B7.** La herramienta conserva `P*` a menos de 0.05 USD y respeta la banda. Dos ejecuciones seguidas, en `shadow` y en `live`: la segunda aborta y las metas quedan iguales. Si falta un insumo de una sola, no se escribe ninguna. Una publicación con cuenta vieja y meta nueva no se decide por `app.cli precio`; en cuanto aparece su cuenta nueva, se decide con el `P*` de la foto.
 - **B8.** Promociones: ganancia de hoy y con promoción con cobro fijo, contra el cálculo a mano.
 - **Identidad.** Los goldens de estimación y de precio de México y Mercado Libre salen sin una sola diferencia. Además, con la base de producción en solo lectura, las cuentas de MX y MeLi recalculadas con el código nuevo son iguales a las guardadas.
 
