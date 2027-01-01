@@ -197,11 +197,18 @@ def proyeccion_s5(margen: MargenVigente | None) -> dict:
     if margen is None:
         return _sobre_ausente()
     disponible = margen.situacion == "vigente"
-    estado = "desactualizada" if not disponible and margen.estado == "disponible" else margen.estado
+    motivos = list(margen.motivos)
+    if margen.situacion == "vencido":
+        estado = "vencido"
+    elif margen.cambio is not None:
+        estado = "desactualizada"
+        motivos = [f"cambio_{margen.cambio}", *motivos]
+    else:
+        estado = margen.estado
     fecha = margen.valoracion_date
     return {
         "estado": estado,
-        "motivos": list(margen.motivos),
+        "motivos": motivos,
         "snapshot_id": margen.escenario_id,
         "escenario": {
             "unidad": UNIDAD_ESCENARIO_V1,

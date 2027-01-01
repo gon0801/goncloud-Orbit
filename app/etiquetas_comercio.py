@@ -105,9 +105,14 @@ ESTADO_ESTIMACION: dict[str, str] = {
     "incompleta": "Incompleta",
     "desactualizada": "Desactualizada",
     "identidad_ambigua": "Identidad ambigua",
+    "vencido": "Vencido",
 }
 
 MOTIVO_ESTIMACION: dict[str, str] = {
+    "cambio_costo": "cambió el costo",
+    "cambio_precio": "cambió el precio",
+    "cambio_producto": "cambió el producto",
+    "cambio_sku": "cambió el SKU",
     "costo_ambiguo": "Hay más de un costo posible para el producto",
     "costo_ausente": "Falta el costo del producto",
     "costo_base_fiscal_ausente": "Falta la base fiscal del costo",

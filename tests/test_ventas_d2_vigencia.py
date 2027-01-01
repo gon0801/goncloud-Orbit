@@ -24,9 +24,11 @@ from test_meli_fixes02_vigencia import (
 from test_precio_corrida import SETTINGS
 
 from app import fabrica_web
+from app.api_precios import _motivo_sin_margen
 from app.estimacion_ingest import ejecutar_ingesta
 from app.estimacion_proyeccion import adjuntar_estimaciones
-from app.estimacion_reader import leer_cuenta
+from app.estimacion_reader import leer_cuenta, leer_margenes_vigentes
+from app.etiquetas import etiqueta
 
 _SKU = "SS-MX-1"
 _ASIN = "B0EST01"
@@ -136,11 +138,39 @@ def test_fabrica_sin_margen_con_cuenta_de_mas_de_48_horas(tmp_path, monkeypatch)
         ahora = _ahora()
         est = _estimacion_de_fabrica(conn, lid, ahora)
         assert est["contribucion"] is None
-        assert est["estado"] != "disponible"
+        assert est["estado"] == "vencido"
+        assert etiqueta(est["estado"], "estado_estimacion") == "Vencido"
 
         unidad = _margen_de_precios(dsn, monkeypatch, lid)
         assert unidad["margen_hoy"] is None
         assert unidad["margen_estado"] == "vencido"
+
+
+@_skip_db
+def test_fabrica_dice_por_que_cuando_cambia_el_precio(tmp_path):
+    from helpers.pg import db_desde_template
+
+    with db_desde_template("orbit_d2_t5", autocommit=True) as (conn, _dsn):
+        t0 = _ahora() - dt.timedelta(hours=1)
+        lid = _sembrar_amazon(conn, t0)
+        _una_corrida_ok(conn, tmp_path, t0)
+        ahora = conn.execute("SELECT now()").fetchone()[0]
+        conn.execute(
+            "INSERT INTO estimacion_oferta_observation (listing_id, platform, seller_sku, asin,"
+            " canal, price_amount, price_currency, fetched_at, observed_at, source_event_id,"
+            " canonical_input, context_fingerprint)"
+            " VALUES (%s, 'amazon_mx', %s, %s, 'fba', 130.0000, 'MXN', %s, %s, 'd2-cambio-of',"
+            " '{}'::jsonb, 'd2-cambio-fp')",
+            (lid, _SKU, _ASIN, ahora, ahora),
+        )
+        conn.commit()
+        as_of = _ahora()
+        margen = leer_margenes_vigentes(conn, [lid], as_of=as_of)[lid]
+        assert (margen.situacion, margen.cambio) == ("invalidado", "precio")
+        est = _estimacion_de_fabrica(conn, lid, as_of)
+        assert est["estado"] == "desactualizada"
+        motivos = [etiqueta(codigo, "motivo_estimacion") for codigo in est["motivos"]]
+        assert motivos == [_motivo_sin_margen(margen)] == ["cambió el precio"]
 
 
 class _CuentaCursor:

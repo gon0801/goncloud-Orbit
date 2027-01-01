@@ -32,7 +32,7 @@ __all__ = [
     "ProcedenciaRefs",
     "EscenarioLeido",
     "CuentaLeida",
-    "leer_escenarios",
+    "leer_escenario",
     "leer_cuenta",
     "MargenVigente",
     "MOTIVOS_SIN_NOTICIA",
@@ -94,7 +94,7 @@ _SQL_ESCENARIO = (
 )
 
 
-def leer_escenarios(
+def leer_escenario(
     conn: psycopg.Connection, listing_id: int, *, as_of: datetime
 ) -> EscenarioLeido | None:
     """Escenario vigente a `as_of`, con la frescura del motor de precios."""
@@ -196,7 +196,7 @@ def leer_cuenta(
     escenario esta `disponible` pero sus piezas no cuadran (el llamador lo
     vuelve `escenario_incoherente` con este texto de diagnostico).
     """
-    esc = leer_escenarios(conn, listing_id, as_of=as_of)
+    esc = leer_escenario(conn, listing_id, as_of=as_of)
     if esc is None:
         return None
     if esc.estado != "disponible":

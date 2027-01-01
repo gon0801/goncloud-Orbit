@@ -825,7 +825,7 @@ def test_ac11_correccion_posterior_nueva_fila():
 
 @_skip_db
 def test_ac11_reader_as_of_sin_datos_futuros():
-    from app.estimacion_reader import leer_escenarios, leer_margenes_vigentes
+    from app.estimacion_reader import leer_escenario, leer_margenes_vigentes
     from app.estimacion_repository import (
         persistir_escenario,
         sembrar_escenario_desde_refs,
@@ -895,7 +895,7 @@ def test_ac11_reader_as_of_sin_datos_futuros():
         persistir_escenario(conn, esc_futuro)
         conn.commit()
 
-        esc = leer_escenarios(conn, lid, as_of=corte)
+        esc = leer_escenario(conn, lid, as_of=corte)
         assert esc is not None
         pk = conn.execute(
             "SELECT id FROM estimacion_escenario WHERE listing_id = %s"
@@ -907,7 +907,7 @@ def test_ac11_reader_as_of_sin_datos_futuros():
         assert margen.situacion == "vigente"
         assert Decimal(str(margen.contribucion)) == Decimal("42.5000")
 
-        vencido = leer_escenarios(conn, lid, as_of=NOW + timedelta(hours=7))
+        vencido = leer_escenario(conn, lid, as_of=NOW + timedelta(hours=7))
         assert vencido is not None
         assert vencido.estado == "desactualizada"
         assert "oferta_desactualizada" in vencido.motivos
@@ -1478,7 +1478,7 @@ def test_ac11_reproducible_tras_cambio_fuentes():
 
 @_skip_db
 def test_transicion_disponible_a_ausente_reader_null():
-    from app.estimacion_reader import leer_escenarios, leer_margenes_vigentes
+    from app.estimacion_reader import leer_escenario, leer_margenes_vigentes
     from app.estimacion_repository import (
         persistir_escenario,
         sembrar_escenario_desde_refs,
@@ -1518,7 +1518,7 @@ def test_transicion_disponible_a_ausente_reader_null():
         persistir_escenario(conn, esc_neg)
         conn.commit()
 
-        leido = leer_escenarios(conn, lid, as_of=NOW + timedelta(hours=1))
+        leido = leer_escenario(conn, lid, as_of=NOW + timedelta(hours=1))
         assert leido is not None
         assert leido.estado == "incompleta"
         assert "oferta_ausente" in leido.motivos
@@ -1706,11 +1706,11 @@ def test_transiciones_de_oferta_invalidan_contexto_fba_previo(motivo: str, estad
 
 
 @_skip_db
-def test_leer_escenarios_rechaza_as_of_naive():
-    from app.estimacion_reader import leer_escenarios
+def test_leer_escenario_rechaza_as_of_naive():
+    from app.estimacion_reader import leer_escenario
 
     with db_estimacion() as conn, pytest.raises(ValueError, match="zona horaria"):
-        leer_escenarios(conn, 1, as_of=datetime(2026, 9, 8, 12, 0, 0))
+        leer_escenario(conn, 1, as_of=datetime(2026, 9, 8, 12, 0, 0))
 
 
 @_skip_db
@@ -2200,9 +2200,9 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
 
 
 @_skip_db
-def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
+def test_leer_escenario_desempata_mismo_observed_at_por_id_desc():
     """Dos escenarios con el mismo observed_at: gana el id mayor (e.id DESC)."""
-    from app.estimacion_reader import leer_escenarios
+    from app.estimacion_reader import leer_escenario
     from app.estimacion_repository import (
         persistir_escenario,
         sembrar_escenario_desde_refs,
@@ -2263,6 +2263,6 @@ def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
         conn.commit()
         assert p2.id > p1.id
         assert p1.observed_at == p2.observed_at == mismo_obs
-        leido = leer_escenarios(conn, lid, as_of=mismo_obs + timedelta(minutes=1))
+        leido = leer_escenario(conn, lid, as_of=mismo_obs + timedelta(minutes=1))
         assert leido is not None
         assert leido.id == p2.id
