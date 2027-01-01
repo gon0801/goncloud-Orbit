@@ -75,6 +75,11 @@ def _db(*, sin_0054: bool = False):
             conn.execute(
                 (RAIZ / "migrations" / "0075_meli_sku_alias.sql").read_text(encoding="utf-8")
             )
+            # VENTAS 01 A1.1: es_reversa, v_ledger_vigente y tablas nuevas; las
+            # consultas de envio_muestras excluyen es_reversa desde A1.
+            conn.execute(
+                (RAIZ / "migrations" / "0117_ventas_a1_ledger.sql").read_text(encoding="utf-8")
+            )
         yield conn
     finally:
         if conn is not None:

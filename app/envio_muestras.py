@@ -5,7 +5,9 @@ Rol `app_decide`, unico escritor de `precio_envio_muestra`. Se corre asi:
     python -m app.envio_muestras --platform amazon_mx --canal fbm
 
 Lee los cargos `shipping_fee` de la ventana (`precio_envio_ventana_dias`,
-dias cerrados `[hoy-ventana, hoy-1]`), mapea cada orden a su unico producto
+dias cerrados `[hoy-ventana, hoy-1]`), sin las reversas (`es_reversa`: una
+devolucion de la guia no cambia lo que costo mandar el paquete), mapea cada
+orden a su unico producto
 por las ventas de la misma orden y escribe una muestra por producto con
 publicacion en la plataforma (en MeLi, tambien por miembro activo). Solo
 inserta si la muestra cambio respecto de su ultima fila: append-only sin
@@ -52,12 +54,13 @@ _SQL_CARGOS = (
     "SELECT order_id, source_event_id, fee_type, amount, amount_currency, event_date"
     " FROM ledger_event"
     " WHERE platform = %s AND kind = 'fee' AND fee_type = 'shipping_fee'"
+    " AND NOT es_reversa"
     " AND event_date BETWEEN %s AND %s"
 )
 _SQL_VENTAS = (
     "SELECT order_id, product_id FROM ledger_event"
     " WHERE platform = %s AND kind = 'sale' AND event_date BETWEEN %s AND %s"
-    " AND order_id IS NOT NULL"
+    " AND order_id IS NOT NULL AND NOT es_reversa"
 )
 # MeLi cuenta el escenario por miembro activo (v_precio_unidad_miembro): sin
 # su muestra, la publicacion con variantes sale `envio_sin_historia`.
