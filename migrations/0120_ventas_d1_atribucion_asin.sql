@@ -67,6 +67,11 @@ AS $$
 DECLARE
     v_ingest_run_id BIGINT;
 BEGIN
+    IF TG_RELID <> 'public.ledger_event_atribucion'::regclass THEN
+        RAISE EXCEPTION
+            'ledger_atribucion_se_reatribuye: solo dispara en ledger_event_atribucion'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION
             'ledger_event_atribucion es append-only: una venta se reatribuye, no se borra'
@@ -93,12 +98,18 @@ $$;
 
 ALTER FUNCTION public.ledger_atribucion_se_reatribuye() OWNER TO app_admin;
 
+-- Sin privilegios para PUBLIC: la funcion es solo del dueno, asi que otro rol
+-- no puede colgarla de su tabla (CREATE TRIGGER exige EXECUTE) ni llamarla. El
+-- trigger instalado la sigue disparando para app_ingest.
+REVOKE ALL ON FUNCTION public.ledger_atribucion_se_reatribuye() FROM PUBLIC;
+
 COMMENT ON FUNCTION public.ledger_atribucion_se_reatribuye() IS
   'VENTAS 01 D.1: unico UPDATE admitido en ledger_event_atribucion (listing_id '
   'de una venta de Amazon, de una publicacion a la de su ASIN, con resuelto_por '
   'asin). Escribe la auditoria en public.ledger_reatribucion. SECURITY DEFINER '
-  'de app_admin: app_ingest dispara el trigger sin INSERT directo sobre la '
-  'auditoria.';
+  'de app_admin, sin permisos para PUBLIC y con TG_RELID atado a '
+  'ledger_event_atribucion: app_ingest dispara el trigger sin INSERT directo '
+  'sobre la auditoria.';
 
 DROP TRIGGER ledger_atribucion_append_only ON ledger_event_atribucion;
 DROP TRIGGER IF EXISTS ledger_atribucion_se_reatribuye ON ledger_event_atribucion;

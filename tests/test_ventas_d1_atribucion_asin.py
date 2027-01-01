@@ -498,6 +498,82 @@ def test_permisos_de_ingesta_solo_en_las_dos_columnas_y_con_auditoria():
 
 
 @_skip_db
+def test_app_ingest_con_tabla_temporal_no_asocia_la_funcion_ni_fabrica_auditoria():
+    """La funcion del trigger es solo de su dueno: app_ingest no puede colgarla
+    de una tabla temporal ni, por tanto, escribir filas en ledger_reatribucion
+    sin mover la atribucion. La correccion por ASIN sigue por el trigger
+    instalado."""
+    with db_desde_template("orbit_d1_tmp", autocommit=True) as (conn, _dsn):
+        eid, buena, mala, run = _mal_asignada(conn, prefijo="D1TMP")
+
+        conn.execute("SET ROLE app_ingest")
+        try:
+            conn.execute("SELECT set_config('orbit.ingest_run_id', %s, false)", (str(run),))
+            conn.execute(
+                "CREATE TEMP TABLE copia_atribucion ("
+                " ledger_event_id BIGINT, platform TEXT, listing_id BIGINT,"
+                " resuelto_por TEXT, variante_ext TEXT, ingest_run_id BIGINT)"
+            )
+            conn.execute(
+                "INSERT INTO copia_atribucion"
+                " (ledger_event_id, platform, listing_id, resuelto_por)"
+                " VALUES (%s, 'amazon_mx', %s, 'sku')",
+                (eid, mala),
+            )
+            with pytest.raises(errors.InsufficientPrivilege):
+                conn.execute(
+                    "CREATE TRIGGER copia_se_reatribuye BEFORE UPDATE ON copia_atribucion"
+                    " FOR EACH ROW EXECUTE FUNCTION public.ledger_atribucion_se_reatribuye()"
+                )
+            conn.execute(
+                "UPDATE copia_atribucion SET listing_id = %s, resuelto_por = 'asin'"
+                " WHERE ledger_event_id = %s",
+                (buena, eid),
+            )
+            conn.execute(
+                "UPDATE ledger_event_atribucion SET listing_id = %s, resuelto_por = 'asin'"
+                " WHERE ledger_event_id = %s",
+                (buena, eid),
+            )
+        finally:
+            conn.execute("RESET ROLE")
+
+        assert _atribuciones(conn) == [(buena, None, "asin")]
+        assert _auditoria(conn) == [(eid, None, None, mala, buena)]
+
+
+@_skip_db
+def test_la_funcion_del_disparador_solo_dispara_en_ledger_event_atribucion():
+    """Con EXECUTE de sobra (aqui el dueno de la base), en otra tabla TG_RELID la
+    frena y no deja fila de auditoria."""
+    with db_desde_template("orbit_d1_relid", autocommit=True) as (conn, _dsn):
+        eid, buena, mala, run = _mal_asignada(conn, prefijo="D1REL")
+        conn.execute("SELECT set_config('orbit.ingest_run_id', %s, false)", (str(run),))
+        conn.execute(
+            "CREATE TABLE copia_atribucion ("
+            " ledger_event_id BIGINT, platform TEXT, listing_id BIGINT,"
+            " resuelto_por TEXT, variante_ext TEXT, ingest_run_id BIGINT)"
+        )
+        conn.execute(
+            "INSERT INTO copia_atribucion"
+            " (ledger_event_id, platform, listing_id, resuelto_por)"
+            " VALUES (%s, 'amazon_mx', %s, 'sku')",
+            (eid, mala),
+        )
+        conn.execute(
+            "CREATE TRIGGER copia_se_reatribuye BEFORE UPDATE ON copia_atribucion"
+            " FOR EACH ROW EXECUTE FUNCTION public.ledger_atribucion_se_reatribuye()"
+        )
+        with pytest.raises(errors.RestrictViolation):
+            conn.execute(
+                "UPDATE copia_atribucion SET listing_id = %s, resuelto_por = 'asin'"
+                " WHERE ledger_event_id = %s",
+                (buena, eid),
+            )
+        assert _auditoria(conn) == []
+
+
+@_skip_db
 def test_reversa_conserva_correcciones_y_auditoria_y_se_vuelve_a_aplicar(tmp_path):
     """La reversa devuelve el candado append-only completo sin perder la
     correccion ni su auditoria; la sonda pasa de t a f y la ida se vuelve a
