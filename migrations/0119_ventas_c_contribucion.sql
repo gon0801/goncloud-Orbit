@@ -155,6 +155,7 @@ pesos AS (
     SELECT p.ad_group_id,
            p.platform,
            p.product_id,
+           p.venta_ledger,
            p.venta_ledger / s.sigma_ventas AS w_i
       FROM ventas_peso p
       JOIN sigma s
@@ -179,6 +180,7 @@ por_producto AS (
            g.ad_group_id,
            g.metric_currency,
            p.product_id,
+           p.venta_ledger,
            p.w_i,
            CASE
                WHEN g.platform = 'amazon_mx'::platform THEN pm.price_i
@@ -209,6 +211,7 @@ por_producto_ok AS (
     SELECT platform,
            ad_group_id,
            metric_currency,
+           venta_ledger,
            w_i,
            (price_i IS NOT NULL AND price_i > 0) AS precio_ok,
            cost_amount,
@@ -225,6 +228,7 @@ resumen_grupo AS (
     SELECT platform,
            ad_group_id,
            metric_currency,
+           SUM(venta_ledger) AS venta_total,
            SUM(w_i) AS peso_total,
            SUM(w_i) FILTER (WHERE NOT precio_ok) AS peso_sin_precio,
            SUM(w_i) FILTER (WHERE precio_ok AND cost_amount IS NULL) AS peso_sin_costo
@@ -236,6 +240,7 @@ por_moneda_costo AS (
            ad_group_id,
            metric_currency,
            cost_currency,
+           SUM(venta_ledger) AS venta_cubrible,
            SUM(w_i) AS peso_cubrible,
            SUM(termino) AS numerador,
            SUM(w_i) FILTER (WHERE multilisting) AS peso_multilisting
@@ -248,9 +253,13 @@ dia_crudo AS (
            d.ad_group_id,
            d.metric_date,
            d.metric_currency,
+           rg.venta_total,
            rg.peso_total,
            rg.peso_sin_precio,
            rg.peso_sin_costo,
+           COALESCE(SUM(mc.venta_cubrible) FILTER (
+               WHERE mc.cost_currency = d.metric_currency OR fxd.rate IS NOT NULL
+           ), 0) AS venta_cubierta,
            COALESCE(SUM(mc.peso_cubrible) FILTER (
                WHERE mc.cost_currency = d.metric_currency OR fxd.rate IS NOT NULL
            ), 0) AS peso_cubierto,
@@ -297,13 +306,16 @@ dia_crudo AS (
        AND mc.metric_currency = d.metric_currency
       LEFT JOIN fx_dia fxd
         ON fxd.metric_date = d.metric_date
-     GROUP BY 1, 2, 3, 4, rg.peso_total, rg.peso_sin_precio, rg.peso_sin_costo
+     GROUP BY 1, 2, 3, 4, rg.venta_total, rg.peso_total, rg.peso_sin_precio,
+              rg.peso_sin_costo
 ),
 dia_base AS (
     SELECT platform,
            ad_group_id,
            metric_date,
            metric_currency,
+           venta_total,
+           venta_cubierta,
            peso_total,
            peso_cubierto,
            peso_sin_precio,
@@ -317,7 +329,7 @@ dia_base AS (
                WHEN fx_exact THEN 'exact'::fx_source
                ELSE NULL::fx_source
            END AS fx_source_dia,
-           (peso_total > 0 AND peso_cubierto >= 0.95 * peso_total) AS cobertura_ok,
+           (venta_total > 0 AND venta_cubierta >= 0.95 * venta_total) AS cobertura_ok,
            multilisting_dia
       FROM dia_crudo
 ),
@@ -352,9 +364,10 @@ COMMENT ON VIEW v_contribucion_base IS
   'que v_margen_linea.costo_vigente) convertido con la tasa de cada dia. '
   'peso_total, peso_cubierto, peso_sin_precio, peso_sin_costo y peso_sin_fx '
   'son sumas de peso; ratio_g = razon costo/precio sobre el peso cubierto; '
-  'fx_source_dia = fuente peor de la tasa usada; cobertura_ok = el dia cubre '
-  'al menos 95 % del peso (unica definicion del umbral); multilisting = el '
-  'grupo tiene un producto US multilisting con peso cubierto en algun dia.';
+  'fx_source_dia = fuente peor de la tasa usada; cobertura_ok compara los '
+  'importes de venta sin normalizar (venta_cubierta >= 0.95 * venta_total), '
+  'no las sumas de pesos redondeadas; multilisting = el grupo tiene un '
+  'producto US multilisting con peso cubierto en algun dia.';
 
 GRANT SELECT ON v_contribucion_base TO app_read, app_ingest, app_decide, app_admin;
 
@@ -532,8 +545,7 @@ cob_ent AS (
     SELECT m.ad_entity_id,
            BOOL_OR(b.peso_total IS NULL OR b.peso_total <= 0) AS sin_peso,
            BOOL_OR(b.peso_total IS NOT NULL AND b.peso_total > 0
-                   AND COALESCE(b.peso_cubierto, 0) < 0.95 * b.peso_total)
-               AS cobertura_baja,
+                   AND NOT COALESCE(b.cobertura_ok, false)) AS cobertura_baja,
            COALESCE(SUM(b.peso_sin_precio) FILTER (WHERE b.peso_total > 0), 0)
                AS w_sin_precio,
            COALESCE(SUM(b.peso_sin_costo) FILTER (WHERE b.peso_total > 0), 0)

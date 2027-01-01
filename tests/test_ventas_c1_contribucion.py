@@ -216,6 +216,51 @@ def test_c2_cobertura_95_por_ciento_con_cifra_razon_sobre_peso_cubierto():
         assert fila[3] == Decimal("50.0000")
 
 
+def test_c2_cobertura_95_por_ciento_sin_redondeo_de_pesos():
+    """Seis productos cubiertos de 95 y uno sin costo de 30: 570/600 = 95 %.
+    Las sumas de pesos redondeadas dan 0.94999999999999999998 y perderian la
+    cifra; el umbral debe comparar los importes de venta sin normalizar."""
+    with db_desde_template("orbit_c1_95seis", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        d_from, d_to = _ventana()
+        dia = d_to - dt.timedelta(days=5)
+        run = _run(conn)
+        cam = _entidad(conn, "amazon_mx", "campaign", "C-95SEIS")
+        ag = _entidad(conn, "amazon_mx", "ad_group", "AG-95SEIS", cam)
+        kw = _entidad(conn, "amazon_mx", "keyword", "KW-95SEIS", ag)
+        for i in range(6):
+            pid, lid = _producto(
+                conn,
+                run,
+                f"SKU-95-{i}",
+                "amazon_mx",
+                f"ASIN-95-{i}",
+                250,
+                "MXN",
+                40,
+                d_from - dt.timedelta(days=1),
+            )
+            _entidad(conn, "amazon_mx", "product_ad", f"PA-95-{i}", ag, listing_id=lid)
+            _venta(conn, run, "amazon_mx", pid, dia, 95, 100, f"S-95-{i}")
+        pid_sin, lid_sin = _producto(
+            conn, run, "SKU-95-SIN", "amazon_mx", "ASIN-95-SIN", 250, "MXN"
+        )
+        _entidad(conn, "amazon_mx", "product_ad", "PA-95-SIN", ag, listing_id=lid_sin)
+        _venta(conn, run, "amazon_mx", pid_sin, dia, 30, 100, "S-95-SIN")
+        _metrica(conn, run, kw, dia, 10, 100, 60)
+
+        fila = conn.execute(
+            "SELECT cogs_sin_halo, cogs_con_halo, contrib_sin_halo, contrib_con_halo"
+            " FROM v_contribucion_entidad WHERE ad_entity_id = %s",
+            (kw,),
+        ).fetchone()
+        assert fila is not None, "570/600 = 95 % exacto debe publicar la cifra"
+        assert fila[0] == Decimal("24.0000")
+        assert fila[1] == Decimal("40.0000")
+        assert fila[2] == Decimal("26.0000")
+        assert fila[3] == Decimal("50.0000")
+
+
 def test_c2_producto_sin_ventas_no_bloquea():
     """Un producto vivo sin ventas en la ventana pesa cero: no bloquea aunque
     no tenga costo. El producto A sostiene el peso completo."""
