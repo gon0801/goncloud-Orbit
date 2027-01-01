@@ -56,11 +56,11 @@ El porcentaje de esta estimación no se compara con el ACoS: la meta del motor d
 
 - `logistica_del_universo` acepta una muestra solo si está en la moneda de venta y, con `cobra_envio`, si trae cobro. Si no, `envio_sin_historia`: la estimación queda incompleta, nunca con cero.
 - **Se borra toda la conversión de envío con el tipo de cambio de la corrida**: el parámetro `resolver_fx_envio`, las ramas de tasa, `Convertido`, `convertir`, `EnvioPropio.conversion`, `EnvioImputado.conversion` y los campos `logistica_original`, `logistica_moneda_original`, `logistica_tasa` y `logistica_tasa_fecha`. Nadie más los usa. Las filas viejas conservan esos datos en su JSON.
-- `EntradaCalculo` gana `envio_cobrado: Decimal`, con cero por omisión. En `calcular_contribucion`:
+- `EntradaCalculo` gana `envio_cobrado: Decimal | None`. `None` quiere decir que el universo no cobra envío; un importe, cero incluido, viene de la muestra. En `calcular_contribucion`:
   - `ingreso = P / d + E`
   - la base de las retenciones es ese ingreso, porque la plataforma retiene sobre los dos conceptos
   - la comisión no cambia: `ReferralFee` ya se cobra sobre el artículo, y la comisión del envío (`ShippingHB`) ya viene dentro del costo
-- Si `E` es mayor que cero, sale el componente `envio_cobrado`. En México y Mercado Libre no aparece y su resultado es idéntico byte por byte.
+- Con un importe, **también si es cero**, sale el componente `envio_cobrado`. Con `None` no aparece: México y Mercado Libre dan un resultado idéntico byte por byte.
 
 ### 3. El precio objetivo usa la misma cuenta
 
@@ -86,35 +86,37 @@ Una meta es un porcentaje. Al cambiar la cuenta, el mismo porcentaje pediría ot
 
 Solo cambia el efecto del envío: costo y comisión son los mismos en los dos pasos.
 
-**Cuenta y meta nunca se mezclan.** Dos reglas lo garantizan, no el orden de las corridas:
+**Cuenta y meta nunca se mezclan.** El estado seguro es «sin meta»: el motor de precios ya lo conoce (`sin_goal`) y no decide esa publicación. Por eso el cambio empieza cerrando las 99 metas y termina sembrando las nuevas.
 
-- **Las 99 metas cambian juntas y antes de que exista una cuenta nueva.** El cálculo no necesita la cuenta nueva, solo la muestra nueva. No hay publicaciones pendientes ni segunda pasada. Las 99 tienen hoy los insumos necesarios; si a alguna le faltaran, la herramienta aborta sin escribir ninguna y se revierte el despliegue antes de la siguiente corrida.
-- **Una cuenta de US sin cobro no sirve.** En un universo con `cobra_envio`, una cuenta cuyo desglose no trae `envio_cobrado` sale `envio_sin_historia` en `leer_cuenta` y en `leer_margenes_vigentes`, con una sola función. Así, una publicación que conserva su cuenta vieja no se evalúa con la meta nueva: espera a su cuenta nueva.
+- **Mientras dura el cambio no hay meta vigente de US.** Está escrito en la base, no en un candado: si el proceso muere, se reinicia la máquina o corre cualquier cron en medio, US sigue sin decidir hasta que alguien siembre. La foto permite terminar o volver atrás en cualquier momento.
+- **Las 99 cierran juntas y abren juntas**, cada una en una transacción. Si falta el insumo de una sola, la herramienta aborta sin sembrar ninguna.
+- **Una cuenta de US sin cobro no sirve.** En un universo con `cobra_envio`, una cuenta cuyo desglose no trae el componente `envio_cobrado` sale `envio_sin_historia` en `leer_cuenta` y en `leer_margenes_vigentes`, con una sola función. Una publicación que conserva su cuenta vieja no se decide con la meta nueva: espera a su cuenta nueva.
 
 Cómo se hace:
 
-- `tools/ventas_b_metas_us.py --foto` guarda, fuera del repo, las 99 metas con su `id`, modo e insumos. `--calcula` lee la foto y las muestras y escribe el CSV `listing_id,platform,goal_pct`, uno por modo, con la comparación de `P*`. Nunca escribe en la base. Usa `precio_estrella` y `margen_a_precio` del código, no una copia.
-- **No se convierte dos veces.** `--calcula` exige que la meta vigente de cada publicación tenga el mismo `id` que en la foto. Si alguna cambió, porque el lote ya se aplicó o porque David la editó, aborta y dice cuál. Sirve igual en `shadow` y en `live`, sin depender de ningún texto guardado.
-- La escritura es la de siempre: `tools/precio_goal.py --csv … --mode <el que ya tenía>` con huella, todo el CSV en una transacción. Hoy las 99 están en el mismo modo, así que es un solo lote. Cierra la meta vieja y abre la nueva; el historial queda. El `go` cita el punto 9 del encargo.
-- En ese momento las cuentas viejas ya no sirven de referencia y `precio_goal.py` pide `--confirmar-salto` por publicación. Se confirma solo después de que la herramienta demostró, para las 99, que `P*` no se mueve más de 0.05 USD. Simulado hoy, se mueve como máximo 0.021 USD.
+- `tools/ventas_b_metas_us.py --foto` guarda, fuera del repo, las 99 metas con su `id`, modo, porcentaje e insumos, y el CSV para cerrarlas. `--calcula` lee la foto y las muestras nuevas y escribe el CSV para sembrar, con la comparación de `P*`. Nunca escribe en la base. Usa `precio_estrella` y `margen_a_precio` del código, no una copia.
+- **No se convierte dos veces.** El cálculo parte siempre del porcentaje de la foto, no de la meta vigente. Además `--calcula` aborta si alguna de las 99 tiene una meta vigente, porque el lote ya se aplicó o porque David puso una.
+- Las dos escrituras son las de siempre: `tools/precio_goal.py --csv … --cerrar` y `tools/precio_goal.py --csv … --mode <el que ya tenía>`, con huella. Cerrar y sembrar el mismo día está permitido desde la 0054. El historial queda. El `go` cita el punto 9 del encargo.
+- Al sembrar ya existen las cuentas nuevas, así que el aviso de salto de `precio_goal.py` compara de verdad. Las publicaciones que aún no tengan cuenta nueva se confirman con `--confirmar-salto` solo si la herramienta demostró que su `P*` no se mueve más de 0.05 USD. Simulado hoy con las 99, se mueve como máximo 0.021 USD.
 - La herramienta se borra en el Bloque D.
 
 ## Despliegue
 
-Un solo PR de código, sin migración. Entre dos corridas de precios y dos de estimación, fuera de las horas sin despliegue. La corrida de precios diaria es a las 13:10 UTC y las demás a las 15:10, 17:10, 19:10, 21:10 y 23:10; la estimación, a las 00:45, 06:45, 12:45 y 18:45. Los pasos 2 a 6 se hacen con el candado `/tmp/precio-spapi.lock` tomado, el mismo que usa la corrida de precios: mientras dura, no puede empezar.
+Un solo PR de código, sin migración, fuera de las horas sin despliegue. No depende de caber entre dos crons: desde el paso 2 hasta el 6, US está sin meta.
 
-| Paso | Qué se hace | Si falla |
+| Paso | Qué se hace | Si falla o se corta |
 |---|---|---|
 | 1 | Foto de las 99 metas, sus insumos y su `P*` | No se sigue |
-| 2 | `desplegar.sh` y `checklist.sh`. Desde aquí las cuentas viejas de US no se evalúan | Reversa normal del código |
-| 3 | `python -m app.envio_muestras --platform amazon_us --canal fbm`, el mismo comando del cron | Reversa completa |
-| 4 | Herramienta de metas, revisión del CSV y `precio_goal.py` en una transacción | No se escribió ninguna; reversa completa |
-| 5 | `refresh_estimacion.sh`, el mismo del cron: aparecen las cuentas nuevas | Las publicaciones sin cuenta nueva no se evalúan; la siguiente corrida del cron lo reintenta |
-| 6 | Comparar `P*` de las cuentas nuevas contra la foto, separando lo que venga de un costo o una comisión distinta | Diferencia por envío mayor a 0.05 USD: reversa completa |
+| 2 | Cerrar las 99 metas en una transacción | O cierran todas o ninguna |
+| 3 | `desplegar.sh` y `checklist.sh` | US sin decidir. Se reintenta o se revierte |
+| 4 | `python -m app.envio_muestras --platform amazon_us --canal fbm`, el mismo comando del cron | Igual |
+| 5 | `refresh_estimacion.sh`, el mismo del cron: aparecen las cuentas nuevas | Igual. El cron lo reintenta cada 6 horas |
+| 6 | `--calcula`, revisión del CSV y siembra de las 99 en una transacción | No se escribió ninguna. Se corrige o se revierte |
+| 7 | Comparar el `P*` de las cuentas nuevas contra la foto, separando lo que venga de un costo o una comisión distinta | Diferencia por envío mayor a 0.05 USD: reversa |
 
-Aunque una corrida se colara, el motor de precios está en `shadow` y no cambia precios.
+El motor de precios sigue en `shadow` todo el tiempo y no cambia precios.
 
-**Reversa.** Código anterior con `rollback.sh`, luego las muestras de US con el código viejo (como la fila cambia, inserta otra en pesos), la estimación, y las metas viejas desde la foto del paso 1 con `precio_goal.py`. Se hace con el mismo candado tomado y antes de soltarlo se comprueba que el `P*` de las 99 es el de la foto. No se borra ninguna fila.
+**Reversa**, con la misma regla: cerrar las metas vigentes de US, `rollback.sh`, las muestras de US con el código viejo (como la fila cambia, inserta otra en pesos), la estimación, y sembrar los porcentajes de la foto. Una publicación se siembra solo cuando su cuenta es posterior a la reversa; las demás siguen sin meta hasta la siguiente estimación. Un corte en medio deja US sin decidir, nunca con una meta que no corresponde. No se borra ninguna fila.
 
 **Efecto esperado en la compuerta de precios.** El ingreso de US sube cerca de 25 % y el costo de envío cerca de 19 %. En la primera corrida, `medir_compuerta` puede retener los cambios de US por `insumo_sistemico`. Es lo correcto: nadie debe mover precios el día que cambia la cuenta. Al día siguiente compara contra las decisiones nuevas y se normaliza. No se libera a mano.
 
@@ -126,7 +128,7 @@ Aunque una corrida se colara, el motor de precios está en `shadow` y no cambia 
 | Envío cobrado | Pedido, del mismo registro de la venta | Sin desglose: el pedido no entra. Cero cobrado es un dato | Si contabilidad no actualiza, rige la última muestra | Igual | B1, B3 |
 | Muestra hacia estimación | Producto, con la escalera actual | Muestra en pesos o sin cobro: `envio_sin_historia`, nunca cero | Si el job de muestras no corre, la última fila válida sirve, como hoy | Una cuenta vieja se reemplaza en la siguiente estimación | B4 |
 | Cuenta hacia precio objetivo | Publicación | Cuenta de US sin `envio_cobrado`: `envio_sin_historia`, no se evalúa | Estimación caída: no hay cuenta nueva y el motor de precios no evalúa esa publicación | Una cuenta vieja nunca se junta con una meta nueva, sin importar cuándo se reinicie | B5, B6, B7 |
-| Metas | Las 99 juntas, porque la cuenta cambia para todas a la vez | Faltan insumos de una: no se escribe ninguna y se revierte | `precio_goal.py` exige huella: si algo cambió entre mirar y aceptar, no escribe | Repetir la herramienta aborta: los `id` ya no son los de la foto | B7 |
+| Metas | Las 99 juntas, porque la cuenta cambia para todas a la vez | Faltan insumos de una: no se siembra ninguna | `precio_goal.py` exige huella: si algo cambió entre mirar y aceptar, no escribe | Un corte en cualquier paso deja US sin meta y sin decidir, aunque corran los crons. Repetir parte de la foto | B7 |
 | Fees de Amazon | Publicación | Timeout, 429 o 500: `fee_no_disponible`, rige la cuenta anterior hasta 48 h. 401 o 403: igual y la corrida avisa. Sin cambio en este bloque | No aplica | No aplica | Las actuales |
 | Promociones | Publicación | Sin cuenta: `sin_datos`, como hoy | No aplica | No aplica | B8 |
 
@@ -135,10 +137,10 @@ Aunque una corrida se colara, el motor de precios está en `shadow` y no cambia 
 - **B1.** Muestra de punta a punta por `app.envio_muestras.main` con PostgreSQL: pedidos en pesos de días con tasas distintas dan la mediana en dólares con la tasa de cada día, no con la de hoy. Incluye fin de semana (usa la del viernes) y más de 3 días sin tasa (fuera y contado).
 - **B2.** Una etiqueta que llega por dos caminos se cuenta una vez, y las reversas no cuentan.
 - **B3.** Pedido sin desglose fuera; cobro cero dentro; varias líneas suman su cobro; costo y cobro salen de los mismos pedidos en las tres escalas.
-- **B4.** Por `sembrar` real: muestra en pesos, sin cobro o ausente deja `envio_sin_historia`. Muestra completa da el ingreso con cobro y la retención sobre el total.
+- **B4.** Por `sembrar` real: muestra en pesos, sin cobro o ausente deja `envio_sin_historia`. Muestra completa da el ingreso con cobro y la retención sobre el total. Una muestra con cobro de cero da una cuenta disponible con su componente en cero.
 - **B5.** Propiedad sobre la fórmula: para una malla de costos, comisiones, metas, `d` y `E`, `margen_a_precio(precio_estrella(x)) = meta`. Numerador no positivo da `margen_imposible`.
-- **B6.** Por `app.cli precio` con una cuenta de US con cobro: la decisión, su `m_actual` e `i_valor` coinciden con el cálculo a mano.
-- **B7.** La herramienta conserva `P*` a menos de 0.05 USD y respeta la banda. Dos ejecuciones seguidas, en `shadow` y en `live`: la segunda aborta y las metas quedan iguales. Si falta un insumo de una sola, no se escribe ninguna. Una publicación con cuenta vieja y meta nueva no se decide por `app.cli precio`; en cuanto aparece su cuenta nueva, se decide con el `P*` de la foto.
+- **B6.** Por `app.cli precio` con una cuenta de US con cobro: la decisión, su `m_actual` e `i_valor` coinciden con el cálculo a mano. Lo mismo con cobro de cero: la publicación se evalúa.
+- **B7.** La herramienta conserva `P*` a menos de 0.05 USD y respeta la banda. Repetirla después de sembrar aborta y las metas quedan iguales, en `shadow` y en `live`. Si falta un insumo de una sola, no se siembra ninguna. **Corte después de cada paso, del 2 al 6, y en la reversa, seguido de muestras, estimación y `app.cli precio` en ese orden: ninguna publicación de US se decide.** Una publicación con cuenta vieja y meta nueva tampoco; en cuanto aparece su cuenta nueva, se decide con el `P*` de la foto.
 - **B8.** Promociones: ganancia de hoy y con promoción con cobro fijo, contra el cálculo a mano.
 - **Identidad.** Los goldens de estimación y de precio de México y Mercado Libre salen sin una sola diferencia. Además, con la base de producción en solo lectura, las cuentas de MX y MeLi recalculadas con el código nuevo son iguales a las guardadas.
 
