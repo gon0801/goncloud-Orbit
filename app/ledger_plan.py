@@ -347,24 +347,6 @@ def _desglose_de_venta(
     )
 
 
-def _desglose_del_libro(ev: EventoLedger, libro: EventoLibro) -> DesgloseVenta | None:
-    """Base de la venta con el importe del libro, que no se edita.
-
-    Contabilidad recalcula el tipo de cambio de ventas de US ya ingeridas: la
-    proporcion de sus bloques sigue valiendo. None si cambio la venta misma.
-    """
-    if ev.amount_currency != libro.amount_currency:
-        return None
-    if libro.amount_original not in (None, ev.amount_original):
-        return None
-    return _desglose_de_venta(
-        ev.payload or {},
-        plataforma=ev.platform,
-        amount=libro.amount,
-        moneda=libro.amount_currency,
-    )
-
-
 def _amount_decimal(amount: float) -> Decimal | None:
     valor = Decimal(str(amount))
     if not valor.is_finite():
@@ -424,7 +406,7 @@ def _pedidos_con_reembolso(
         for fila in filas
         if (fila.event_type or "").strip() == "refund"
         and _motivo_skip_basico(fila) is None
-        and _amount_decimal(fila.amount) < 0
+        and fila.amount < 0
     )
 
 
@@ -650,6 +632,24 @@ def _marcas_sello(
                 f"fuente congelada {grupo}: ultimo dato {max_created_at.date().isoformat()}"
             )
     return marcas
+
+
+def _desglose_del_libro(ev: EventoLedger, libro: EventoLibro) -> DesgloseVenta | None:
+    """Base de la venta con el importe del libro, que no se edita.
+
+    Contabilidad recalcula el tipo de cambio de ventas de US ya ingeridas: la
+    proporcion de sus bloques sigue valiendo. None si cambio la venta misma.
+    """
+    if ev.amount_currency != libro.amount_currency:
+        return None
+    if libro.amount_original not in (None, ev.amount_original):
+        return None
+    return _desglose_de_venta(
+        ev.payload or {},
+        plataforma=ev.platform,
+        amount=libro.amount,
+        moneda=libro.amount_currency,
+    )
 
 
 def _ausencias(
