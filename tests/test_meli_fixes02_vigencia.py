@@ -169,11 +169,13 @@ def _sembrar_amazon(conn: psycopg.Connection, costo_en: dt.datetime) -> int:
     return lid
 
 
-def _margen_de_precios(dsn: str, monkeypatch, listing_id: int) -> dict:
+def _margen_de_precios(
+    dsn: str, monkeypatch, listing_id: int, plataforma: str = "amazon_mx"
+) -> dict:
     monkeypatch.setenv("ORBIT_DSN_READ", dsn)
     resp = TestClient(app).get("/api/dashboard/precios")
     assert resp.status_code == 200, resp.text
-    datos = resp.json()["plataformas"]["amazon_mx"]
+    datos = resp.json()["plataformas"][plataforma]
     (unidad,) = [u for u in datos["unidades"] if u["listing_id"] == listing_id]
     return unidad
 

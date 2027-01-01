@@ -32,7 +32,7 @@ from app.estimacion_reader import (
     ProcedenciaRefs,
     leer_margenes_vigentes,
 )
-from app.estimacion_venta import porcentaje_sobre
+from app.estimacion_venta import porcentaje_sobre_precio_articulo
 
 # Acta 0.3 / spec S1: un listing modela una unidad vendible; no hay kits.
 UNIDAD_ESCENARIO_V1 = "1"
@@ -189,7 +189,7 @@ def _detalle_opcional(margen: MargenVigente, disponible: bool) -> dict[str, Any]
         return None
     return {
         "contribucion": _str_o_none(contribucion),
-        "contribucion_pct": _str_o_none(contribucion_pct),
+        "contribucion_pct": _str_o_none(_pct_sobre_precio_articulo(margen, contribucion_pct)),
         "estado": resultado.get("estado"),
     }
 
@@ -209,17 +209,29 @@ def _importe_de(componentes: list, nombre: str) -> Decimal | None:
     return None
 
 
-def _contribucion_pct_precio_bruto(margen: MargenVigente) -> Decimal | None:
-    """Ganancia en por ciento del precio del articulo, comparable con un ACoS.
+def _pct_sobre_precio_articulo(margen: MargenVigente, pct: Any) -> Decimal | None:
+    """El porcentaje del sobre en la base del ACoS: precio del articulo.
 
-    El `contribucion_pct` guardado divide entre el ingreso normalizado, que en
-    US suma el envio que paga el cliente (Bloque B); el ACoS se mide sobre el
-    precio del articulo. Sin precio positivo o sin ganancia, el guardado.
+    En US el porcentaje guardado divide entre el ingreso normalizado, que suma
+    el envio que paga el cliente (Bloque B); solo con ese componente se pasa a
+    la base del precio. Sin el (MX, MeLi, US con envio 0) queda igual, y sin
+    precio positivo queda None.
     """
+    if pct is None:
+        return None
+    try:
+        valor = pct if isinstance(pct, Decimal) else Decimal(str(pct))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if margen.formula_version != "S4":
+        return valor
+    envio = _importe_de(margen.componentes, "envio_cobrado")
+    if envio is None:
+        return valor
     precio = _importe_de(margen.componentes, "precio_bruto")
-    if margen.contribucion is None or precio is None or precio <= 0:
-        return margen.contribucion_pct
-    return porcentaje_sobre(margen.contribucion, precio)
+    if precio is None or precio <= 0:
+        return None
+    return porcentaje_sobre_precio_articulo(valor, precio, envio)
 
 
 def proyeccion_s5(margen: MargenVigente | None) -> dict:
@@ -237,13 +249,7 @@ def proyeccion_s5(margen: MargenVigente | None) -> dict:
         estado = margen.estado
     fecha = margen.valoracion_date
     base_porcentaje = "precio_bruto" if margen.formula_version == "S4" else "ingreso_normalizado"
-    pct = None
-    if disponible:
-        pct = (
-            _contribucion_pct_precio_bruto(margen)
-            if base_porcentaje == "precio_bruto"
-            else margen.contribucion_pct
-        )
+    pct = _pct_sobre_precio_articulo(margen, margen.contribucion_pct) if disponible else None
     return {
         "estado": estado,
         "motivos": motivos,

@@ -144,7 +144,7 @@ def test_proyeccion_s5_en_us_el_pct_comparable_es_sobre_precio_del_articulo():
     Caso de `test_estimacion_b2` (S4, US con envio cobrado): precio 100, envio
     5, ganancia 24.25. El guardado trae 23.0952 (% del ingreso normalizado,
     que es el que usa el motor de precios); la proyeccion de Fabrica publica
-    24.2500 (% del componente precio_bruto).
+    24.2500, que es 23.0952 x (100 + 5) / 100.
     """
     from app.estimacion_proyeccion import proyeccion_s5
 
@@ -167,31 +167,87 @@ def test_proyeccion_s5_en_us_el_pct_comparable_es_sobre_precio_del_articulo():
 
 
 def test_proyeccion_s5_sin_envio_cobrado_conserva_el_pct_guardado():
-    """En MX el ingreso normalizado es el precio: el pct no se mueve."""
+    """MX y US con envio en cero: el porcentaje sale igual, caracter por caracter."""
     from app.estimacion_proyeccion import proyeccion_s5
 
-    margen = _margen(
+    mx = _margen(
         formula_version="S4",
         contribucion=Decimal("42.5000"),
         contribucion_pct=Decimal("36.6379"),
         componentes=[{"nombre": "precio_bruto", "importe_normalizado": "116.0000"}],
     )
-    sobre = proyeccion_s5(margen)
+    sobre = proyeccion_s5(mx)
     assert sobre["base_porcentaje"] == "precio_bruto"
     assert sobre["contribucion_pct"] == "36.6379"
 
+    us_sin_cobro = _margen(
+        formula_version="S4",
+        moneda="USD",
+        contribucion=Decimal("42.5000"),
+        contribucion_pct=Decimal("36.6379"),
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "116.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "0.0000"},
+            {"nombre": "ingreso_normalizado", "importe_normalizado": "116.0000"},
+        ],
+    )
+    assert proyeccion_s5(us_sin_cobro)["contribucion_pct"] == "36.6379"
 
-def test_proyeccion_s5_sin_precio_positivo_deja_el_pct_guardado():
+
+def test_proyeccion_s5_con_envio_y_sin_precio_positivo_deja_el_pct_en_none():
     from app.estimacion_proyeccion import proyeccion_s5
 
-    sin_componente = _margen(formula_version="S4", componentes=[])
-    assert proyeccion_s5(sin_componente)["contribucion_pct"] == "36.6379"
+    sin_precio = _margen(
+        formula_version="S4",
+        componentes=[{"nombre": "envio_cobrado", "importe_normalizado": "5.0000"}],
+    )
+    assert proyeccion_s5(sin_precio)["contribucion_pct"] is None
 
     precio_cero = _margen(
         formula_version="S4",
-        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "0.0000"}],
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "0.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
     )
-    assert proyeccion_s5(precio_cero)["contribucion_pct"] == "36.6379"
+    assert proyeccion_s5(precio_cero)["contribucion_pct"] is None
+
+
+def test_proyeccion_s5_detalle_con_envio_cobrado_tambien_va_sobre_precio():
+    """El numero congelado del detalle tiene la misma base y se convierte igual."""
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    congelado = {
+        "resultado": {
+            "estado": "disponible",
+            "contribucion": "24.2500",
+            "contribucion_pct": "23.0952",
+        }
+    }
+    con_envio = _margen(
+        situacion="invalidado",
+        formula_version="S4",
+        moneda="USD",
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "100.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
+        canonical_input=congelado,
+    )
+    detalle = proyeccion_s5(con_envio)["detalle"]
+    assert detalle == {
+        "contribucion": "24.2500",
+        "contribucion_pct": "24.2500",
+        "estado": "disponible",
+    }
+
+    sin_envio = _margen(
+        situacion="invalidado",
+        formula_version="S4",
+        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "100.0000"}],
+        canonical_input=congelado,
+    )
+    assert proyeccion_s5(sin_envio)["detalle"]["contribucion_pct"] == "23.0952"
 
 
 def test_proyeccion_s5_no_disponible_fuerza_principales_null():

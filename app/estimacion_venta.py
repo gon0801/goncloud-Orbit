@@ -303,9 +303,17 @@ def _cuantizar_frontera(valor: Decimal) -> Decimal:
     return valor.quantize(_MAX_DECIMALES)
 
 
-def porcentaje_sobre(valor: Decimal, base: Decimal) -> Decimal:
-    """`valor` como por ciento de `base`, a la precision de frontera."""
-    return _cuantizar_frontera(valor * Decimal("100") / base)
+def porcentaje_sobre_precio_articulo(
+    pct: Decimal, precio: Decimal, envio_cobrado: Decimal
+) -> Decimal:
+    """Porcentaje del ingreso normalizado -> porcentaje del precio del articulo.
+
+    El ingreso normalizado suma el envio que paga el cliente (Bloque B) y el
+    porcentaje guardado divide entre ese total; el ACoS se mide sobre el precio
+    del articulo. Parte del porcentaje guardado, no de la contribucion
+    redondeada: pct x (precio + envio) / precio.
+    """
+    return _cuantizar_frontera(pct * (precio + envio_cobrado) / precio)
 
 
 def _validar_tasa_no_negativa(valor: Decimal, *, campo: str) -> Decimal:
@@ -818,7 +826,7 @@ def calcular_contribucion(
         - ret_iva_resta
     )
     contrib = _cuantizar_frontera(contrib_exacto)
-    pct = porcentaje_sobre(contrib_exacto, ingreso_exacto)
+    pct = _cuantizar_frontera(contrib_exacto * Decimal("100") / ingreso_exacto)
 
     return ResultadoCalculo(
         estado="disponible",
