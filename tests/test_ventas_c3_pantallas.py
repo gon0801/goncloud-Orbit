@@ -219,7 +219,8 @@ def test_antes_sin_asterisco_escribe_el_motivo_con_los_dias(monkeypatch):
         monkeypatch.setenv("ORBIT_DSN_READ", dsn)
         html = TestClient(app).get("/", params={"periodo": 7})
         assert html.status_code == 200, html.text
-        assert "con 6 de 7 días" in html.text
+        assert "este periodo tiene 6 de 7 días; antes $700.00" in html.text
+        assert "este periodo tiene 6 de 7 días; antes $70.00" in html.text
         assert re.search(r"antes \$[^<]*\*", html.text) is None
 
 

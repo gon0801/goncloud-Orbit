@@ -154,6 +154,11 @@ def test_pagina_con_consulta_fallida_es_html_500_y_api_json(monkeypatch, caplog)
         assert secreto not in caplog.text
         assert REDACTED in caplog.text
         assert "RuntimeError" in caplog.text
+        registro = next(r for r in caplog.records if r.name == "app.main")
+        assert secreto not in registro.getMessage()
+        assert registro.exc_text is not None
+        assert secreto not in registro.exc_text
+        assert "RuntimeError" in registro.exc_text
 
         api = cliente.get("/api/dashboard/resumen")
         assert api.status_code == 500
@@ -188,3 +193,5 @@ def test_pagina_con_5xx_scrub_warning_y_html_sin_detalle(monkeypatch, caplog):
     assert secreto not in resp.text
     assert secreto not in caplog.text
     assert REDACTED in caplog.text
+    registro = next(r for r in caplog.records if r.name == "app.main")
+    assert secreto not in registro.getMessage()

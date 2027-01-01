@@ -213,18 +213,41 @@ def _delta_mini(
     motivo: str | None = None,
     dias_con_dato: int | None = None,
     dias: int | None = None,
+    dias_con_dato_previos: int | None = None,
+    dias_previos: int | None = None,
 ) -> tuple[str, str]:
+    """Diferencia con el periodo anterior (o por que no se puede comparar).
+
+    Sin delta y con cifra previa, el texto nombra el periodo incompleto con
+    el conteo de la metrica de la tarjeta: «antes X, con N de M dias» si falta
+    en el anterior; «este periodo tiene N de M dias; antes X» si falta en el
+    actual; ambos si faltan en los dos.
+    """
     if delta is not None:
         clase = "flat" if neutro else ("up" if delta > 0 else "down" if delta < 0 else "flat")
         pref = "▲ +" if delta > 0 else "▼ " if delta < 0 else ""
         return clase, f"{pref}{delta}{sufijo}"
     if previo_txt is not None:
-        if (
-            motivo in ("cobertura_distinta", "cobertura_incompleta")
-            and dias is not None
-            and dias_con_dato is not None
-        ):
-            return "flat", f"antes {previo_txt}, con {dias_con_dato} de {dias} días"
+        if motivo in ("cobertura_distinta", "cobertura_incompleta"):
+            actual_incompleto = (
+                dias is not None and dias_con_dato is not None and dias_con_dato < dias
+            )
+            previo_incompleto = (
+                dias_previos is not None
+                and dias_con_dato_previos is not None
+                and dias_con_dato_previos < dias_previos
+            )
+            if actual_incompleto or previo_incompleto:
+                partes: list[str] = []
+                if actual_incompleto:
+                    partes.append(f"este periodo tiene {dias_con_dato} de {dias} días")
+                if previo_incompleto:
+                    partes.append(
+                        f"antes {previo_txt}, con {dias_con_dato_previos} de {dias_previos} días"
+                    )
+                else:
+                    partes.append(f"antes {previo_txt}")
+                return "flat", "; ".join(partes)
         if motivo:
             return "flat", f"antes {previo_txt} ({etiqueta_de(motivo, 'motivo_variacion')})"
         return "flat", f"antes {previo_txt}"
@@ -345,22 +368,17 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         acos_delta_clase, acos_delta_texto = "delta-neutral", "0.00 puntos"
 
     prev_rev = _dec(prev_totals.get("ad_revenue"))
-    dias_bloque = comp.get("dias") or bloque.get("dias")
-    dias_actual = cov.get("dias_con_dato")
-    dias_previo = prev_totals.get("dias_con_dato")
-    if dias_actual is not None and dias_bloque and dias_actual < dias_bloque:
-        dias_con_dato = dias_actual
-    elif dias_previo is not None and dias_bloque and dias_previo < dias_bloque:
-        dias_con_dato = dias_previo
-    else:
-        dias_con_dato = dias_actual if dias_actual is not None else dias_previo
+    dias_actuales = bloque.get("dias") or comp.get("dias")
+    dias_previos = comp.get("dias") or dias_actuales
     v_clase, v_texto = _delta_mini(
         rev_pct,
         _fmt_dinero(prev_rev) if prev_rev is not None else None,
         "%",
         motivo=motivos.get("ad_revenue_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_ad_revenue"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_ad_revenue"),
+        dias_previos=dias_previos,
     )
     prev_cost = _dec(prev_totals.get("cost"))
     g_clase, g_texto = _delta_mini(
@@ -369,8 +387,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "%",
         neutro=True,
         motivo=motivos.get("cost_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_cost"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_cost"),
+        dias_previos=dias_previos,
     )
     c_clase, c_texto = _delta_mini(
         clicks_pct,
@@ -378,8 +398,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "%",
         neutro=True,
         motivo=motivos.get("clicks_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_clicks"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_clicks"),
+        dias_previos=dias_previos,
     )
     prev_roas = prev_totals.get("roas")
     r_clase, r_texto = _delta_mini(
@@ -387,8 +409,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         f"{prev_roas}×" if prev_roas is not None else None,
         "×",
         motivo=motivos.get("roas_delta"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_pares"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_pares"),
+        dias_previos=dias_previos,
     )
     orders = totals.get("orders")
     orders_delta_texto = None if orders is None else "sin comparación"
