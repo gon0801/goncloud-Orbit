@@ -37,8 +37,6 @@ _MAX_DECIMALES = Decimal("0.0001")
 _RUIDO_FLOAT = Decimal("0.00001")
 _MAX_AMOUNT = Decimal(10) ** 10
 
-# VENTAS 01 A1.2 (diseno 2): fuentes cerradas de raw_payload.source con las
-# que un cargo positivo se acepta como reversa identificada.
 _FUENTES_REVERSA = frozenset({"refund", "fee_reversal", "audit_backfill_jun10"})
 _TOLERANCIA_CUADRE = Decimal("0.01")
 _PLATAFORMAS_AMAZON = ("amazon_mx", "amazon_us")
@@ -64,13 +62,7 @@ class FilaOrigenLedger:
 
 @dataclass(frozen=True)
 class DesgloseVenta:
-    """Base de la venta de Amazon (VENTAS 01 A1.2, diseno 3).
-
-    `articulo` es la venta sin impuesto ni envio y `envio_cobrado` lo que pago
-    el cliente por el envio, los dos en la moneda del importe del libro. Los
-    `*_original` y `moneda_original` son los mismos numeros en la moneda de la
-    fuente (SP-API). `moneda` (la del importe) es `EventoLedger.amount_currency`.
-    """
+    """Venta sin impuesto ni envio y envio cobrado, en la moneda del libro y en la fuente."""
 
     articulo: Decimal
     envio_cobrado: Decimal
@@ -86,9 +78,8 @@ class EventoLedger:
     `payload` no se persiste: viaja para el atribuidor (M.2: `item_id`
     de MeLi). `amount_original`, `amount_original_currency` y `fx_fecha`
     (ARREGLOS 03 D-I): importe antes de conversion, moneda original y dia
-    de tasa exacta. `es_reversa` (VENTAS 01 A1.2): cargo positivo que la
-    ingesta identifico como reversa; `desglose` es None o la base de una venta
-    de Amazon.
+    de tasa exacta. `es_reversa` marca un cargo positivo identificado como
+    reversa; `desglose` es None o la base de una venta de Amazon.
     """
 
     platform: str
@@ -239,11 +230,9 @@ def _importe_de_bloque(bloque: dict[str, Any]) -> Decimal | None:
 def _bloques_de_venta(
     payload: dict[str, Any],
 ) -> tuple[dict[str, Decimal] | None, str | None, Decimal | None]:
-    """Los ocho bloques del item de pedido leidos, su moneda y su total con signo.
+    """(bloques presentes, moneda, total con signo); bloques None si algo es ilegible.
 
-    (bloques, moneda, total). bloques None = ningun bloque presente, un bloque
-    presente pero ilegible, monedas mezcladas o moneda fuera de MXN/USD. Un
-    bloque ausente (o null) vale cero y no entra al diccionario de leidos.
+    Un bloque ausente (o null) vale cero y no entra al diccionario de leidos.
     """
     codigo: str | None = None
     total = Decimal(0)
@@ -298,16 +287,7 @@ def _original_de(
 def _desglose_de_venta(
     payload: dict[str, Any], *, plataforma: str, amount: Decimal, moneda: str
 ) -> DesgloseVenta | None:
-    """Base de la venta de Amazon (VENTAS 01 A1.2, diseno 3); None = sin desglose.
-
-    articulo = amount * (ItemPrice - PromotionDiscount) / total;
-    envio_cobrado = amount * (ShippingPrice - ShippingDiscount) / total.
-    ItemPrice es obligatorio; los otros siete bloques ausentes valen cero.
-    Sin desglose: ItemPrice ausente, bloque ilegible, monedas mezcladas,
-    moneda fuera de MXN/USD, total <= 0, articulo_original <= 0,
-    envio_cobrado_original < 0, o importe y bloques en la misma moneda con
-    |total - amount| > 0.01. MeLi no tiene desglose.
-    """
+    """Base de la venta de Amazon; None si no se puede calcular sin inventar."""
     if plataforma not in _PLATAFORMAS_AMAZON:
         return None
     bloques, codigo, total = _bloques_de_venta(payload)
@@ -382,15 +362,10 @@ def _order_id_de(valor: Any) -> str | None:
     return texto or None
 
 
-def _reversas_negativas(
+def _pedidos_con_reembolso(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
 ) -> frozenset[tuple[str, str]]:
-    """(plataforma, pedido) con un refund negativo EN ESTA copia de la fuente.
-
-    VENTAS 01 A1.2 (diseno 2): una reversa identificada exige que el mismo
-    pedido tenga un refund negativo en la misma copia y plataforma. Se calcula
-    una sola vez al inicio de plan_eventos.
-    """
+    """(plataforma, pedido) con un refund negativo en esta copia de la fuente."""
     pares: set[tuple[str, str]] = set()
     for fila in filas:
         if (fila.event_type or "").strip() != "refund":
@@ -412,14 +387,9 @@ def _es_reversa(
     kind: str,
     amount: Decimal,
     payload: dict[str, Any],
-    reversas: frozenset[tuple[str, str]],
+    con_reembolso: frozenset[tuple[str, str]],
 ) -> bool:
-    """Un cargo positivo es reversa identificada (VENTAS 01 A1.2, diseno 2).
-
-    Exige raw_payload.source en la lista cerrada, pedido no vacio y un refund
-    negativo de ese pedido en la misma copia y plataforma. Una venta y un
-    cargo <= 0 nunca son reversa.
-    """
+    """Cargo positivo con fuente de reversa y un refund negativo del pedido en la copia."""
     if kind == "sale" or amount <= 0:
         return False
     fuente = payload.get("source")
@@ -428,15 +398,11 @@ def _es_reversa(
     orden = _order_id_de(fila.order_id)
     if orden is None:
         return False
-    return ((fila.platform or "").strip(), orden) in reversas
+    return ((fila.platform or "").strip(), orden) in con_reembolso
 
 
 def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
-    """Convencion de signos de ledger_event en un solo sitio.
-
-    CHECK ledger_convencion_signos: venta > 0 y nunca reversa; cargo <= 0, o
-    > 0 solo si es reversa identificada. Devuelve el motivo de skip o None.
-    """
+    """Motivo de skip si la fila rompe la convencion de signos; None si pasa."""
     if kind == "sale":
         return None if (amount > 0 and not es_reversa) else "viola ledger_convencion_signos"
     if amount <= 0 or es_reversa:
@@ -449,7 +415,7 @@ def mapear_destino(
     listings: dict[tuple[str, str], int] | None = None,
     productos: dict[str, int] | None = None,
     *,
-    reversas: frozenset[tuple[str, str]] = frozenset(),
+    es_reversa: bool = False,
 ) -> EventoLedger | None:
     """Fila cruda -> EventoLedger. None = skip (motivo via plan_eventos)."""
     if _motivo_skip_basico(fila) is not None:
@@ -463,7 +429,6 @@ def mapear_destino(
     assert amount is not None
     payload = _parse_payload(fila.raw_payload)
     # D4: signo TAL CUAL; lo que viola el CHECK no se escribe ni se voltea.
-    es_reversa = _es_reversa(fila, kind, amount, payload, reversas)
     if _motivo_signo(kind, amount, es_reversa) is not None:
         return None
 
@@ -471,8 +436,7 @@ def mapear_destino(
     if plataforma == "meli" and kind == "refund" and fee_type is None:
         fee_type = "refund"
     moneda = fila.currency.strip().upper()
-    order_raw = fila.order_id
-    order_id = None if order_raw is None or str(order_raw).strip() == "" else str(order_raw).strip()
+    order_id = _order_id_de(fila.order_id)
 
     if fila.dedupe_key is None or str(fila.dedupe_key).strip() == "":
         source_event_id = None
@@ -542,7 +506,7 @@ def plan_eventos(
     eventos: list[EventoLedger] = []
     skips: Counter = Counter()
     huecos: Counter = Counter()
-    reversas = _reversas_negativas(filas)
+    con_reembolso = _pedidos_con_reembolso(filas)
     for fila in filas:
         motivo = _motivo_skip_basico(fila)
         if motivo is not None:
@@ -554,12 +518,14 @@ def plan_eventos(
         kind, _ = kind_fee
         amount = _amount_decimal(fila.amount)
         assert amount is not None
-        es_reversa = _es_reversa(fila, kind, amount, _parse_payload(fila.raw_payload), reversas)
+        es_reversa = _es_reversa(
+            fila, kind, amount, _parse_payload(fila.raw_payload), con_reembolso
+        )
         motivo_signo = _motivo_signo(kind, amount, es_reversa)
         if motivo_signo is not None:
             skips[motivo_signo] += 1
             continue
-        ev = mapear_destino(fila, listings=listings, productos=productos, reversas=reversas)
+        ev = mapear_destino(fila, listings=listings, productos=productos, es_reversa=es_reversa)
         assert ev is not None
         payload = ev.payload or {}
         huecos["desglose_fiscal_negativo_descartado"] += _desglose_negativo_en_payload(
