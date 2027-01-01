@@ -41,8 +41,8 @@
           <form data-regresar-todas data-esperada="REGRESAR {{ pendientes | length }} KEYWORDS" data-plataforma="{{ plataforma }}" class="detalle-formulario">
             <p class="detalle-confirmacion">Escribe <code>REGRESAR {{ pendientes | length }} KEYWORDS</code> para confirmar.</p>
             <label class="form-campo">Confirmación <input type="text" name="confirmacion" maxlength="100" placeholder="REGRESAR {{ pendientes | length }} KEYWORDS" required></label>
-            <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
-            <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+            <label class="form-campo">Quién lo hizo <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
+            <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" required></label>
             <div class="form-acciones">
               <button type="submit">Regresar todas</button>
               <span data-estado class="mutado" role="status"></span>
@@ -72,8 +72,8 @@
           <p>Clics cada 2 semanas: {{ kw.clics_antes_14d | numero }} antes, {{ kw.clics_ahora_14d | numero }} ahora. Puja: {{ kw.bid_antes | dinero }} antes, {{ kw.bid_hoy | dinero }} hoy, tras {{ kw.recortes }} recortes.</p>
           <form data-regreso="{{ kw.hoja_id }}" class="detalle-formulario">
             <p class="detalle-confirmacion">Orbit cambia ahora la puja en Amazon de {{ kw.bid_hoy | dinero }} a {{ kw.bid_antes | dinero }} {{ kw.moneda }}. El motor espera 7 días. Después no la recorta hasta que junte 20 clics con la puja nueva o pasen 14 días, y nunca la baja de la puja que la dañó.</p>
-            <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
-            <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" required></label>
+            <label class="form-campo">Quién lo hizo <input type="text" name="actor" maxlength="200" placeholder="quien regresa" required></label>
+            <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" required></label>
             <div class="form-acciones">
               <button type="submit">Confirmar regreso</button>
               <span data-estado class="mutado" role="status"></span>

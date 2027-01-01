@@ -194,7 +194,7 @@ def test_campanas_diagnostico_en_etiquetas_y_no_en_los_importes(monkeypatch):
 
     assert "chip-dx-aviso" in html
     assert "chip-dx-alerta" in html
-    assert "+5.00 pp sobre la meta" in html
+    assert "+5.00 puntos sobre la meta" in html
     assert "sin ventas" in html
     assert "acos-sobre" not in html
     assert "acos-gasto" not in html

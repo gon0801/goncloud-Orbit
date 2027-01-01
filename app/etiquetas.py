@@ -616,7 +616,7 @@ DEGRADACION_CICLO: dict[str, str] = {
 # Por que una variacion del Resumen no se calcula (dashboard_resumen).
 MOTIVO_VARIACION: dict[str, str] = {
     "cobertura_desconocida": "cobertura desconocida en alguno de los periodos",
-    "cobertura_distinta": "cobertura distinta entre periodos",
+    "cobertura_distinta": "Los dos periodos no tienen los mismos días con datos",
     "cobertura_incompleta": "cobertura incompleta en alguno de los periodos",
     "dinero_no_alineado": "gasto y ventas no cubren los mismos días",
 }

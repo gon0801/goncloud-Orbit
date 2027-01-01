@@ -210,7 +210,7 @@ def test_ventana_se_lee_con_fechas_cortas_y_acentos():
     assert "Ventana <strong>25 jul – 23 ago</strong>" in html
     assert "2026-07-25 .. 2026-08-23" not in html
     assert "días" in html
-    assert "Maduración" in html
+    assert "Días que aún pueden cambiar" in html
     assert "Órdenes atribuidas" in html
 
 

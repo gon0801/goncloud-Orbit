@@ -75,8 +75,8 @@
 <section class="promos-escritura superficie" aria-label="Escribir en Mercado Libre" data-modo-escritura="{{ escritura.modo }}">
   <h2>Escribir en Mercado Libre</h2>
   <p>Aplicar una invitación manda el precio que elijas a Mercado Libre. El precio debe quedar dentro del tope de {{ escritura.tope_pct }} % de descuento sobre el precio de referencia. Salir retira una promoción DEAL y es la reversa que siempre está disponible; los demás tipos se salen desde el panel de Mercado Libre.</p>
-  <p class="leyenda">Para mandar algo se pide tu token de escritura.</p>
-  <label>Token de escritura
+  <p class="leyenda">Para mandar algo se pide tu clave para guardar cambios.</p>
+  <label>Clave para guardar cambios
     <input id="promos-token" type="password" autocomplete="off" spellcheck="false">
   </label>
   {% if escritura.modo == 'off' %}
@@ -90,8 +90,8 @@
 <section class="promos-escritura superficie" aria-label="Escribir en Amazon" data-modo-escritura="{{ escritura.modo }}">
   <h2>Escribir en Amazon</h2>
   <p>Aplicar pone un precio rebajado entre la fecha de inicio y la de fin; debe quedar dentro del tope de {{ escritura.tope_pct }} % de descuento sobre el precio de referencia. Salir lo quita y es la reversa que siempre está disponible.</p>
-  <p class="leyenda">Salir quita todas las ventanas del producto, también las que hayas puesto en Seller Central. Para mandar algo se pide tu token de escritura.</p>
-  <label>Token de escritura
+  <p class="leyenda">Salir quita todas las ventanas del producto, también las que hayas puesto en Seller Central. Para mandar algo se pide tu clave para guardar cambios.</p>
+  <label>Clave para guardar cambios
     <input id="promos-token" type="password" autocomplete="off" spellcheck="false">
   </label>
   {% if escritura.modo == 'off' %}

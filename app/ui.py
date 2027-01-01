@@ -135,6 +135,19 @@ templates.env.filters["vista_resumen"] = vista_resumen
 templates.env.filters["vista_decisiones"] = vista_decisiones
 
 
+def pagina_error(request: Request, status_code: int) -> HTMLResponse:
+    """Pagina de error en espanol, sin consultar la base para dibujar el menu."""
+    respuesta = templates.TemplateResponse(
+        request,
+        "error.html",
+        {"pantalla": "error"},
+        status_code=status_code,
+    )
+    respuesta.headers["Content-Security-Policy"] = "default-src 'self'"
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
 def _parse_fecha(valor):
     """ISO (fecha u hora, con o sin zona) o date/datetime a datetime UTC ingenuo."""
     if valor is None:

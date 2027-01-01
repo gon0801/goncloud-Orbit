@@ -171,7 +171,7 @@ def test_cortes_divulgacion_progresiva_del_veto_y_del_token():
     # El formulario de una propuesta de practica explica que no se aplica.
     assert "Es de práctica: no se aplica aunque no la rechaces" in html
     assert "Confirmar rechazo" in html
-    assert 'name="token"' in html and 'placeholder="Token de escritura"' in html
+    assert 'name="token"' in html and 'placeholder="Clave para guardar cambios"' in html
 
 
 def test_cortes_conserva_hooks_de_bloqueo_y_estado_vacio():

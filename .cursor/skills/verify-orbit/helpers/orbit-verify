@@ -2090,7 +2090,7 @@ def cmd_drive_resumen(args: argparse.Namespace) -> None:
     texto = html.decode("utf-8", errors="replace")
     tabla_canal = _tramo(texto, "<h2>Tabla por canal</h2>")
     meli_fila = _tramo(texto, 'data-canal-fila="meli"', "</tr>")
-    meli_nota = _tramo(texto, "Maduración Mercado Libre:", "</p>")
+    meli_nota = _tramo(texto, "Días que aún pueden cambiar Mercado Libre:", "</p>")
     cifras = ("ad_revenue", "cost", "acos", "roas", "clicks", "orders")
     canales = texto.count("data-tab-canal=")
 

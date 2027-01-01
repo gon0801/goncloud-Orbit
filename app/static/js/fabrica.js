@@ -88,7 +88,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function tomarToken() {
     const token = porId("token").value;
-    if (!token.trim()) throw new Error("Escribe el token de Orbit para confirmar la operación.");
+    if (!token.trim()) throw new Error("Escribe la clave para guardar cambios para confirmar la operación.");
     porId("token").value = "";
     return token;
   }
@@ -526,8 +526,8 @@ document.addEventListener("DOMContentLoaded", function () {
       if (error.status === 401) {
         intentados.delete(datos.huella);
         tokenRechazado = true;
-        mostrarResultadoCrear("Token rechazado. Corrígelo y confirma de nuevo el plan revisado.", null);
-        estado("estado", "Token rechazado. Corrígelo y confirma de nuevo el plan revisado.", true);
+        mostrarResultadoCrear("Clave rechazada. Corrígela y confirma de nuevo el plan revisado.", null);
+        estado("estado", "Clave rechazada. Corrígela y confirma de nuevo el plan revisado.", true);
         estado("lote-estado", "La solicitud fue rechazada antes de crear el lote.", true);
         return;
       }
