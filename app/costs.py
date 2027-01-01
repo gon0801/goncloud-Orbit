@@ -408,10 +408,6 @@ _SQL_INSERTAR_VIGENCIA = (
 )
 
 
-def _formato_skip_reason(skips: Counter) -> str | None:
-    return formato_skip_reason(skips)
-
-
 def recortar(serie: list[Vigencia], *, corte: dt.date) -> list[Vigencia]:
     """Lo firme de la serie: el dia `corte` todavia puede cambiar (D2).
 
@@ -669,8 +665,8 @@ def sync_costos(
                     else:
                         detalle.append(f"{sku}: sin costo en el origen; su costo cerro ayer")
 
-            skip_reason = _formato_skip_reason(skips)
-            _sellar_run(
+            skip_reason = formato_skip_reason(skips)
+            sellar_run(
                 conn,
                 run_id,
                 ok=True,
@@ -690,7 +686,7 @@ def sync_costos(
         ok=True,
         rows_written=insertadas + cerradas,
         rows_skipped=sum(skips.values()),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=formato_skip_reason(skips),
         productos_nuevos=productos_nuevos,
         productos_actualizados=productos_actualizados,
         nombres_derivados=nombres_derivados,
@@ -704,25 +700,6 @@ def sync_costos(
         convergencias=convergencias,
         sin_costo_en_origen=sin_costo_en_origen,
         detalle=tuple(detalle),
-    )
-
-
-def _sellar_run(
-    conn: psycopg.Connection,
-    run_id: int,
-    *,
-    ok: bool,
-    rows_written: int,
-    rows_skipped: int,
-    skip_reason: str | None,
-) -> None:
-    sellar_run(
-        conn,
-        run_id,
-        ok=ok,
-        rows_written=rows_written,
-        rows_skipped=rows_skipped,
-        skip_reason=skip_reason,
     )
 
 

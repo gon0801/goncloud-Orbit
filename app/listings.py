@@ -320,9 +320,6 @@ def _fila_upsert(product_id: int, plan: PlanListing) -> tuple:
     )
 
 
-_formato_skip_reason = formato_skip_reason
-
-
 def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> ResultadoSync:
     """Corre la ingesta completa y sella su ingest_run (patron structure.sync).
 
@@ -407,7 +404,7 @@ def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> Resultad
                 with conn.cursor() as cur:
                     cur.executemany(_SQL_UPSERT_LISTING, mutaciones)
 
-            skip_reason = _formato_skip_reason(skips)
+            skip_reason = formato_skip_reason(skips)
             sellar_run(
                 conn,
                 run_id,
@@ -425,7 +422,7 @@ def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> Resultad
         ok=True,
         rows_written=insertadas + actualizadas,
         rows_skipped=sum(skips.values()),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=formato_skip_reason(skips),
         listings_insertadas=insertadas,
         listings_actualizadas=actualizadas,
         remapeos=remapeos,
