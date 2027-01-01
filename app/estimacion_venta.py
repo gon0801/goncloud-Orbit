@@ -226,14 +226,12 @@ class EntradaCalculo:
     moneda_base: str | None = None
     motivos_entrada: tuple[str, ...] = ()
     # REPRICING 02 F.3: logistica YA resuelta por el universo (el importe en
-    # moneda_base para la formula, mas su sobre para el componente). None solo
-    # con motivo en motivos_entrada; disponible sin logistica es bug.
+    # moneda_base para la formula). None solo con motivo en motivos_entrada;
+    # disponible sin logistica es bug. `envio_cobrado` (B.2) es el envio que
+    # paga el cliente; None = el universo no cobra envio (MX y MeLi).
     logistica: Decimal | None = None
     logistica_origen: str | None = None
-    logistica_original: Decimal | None = None
-    logistica_moneda_original: str | None = None
-    logistica_tasa: Decimal | None = None
-    logistica_tasa_fecha: date | None = None
+    envio_cobrado: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -579,8 +577,15 @@ def _normalizar_ingreso(
     else:
         base_fiscal_exacta = precio
         ingreso_exacto = precio
-    ingreso = _cuantizar_frontera(ingreso_exacto)
     moneda_out = moneda_venta or entrada.precio_moneda
+    envio_cobrado: Decimal | None = None
+    if entrada.envio_cobrado is not None:
+        envio_cobrado = validar_dinero(
+            entrada.envio_cobrado, campo="envio_cobrado", positivo=False, permitir_cero=True
+        )
+        ingreso_exacto = ingreso_exacto + envio_cobrado
+        base_fiscal_exacta = base_fiscal_exacta + envio_cobrado
+    ingreso = _cuantizar_frontera(ingreso_exacto)
     componentes.append(
         ComponenteEconomico(
             nombre="ingreso_normalizado",
@@ -588,6 +593,14 @@ def _normalizar_ingreso(
             moneda_normalizada=moneda_out,
         )
     )
+    if envio_cobrado is not None:
+        componentes.append(
+            ComponenteEconomico(
+                nombre="envio_cobrado",
+                importe_normalizado=_cuantizar_frontera(envio_cobrado),
+                moneda_normalizada=moneda_out,
+            )
+        )
     return ingreso_exacto, ingreso, base_fiscal_exacta, moneda_out
 
 
@@ -754,12 +767,8 @@ def calcular_contribucion(
             componentes.append(
                 ComponenteEconomico(
                     nombre="logistica",
-                    importe_original=entrada.logistica_original,
-                    moneda_original=entrada.logistica_moneda_original,
                     importe_normalizado=_cuantizar_frontera(logistica),
                     moneda_normalizada=moneda_venta,
-                    tasa=entrada.logistica_tasa,
-                    fecha=entrada.logistica_tasa_fecha,
                     fuente=entrada.logistica_origen,
                 )
             )

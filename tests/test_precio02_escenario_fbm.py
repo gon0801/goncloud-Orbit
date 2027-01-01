@@ -96,7 +96,7 @@ def _listing(conn, *, plataforma: str, sku: str, asin: str) -> tuple[int, int]:
     return pid, lid
 
 
-def _costo(conn, pid: int, *, monto: str = "40.0000") -> int:
+def _costo(conn, pid: int, *, monto: str = "40.0000", moneda: str = "MXN") -> int:
     run = conn.execute(
         "INSERT INTO ingest_run (source, started_at, finished_at, rows_written,"
         " rows_skipped, ok) VALUES ('accounting_sku_costs', %s, %s, 1, 0, TRUE)"
@@ -105,9 +105,9 @@ def _costo(conn, pid: int, *, monto: str = "40.0000") -> int:
     ).fetchone()[0]
     return conn.execute(
         "INSERT INTO sku_cost (product_id, cost_amount, cost_currency, includes_tax,"
-        " valid_from, ingest_run_id) VALUES (%s, %s, 'MXN', FALSE, '2026-01-01', %s)"
+        " valid_from, ingest_run_id) VALUES (%s, %s, %s, FALSE, '2026-01-01', %s)"
         " RETURNING id",
-        (pid, monto, run),
+        (pid, monto, moneda, run),
     ).fetchone()[0]
 
 
@@ -187,12 +187,14 @@ def _fee(
     ).fetchone()[0]
 
 
-def _politica(conn, *, universo: str, settings: dict, label: str) -> int:
+def _politica(
+    conn, *, universo: str, settings: dict, label: str, formula_version: str = "S3"
+) -> int:
     return conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"
-        " VALUES (%s, %s, %s, 'S3', %s, '2026-01-01') RETURNING id",
-        (FETCH, label, universo, Json(settings)),
+        " VALUES (%s, %s, %s, %s, %s, '2026-01-01') RETURNING id",
+        (FETCH, label, universo, formula_version, Json(settings)),
     ).fetchone()[0]
 
 
@@ -208,18 +210,6 @@ POLITICA_FBM_MX = {
     "fee_tax_amount_requiere_politica": True,
 }
 
-POLITICA_FBM_US = {
-    "universo": "amazon_us/fbm",
-    "formula_version": "S3",
-    "iva_divisor": "1",
-    "isr_tasa": "0.0207",
-    "logistica": "0",
-    "logistica_semantica": "L sale de precio_envio_muestra, no de esta constante",
-    "retencion_iva_reconciliacion": "0.08",
-    "precio_incluye_iva": False,
-    "fee_tax_amount_requiere_politica": True,
-}
-
 
 def _muestra(
     conn,
@@ -230,14 +220,17 @@ def _muestra(
     origen: str = "propio",
     valor: str = "30.0000",
     moneda: str = "MXN",
+    cobrado: str | None = None,
+    regla_version: str = "f2.1",
 ) -> int:
     return conn.execute(
         "INSERT INTO precio_envio_muestra (product_id, platform, canal, ventana_desde,"
         " ventana_hasta, envios, percentil, valor, valor_currency, mediana,"
         " mediana_currency, p90, p90_currency, maximo, maximo_currency, origen,"
-        " familia_id, donantes, regla_version)"
+        " familia_id, donantes, regla_version, cobrado_n, cobrado_mediana,"
+        " cobrado_mediana_currency)"
         " VALUES (%s, %s, %s, '2026-03-12', '2026-09-07', 4, 'mediana', %s, %s, %s,"
-        " %s, %s, %s, %s, %s, %s, NULL, NULL, 'f2.1') RETURNING id",
+        " %s, %s, %s, %s, %s, %s, NULL, NULL, %s, %s, %s, %s) RETURNING id",
         (
             pid,
             plataforma,
@@ -251,22 +244,12 @@ def _muestra(
             valor,
             moneda,
             origen,
+            regla_version,
+            4 if cobrado is not None else None,
+            cobrado,
+            moneda if cobrado is not None else None,
         ),
     ).fetchone()[0]
-
-
-def _fx(conn, *, dia: date, tasa: str = "17.00000000") -> None:
-    run = conn.execute(
-        "INSERT INTO ingest_run (source, started_at, finished_at, rows_written,"
-        " rows_skipped, ok) VALUES ('accounting_currency_rates', %s, %s, 1, 0, TRUE)"
-        " RETURNING id",
-        (datetime(dia.year, dia.month, dia.day, 8, 15, tzinfo=UTC),) * 2,
-    ).fetchone()[0]
-    conn.execute(
-        "INSERT INTO fx_rate (rate_date, base_currency, quote_currency, rate, ingest_run_id)"
-        " VALUES (%s, 'USD', 'MXN', %s, %s)",
-        (dia, tasa, run),
-    )
 
 
 def _sembrar_fbm_mx(conn, *, muestra: bool = True):
@@ -299,43 +282,6 @@ def _sembrar_fbm_mx(conn, *, muestra: bool = True):
     )
     _politica(conn, universo="amazon_mx/fbm", settings=POLITICA_FBM_MX, label="fbm-mx-f3")
     mid = _muestra(conn, pid, plataforma="amazon_mx") if muestra else None
-    return pid, lid, oid, fid, mid
-
-
-def _sembrar_fbm_us(conn):
-    pid, lid = _listing(conn, plataforma="amazon_us", sku="SS-F3-US", asin="B0F3US001")
-    _costo(conn, pid)
-    oid = _oferta(
-        conn,
-        lid,
-        plataforma="amazon_us",
-        canal="fbm",
-        sku="SS-F3-US",
-        asin="B0F3US001",
-        precio="29.9900",
-        moneda="USD",
-        evento="evt-oferta-us",
-    )
-    fid = _fee(
-        conn,
-        oid,
-        lid,
-        plataforma="amazon_us",
-        canal="fbm",
-        sku="SS-F3-US",
-        asin="B0F3US001",
-        precio="29.9900",
-        moneda="USD",
-        total="6.6000",
-        detalles=[
-            {"fee_type": "ReferralFee", "final_fee": "4.5000"},
-            {"fee_type": "VariableClosingFee", "final_fee": "0.3000"},
-            {"fee_type": "PerItemFee", "final_fee": "1.8000"},
-        ],
-        evento="evt-fee-us",
-    )
-    _politica(conn, universo="amazon_us/fbm", settings=POLITICA_FBM_US, label="fbm-us-f3")
-    mid = _muestra(conn, pid, plataforma="amazon_us", valor="170.0000")
     return pid, lid, oid, fid, mid
 
 
@@ -384,88 +330,6 @@ def test_fbm_mx_sin_muestra_da_envio_sin_historia():
         assert "envio_sin_historia" in esc.motivos
         assert esc.logistica_origen is None
         persistir_escenario(conn, esc)
-
-
-@_skip_sin_pg
-def test_us_sin_tasa_da_fx_ausente():
-    with _db() as conn:
-        _pid, lid, oid, fid, _mid = _sembrar_fbm_us(conn)
-        esc = sembrar_escenario_desde_refs(
-            conn,
-            listing_id=lid,
-            oferta_observation_id=oid,
-            fee_observation_id=fid,
-            valoracion_date=VALORACION,
-            observed_at=NOW,
-        )
-        assert esc.estado == "incompleta"
-        assert "fx_ausente" in esc.motivos
-
-
-@_skip_sin_pg
-def test_us_tasa_vieja_da_fx_desactualizado():
-    with _db() as conn:
-        _pid, lid, oid, fid, _mid = _sembrar_fbm_us(conn)
-        _fx(conn, dia=VALORACION - timedelta(days=4))
-        esc = sembrar_escenario_desde_refs(
-            conn,
-            listing_id=lid,
-            oferta_observation_id=oid,
-            fee_observation_id=fid,
-            valoracion_date=VALORACION,
-            observed_at=NOW,
-        )
-        assert esc.estado == "incompleta"
-        assert "fx_desactualizado" in esc.motivos
-
-
-@_skip_sin_pg
-def test_us_disponible_convierte_muestra_y_parte_fees():
-    with _db() as conn:
-        pid, lid, oid, fid, mid = _sembrar_fbm_us(conn)
-        _fx(conn, dia=VALORACION)
-        esc = sembrar_escenario_desde_refs(
-            conn,
-            listing_id=lid,
-            oferta_observation_id=oid,
-            fee_observation_id=fid,
-            valoracion_date=VALORACION,
-            observed_at=NOW,
-        )
-        assert esc.estado == "disponible"
-        comp_l = next(c for c in esc.componentes if c["nombre"] == "logistica")
-        assert Decimal(comp_l["importe_normalizado"]) == Decimal("10.0000")
-        assert esc.logistica_origen == "propio"
-        assert esc.envio_muestra_id == mid
-        assert (esc.fee_variable, esc.fee_fijo) == (Decimal("4.5000"), Decimal("2.1000"))
-        assert esc.fee_cotizable is True
-        assert esc.miembro_product_id == pid
-        comp = next(c for c in esc.componentes if c["nombre"] == "logistica")
-        assert (Decimal(comp["importe_original"]), comp["moneda_original"]) == (
-            Decimal("170.0000"),
-            "MXN",
-        )
-        assert Decimal(comp["tasa"]) == Decimal("17.00000000")
-        assert comp["fuente"] == "propio"
-        persistir_escenario(conn, esc)
-
-
-@_skip_sin_pg
-def test_us_conversion_inexacta_cuantiza_a_4():
-    with _db() as conn:
-        _pid, lid, oid, fid, _mid = _sembrar_fbm_us(conn)
-        _fx(conn, dia=VALORACION, tasa="17.50000000")
-        esc = sembrar_escenario_desde_refs(
-            conn,
-            listing_id=lid,
-            oferta_observation_id=oid,
-            fee_observation_id=fid,
-            valoracion_date=VALORACION,
-            observed_at=NOW,
-        )
-        assert esc.estado == "disponible"
-        comp_l = next(c for c in esc.componentes if c["nombre"] == "logistica")
-        assert Decimal(comp_l["importe_normalizado"]) == Decimal("9.7143")
 
 
 @_skip_sin_pg

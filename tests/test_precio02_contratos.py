@@ -27,8 +27,6 @@ from app.precio.tipos import (
     Importe,
     MonedasMezcladas,
     MuestraEnvio,
-    TasaFx,
-    convertir,
 )
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -109,18 +107,6 @@ def test_importe_con_monedas_distintas_revierta():
         a - b
     with pytest.raises(MonedasMezcladas):
         _ = a > b
-
-
-def test_convertir_es_la_unica_puerta_entre_monedas():
-    tasa = TasaFx(
-        base="MXN", quote="USD", tasa=Decimal("0.05"), fecha=date(2026, 10, 13), fuente="fx_resolve"
-    )
-    convertido = convertir(_mxn("100"), tasa)
-    assert convertido.en.moneda == "USD"
-    assert convertido.en.valor == Decimal("5")
-    assert convertido.original is not None and convertido.original.moneda == "MXN"
-    with pytest.raises(ValueError, match="no aplica"):
-        convertir(Importe(Decimal("100"), "USD"), tasa)
 
 
 # ---------------------------------------------------------------------------

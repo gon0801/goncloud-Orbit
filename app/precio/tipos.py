@@ -38,8 +38,6 @@ __all__ = [
     "MonedasMezcladas",
     "Importe",
     "TasaFx",
-    "Convertido",
-    "convertir",
     "MuestraEnvio",
     "EnvioIncluido",
     "EnvioPropio",
@@ -185,8 +183,7 @@ def exigir_decimal(valor: object, *, campo: str) -> Decimal:
 
 
 class MonedasMezcladas(TypeError):
-    """Se intento operar dos importes de moneda distinta. Nunca se convierte
-    solo: la unica puerta entre monedas es `convertir`."""
+    """Se intento operar dos importes de moneda distinta. Nunca se convierte solo."""
 
 
 @dataclass(frozen=True)
@@ -257,32 +254,8 @@ class TasaFx:
 
 
 @dataclass(frozen=True)
-class Convertido:
-    """Un importe medido en una moneda y llevado a otra. Guarda las dos
-    puntas y la tasa: es el unico tipo que cruza monedas."""
-
-    original: Importe
-    en: Importe
-    tasa: TasaFx
-
-    def __post_init__(self) -> None:
-        if self.original.moneda == self.en.moneda:
-            raise ValueError("convertido sin cruzar monedas")
-        if {self.tasa.base, self.tasa.quote} != {self.original.moneda, self.en.moneda}:
-            raise ValueError("convertido con tasa que no une las dos puntas")
-
-
-def convertir(importe: Importe, tasa: TasaFx) -> Convertido:
-    """La unica puerta entre monedas. Sin tasa no hay llamada: `fx_ausente`."""
-    if importe.moneda != tasa.base:
-        raise ValueError(f"tasa {tasa.base}->{tasa.quote} no aplica a {importe.moneda}")
-    en = Importe((importe.valor * tasa.tasa).quantize(Decimal("0.0001")), tasa.quote)
-    return Convertido(original=importe, en=en, tasa=tasa)
-
-
-@dataclass(frozen=True)
 class MuestraEnvio:
-    """Fila de `precio_envio_muestra` ya leida (evidencia de `L`)."""
+    """Fila de `precio_envio_muestra` ya leida (evidencia de `L` y del cobro)."""
 
     id: int
     product_id: int
@@ -294,6 +267,7 @@ class MuestraEnvio:
     donantes: int | None
     ventana: tuple[date, date]
     regla_version: str
+    cobro: Importe | None = None
 
     def __post_init__(self) -> None:
         if self.origen not in ("propio", "familia", "marketplace"):
@@ -323,7 +297,6 @@ class EnvioPropio:
 
     importe: Importe
     muestra: MuestraEnvio
-    conversion: Convertido | None = None
 
     def __post_init__(self) -> None:
         if self.muestra.origen != "propio":
@@ -338,7 +311,6 @@ class EnvioImputado:
 
     importe: Importe
     muestra: MuestraEnvio
-    conversion: Convertido | None = None
 
     def __post_init__(self) -> None:
         if self.muestra.origen not in ("familia", "marketplace"):

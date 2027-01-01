@@ -39,7 +39,6 @@ from app.estimacion_venta import (
     fee_variable_efectivo,
 )
 from app.meli.estimacion import partir_fees_meli
-from app.precio.tipos import TasaFx
 
 _SQL_MIEMBROS_UNIDAD = (
     "SELECT seller_sku, product_id FROM v_precio_unidad_miembro"
@@ -286,44 +285,6 @@ def _resolver_costo_fx_escenario(
     return CostoFxEscenario(**valores)
 
 
-def _resolver_tasa_fx(
-    conn: psycopg.Connection,
-    *,
-    fecha: date,
-    base: str,
-    quote: str,
-    max_dias: int | None,
-) -> TasaFx | None:
-    fx_res = resolver_fx(conn, fecha=fecha, base=base, quote=quote, max_dias=max_dias)
-    if fx_res.motivo or fx_res.fx is None or fx_res.fx.rate is None:
-        return None
-    try:
-        return TasaFx(
-            base=fx_res.fx.base,
-            quote=fx_res.fx.quote,
-            tasa=fx_res.fx.rate,
-            fecha=fx_res.fx.rate_date,
-            fuente=fx_res.fx.source,
-        )
-    except ValueError:
-        return None
-
-
-def _tasa_fx_de_costo(fx: CostoFxEscenario) -> TasaFx | None:
-    if fx.fx_rate and fx.fx_rate_date and fx.fx_base and fx.fx_quote and fx.fx_source:
-        try:
-            return TasaFx(
-                base=fx.fx_base,
-                quote=fx.fx_quote,
-                tasa=fx.fx_rate,
-                fecha=fx.fx_rate_date,
-                fuente=fx.fx_source,
-            )
-        except ValueError:
-            return None
-    return None
-
-
 def _fees_de_observacion(
     fee_raw: dict[str, Any] | None,
 ) -> tuple[
@@ -367,7 +328,7 @@ def _resolver_miembro(
     mot_costo: list[str] = []
     mot_logistica: list[str] = []
     costo_fx = CostoFxEscenario()
-    resuelta = LogisticaResuelta(None, None, None, None, None, None, None)
+    resuelta = LogisticaResuelta(None, None, None, None)
     if product_id is None:
         mot_costo.append("costo_ausente")
     else:
@@ -386,10 +347,6 @@ def _resolver_miembro(
                 ctx.uni,
                 product_id=product_id,
                 politica_settings=ctx.politica.settings,
-                fx=_tasa_fx_de_costo(costo_fx),
-                resolver_fx_envio=lambda b, q, _u=ctx.uni: _resolver_tasa_fx(
-                    conn, fecha=ctx.valoracion_date, base=b, quote=q, max_dias=_u.fx_max_dias
-                ),
             )
             if isinstance(res_envio, str):
                 mot_logistica.append(res_envio)
@@ -429,10 +386,7 @@ def _construir_entrada(
         motivos_entrada=motivos_entrada,
         logistica=res.logistica,
         logistica_origen=res.origen,
-        logistica_original=res.original,
-        logistica_moneda_original=res.moneda_original,
-        logistica_tasa=res.tasa,
-        logistica_tasa_fecha=res.tasa_fecha,
+        envio_cobrado=res.envio_cobrado,
     )
 
 
@@ -460,12 +414,7 @@ def _construir_entrada_snapshot(
         "fx_source": fx.fx_source,
         "logistica": str(res.logistica) if res.logistica is not None else None,
         "logistica_origen": res.origen,
-        "logistica_original": str(res.original) if res.original is not None else None,
-        "logistica_moneda_original": res.moneda_original,
-        "logistica_tasa": str(res.tasa) if res.tasa is not None else None,
-        "logistica_tasa_fecha": (
-            res.tasa_fecha.isoformat() if res.tasa_fecha is not None else None
-        ),
+        "envio_cobrado": (str(res.envio_cobrado) if res.envio_cobrado is not None else None),
         "motivos_entrada": list(motivos_entrada),
     }
 
