@@ -33,6 +33,8 @@ from test_cycle import (
 )
 from test_schema import _postgres_obligatorio_ausente
 
+from tests.helpers.ventas_a2 import completa_desglose, marca_ledger_fresco
+
 _SYNCED = DECIDED_AT - dt.timedelta(hours=4)
 
 
@@ -392,12 +394,13 @@ def _ledger_ventas(
     for i in range(dias):
         fecha = hoy - dt.timedelta(days=20 + dias - i)
         orden = f"o-{pid}-{i}"
-        conn.execute(
+        venta = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, order_id, product_id,"
             " quantity, amount, amount_currency, ingest_run_id)"
-            " VALUES (%s, 'sale', %s, %s, %s, 1, %s, %s, %s)",
+            " VALUES (%s, 'sale', %s, %s, %s, 1, %s, %s, %s) RETURNING id",
             (platform, fecha, orden, pid, precio, moneda, run),
-        )
+        ).fetchone()[0]
+        completa_desglose(conn, venta, articulo=precio)
         fee_mon = (fee_moneda_orden or {}).get(i, moneda)
         conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, order_id, amount,"
@@ -405,10 +408,7 @@ def _ledger_ventas(
             " VALUES (%s, 'fee', %s, %s, %s, %s, 'referral', %s)",
             (platform, fecha, orden, -precio // 10, fee_mon, run),
         )
-    conn.execute(
-        "INSERT INTO ingest_run (source, finished_at, ok)"
-        " VALUES ('accounting_ledger_events', now(), true)"
-    )
+    marca_ledger_fresco(conn)
 
 
 def _metrica_r9(conn, run_id, kw) -> None:

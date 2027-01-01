@@ -47,6 +47,7 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app import apply_cola, apply_revalidacion, apply_store
 from app.optimizer import productos as p
+from tests.helpers.ventas_a2 import completa_desglose, envejece_ledger, marca_ledger_fresco
 
 pytestmark = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -123,10 +124,7 @@ def _fees_por_orden(conn, producto: int, monto: Decimal) -> None:
             " VALUES ('amazon_us', 'fee', %s, %s, %s, 'USD', 'referral', %s)",
             (fecha, order_id, -monto, run),
         )
-    conn.execute(
-        "INSERT INTO ingest_run (source, finished_at, ok)"
-        " VALUES ('accounting_ledger_events', now(), true)"
-    )
+    marca_ledger_fresco(conn)
 
 
 def _ventas_sin_costo(conn, producto: int, *, dias: int = 40) -> None:
@@ -136,16 +134,14 @@ def _ventas_sin_costo(conn, producto: int, *, dias: int = 40) -> None:
     run = _run(conn)
     inicio = dt.date(2026, 3, 1)
     for i in range(dias):
-        conn.execute(
+        venta = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, order_id, product_id,"
             " quantity, amount, amount_currency, ingest_run_id)"
-            " VALUES ('amazon_us', 'sale', %s, %s, %s, 1, 100, 'USD', %s)",
+            " VALUES ('amazon_us', 'sale', %s, %s, %s, 1, 100, 'USD', %s) RETURNING id",
             (inicio + dt.timedelta(days=i), f"sc-{producto}-{i}", producto, run),
-        )
-    conn.execute(
-        "INSERT INTO ingest_run (source, finished_at, ok)"
-        " VALUES ('accounting_ledger_events', now(), true)"
-    )
+        ).fetchone()[0]
+        completa_desglose(conn, venta, articulo="100")
+    marca_ledger_fresco(conn)
 
 
 def _metrica_economica(conn, run_id, kw) -> None:
@@ -522,10 +518,7 @@ def test_arreglos01_v_la_cola_converge_con_el_previo_del_ciclo():
         assert r1.status == "done", r1.notes
         assert _target(conn, r1.cycle_id, ids["kw"]) == (Decimal("4"), "margen_producto")
         _a_live(conn, r1.cycle_id)
-        conn.execute(
-            "UPDATE ingest_run SET started_at = %s WHERE source = 'accounting_ledger_events'",
-            (dt.datetime(2026, 6, 1, tzinfo=dt.UTC),),
-        )
+        envejece_ledger(conn)
         r2 = _corre(conn)
         assert r2.status == "done", r2.notes
         assert _target(conn, r2.cycle_id, ids["kw"]) == (Decimal("4.5"), "margen_producto")
