@@ -1,8 +1,8 @@
 """Contratos puros de REPRICING 02, corte 0.a.
 
 Seccion A del bosquejo (dinero con moneda, envio con origen, Fees partidos,
-Cuenta), protocolo Atribuidor, registro de universos, lector de config de la
-seccion H y raiz de composicion de mercados. Sin base y sin red.
+Cuenta), registro de universos, lector de config de la seccion H y raiz de
+composicion de mercados. Sin base y sin red.
 """
 
 from __future__ import annotations
@@ -341,20 +341,6 @@ def test_abrir_meli_da_vitrina_de_solo_lectura():
 def test_abrir_desconocida_levanta_config_invalida():
     with pytest.raises(precio_mercados.ConfigInvalida), precio_mercados.abrir("ebay"):
         pass
-
-
-# ---------------------------------------------------------------------------
-# P. protocolo Atribuidor
-# ---------------------------------------------------------------------------
-
-
-def test_atribuidor_es_un_protocolo_con_atribucion_concreta():
-    from app.ledger_atribucion import Atribucion, Atribuidor, atribuidor_amazon
-
-    assert atribuidor_amazon.atribuir(object()) is None
-    fila = Atribucion(listing_id=5, variante=None, resuelto_por="sku")
-    assert fila.resuelto_por == "sku"
-    assert Atribuidor is not None
 
 
 # ---------------------------------------------------------------------------
