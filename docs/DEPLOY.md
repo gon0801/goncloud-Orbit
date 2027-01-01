@@ -529,11 +529,25 @@ por PK.
 ## Ingesta del ledger desde contabilidad (ORBIT 06 0.6)
 
 Misma SQLite de contabilidad y mismo runbook de snapshot que los costos.
-Fuente: `ledger_events`. Destino: `ledger_event` (append-only, tres índices
-de dedupe). MeLi se excluye contada; `amazon` se renombra a `amazon_mx`.
-El ISR sin `order_id` **entra** (no se prorratea en 0.6). Un fee positivo
-(reversa) **no se voltea**: se salta por `ledger_convencion_signos`.
-Decisiones: `plans/orbit-06.md` §Decisiones de la 0.6.
+Fuente: `ledger_events`. Destino: `ledger_event` (append-only; llave única
+`dedupe_key`, una fila sin ella se rechaza contada). MeLi entra; `amazon` se
+renombra a `amazon_mx`. El ISR sin `order_id` **entra** (no se prorratea en
+0.6). Un cargo positivo solo entra como reversa identificada (`es_reversa`);
+el resto se rechaza y se cuenta. Las ventas de Amazon guardan su base en
+`ledger_venta_desglose`. Decisiones: `plans/orbit-06.md` §Decisiones de la 0.6
+y VENTAS 01 A1.
+
+**Ausencias y frescura.** Los `source_event_id` que desaparecen de la fuente
+se registran en `ledger_presencia_evento` (`ausente`, y `presente` si vuelven)
+y `v_ledger_vigente` los excluye. Cada corrida `ok` deja en `ledger_copia` las
+filas leídas y el `max(created_at)` de la fuente por grupo (`amazon` sin
+publicidad y `meli`). La corrida falla entera, con `ingest_run.ok=false` y su
+motivo, si la copia trae cero filas, si una plataforma con eventos vivos trae
+cero filas o si las ausencias nuevas por plataforma pasan de `max(50, 1 %)`.
+Para la primera carga tras VENTAS 01 A1 (unas 670 ausencias acumuladas) se
+sube el límite solo en esa corrida con `--ausencias-hasta 700` (entero
+positivo); el valor usado queda en `skip_reason`. Es la misma salida si
+contabilidad hace una limpieza legítima grande.
 
 ```bash
 ssh goncloud
@@ -548,6 +562,8 @@ python3 -c "import sqlite3; src=sqlite3.connect('file:/mnt/data/appdata/accounti
 docker cp /tmp/accounting-snapshot.db orbit-app-1:/tmp/accounting-snapshot.db
 docker exec -e ORBIT_DSN_INGEST="$(docker exec orbit-app-1 printenv ORBIT_DSN_INGEST | sed 's/@127.0.0.1:/@db:/')" \
   orbit-app-1 python -m app.cli ingest ledger --sqlite /tmp/accounting-snapshot.db
+# primera carga tras VENTAS 01 A1 (una sola vez): mismo comando con
+#   --ausencias-hasta 700   al final (sube solo en esa corrida la guarda de ausencias)
 # 3) limpieza
 rm /tmp/accounting-snapshot.db
 docker exec -u 0 orbit-app-1 rm /tmp/accounting-snapshot.db

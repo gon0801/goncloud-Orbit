@@ -29,6 +29,13 @@ SQL_LEDGER_ORIGINAL = next(
     for ruta in sorted((ROOT / "migrations").glob("*_arreglos03_ledger_original.sql"))
     if "_reversa_" not in ruta.name
 ).read_text(encoding="utf-8")
+# VENTAS 01 A1: app/ledger.py inserta es_reversa y las tablas nuevas de la
+# 0117; toda base de prueba que corre sync_ledger la aplica tras su cadena.
+SQL_0117 = next(
+    ruta
+    for ruta in sorted((ROOT / "migrations").glob("0117_*.sql"))
+    if "_reversa_" not in ruta.name
+).read_text(encoding="utf-8")
 
 # 0002 (ORBIT 04, task 1.2 — sellado 24 del header: test_schema parsea TAMBIEN
 # 0002 para que los invariantes cubran las tablas nuevas).
