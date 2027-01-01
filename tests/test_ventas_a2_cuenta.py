@@ -375,6 +375,67 @@ def test_cargo_sin_tipo_nulifica_margen_y_se_cuenta():
         assert prod["margen_vigente_pct"] is None
 
 
+@pytest.mark.parametrize(
+    ("cargo", "fees_esperados"),
+    [
+        ({"monto": "-10", "fee_type": "isr", "moneda": "USD"}, 0),
+        ({"monto": "-10", "fee_type": None, "moneda": "MXN"}, 1),
+    ],
+)
+def test_cargo_sin_pedido_con_otra_moneda_o_sin_tipo_nulifica_margen_vigente(cargo, fees_esperados):
+    with db_desde_template("orbit_a2_sinorden_guard", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        _fresco(conn)
+        run = _run(conn)
+        hoy = _hoy(conn)
+        pid = _producto(
+            conn, "SKU-SO", costos=[(("500", "MXN"), hoy - dt.timedelta(days=200), None)]
+        )
+        for i in range(60):
+            fecha = hoy - dt.timedelta(days=100 - i)
+            orden = f"SO-{i}"
+            ev = _venta(conn, run, pid=pid, fecha=fecha, monto="1000", order_id=orden)
+            _desglose(conn, ev, run, articulo="750")
+        _cargo(conn, run, fecha=hoy - dt.timedelta(days=30), order_id=None, **cargo)
+
+        plat = _fila(conn, "v_target_margen_plataforma", platform="amazon_mx")
+        assert plat["fees_sin_tipo"] == fees_esperados
+        assert plat["margen_neto_pct"] is None
+        assert plat["margen_vigente_pct"] is None
+
+
+def test_familia_margenes_nulos_con_otra_moneda_del_mercado_fuera_de_la_familia():
+    with db_desde_template("orbit_a2_familia_vp", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        _fresco(conn)
+        run = _run(conn)
+        hoy = _hoy(conn)
+        pid = _producto(
+            conn, "SKU-FAM", costos=[(("500", "MXN"), hoy - dt.timedelta(days=200), None)]
+        )
+        fid = _familia(conn, "amazon_mx", "Familia Moneda")
+        _asigna(conn, pid, "amazon_mx", fid)
+        for i in range(30):
+            fecha = hoy - dt.timedelta(days=100 - i)
+            orden = f"FAM-{i}"
+            ev = _venta(conn, run, pid=pid, fecha=fecha, monto="1000", order_id=orden)
+            _desglose(conn, ev, run, articulo="750")
+        otro = _producto(conn, "SKU-OTRA-MONEDA")
+        _venta(
+            conn,
+            run,
+            pid=otro,
+            fecha=hoy - dt.timedelta(days=40),
+            monto="100",
+            moneda="USD",
+            order_id="OTRO-USD",
+        )
+
+        fila = _fila(conn, "v_margen_familia", platform="amazon_mx", familia_id=fid)
+        assert fila["margen_neto_pct"] is None
+        assert fila["margen_vigente_pct"] is None
+
+
 def test_dos_monedas_nulifica_moneda_y_margen():
     with db_desde_template("orbit_a2_monedas", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
