@@ -23,7 +23,7 @@ import psycopg
 import pytest
 from test_ledger_sync import SQL_ALIAS
 from test_precio02_base import _db, _dsn_base, _dsn_de_db, _producto_listing
-from test_schema import SQL_LEDGER_ORIGINAL, _postgres_obligatorio_ausente
+from test_schema import SQL_0117, SQL_LEDGER_ORIGINAL, _postgres_obligatorio_ausente
 
 from app.ledger import sync_ledger
 from app.ledger_atribucion import Atribucion
@@ -184,6 +184,7 @@ def _db_0085():
         )
         conn.execute(SQL_ALIAS)
         conn.execute(SQL_LEDGER_ORIGINAL)
+        conn.execute(SQL_0117)
         yield conn
     finally:
         if conn is not None:

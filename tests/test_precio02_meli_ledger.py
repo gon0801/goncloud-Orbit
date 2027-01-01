@@ -413,7 +413,7 @@ def test_reversa_positiva_se_salta_contada(tmp_path):
             ],
         )
         resumen = _corre(conn, snap)
-        assert "viola ledger_convencion_signos" in (resumen.skip_reason or "")
+        assert "positivo no identificado" in (resumen.skip_reason or "")
         assert conn.execute("SELECT count(*) FROM ledger_event").fetchone()[0] == 0
 
 

@@ -10,9 +10,11 @@ import json
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, NamedTuple
+
+from app.optimizer.goals import MARGEN_RANCIO_DIAS
 
 # (event_type, fee_category|None) -> (kind, fee_type_policy).
 # fee_type_policy None -> fee_type NULL; "category" -> fee_category (o NULL).
@@ -37,6 +39,19 @@ _MAX_DECIMALES = Decimal("0.0001")
 _RUIDO_FLOAT = Decimal("0.00001")
 _MAX_AMOUNT = Decimal(10) ** 10
 
+_FUENTES_REVERSA = frozenset({"refund", "fee_reversal", "audit_backfill_jun10"})
+_TOLERANCIA_CUADRE = Decimal("0.01")
+_PLATAFORMAS_AMAZON = ("amazon_mx", "amazon_us")
+# Guarda de ausencias por plataforma (VENTAS 01, diseno 1).
+_AUSENCIAS_MIN = 50
+_AUSENCIAS_PCT = 1
+_DESGLOSE_NO_CUADRA = "desglose no cuadra con el libro"
+_MOTIVOS_DE_VENTA_ESCRITA = frozenset({"venta_sin_atribuir", _DESGLOSE_NO_CUADRA})
+
+
+class LedgerError(Exception):
+    """Error de la copia o de la ingesta del ledger (no se escribe nada)."""
+
 
 @dataclass(frozen=True)
 class FilaOrigenLedger:
@@ -54,6 +69,18 @@ class FilaOrigenLedger:
     cogs_at_sale: float | None
     raw_payload: str | None
     dedupe_key: str | None
+    created_at: str | None = None
+
+
+@dataclass(frozen=True)
+class DesgloseVenta:
+    """Venta sin impuesto ni envio y envio cobrado, en la moneda del libro y en la fuente."""
+
+    articulo: Decimal
+    envio_cobrado: Decimal
+    articulo_original: Decimal
+    envio_cobrado_original: Decimal
+    moneda_original: str
 
 
 @dataclass(frozen=True)
@@ -63,7 +90,8 @@ class EventoLedger:
     `payload` no se persiste: viaja para el atribuidor (M.2: `item_id`
     de MeLi). `amount_original`, `amount_original_currency` y `fx_fecha`
     (ARREGLOS 03 D-I): importe antes de conversion, moneda original y dia
-    de tasa exacta.
+    de tasa exacta. `es_reversa` marca un cargo positivo identificado como
+    reversa; `desglose` es None o la base de una venta de Amazon.
     """
 
     platform: str
@@ -79,11 +107,34 @@ class EventoLedger:
     shipping_price: Decimal | None
     shipping_tax: Decimal | None
     fee_type: str | None
-    source_event_id: str | None
+    source_event_id: str
     amount_original: Decimal | None
     amount_original_currency: str | None
     fx_fecha: date | None
     payload: dict | None = None
+    es_reversa: bool = False
+    desglose: DesgloseVenta | None = None
+
+
+class EventoLibro(NamedTuple):
+    """Lo que el libro ya sabe de un evento para decidir si sigue contando."""
+
+    id: int
+    platform: str
+    kind: str
+    source_event_id: str
+    order_id: str | None
+    es_reversa: bool
+    es_reembolso: bool
+    ausente: bool
+    de_esta_corrida: bool
+    amount: Decimal
+    amount_currency: str
+    amount_original: Decimal | None
+
+    @property
+    def clave(self) -> tuple[str, str, str]:
+        return self.platform, self.kind, self.source_event_id
 
 
 def _dia(texto: str | None) -> date | None:
@@ -209,6 +260,39 @@ def _importe_de_bloque(bloque: dict[str, Any]) -> Decimal | None:
     return valor
 
 
+def _bloques_de_venta(
+    payload: dict[str, Any],
+) -> tuple[dict[str, Decimal] | None, str | None, Decimal | None]:
+    """(bloques presentes, moneda, total con signo); bloques None si algo es ilegible.
+
+    Un bloque ausente (o null) vale cero y no entra al diccionario de leidos.
+    """
+    codigo: str | None = None
+    total = Decimal(0)
+    leidos: dict[str, Decimal] = {}
+    for clave, signo in _BLOQUES_VENTA:
+        bloque = payload.get(clave)
+        if bloque is None:
+            continue
+        if not isinstance(bloque, dict):
+            return None, None, None
+        code = bloque.get("CurrencyCode")
+        if not isinstance(code, str) or code.strip().upper() not in MONEDAS:
+            return None, None, None
+        code = code.strip().upper()
+        if codigo is not None and code != codigo:
+            return None, None, None
+        codigo = code
+        valor = _importe_de_bloque(bloque)
+        if valor is None:
+            return None, None, None
+        leidos[clave] = valor
+        total += signo * valor
+    if codigo is None:
+        return None, None, None
+    return leidos, codigo, total
+
+
 def _original_de(
     payload: dict[str, Any], kind: str, moneda: str, dia: date
 ) -> tuple[Decimal | None, str | None, date | None]:
@@ -223,31 +307,44 @@ def _original_de(
             return _SIN_ORIGINAL
         return None, origen, fx
 
-    codigo: str | None = None
-    total = Decimal(0)
-    for clave, signo in _BLOQUES_VENTA:
-        bloque = payload.get(clave)
-        if bloque is None:
-            continue
-        if not isinstance(bloque, dict):
-            return _SIN_ORIGINAL
-        code = bloque.get("CurrencyCode")
-        if not isinstance(code, str) or code.strip().upper() not in MONEDAS:
-            return _SIN_ORIGINAL
-        code = code.strip().upper()
-        if codigo is not None and code != codigo:
-            return _SIN_ORIGINAL
-        codigo = code
-        valor = _importe_de_bloque(bloque)
-        if valor is None:
-            return _SIN_ORIGINAL
-        total += signo * valor
-    if codigo is None or codigo == moneda:
+    bloques, codigo, total = _bloques_de_venta(payload)
+    if bloques is None or codigo is None or codigo == moneda:
         return _SIN_ORIGINAL
+    assert total is not None
     total = total.quantize(_MAX_DECIMALES)
     if total <= 0 or total >= _MAX_AMOUNT:
         return None, codigo, fx
     return total, codigo, fx
+
+
+def _desglose_de_venta(
+    payload: dict[str, Any], *, plataforma: str, amount: Decimal, moneda: str
+) -> DesgloseVenta | None:
+    """Base de la venta de Amazon; None si no se puede calcular sin inventar."""
+    if plataforma not in _PLATAFORMAS_AMAZON:
+        return None
+    bloques, codigo, total = _bloques_de_venta(payload)
+    if bloques is None or codigo is None or total is None or "ItemPrice" not in bloques:
+        return None
+    total = total.quantize(_MAX_DECIMALES)
+    if total <= 0:
+        return None
+    cero = Decimal(0)
+    articulo_original = bloques["ItemPrice"] - bloques.get("PromotionDiscount", cero)
+    envio_cobrado_original = bloques.get("ShippingPrice", cero) - bloques.get(
+        "ShippingDiscount", cero
+    )
+    if articulo_original <= 0 or envio_cobrado_original < 0:
+        return None
+    if codigo == moneda and abs(total - amount) > _TOLERANCIA_CUADRE:
+        return None
+    return DesgloseVenta(
+        articulo=(amount * articulo_original / total).quantize(_MAX_DECIMALES),
+        envio_cobrado=(amount * envio_cobrado_original / total).quantize(_MAX_DECIMALES),
+        articulo_original=articulo_original,
+        envio_cobrado_original=envio_cobrado_original,
+        moneda_original=codigo,
+    )
 
 
 def _amount_decimal(amount: float) -> Decimal | None:
@@ -288,13 +385,63 @@ def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
         if abs(valor) >= _MAX_AMOUNT:
             return "amount fuera de rango NUMERIC(14,4)"
         return "amount con mas de 4 decimales"
+    if fila.dedupe_key is None or not str(fila.dedupe_key).strip():
+        return "sin dedupe_key"
     return None
+
+
+def _order_id_de(valor: Any) -> str | None:
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    return texto or None
+
+
+def _pedidos_con_reembolso(
+    filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
+) -> frozenset[tuple[str, str | None]]:
+    """(plataforma, pedido) con un refund negativo que el planificador acepta."""
+    return frozenset(
+        (fila.platform.strip(), _order_id_de(fila.order_id))
+        for fila in filas
+        if (fila.event_type or "").strip() == "refund"
+        and _motivo_skip_basico(fila) is None
+        and fila.amount < 0
+    )
+
+
+def _es_reversa(
+    fila: FilaOrigenLedger,
+    kind: str,
+    amount: Decimal,
+    payload: dict[str, Any],
+    con_reembolso: frozenset[tuple[str, str | None]],
+) -> bool:
+    """Cargo positivo con fuente de reversa y un refund valido del pedido en la copia."""
+    if kind == "sale" or amount <= 0:
+        return False
+    fuente = payload.get("source")
+    if not isinstance(fuente, str) or fuente not in _FUENTES_REVERSA:
+        return False
+    orden = _order_id_de(fila.order_id)
+    return orden is not None and (fila.platform.strip(), orden) in con_reembolso
+
+
+def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
+    """Motivo de skip si la fila rompe la convencion de signos; None si pasa."""
+    if kind == "sale":
+        return None if (amount > 0 and not es_reversa) else "viola ledger_convencion_signos"
+    if amount <= 0 or es_reversa:
+        return None
+    return "positivo no identificado"
 
 
 def mapear_destino(
     fila: FilaOrigenLedger,
     listings: dict[tuple[str, str], int] | None = None,
     productos: dict[str, int] | None = None,
+    *,
+    es_reversa: bool = False,
 ) -> EventoLedger | None:
     """Fila cruda -> EventoLedger. None = skip (motivo via plan_eventos)."""
     if _motivo_skip_basico(fila) is not None:
@@ -306,24 +453,18 @@ def mapear_destino(
     kind, fee_type = kind_fee
     amount = _amount_decimal(fila.amount)
     assert amount is not None
+    payload = _parse_payload(fila.raw_payload)
     # D4: signo TAL CUAL; lo que viola el CHECK no se escribe ni se voltea.
-    if kind == "sale" and amount <= 0:
-        return None
-    if kind in ("fee", "refund", "withholding") and amount > 0:
+    if _motivo_signo(kind, amount, es_reversa) is not None:
         return None
 
     plataforma = _PLATAFORMA_ORIGEN[fila.platform.strip()]
     if plataforma == "meli" and kind == "refund" and fee_type is None:
         fee_type = "refund"
     moneda = fila.currency.strip().upper()
-    payload = _parse_payload(fila.raw_payload)
-    order_raw = fila.order_id
-    order_id = None if order_raw is None or str(order_raw).strip() == "" else str(order_raw).strip()
+    order_id = _order_id_de(fila.order_id)
 
-    if fila.dedupe_key is None or str(fila.dedupe_key).strip() == "":
-        source_event_id = None
-    else:
-        source_event_id = str(fila.dedupe_key).strip()
+    source_event_id = str(fila.dedupe_key).strip()
 
     quantity = fila.quantity
     if quantity is None and kind == "sale":
@@ -350,6 +491,9 @@ def mapear_destino(
     dia = _dia(fila.event_date)
     assert dia is not None
     amount_original, moneda_original, fx_fecha = _original_de(payload, kind, moneda, dia)
+    desglose = None
+    if kind == "sale":
+        desglose = _desglose_de_venta(payload, plataforma=plataforma, amount=amount, moneda=moneda)
 
     return EventoLedger(
         platform=plataforma,
@@ -370,6 +514,8 @@ def mapear_destino(
         amount_original_currency=moneda_original,
         fx_fecha=fx_fecha,
         payload=payload,
+        es_reversa=es_reversa,
+        desglose=desglose,
     )
 
 
@@ -383,6 +529,7 @@ def plan_eventos(
     eventos: list[EventoLedger] = []
     skips: Counter = Counter()
     huecos: Counter = Counter()
+    con_reembolso = _pedidos_con_reembolso(filas)
     for fila in filas:
         motivo = _motivo_skip_basico(fila)
         if motivo is not None:
@@ -394,18 +541,21 @@ def plan_eventos(
         kind, _ = kind_fee
         amount = _amount_decimal(fila.amount)
         assert amount is not None
-        if kind == "sale" and amount <= 0:
-            skips["viola ledger_convencion_signos"] += 1
+        es_reversa = _es_reversa(
+            fila, kind, amount, _parse_payload(fila.raw_payload), con_reembolso
+        )
+        motivo_signo = _motivo_signo(kind, amount, es_reversa)
+        if motivo_signo is not None:
+            skips[motivo_signo] += 1
             continue
-        if kind in ("fee", "refund", "withholding") and amount > 0:
-            skips["viola ledger_convencion_signos"] += 1
-            continue
-        ev = mapear_destino(fila, listings=listings, productos=productos)
+        ev = mapear_destino(fila, listings=listings, productos=productos, es_reversa=es_reversa)
         assert ev is not None
         payload = ev.payload or {}
         huecos["desglose_fiscal_negativo_descartado"] += _desglose_negativo_en_payload(
             payload, ev.amount_currency
         )
+        if ev.kind == "sale" and ev.platform in _PLATAFORMAS_AMAZON and ev.desglose is None:
+            huecos["venta sin desglose"] += 1
         if ev.kind == "sale" and ev.platform != "meli":
             asin = payload.get("ASIN")
             if not (isinstance(asin, str) and asin.strip()):
@@ -431,6 +581,135 @@ def plan_eventos(
 
 
 def _rows_skipped(skips: Counter) -> int:
-    """Solo lo no escrito: `venta_sin_atribuir` va al skip_reason y a un
-    contador aparte, no a rows_skipped (REPRICING 02 0.a)."""
-    return sum(n for motivo, n in skips.items() if motivo != "venta_sin_atribuir")
+    """Solo lo no escrito: `venta_sin_atribuir` y el desglose omitido son de
+    ventas que si estan en el libro; van al skip_reason, no a rows_skipped."""
+    return sum(n for motivo, n in skips.items() if motivo not in _MOTIVOS_DE_VENTA_ESCRITA)
+
+
+def _instante_utc(texto: str | None) -> datetime | None:
+    """created_at de la fuente: TEXT en UTC, con espacio o ISO con +00:00."""
+    if not isinstance(texto, str) or not texto.strip():
+        return None
+    try:
+        instante = datetime.fromisoformat(texto.strip())
+    except ValueError:
+        return None
+    return instante.astimezone(UTC) if instante.tzinfo else instante.replace(tzinfo=UTC)
+
+
+def _grupos_de_copia(
+    origen: tuple[FilaOrigenLedger, ...],
+) -> list[tuple[str, int, datetime | None]]:
+    """(grupo, filas leidas, mayor created_at): amazon sin publicidad, meli todo."""
+    grupos: dict[str, list[FilaOrigenLedger]] = {"amazon": [], "meli": []}
+    for fila in origen:
+        plataforma = (fila.platform or "").strip()
+        ads = (fila.event_type or "").strip() == "fee" and fila.fee_category == "ads"
+        if plataforma in ("amazon", "amazon_us") and not ads:
+            grupos["amazon"].append(fila)
+        elif plataforma == "meli":
+            grupos["meli"].append(fila)
+    copia = []
+    for grupo, filas in grupos.items():
+        instantes = [t for t in map(_instante_utc, (f.created_at for f in filas)) if t]
+        copia.append((grupo, len(filas), max(instantes) if instantes else None))
+    return copia
+
+
+def _marcas_sello(
+    copias: list[tuple[str, int, datetime | None]], ausencias_hasta: int | None
+) -> list[str]:
+    """Marcas del skip_reason: ausencias_hasta y fuente congelada por grupo."""
+    marcas = []
+    if ausencias_hasta is not None:
+        marcas.append(f"ausencias_hasta={ausencias_hasta}")
+    hoy = datetime.now(UTC).date()
+    for grupo, _filas, max_created_at in copias:
+        if max_created_at is None:
+            marcas.append(f"fuente congelada {grupo}: sin fecha")
+        elif max_created_at.date() < hoy - timedelta(days=MARGEN_RANCIO_DIAS):
+            marcas.append(
+                f"fuente congelada {grupo}: ultimo dato {max_created_at.date().isoformat()}"
+            )
+    return marcas
+
+
+def _desglose_del_libro(ev: EventoLedger, libro: EventoLibro) -> DesgloseVenta | None:
+    """Base de la venta con el importe del libro, que no se edita.
+
+    Contabilidad recalcula el tipo de cambio de ventas de US ya ingeridas: la
+    proporcion de sus bloques sigue valiendo. None si cambio la venta misma.
+    """
+    if ev.amount_currency != libro.amount_currency:
+        return None
+    if libro.amount_original not in (None, ev.amount_original):
+        return None
+    return _desglose_de_venta(
+        ev.payload or {},
+        plataforma=ev.platform,
+        amount=libro.amount,
+        moneda=libro.amount_currency,
+    )
+
+
+def _ausencias(
+    origen: tuple[FilaOrigenLedger, ...],
+    libro: list[EventoLibro],
+    ausencias_hasta: int | None,
+) -> tuple[list[int], list[int]]:
+    """Guarda de la copia y eventos a marcar ausente o reaparecido.
+
+    La copia solo dice que llaves siguen viniendo; que es cada evento lo dice
+    el libro. Un evento cuenta si su llave viene y, si es reversa, si tambien
+    viene la de un reembolso negativo del libro para su pedido.
+
+    Falla entera (LedgerError) si la copia no trae filas, si una plataforma
+    con eventos vivos trae cero filas o si las ausencias nuevas por plataforma
+    pasan de max(50, 1 % de sus vivos), salvo ausencias_hasta en esta corrida.
+    Lo insertado en esta corrida no sube ese limite.
+    """
+    if not origen:
+        raise LedgerError("copia vacia: ledger_events sin filas")
+    llaves: set[tuple[str, str, str]] = set()
+    filas: Counter = Counter()
+    for fila in origen:
+        plataforma = _PLATAFORMA_ORIGEN.get((fila.platform or "").strip())
+        if plataforma is None:
+            continue
+        filas[plataforma] += 1
+        kind = _lookup_kind(fila.event_type, fila.fee_category)
+        dedupe = "" if fila.dedupe_key is None else str(fila.dedupe_key).strip()
+        if kind is not None and dedupe:
+            llaves.add((plataforma, kind[0], dedupe))
+    con_reembolso = {
+        (ev.platform, ev.order_id) for ev in libro if ev.es_reembolso and ev.clave in llaves
+    }
+    vivos: Counter = Counter()
+    nuevas: Counter = Counter()
+    ausentes: list[int] = []
+    reaparecidas: list[int] = []
+    for ev in libro:
+        cuenta = ev.clave in llaves and (
+            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
+        )
+        if ev.ausente:
+            if cuenta:
+                reaparecidas.append(ev.id)
+            continue
+        vivos[ev.platform] += not ev.de_esta_corrida
+        if not cuenta:
+            ausentes.append(ev.id)
+            nuevas[ev.platform] += 1
+    for plataforma, n in vivos.items():
+        if not filas[plataforma]:
+            raise LedgerError(f"copia sin filas para la plataforma {plataforma}")
+        limite = (
+            ausencias_hasta
+            if ausencias_hasta is not None
+            else max(_AUSENCIAS_MIN, n * _AUSENCIAS_PCT // 100)
+        )
+        if nuevas[plataforma] > limite:
+            raise LedgerError(
+                f"ausencias nuevas en {plataforma}: {nuevas[plataforma]} > limite {limite}"
+            )
+    return ausentes, reaparecidas
