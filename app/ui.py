@@ -479,8 +479,9 @@ def pagina_precios(request: Request, conn: ConexionLectura) -> HTMLResponse:
 
 @router.get("/contribucion", response_class=HTMLResponse)
 def pagina_contribucion(request: Request, conn: ConexionLectura) -> HTMLResponse:
-    """Contribucion pre-cargos por campana (ORBIT 06 1.4): rollup de hijas,
-    rango con/sin halo, ventana D-15/90d, fx_source si aplica. Sin JS."""
+    """Contribucion antes de comisiones por campana (ORBIT 06 1.4): rollup de
+    hijas, rango solo anunciado .. todo lo comprado, ventana D-15/90d,
+    fx_source si aplica. Sin JS."""
     datos = dash.contribucion_campanas(conn=conn)
     return templates.TemplateResponse(
         request,

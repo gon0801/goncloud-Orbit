@@ -56,6 +56,12 @@ _VIEJOS = (
     "Actor",
     "Token",
     "bajaron -",
+    "contribucion pre-cargos",
+    "no decisoria",
+    "sin halo",
+    "con halo",
+    "precio min multilisting",
+    "catálogo incompleto",
 )
 
 

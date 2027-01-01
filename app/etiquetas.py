@@ -670,10 +670,22 @@ MOTIVO_CONTRIBUCION: dict[str, str] = {
     "kind_fuera": "tipo de anuncio que no entra al cálculo",
     "sin_padre": "sin campaña a la que sumar",
     "serie_incompleta": "faltan días en la serie",
-    "catalogo_parcial": "catálogo incompleto",
+    "catalogo_parcial": "Falta el costo o el precio de algún producto",
     "sin_precio": "sin precio",
     "sin_mezcla_ledger": "sin ventas en el libro para repartir",
     "sin_fx": "sin tipo de cambio",
+}
+
+# Contribucion (VENTAS 01 C.1): una sola copia para pantalla, API y Telegram.
+ETIQUETA_CONTRIBUCION = "Antes de comisiones, envío e impuestos. Solo informa; el motor no la usa"
+NOTA_CONTRIBUCION = "Faltan comisiones, envío e impuestos retenidos."
+HALO_CONTRIBUCION = "Solo el producto anunciado → todo lo que compró ese cliente"
+PRECIO_MIN_MULTILISTING = "Se usó el precio más bajo porque el producto tiene varias publicaciones"
+CLASES_CONTRIBUCION: dict[str, str] = {
+    "pos": "Deja dinero antes de comisiones",
+    "cruza": "Puede ganar o perder",
+    "neg": "Pierde dinero",
+    "sin": "Sin dato",
 }
 
 TIPO_ALERTA: dict[str, str] = {

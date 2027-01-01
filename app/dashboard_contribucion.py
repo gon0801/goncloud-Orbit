@@ -1,4 +1,4 @@
-"""Lectura de contribucion pre-cargos por campana (ORBIT 06 · 1.4).
+"""Lectura de contribucion antes de comisiones por campana (ORBIT 06 · 1.4).
 
 Rollup en la capa de lectura (D2): SUM de hijas keyword|product_target desde
 v_contribucion_entidad; motivo dominante desde v_contribucion_cobertura.
@@ -10,14 +10,12 @@ from __future__ import annotations
 import copy
 import threading
 import time
+from decimal import ROUND_FLOOR, Decimal
 
 from app.api import ConexionLectura
 from app.api_common import _dec_str
-from app.db import preparar_lectura_contribucion
-from app.etiquetas import etiqueta
+from app.etiquetas import ETIQUETA_CONTRIBUCION, etiqueta
 from app.optimizer.bid import PLATAFORMAS_MONEDA
-
-ETIQUETA_CONTRIBUCION = "contribucion pre-cargos · no decisoria"
 
 # Una sola pasada, ambas plataformas. Filtrar por plataforma aqui re-evaluaba
 # las vistas 4 veces (ent + cob, que JOINea entidad, x MX + US). Medido
@@ -41,11 +39,12 @@ ent AS MATERIALIZED (
            v.metric_date_to,
            v.fx_source::text AS fx_source,
            v.precio_min_multilisting,
-           v.platform
+           v.platform::text AS platform,
+           v.cost_sum
       FROM v_contribucion_entidad v
 ),
 cob AS MATERIALIZED (
-    SELECT v.ad_entity_id, v.motivo::text AS motivo, v.platform
+    SELECT v.ad_entity_id, v.motivo::text AS motivo, v.platform::text AS platform
       FROM v_contribucion_cobertura v
 ),
 hojas AS (
@@ -87,26 +86,64 @@ motivo_dom AS (
     SELECT DISTINCT ON (campaign_id) campaign_id, motivo
       FROM cobertura_cnt
      ORDER BY campaign_id, n DESC, motivo
+),
+campanas AS (
+    SELECT DISTINCT ON (h.campaign_id)
+           h.campaign_id,
+           h.campaign_name,
+           h.platform::text AS platform,
+           r.contrib_sin,
+           r.contrib_con,
+           r.metric_currency,
+           r.metric_date_from,
+           r.metric_date_to,
+           r.fx_source,
+           m.motivo,
+           r.multilisting
+      FROM hijos h
+      LEFT JOIN rollup r ON r.campaign_id = h.campaign_id
+      LEFT JOIN motivo_dom m ON m.campaign_id = h.campaign_id
+     ORDER BY h.campaign_id
+),
+gastos AS (
+    SELECT e.platform::text AS platform, SUM(m.cost) AS gasto_total
+      FROM v_metric_mature m
+      JOIN ad_entity e ON e.id = m.ad_entity_id
+      CROSS JOIN ventana v
+     WHERE e.kind IN ('keyword', 'product_target')
+       AND e.platform IN ('amazon_mx'::platform, 'amazon_us'::platform)
+       AND m.metric_date BETWEEN v.d_from AND v.d_to
+     GROUP BY 1
+),
+gasto_cubierto AS (
+    SELECT platform, SUM(cost_sum) AS gasto_cubierto
+      FROM ent
+     GROUP BY platform
+),
+plataformas AS (
+    SELECT * FROM (VALUES ('amazon_mx'), ('amazon_us')) p(platform)
 )
-SELECT DISTINCT ON (h.campaign_id)
-       h.campaign_id,
-       h.campaign_name,
-       h.platform::text,
-       r.contrib_sin,
-       r.contrib_con,
-       r.metric_currency,
-       r.metric_date_from,
-       r.metric_date_to,
-       r.fx_source,
-       m.motivo,
+SELECT p.platform,
+       c.campaign_id,
+       c.campaign_name,
+       c.contrib_sin,
+       c.contrib_con,
+       c.metric_currency,
+       c.metric_date_from,
+       c.metric_date_to,
+       c.fx_source,
+       c.motivo,
        v.d_from,
        v.d_to,
-       r.multilisting
-  FROM hijos h
+       c.multilisting,
+       g.gasto_total,
+       COALESCE(gc.gasto_cubierto, 0) AS gasto_cubierto
+  FROM plataformas p
   CROSS JOIN ventana v
-  LEFT JOIN rollup r ON r.campaign_id = h.campaign_id
-  LEFT JOIN motivo_dom m ON m.campaign_id = h.campaign_id
- ORDER BY h.campaign_id
+  LEFT JOIN campanas c ON c.platform = p.platform
+  LEFT JOIN gastos g ON g.platform = p.platform
+  LEFT JOIN gasto_cubierto gc ON gc.platform = p.platform
+ ORDER BY p.platform, c.campaign_id
 """
 
 _SQL_VENTANA = (
@@ -148,12 +185,12 @@ def _fila_contribucion_campana(fila) -> dict:
     contrib_sin = fila[3]
     contrib_con = fila[4]
     return {
-        "ad_entity_id": fila[0],
-        "nombre": fila[1],
-        "plataforma": fila[2],
+        "ad_entity_id": fila[1],
+        "nombre": fila[2],
+        "plataforma": fila[0],
         "contrib_sin_halo": _dec_str(contrib_sin) if contrib_sin is not None else None,
         "contrib_con_halo": _dec_str(contrib_con) if contrib_con is not None else None,
-        "moneda": fila[5] or PLATAFORMAS_MONEDA.get(fila[2]),
+        "moneda": fila[5] or PLATAFORMAS_MONEDA.get(fila[0]),
         "metric_date_from": fila[6].isoformat() if fila[6] is not None else None,
         "metric_date_to": fila[7].isoformat() if fila[7] is not None else None,
         "fx_source": fila[8],
@@ -162,6 +199,25 @@ def _fila_contribucion_campana(fila) -> dict:
         # (bool_or de sus hojas). None (campana sin rango) -> False.
         "precio_min_multilisting": bool(fila[12]),
         "etiqueta": ETIQUETA_CONTRIBUCION,
+    }
+
+
+def _gasto_cubierto(total, cubierto) -> dict:
+    t = Decimal(str(total)) if total is not None else None
+    c = Decimal(str(cubierto)) if cubierto is not None else Decimal(0)
+    if t is None or t <= 0:
+        pct, texto = None, "Sin dato"
+    elif c >= t:
+        pct, texto = 100, "Esta ganancia cubre todo el gasto"
+    else:
+        pct = int((Decimal(100) * c / t).to_integral_value(rounding=ROUND_FLOOR))
+        pct = max(0, min(99, pct))
+        texto = f"Esta ganancia cubre {pct} % del gasto"
+    return {
+        "gasto_total": _dec_str(total),
+        "gasto_cubierto": _dec_str(cubierto),
+        "gasto_cubierto_pct": pct,
+        "gasto_cubierto_texto": texto,
     }
 
 
@@ -178,16 +234,22 @@ def _ventana_de(conn: ConexionLectura, filas) -> dict:
 def _contribucion_todas(conn: ConexionLectura) -> dict:
     """Una consulta: ambas plataformas, vistas evaluadas una vez cada una."""
     with conn.transaction():
-        preparar_lectura_contribucion(conn)
         filas = conn.execute(_SQL_CONTRIBUCION_CAMPANAS).fetchall()
     ventana = _ventana_de(conn, filas)
     por_plat: dict[str, list] = {p: [] for p in PLATAFORMAS_MONEDA}
+    gastos: dict[str, tuple] = {}
     for fila in filas:
-        item = _fila_contribucion_campana(fila)
-        por_plat[item["plataforma"]].append(item)
+        plataforma = fila[0]
+        gastos.setdefault(plataforma, (fila[13], fila[14]))
+        if fila[1] is not None:
+            por_plat.setdefault(plataforma, []).append(_fila_contribucion_campana(fila))
     return {
         "plataformas": {
-            plataforma: {"ventana": ventana, "filas": por_plat[plataforma]}
+            plataforma: {
+                "ventana": ventana,
+                "filas": por_plat.get(plataforma, []),
+                **_gasto_cubierto(*gastos.get(plataforma, (None, None))),
+            }
             for plataforma in PLATAFORMAS_MONEDA
         }
     }

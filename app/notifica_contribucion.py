@@ -12,13 +12,12 @@ import os
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.db import connect, preparar_lectura_contribucion
+from app.db import connect
+from app.etiquetas import ETIQUETA_CONTRIBUCION, PRECIO_MIN_MULTILISTING
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
-
-ETIQUETA_CONTRIBUCION = "contribucion pre-cargos · no decisoria"
 
 SQL_CONTRIB_RANGO = """
 SELECT metric_currency::text,
@@ -99,7 +98,7 @@ def linea_contribucion(datos: ContribucionDigest) -> str | None:
         if r.entidades_maduras is not None and r.entidades_maduras > r.entidades:
             sufijo = f" de {r.entidades_maduras} entidades maduras"
         if r.precio_min_multilisting:
-            sufijo += " · precio min multilisting"
+            sufijo += f" · {PRECIO_MIN_MULTILISTING}"
         if r.invertido:
             cuerpo = (
                 f"totales sin_halo={formatea_monto(r.sin_halo)},"
@@ -172,7 +171,6 @@ def carga_contribucion_digest(plataforma: str, *, conn=None) -> ContribucionDige
                 return None
             conn = _contrib_conn(dsn)
         with conn.transaction():
-            preparar_lectura_contribucion(conn)
             filas_rango = conn.execute(SQL_CONTRIB_RANGO, (plataforma,)).fetchall()
             filas_ausentes = conn.execute(SQL_CONTRIB_AUSENTES, (plataforma,)).fetchall()
         residual_row = conn.execute(SQL_RESIDUAL_TACOS, (plataforma,)).fetchone()

@@ -20,9 +20,10 @@ from test_schema import _postgres_obligatorio_ausente
 from app import dashboard_contribucion as dc
 from app import ui
 from app.api import _conexion_lectura
+from app.etiquetas import ETIQUETA_CONTRIBUCION, PRECIO_MIN_MULTILISTING
 from app.main import app
 
-ETIQUETA = "contribucion pre-cargos · no decisoria"
+ETIQUETA = ETIQUETA_CONTRIBUCION
 
 
 def _item_con_rango(
@@ -250,7 +251,8 @@ def test_ui_contribucion_multilisting_marcado(monkeypatch):
         _payload(us_items=[item]),
     )
     fila = _fila_de(html, "Camp US")
-    assert "precio min multilisting" in fila
+    assert PRECIO_MIN_MULTILISTING in fila
+    assert "precio min multilisting" not in fila
 
 
 def test_ui_contribucion_etiqueta_una_vez_por_plataforma(monkeypatch):
@@ -306,22 +308,16 @@ def test_rollup_sql_una_pasada_sin_filtro_por_plataforma():
     )
 
 
-def test_lectura_contribucion_desactiva_nestloop():
-    """El planner estima los CTE de v_contribucion_* en rows=1 y elige Nested
-    Loop (medido: 18k x 18k = 324M filas, ~60s la vista). Hash Join
-    (enable_nestloop=off) deja la misma vista en ~2.5s. Sin este SET la
-    pagina vuelve a colgarse aunque el SQL sea de una pasada."""
+def test_lectura_contribucion_sin_ajuste_de_nestloop():
+    """La 0119 ya no necesita el ajuste de sesion: medido en la forma real,
+    sin el tarda mucho menos que con enable_nestloop=off."""
     from pathlib import Path
 
-    src = Path(__file__).resolve().parents[1] / "app" / "db.py"
-    texto = src.read_text(encoding="utf-8")
-    assert "enable_nestloop" in texto and "off" in texto, (
-        "la lectura de /contribucion debe forzar Hash Join en esta conexion"
-    )
-    assert "SET LOCAL" in texto, (
-        "el GUC va SET LOCAL (transaccion), no session: si la conexion se "
-        "reusa, nestloop=off no se queda pegado al pool"
-    )
+    raiz = Path(__file__).resolve().parents[1]
+    for rel in ("app/db.py", "app/dashboard_contribucion.py", "app/notifica_contribucion.py"):
+        texto = (raiz / rel).read_text(encoding="utf-8")
+        assert "enable_nestloop" not in texto, rel
+        assert "preparar_lectura_contribucion" not in texto, rel
 
 
 def test_reopen_contribucion_no_recomputa_la_vista(monkeypatch):

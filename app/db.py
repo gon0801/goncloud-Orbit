@@ -93,20 +93,6 @@ def cursor_dict(conn: Any) -> Iterator[Any]:
         yield conn
 
 
-def preparar_lectura_contribucion(conn: psycopg.Connection) -> None:
-    """Hash Join solo en ESTA transaccion (SET LOCAL, no session).
-
-    El planner estima los CTE de v_contribucion_entidad / cobertura en
-    rows=1 y elige Nested Loop. Medido 2026-09-01 (200 hojas x 90d):
-    cogs_diario hace 18k x 18k = 324M filas (~60s la vista). Con
-    enable_nestloop=off la misma vista baja a ~2.5s (Hash Join). USERSET:
-    orbit_read puede cambiarlo. SET LOCAL muere al COMMIT: un pool no
-    hereda nestloop=off. Lo usan el tablero (/contribucion) y el digest
-    del ciclo (notifica), que leen las mismas vistas.
-    """
-    conn.execute("SET LOCAL enable_nestloop = off")
-
-
 _SQL_CONFIG_VIGENTE = "SELECT id, settings FROM config_version ORDER BY id DESC LIMIT 1"
 
 

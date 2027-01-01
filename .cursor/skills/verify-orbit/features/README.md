@@ -55,7 +55,7 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 
 - [Historial de decisiones](./decisiones.md) — `/decisiones`; página numerada, filtros y grupos.
 - [Ruido](./ruido.md) — `/ruido`; ciclos, abstenciones, encogimiento y antes/después.
-- [Contribución](./contribucion.md) — `/contribucion`; rango pre-cargos por campaña (90d maduros).
+- [Contribución](./contribucion.md) — `/contribucion`; rango antes de comisiones por campaña (90d maduros).
 - [Dónde poner el dinero](./dinero.md) — `/donde-poner-el-dinero`; gasto por tipo y campaña. POST aplicar/regresar fuera del baseline.
 
 ### Catálogo y Sistema
