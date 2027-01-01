@@ -82,6 +82,7 @@ class CuentaBase:
     fee_fijo: Decimal
     proporcional: Decimal
     observada_en: dt.datetime
+    envio_cobrado: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -231,7 +232,7 @@ def evaluar(
     if oferta.plataforma == "meli" and precio < UMBRAL_CARGO_FIJO_MELI:
         return _sin_datos(oferta, precio, "cruza_299", descuento=descuento)
 
-    fijos = base.costo + base.envio + base.fee_fijo
+    fijos = base.costo + base.envio + base.fee_fijo - base.envio_cobrado
     ganancia_hoy = lista * (Decimal(1) - base.proporcional) - fijos
     if ganancia_hoy <= 0:
         return _sin_datos(oferta, precio, "hoy_pierde_dinero", descuento=descuento)

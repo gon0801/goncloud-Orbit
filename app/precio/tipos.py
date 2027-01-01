@@ -38,8 +38,6 @@ __all__ = [
     "MonedasMezcladas",
     "Importe",
     "TasaFx",
-    "Convertido",
-    "convertir",
     "MuestraEnvio",
     "EnvioIncluido",
     "EnvioPropio",
@@ -59,6 +57,7 @@ __all__ = [
     "EntradaDecision",
     "Decision",
     "exigir_decimal",
+    "divisor_de_iva",
     "motivo_permitido",
 ]
 
@@ -185,8 +184,15 @@ def exigir_decimal(valor: object, *, campo: str) -> Decimal:
 
 
 class MonedasMezcladas(TypeError):
-    """Se intento operar dos importes de moneda distinta. Nunca se convierte
-    solo: la unica puerta entre monedas es `convertir`."""
+    """Se intento operar dos importes de moneda distinta. Nunca se convierte solo."""
+
+
+def divisor_de_iva(precio: Decimal, ingreso: Decimal, envio_cobrado: Decimal) -> Decimal:
+    """`d` del precio: P / (I - E). Unico lugar que lo deduce (reader, puerto, siembra)."""
+    articulo = ingreso - envio_cobrado
+    if articulo <= 0:
+        raise ValueError("ingreso del articulo no positivo")
+    return precio / articulo
 
 
 @dataclass(frozen=True)
@@ -257,32 +263,8 @@ class TasaFx:
 
 
 @dataclass(frozen=True)
-class Convertido:
-    """Un importe medido en una moneda y llevado a otra. Guarda las dos
-    puntas y la tasa: es el unico tipo que cruza monedas."""
-
-    original: Importe
-    en: Importe
-    tasa: TasaFx
-
-    def __post_init__(self) -> None:
-        if self.original.moneda == self.en.moneda:
-            raise ValueError("convertido sin cruzar monedas")
-        if {self.tasa.base, self.tasa.quote} != {self.original.moneda, self.en.moneda}:
-            raise ValueError("convertido con tasa que no une las dos puntas")
-
-
-def convertir(importe: Importe, tasa: TasaFx) -> Convertido:
-    """La unica puerta entre monedas. Sin tasa no hay llamada: `fx_ausente`."""
-    if importe.moneda != tasa.base:
-        raise ValueError(f"tasa {tasa.base}->{tasa.quote} no aplica a {importe.moneda}")
-    en = Importe((importe.valor * tasa.tasa).quantize(Decimal("0.0001")), tasa.quote)
-    return Convertido(original=importe, en=en, tasa=tasa)
-
-
-@dataclass(frozen=True)
 class MuestraEnvio:
-    """Fila de `precio_envio_muestra` ya leida (evidencia de `L`)."""
+    """Fila de `precio_envio_muestra` ya leida (evidencia de `L` y del cobro)."""
 
     id: int
     product_id: int
@@ -294,6 +276,7 @@ class MuestraEnvio:
     donantes: int | None
     ventana: tuple[date, date]
     regla_version: str
+    cobro: Importe | None = None
 
     def __post_init__(self) -> None:
         if self.origen not in ("propio", "familia", "marketplace"):
@@ -323,7 +306,6 @@ class EnvioPropio:
 
     importe: Importe
     muestra: MuestraEnvio
-    conversion: Convertido | None = None
 
     def __post_init__(self) -> None:
         if self.muestra.origen != "propio":
@@ -338,7 +320,6 @@ class EnvioImputado:
 
     importe: Importe
     muestra: MuestraEnvio
-    conversion: Convertido | None = None
 
     def __post_init__(self) -> None:
         if self.muestra.origen not in ("familia", "marketplace"):
@@ -392,6 +373,7 @@ class Cuenta:
     fees: Fees
     envio: EnvioIncluido | EnvioPropio | EnvioImputado
     retencion: Importe
+    envio_cobrado: Importe
 
     def __post_init__(self) -> None:
         monedas = {
@@ -401,6 +383,7 @@ class Cuenta:
             self.fees.total.moneda,
             self.envio.importe.moneda,
             self.retencion.moneda,
+            self.envio_cobrado.moneda,
         }
         if len(monedas) != 1:
             raise MonedasMezcladas(f"cuenta con monedas mezcladas: {sorted(monedas)}")
@@ -416,7 +399,7 @@ class Cuenta:
 
 @dataclass(frozen=True)
 class Componentes:
-    """P, I, C, F, L, R ya extraidos y tipados del escenario (S2)."""
+    """P, I, C, F, L, R y el envio cobrado ya extraidos del escenario (S2)."""
 
     p_actual: Importe
     ingreso: Importe
@@ -424,6 +407,7 @@ class Componentes:
     fees: Importe
     envio: Importe
     isr: Importe
+    envio_cobrado: Importe
 
 
 @dataclass(frozen=True)

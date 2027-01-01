@@ -33,7 +33,7 @@ from app.precio.objetivo import (
     techo_centavo,
 )
 from app.precio.puerto import UnidadPrecio
-from app.precio.tipos import Importe
+from app.precio.tipos import Importe, divisor_de_iva
 
 __all__ = [
     "UMBRAL_SALTO",
@@ -268,13 +268,15 @@ class PlanGoals:
     huella: str
 
 
-def _componente(componentes: list, nombre: str) -> Decimal:
+def _componente(componentes: list, nombre: str, defecto: Decimal | None = None) -> Decimal:
     # Mismo mensaje, `ValueError` en vez de `PrecioGoalInvalido` (este
     # modulo no importa al escritor). La red de `_referencia` lo vuelve
     # `referencia_sin_derivar`, igual que antes.
     for item in componentes:
         if item.get("nombre") == nombre:
             return Decimal(str(item["importe_normalizado"]))
+    if defecto is not None:
+        return defecto
     raise ValueError(f"escenario sin componente {nombre}")
 
 
@@ -319,12 +321,21 @@ def _referencia(
                 ret_iva_importe = Decimal(str(item["importe_normalizado"]))
                 break
         precio_bruto = _componente(lectura.componentes, "precio_bruto")
+        envio_cobrado = _componente(lectura.componentes, "envio_cobrado", Decimal("0"))
         if ingreso <= 0:
             raise ValueError("escenario con ingreso no positivo")
         tasa_isr = (isr_importe + ret_iva_importe) / ingreso
-        divisor_iva = precio_bruto / ingreso
+        divisor_iva = divisor_de_iva(precio_bruto, ingreso, envio_cobrado)
         estrella = precio_estrella(
-            costo, fijo, envio, tasa_isr, goal, divisor_iva, divisor_iva != 1, ref
+            costo,
+            fijo,
+            envio,
+            tasa_isr,
+            goal,
+            divisor_iva,
+            divisor_iva != 1,
+            ref,
+            cobrado=envio_cobrado,
         )
     except (
         ErrorObjetivo,

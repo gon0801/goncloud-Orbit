@@ -17,7 +17,6 @@ ellos. `None` sigue significando "este universo no cotiza de verdad".
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -26,13 +25,11 @@ import psycopg
 from app.estimacion_amazon import CotizadorAmazon
 from app.meli.estimacion import CotizadorMeli
 from app.precio.tipos import (
-    Convertido,
     EnvioImputado,
     EnvioIncluido,
     EnvioPropio,
     Importe,
     MuestraEnvio,
-    TasaFx,
 )
 
 __all__ = [
@@ -56,41 +53,36 @@ class LogisticaResuelta:
     logistica: Decimal | None
     origen: str | None
     muestra_id: int | None
-    original: Decimal | None
-    moneda_original: str | None
-    tasa: Decimal | None
-    tasa_fecha: date | None
+    envio_cobrado: Decimal | None
 
 
 def envio_a_logistica(envio: Envio) -> LogisticaResuelta:
     """Envio a logistica con su sobre para la entrada y las columnas."""
     if isinstance(envio, EnvioIncluido):
-        return LogisticaResuelta(envio.importe.valor, "politica", None, None, None, None, None)
-    conversion = envio.conversion
-    if conversion is None:
-        return LogisticaResuelta(
-            envio.importe.valor, envio.muestra.origen, envio.muestra.id, None, None, None, None
-        )
+        return LogisticaResuelta(envio.importe.valor, "politica", None, None)
+    cobro = envio.muestra.cobro
     return LogisticaResuelta(
         envio.importe.valor,
         envio.muestra.origen,
         envio.muestra.id,
-        conversion.original.valor,
-        conversion.original.moneda,
-        conversion.tasa.tasa,
-        conversion.tasa.fecha,
+        None if cobro is None else cobro.valor,
     )
 
 
 @dataclass(frozen=True)
 class Universo:
-    """Un `platform/canal`, con las constantes de su politica."""
+    """Un `platform/canal`, con las constantes de su politica.
+
+    `cobra_envio`: el envio que paga el cliente se guarda y se estima como
+    ingreso (`amazon_us/fbm`). Sin el, la muestra de cobro queda nula.
+    """
 
     plataforma: str
     canal: str
     moneda_venta: str
     envio: Literal["politica", "muestra"]
     fx_max_dias: int | None
+    cobra_envio: bool
     cotizador: Cotizador | None = None
 
     @property
@@ -105,6 +97,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="politica",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorAmazon,
     ),
     ("amazon_mx", "fbm"): Universo(
@@ -113,6 +106,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="muestra",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorAmazon,
     ),
     ("amazon_us", "fbm"): Universo(
@@ -121,6 +115,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="USD",
         envio="muestra",
         fx_max_dias=3,
+        cobra_envio=True,
         cotizador=CotizadorAmazon,
     ),
     ("meli", "meli"): Universo(
@@ -129,6 +124,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="muestra",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorMeli,
     ),
 }
@@ -146,7 +142,8 @@ def plataformas_con_cotizador() -> tuple[str, ...]:
 
 _SQL_MUESTRA = (
     "SELECT id, product_id, platform, canal, origen, valor, valor_currency,"
-    " envios, donantes, familia_id, ventana_desde, ventana_hasta, regla_version"
+    " envios, donantes, familia_id, ventana_desde, ventana_hasta, regla_version,"
+    " cobrado_mediana, cobrado_mediana_currency"
     " FROM precio_envio_muestra"
     " WHERE product_id = %s AND platform = %s AND canal = %s"
     " ORDER BY calculada_at DESC, id DESC LIMIT 1"
@@ -159,17 +156,13 @@ def logistica_del_universo(
     *,
     product_id: int,
     politica_settings: dict,
-    fx: TasaFx | None,
-    resolver_fx_envio=None,
 ) -> Envio | str:
     """`L` ya resuelta para el producto, o el motivo que la frena.
 
     `politica`: la constante sellada, en moneda de venta. `muestra`: la
-    ultima fila del job; sin fila, `envio_sin_historia`. Muestra en otra
-    moneda: convierte con `fx` si coincide el par de monedas, o con
-    `resolver_fx_envio(moneda_venta, moneda_muestra)` si se proveyo (evita
-    `fx_ausente` cuando el costo ya estaba en la moneda de venta y no pidio
-    FX); sin tasa usable, `fx_ausente`. La ultima muestra no caduca en F.3.
+    ultima fila del job; sin fila, `envio_sin_historia`. Solo se acepta una
+    muestra en la moneda de venta y, con `cobra_envio`, con su cobro en esa
+    moneda; si no, `envio_sin_historia`. La ultima muestra no caduca.
     """
     if universo.envio == "politica":
         raw = politica_settings.get("logistica")
@@ -182,7 +175,14 @@ def logistica_del_universo(
     if fila is None:
         return "envio_sin_historia"
     (mid, pid, plat, canal, origen, valor, moneda, envios, donantes) = fila[:9]
-    fid, desde, hasta, regla = fila[9:13]
+    fid, desde, hasta, regla, cobrado, cobrado_moneda = fila[9:15]
+    if moneda != universo.moneda_venta:
+        return "envio_sin_historia"
+    cobro: Importe | None = None
+    if universo.cobra_envio:
+        if cobrado is None or str(cobrado_moneda) != universo.moneda_venta:
+            return "envio_sin_historia"
+        cobro = Importe(cobrado, universo.moneda_venta)
     muestra = MuestraEnvio(
         id=mid,
         product_id=pid,
@@ -194,30 +194,8 @@ def logistica_del_universo(
         donantes=donantes,
         ventana=(desde, hasta),
         regla_version=regla,
+        cobro=cobro,
     )
-    if muestra.valor.moneda == universo.moneda_venta:
-        if origen == "propio":
-            return EnvioPropio(muestra.valor, muestra, None)
-        return EnvioImputado(muestra.valor, muestra, None)
-    if (fx is None or set((fx.base, fx.quote)) != {universo.moneda_venta, moneda}) and (
-        resolver_fx_envio is not None
-    ):
-        fx = resolver_fx_envio(universo.moneda_venta, moneda)
-    if fx is None or set((fx.base, fx.quote)) != {universo.moneda_venta, moneda}:
-        return "fx_ausente"
-    if fx.tasa == 0:
-        return "fx_tasa_invalida"
-    if fx.base == universo.moneda_venta:
-        en = Importe(
-            (muestra.valor.valor / fx.tasa).quantize(Decimal("0.0001")),
-            universo.moneda_venta,
-        )
-    else:
-        en = Importe(
-            (muestra.valor.valor * fx.tasa).quantize(Decimal("0.0001")),
-            universo.moneda_venta,
-        )
-    conversion = Convertido(muestra.valor, en, fx)
     if origen == "propio":
-        return EnvioPropio(en, muestra, conversion)
-    return EnvioImputado(en, muestra, conversion)
+        return EnvioPropio(muestra.valor, muestra)
+    return EnvioImputado(muestra.valor, muestra)

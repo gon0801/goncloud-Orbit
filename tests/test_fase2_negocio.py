@@ -9,12 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from app import costs, evaluacion_catalogo
-from app.estimacion_universo import Universo, logistica_del_universo
 from app.optimizer import productos
 from app.precio import fuentes as precio_fuentes
 from app.precio.objetivo import precio_estrella
 from app.precio.puerto import Miembro, miembro_que_manda
-from app.precio.tipos import Cuenta, EnvioIncluido, Fees, Importe, TasaFx
+from app.precio.tipos import Cuenta, EnvioIncluido, Fees, Importe
 from tests.helpers.pg import db_desde_template, pg_disponible
 
 _skip_pg = pytest.mark.skipif(not pg_disponible(), reason="sin Postgres local")
@@ -41,6 +40,7 @@ def test_miembro_que_manda_usa_ref_sobre_precio_bruto_con_iva():
             ),
             envio=EnvioIncluido(Importe(Decimal("0.0000"), "MXN")),
             retencion=Importe(Decimal("2.5000"), "MXN"),
+            envio_cobrado=Importe(Decimal("0.0000"), "MXN"),
         )
 
     c1 = _cuenta(Decimal("50.0000"), Decimal("17.4000"))
@@ -61,6 +61,7 @@ def test_miembro_que_manda_usa_ref_sobre_precio_bruto_con_iva():
         Decimal("1.16"),
         True,
         Decimal("0.60"),
+        cobrado=Decimal("0"),
     )
     assert est > 0
     ganador_alto, _ = miembro_que_manda([(m1, c_alto)], lambda _m: Decimal("0.20"))
@@ -121,49 +122,6 @@ def test_productos_venta_reciente_vacia_no_cae_a_dias_halo():
         ventana_venta_reciente=v_rec,
     )
     assert productos.venta_reciente_producto(entrada) is None
-
-
-@_skip_pg
-def test_logistica_del_universo_resuelve_fx_propio_cuando_costo_no_tuvo_fx():
-    """A11: envio en MXN para amazon_us/fbm con costo USD (fx=None) usa resolver_fx_envio."""
-    with db_desde_template("orbit_f2_fx_envio") as (conn, _dsn):
-        pid = conn.execute(
-            "INSERT INTO product (odoo_sku, name) VALUES ('SKU-US-FBM', 'Prod US') RETURNING id"
-        ).fetchone()[0]
-        conn.execute(
-            "INSERT INTO precio_envio_muestra (product_id, platform, canal, origen, valor,"
-            " valor_currency, envios, donantes, ventana_desde, ventana_hasta, regla_version)"
-            " VALUES (%s, 'amazon_us', 'fbm', 'propio', 200.0000, 'MXN', 5, NULL,"
-            " '2026-08-01', '2026-08-31', 'v1')",
-            (pid,),
-        )
-        conn.commit()
-
-        uni = Universo(
-            plataforma="amazon_us",
-            canal="fbm",
-            moneda_venta="USD",
-            cotizador="amazon",
-            envio="muestra",
-            fx_max_dias=7,
-        )
-        tasa = TasaFx(
-            base="USD",
-            quote="MXN",
-            tasa=Decimal("20.0000"),
-            fecha=dt.date(2026, 9, 1),
-            fuente="test",
-        )
-        res = logistica_del_universo(
-            conn,
-            uni,
-            product_id=pid,
-            politica_settings={},
-            fx=None,
-            resolver_fx_envio=lambda b, q: tasa if (b, q) == ("USD", "MXN") else None,
-        )
-        assert not isinstance(res, str)
-        assert res.importe == Importe(Decimal("10.0000"), "USD")
 
 
 @_skip_pg

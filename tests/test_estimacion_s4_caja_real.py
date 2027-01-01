@@ -315,6 +315,7 @@ def test_objetivo_y_reglas_s4_verifican_cotizacion_cruda_sin_rebotar():
         fees=Importe(f_eff, "MXN"),
         envio=Importe(l_env, "MXN"),
         isr=Importe(r_tot, "MXN"),
+        envio_cobrado=Importe(Decimal("0"), "MXN"),
     )
     esc = Escenario(
         componentes=comp,
@@ -395,6 +396,7 @@ def test_objetivo_y_reglas_s4_verifican_cotizacion_cruda_sin_rebotar():
         moneda="MXN",
         tolerancia=Decimal("0.01"),
         cotizaciones=(cot1,),
+        cobrado=Decimal("0"),
         fee_variable_multiplicador=Decimal("1"),
     )
     assert hasattr(rebote, "intento") and rebote.intento == 2

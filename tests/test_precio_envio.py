@@ -34,12 +34,13 @@ def _cargo(fuente: str, valor: str, moneda: str = "MXN") -> CargoEnvio:
     )
 
 
-def _orden(producto: int, valor: str, moneda: str = "MXN") -> OrdenMedida:
+def _orden(producto: int, valor: str, moneda: str = "MXN", cobro: str | None = None) -> OrdenMedida:
     return OrdenMedida(
         orden=f"702-f2-{producto}-{valor}",
         product_id=producto,
         costo=Importe(Decimal(valor), moneda),
         dia=DIA,
+        cobro=None if cobro is None else Importe(Decimal(cobro), moneda),
     )
 
 
@@ -233,12 +234,115 @@ def test_escalera_hermanas_sin_familia_cae_a_marketplace():
 
 
 def test_exclusiones_fija_el_orden_posicional():
-    assert Exclusiones(0, 0, 0) == Exclusiones(
-        ordenes_multiproducto=0, ordenes_sin_producto=0, cargos_otros=0
+    assert Exclusiones(0, 0, 0, 0, 0) == Exclusiones(
+        ordenes_multiproducto=0,
+        ordenes_sin_producto=0,
+        cargos_otros=0,
+        ordenes_sin_tasa=0,
+        ordenes_sin_desglose=0,
     )
-    conteo = Exclusiones(1, 2, 3)
+    conteo = Exclusiones(1, 2, 3, 4, 5)
     assert (conteo.ordenes_multiproducto, conteo.ordenes_sin_producto, conteo.cargos_otros) == (
         1,
         2,
         3,
     )
+    assert (conteo.ordenes_sin_tasa, conteo.ordenes_sin_desglose) == (4, 5)
+
+
+def test_escalera_propia_da_mediana_de_cobros():
+    muestra = resolver_envio(
+        7,
+        propias=[_orden(7, "100", cobro="3"), _orden(7, "200", cobro="7")],
+        hermanas=[],
+        familia_id=None,
+        marketplace=[],
+        plataforma="amazon_us",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert muestra is not None
+    assert muestra.cobro == Importe(Decimal("5"), "MXN")
+
+
+def test_escalera_familia_y_marketplace_dan_mediana_de_medianas_de_cobro():
+    # Producto 8: mediana de (2, 4) = 3. Producto 9: mediana de (9) = 9.
+    # Mediana de las medianas por producto: mediana de (3, 9) = 6.
+    familia = resolver_envio(
+        7,
+        propias=[],
+        hermanas=[
+            _orden(8, "100", cobro="2"),
+            _orden(8, "200", cobro="4"),
+            _orden(9, "300", cobro="9"),
+        ],
+        familia_id=3,
+        marketplace=[],
+        plataforma="amazon_us",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert familia is not None
+    assert familia.cobro == Importe(Decimal("6"), "MXN")
+    mercado = resolver_envio(
+        7,
+        propias=[],
+        hermanas=[],
+        familia_id=None,
+        marketplace=[
+            _orden(8, "100", cobro="2"),
+            _orden(8, "200", cobro="4"),
+            _orden(9, "300", cobro="9"),
+        ],
+        plataforma="amazon_us",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert mercado is not None
+    assert mercado.cobro == Importe(Decimal("6"), "MXN")
+
+
+def test_mediana_de_5_decimales_se_cuantiza_al_armar_la_muestra():
+    muestra = resolver_envio(
+        7,
+        propias=[_orden(7, "10.0000", cobro="2.0000"), _orden(7, "10.0001", cobro="2.0001")],
+        hermanas=[],
+        familia_id=None,
+        marketplace=[],
+        plataforma="amazon_us",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert muestra is not None
+    assert muestra.valor == Importe(Decimal("10.0000"), "MXN")
+    assert muestra.mediana == Importe(Decimal("10.0000"), "MXN")
+    assert muestra.cobro == Importe(Decimal("2.0000"), "MXN")
+
+
+def test_escalera_sin_cobro_en_ningun_pedido_deja_cobro_nulo():
+    muestra = resolver_envio(
+        7,
+        propias=[_orden(7, "100"), _orden(7, "200")],
+        hermanas=[],
+        familia_id=None,
+        marketplace=[],
+        plataforma="amazon_mx",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert muestra is not None
+    assert muestra.cobro is None
+
+
+def test_escalera_cobro_presente_en_parte_de_los_pedidos_revienta():
+    with pytest.raises(ValueError, match="cobro"):
+        resolver_envio(
+            7,
+            propias=[_orden(7, "100", cobro="2"), _orden(7, "200")],
+            hermanas=[],
+            familia_id=None,
+            marketplace=[],
+            plataforma="amazon_us",
+            canal="fbm",
+            ventana=VENTANA,
+        )
