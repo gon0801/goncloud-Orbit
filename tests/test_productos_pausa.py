@@ -632,8 +632,16 @@ def test_regresado_cierre_como_app_decide_respeta_predicados_candado_y_tablas_te
             assert cierra(abierto) is None
             otra.execute("SELECT pg_advisory_unlock(hashtext(%s))", (f"retiro-ad:{m['pa']}",))
             assert cierra(abierto) is not None
+            # 0080 (AUTO-03 I.1) da a app_decide SELECT/INSERT sobre anuncio_retiro
+            # (el ciclo sella sus retiros); regresar un anuncio sigue cerrado:
+            # anuncio_reposicion no tiene INSERT para app_decide (lo hace esta
+            # funcion SECURITY DEFINER o un humano con app_admin).
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                conn.execute("SELECT 1 FROM anuncio_retiro LIMIT 1")
+                conn.execute(
+                    "INSERT INTO anuncio_reposicion (retiro_id, ad_id_nuevo, estado_nuevo,"
+                    " repuesto_el, actor) VALUES (%s, 'a', 'ENABLED', now(), 'x')",
+                    (viejo,),
+                )
             conn.rollback()
             conn.execute("SET ROLE app_decide")
             assert cierra(abierto) is not None
