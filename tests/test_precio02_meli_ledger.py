@@ -22,7 +22,6 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app.ledger import main as ledger_main
 from app.ledger import sync_ledger
-from app.meli.ledger import AtribuidorMeli, atribuidor_meli
 from app.precio.envio import CargoEnvio, clasificar_cargo, costo_de_orden
 from app.precio.tipos import Importe, MonedasMezcladas
 
@@ -121,7 +120,6 @@ def _atribuciones(conn) -> list[tuple]:
 
 
 def _corre(conn, snap: Path, **kwargs):
-    kwargs.setdefault("atribuidores", {"meli": AtribuidorMeli(conn)})
     return sync_ledger(conn, snap, **kwargs)
 
 
@@ -255,12 +253,9 @@ def test_main_imprime_cobertura_meli(monkeypatch, capsys, tmp_path):
         monkeypatch.setenv(
             "ORBIT_DSN_INGEST", urlunsplit((partes.scheme, partes.netloc, "/" + db, "", ""))
         )
-        try:
-            assert ledger_main(["--sqlite", str(snap)]) == 0
-            out = capsys.readouterr().out
-            assert "meli_sin_sku=0 meli_sin_producto=1 meli_sin_cantidad=0" in out
-        finally:
-            atribuidor_meli.close()
+        assert ledger_main(["--sqlite", str(snap)]) == 0
+        out = capsys.readouterr().out
+        assert "meli_sin_sku=0 meli_sin_producto=1 meli_sin_cantidad=0" in out
 
 
 def test_plan_sin_mapa_productos_cuenta_hueco_fuerte():
@@ -360,10 +355,9 @@ def test_dos_listings_no_se_atribuye_y_se_reintenta(tmp_path):
 
 
 @_skip_sin_pg
-def test_registro_por_defecto_atribuye_meli(monkeypatch, tmp_path):
-    from app.ledger import _ATRIBUIDORES
-
-    assert _ATRIBUIDORES["meli"] is atribuidor_meli
+def test_sin_atribuidores_declarados_meli_se_atribuye_por_la_ingesta(tmp_path):
+    """VENTAS 01 D.1: sin registro de atribuidores, sync_ledger atribuye MeLi
+    con la conexion de la ingesta (AtribuidorMeli(conn))."""
     with _db() as conn:
         pid = _producto(conn, "SKU-M2-A")
         lid = _listing_meli(conn, pid, "MLM2", "SKU-M2-A")
@@ -381,19 +375,8 @@ def test_registro_por_defecto_atribuye_meli(monkeypatch, tmp_path):
                 }
             ],
         )
-        db = conn.execute("SELECT current_database()").fetchone()[0]
-        base = os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-        partes = urlsplit(base)
-        monkeypatch.setenv(
-            "ORBIT_DSN_INGEST", urlunsplit((partes.scheme, partes.netloc, "/" + db, "", ""))
-        )
-        fresco = AtribuidorMeli()
-        monkeypatch.setitem(_ATRIBUIDORES, "meli", fresco)
-        try:
-            sync_ledger(conn, snap)
-            assert _atribuciones(conn) == [(lid, None, "externo_unico")]
-        finally:
-            fresco.close()
+        sync_ledger(conn, snap)
+        assert _atribuciones(conn) == [(lid, None, "externo_unico")]
 
 
 @_skip_sin_pg

@@ -1,13 +1,11 @@
 """Atribucion de ventas del ledger a su publicacion (REPRICING 02 corte 0.a).
 
-La ingesta despacha por plataforma con el protocolo `Atribuidor`: cuando
-devuelve una atribucion la escribe en `ledger_event_atribucion` (append-only,
-ON CONFLICT DO NOTHING); cuando devuelve None no escribe y cuenta
-`venta_sin_atribuir` en skip_reason sin sumar a rows_skipped. La ingesta
-atribuye toda venta del plan, tambien la que ya estaba en ledger_event.
-
 ARREGLOS 01 Y: la reatribucion de product_id de una venta de Amazon deja su
 fila en `ledger_reatribucion`; el resto de los UPDATE sigue rechazado.
+
+VENTAS 01 D.1: la publicacion de una venta de Amazon sale del ASIN y se prueba
+en `tests/test_ventas_d1_atribucion_asin.py`; aqui quedan la reatribucion de
+producto y la reversa de las devoluciones de MeLi.
 """
 
 from __future__ import annotations
@@ -22,11 +20,10 @@ from pathlib import Path
 import psycopg
 import pytest
 from test_ledger_sync import SQL_ALIAS
-from test_precio02_base import _db, _dsn_base, _dsn_de_db, _producto_listing
+from test_precio02_base import _dsn_base, _dsn_de_db, _producto_listing
 from test_schema import SQL_0117, SQL_LEDGER_ORIGINAL, _postgres_obligatorio_ausente
 
 from app.ledger import sync_ledger
-from app.ledger_atribucion import Atribucion
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -101,65 +98,6 @@ def _snapshot(ruta: Path, dedupe: str) -> Path:
     return ruta
 
 
-class _AtribuidorQueDevuelve:
-    def __init__(self, listing_id: int) -> None:
-        self.listing_id = listing_id
-
-    def atribuir(self, _fila) -> Atribucion:
-        return Atribucion(listing_id=self.listing_id, variante=None, resuelto_por="sku")
-
-
-class _AtribuidorQueNoPuede:
-    def atribuir(self, _fila) -> None:
-        return None
-
-
-def _fila_run(conn) -> tuple:
-    return conn.execute(
-        "SELECT rows_written, rows_skipped, skip_reason FROM ingest_run"
-        " WHERE source = 'accounting_ledger_events' ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-
-
-@_skip_sin_pg
-def test_atribuye_venta_nueva_y_rellena_la_historia_sin_duplicar(tmp_path):
-    with _db() as conn:
-        _pid, lid = _producto_listing(conn, sku="SKU-R02-ATR", ext="B0R02ATRIB")
-        snap = _snapshot(tmp_path / "led.db", "src-atrib-1")
-        r1 = sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueDevuelve(lid)})
-        assert r1.rows_written == 1
-        filas = conn.execute(
-            "SELECT listing_id, variante_ext, resuelto_por FROM ledger_event_atribucion"
-        ).fetchall()
-        assert filas == [(lid, None, "sku")]
-        sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueDevuelve(lid)})
-        assert conn.execute("SELECT count(*) FROM ledger_event_atribucion").fetchone()[0] == 1
-
-
-@_skip_sin_pg
-def test_venta_ya_ingerida_sin_atribuidor_se_atribuye_en_la_siguiente_corrida(tmp_path):
-    with _db() as conn:
-        _pid, lid = _producto_listing(conn, sku="SKU-R02-ATR", ext="B0R02ATRIB")
-        snap = _snapshot(tmp_path / "led.db", "src-atrib-2")
-        sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueNoPuede()})
-        assert conn.execute("SELECT count(*) FROM ledger_event_atribucion").fetchone()[0] == 0
-        sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueDevuelve(lid)})
-        assert conn.execute("SELECT count(*) FROM ledger_event_atribucion").fetchone()[0] == 1
-
-
-@_skip_sin_pg
-def test_atribuidor_que_no_puede_no_escribe_y_no_suma_rows_skipped(tmp_path):
-    with _db() as conn:
-        _pid, _lid = _producto_listing(conn, sku="SKU-R02-ATR", ext="B0R02ATRIB")
-        snap = _snapshot(tmp_path / "led.db", "src-atrib-3")
-        r = sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueNoPuede()})
-        escritas, saltadas, motivo = _fila_run(conn)
-        assert escritas == 1
-        assert saltadas == 0
-        assert r.rows_skipped == 0
-        assert "venta_sin_atribuir" in (motivo or "")
-
-
 @contextmanager
 def _db_0085():
     """Base temporal con 0001 + la migracion 0085 (trigger y auditoria)."""
@@ -207,14 +145,14 @@ def test_arreglos01_y_reatribuye_venta_con_rastro_y_sigue_bloqueando(tmp_path):
             " RETURNING id"
         ).fetchone()[0]
         snap = _snapshot(tmp_path / "led.db", "src-y-1")
-        sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueNoPuede()})
+        sync_ledger(conn, snap)
         eid, product_id = conn.execute(
             "SELECT id, product_id FROM ledger_event WHERE source_event_id = 'src-y-1'"
         ).fetchone()
         assert product_id == pid_antes
 
         conn.execute("UPDATE listing SET product_id = %s WHERE id = %s", (pid_despues, lid))
-        r = sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueNoPuede()})
+        r = sync_ledger(conn, snap)
 
         assert (
             conn.execute("SELECT product_id FROM ledger_event WHERE id = %s", (eid,)).fetchone()[0]
@@ -226,7 +164,7 @@ def test_arreglos01_y_reatribuye_venta_con_rastro_y_sigue_bloqueando(tmp_path):
             " FROM ledger_reatribucion"
         ).fetchall() == [(eid, pid_antes, pid_despues, r.run_id)]
 
-        r2 = sync_ledger(conn, snap, atribuidores={"amazon_mx": _AtribuidorQueNoPuede()})
+        r2 = sync_ledger(conn, snap)
         assert r2.reatribuidas == 0
         assert conn.execute("SELECT count(*) FROM ledger_reatribucion").fetchone()[0] == 1
 

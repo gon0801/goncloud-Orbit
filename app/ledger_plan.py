@@ -88,6 +88,8 @@ class EventoLedger:
     (ARREGLOS 03 D-I): importe antes de conversion, moneda original y dia
     de tasa exacta. `es_reversa` marca un cargo positivo identificado como
     reversa; `desglose` es None o la base de una venta de Amazon.
+    `listing_id` no se persiste: es la publicacion del ASIN de la venta, la
+    misma busqueda que fija `product_id` (VENTAS 01 D.1).
     """
 
     platform: str
@@ -110,6 +112,7 @@ class EventoLedger:
     payload: dict | None = None
     es_reversa: bool = False
     desglose: DesgloseVenta | None = None
+    listing_id: int | None = None
 
 
 def _dia(texto: str | None) -> date | None:
@@ -422,7 +425,7 @@ def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
 
 def mapear_destino(
     fila: FilaOrigenLedger,
-    listings: dict[tuple[str, str], int] | None = None,
+    listings: dict[tuple[str, str], tuple[int, int]] | None = None,
     productos: dict[str, int] | None = None,
     *,
     es_reversa: bool = False,
@@ -459,10 +462,12 @@ def mapear_destino(
             quantity = int(qs)
 
     product_id = None
+    listing_id = None
     if kind == "sale" and listings is not None:
         asin = payload.get("ASIN")
         if isinstance(asin, str) and asin.strip():
-            product_id = listings.get((plataforma, asin.strip()))
+            # (producto, publicacion) de su ASIN: una sola busqueda (D.1).
+            product_id, listing_id = listings.get((plataforma, asin.strip()), (None, None))
     if kind == "sale" and product_id is None and plataforma == "meli" and productos is not None:
         sku = fila.sku
         if isinstance(sku, str) and sku.strip():
@@ -471,6 +476,7 @@ def mapear_destino(
     # CHECK ledger_venta_con_cantidad: sale + product_id exige quantity > 0.
     if kind == "sale" and product_id is not None and (quantity is None or quantity <= 0):
         product_id = None
+        listing_id = None
 
     dia = _dia(fila.event_date)
     assert dia is not None
@@ -500,13 +506,14 @@ def mapear_destino(
         payload=payload,
         es_reversa=es_reversa,
         desglose=desglose,
+        listing_id=listing_id,
     )
 
 
 def plan_eventos(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
     *,
-    listings: dict[tuple[str, str], int],
+    listings: dict[tuple[str, str], tuple[int, int]],
     productos: dict[str, int],
 ) -> tuple[list[EventoLedger], Counter, Counter]:
     """Filas crudas -> eventos listos + skips (no escritos) + huecos producto."""
@@ -546,9 +553,8 @@ def plan_eventos(
                 huecos["venta sin ASIN"] += 1
             else:
                 asin_s = asin.strip()
-                listing_pid = listings.get((ev.platform, asin_s))
                 qty_ok = ev.quantity is not None and ev.quantity > 0
-                if listing_pid is None:
+                if listings.get((ev.platform, asin_s)) is None:
                     huecos["sin listing para ASIN"] += 1
                 elif not qty_ok:
                     huecos["venta con ASIN sin cantidad"] += 1
