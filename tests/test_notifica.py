@@ -397,7 +397,7 @@ def test_digest_derivado_fuera_de_banda():
     )
 
 
-def test_digest_contribucion_rango_invertido_no_usa_notacion_acotada():
+def test_digest_contribucion_rango_se_ordena_de_menor_a_mayor():
     resumen = {
         "cycle_id": 12,
         "plataforma": "amazon_mx",
@@ -409,15 +409,15 @@ def test_digest_contribucion_rango_invertido_no_usa_notacion_acotada():
                 entidades=12,
                 sin_halo=Decimal("-500"),
                 con_halo=Decimal("-900"),
-                invertido=True,
             ),
             sin_dato=None,
             residual_tacos=None,
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "rango_invertido" in texto
-    assert " .. " not in texto.split(ETIQUETA_CONTRIBUCION)[1]
+    assert "-900.00 .. -500.00 MXN (12 anuncios con dato)" in texto
+    assert "rango_invertido" not in texto
+    assert "sin_halo=" not in texto and "con_halo=" not in texto
 
 
 def test_digest_contribucion_rango_con_denominador():
@@ -432,7 +432,6 @@ def test_digest_contribucion_rango_con_denominador():
                 entidades=108,
                 sin_halo=Decimal("1200.50"),
                 con_halo=Decimal("3400.75"),
-                invertido=False,
                 entidades_maduras=4998,
             ),
             sin_dato=None,
@@ -440,7 +439,7 @@ def test_digest_contribucion_rango_con_denominador():
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "108 entidades de 4998 entidades maduras" in texto
+    assert "108 de 4998 anuncios con dato" in texto
 
 
 def test_digest_contribucion_multilisting_marcado():
@@ -492,7 +491,7 @@ def test_digest_contribucion_sin_multilisting_no_lo_menciona():
 def test_arma_contribucion_digest_propaga_marca_multilisting():
     """La marca viaja desde SQL_CONTRIB_RANGO (6a columna: bool_or del flag)."""
     out = notifica_contribucion._arma_contribucion_digest(
-        [("USD", 42, Decimal("100"), Decimal("200"), False, True)],
+        [("USD", 42, Decimal("100"), Decimal("200"), True)],
         [],
         None,
     )
@@ -539,7 +538,7 @@ def test_digest_contribucion_rango_nunca_numero_unico():
     }
     texto = notifica.digest_ciclo(resumen)
     assert ETIQUETA_CONTRIBUCION in texto
-    assert "1200.50 .. 3400.75 MXN (108 entidades)" in texto
+    assert "1200.50 .. 3400.75 MXN (108 anuncios con dato)" in texto
     assert "margen" not in texto.lower()
 
 
@@ -563,7 +562,10 @@ def test_digest_contribucion_sin_dato_con_motivos():
     }
     texto = notifica.digest_ciclo(resumen)
     assert ETIQUETA_CONTRIBUCION in texto
-    assert "sin dato (4998 entidades ausentes: catalogo_parcial 4800, sin_fx 198)" in texto
+    assert (
+        "sin dato (4998 anuncios ausentes: falta el costo o el precio de algún producto (4800),"
+        " sin tipo de cambio (198))" in texto
+    )
 
 
 def test_digest_contribucion_residual_tacos_negativo():
@@ -647,7 +649,7 @@ def test_carga_contribucion_digest_rango_y_sin_dato():
         "amazon_mx",
         conn=_Conn(
             [
-                [("MXN", 108, Decimal("100"), Decimal("200"), False, False)],
+                [("MXN", 108, Decimal("100"), Decimal("200"), False)],
                 [],
                 [(Decimal("4.75"),)],
             ]
@@ -751,12 +753,19 @@ def test_carga_contribucion_digest_lee_sin_set_de_sesion():
 
 def test_linea_contribucion_usa_etiqueta_unica_y_moneda_de_la_fila():
     out = notifica_contribucion._arma_contribucion_digest(
-        [("USD", 3, Decimal("10"), Decimal("20"), False, False)], [], None
+        [("USD", 3, Decimal("10"), Decimal("20"), False)], [], None
     )
     texto = notifica_contribucion.linea_contribucion(out)
     assert texto is not None
     assert texto.startswith(f"{ETIQUETA_CONTRIBUCION}: ")
-    assert "10.00 .. 20.00 USD" in texto
+    assert "10.00 .. 20.00 USD (3 anuncios con dato)" in texto
+
+
+def test_linea_contribucion_motivo_desconocido_tal_cual():
+    out = notifica_contribucion._arma_contribucion_digest([], [("motivo_raro_nuevo", 2)], None)
+    texto = notifica_contribucion.linea_contribucion(out)
+    assert texto is not None
+    assert "2 anuncios ausentes: motivo_raro_nuevo (2)" in texto
 
 
 def test_notifica_digest_falla_lectura_muestra_lectura_no_disponible(monkeypatch, tmp_path):
@@ -883,7 +892,7 @@ def test_notifica_temporada_y_propuesta_silenciadas_en_telegram(canal_ok):
 
 def test_carga_contribucion_digest_cobertura_parcial_con_rango():
     out = notifica_contribucion._arma_contribucion_digest(
-        [("MXN", 108, Decimal("100"), Decimal("200"), False, False)],
+        [("MXN", 108, Decimal("100"), Decimal("200"), False)],
         [("catalogo_parcial", 4890)],
         None,
     )

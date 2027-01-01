@@ -22,7 +22,7 @@
 {% set selector_actual = seleccion.actual.id if seleccion.actual else "" %}
 {% set selector_titulo = "Plataformas" %}
 
-<p class="contribucion-intro"><strong>{{ vista.halo }}.</strong> La barra va del
+<p class="contribucion-intro"><strong>Cada rango compara dos cuentas: solo el producto anunciado, o todo lo que compró ese cliente.</strong> La barra va del
    resultado más bajo al más alto. Son 90 días que terminan hace 15, cuando las ventas
    ya no cambian; cada campaña suma lo que dejan sus keywords y sus productos objetivo.</p>
 
@@ -61,7 +61,6 @@
       {% endif %}
       <span class="leyenda">{{ p.leyenda }}</span>
       <p class="contribucion-gasto mutado">{{ p.gasto_cubierto_texto }}</p>
-      <p class="contribucion-nota mutado">{{ p.nota }}</p>
 
       {% if p.id == seleccion.actual.id %}
       {% if p.filas %}

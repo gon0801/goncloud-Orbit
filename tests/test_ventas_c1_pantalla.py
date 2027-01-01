@@ -1,7 +1,7 @@
 """VENTAS 01 C.1, commit 2: la pantalla de Contribucion y su lectura.
 
 Cubre el gasto cubierto por mercado, la fila de campana parcial, las clases en
-lenguaje llano, la nota fija, el rango invertido ordenado y la etiqueta unica.
+lenguaje llano, el rango invertido ordenado y la etiqueta unica.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app import dashboard_contribucion as dc
 from app import ui_contribucion as uc
-from app.etiquetas import CLASES_CONTRIBUCION, ETIQUETA_CONTRIBUCION, NOTA_CONTRIBUCION
+from app.etiquetas import CLASES_CONTRIBUCION, ETIQUETA_CONTRIBUCION
 from app.main import app
 from tests.helpers.pg import db_desde_template
 from tests.test_ventas_c1_contribucion import (
@@ -93,13 +93,21 @@ def test_gasto_cubierto_texto_y_redondeo():
     assert "0 %" not in cero["gasto_cubierto_texto"]
     assert "100 %" not in cero["gasto_cubierto_texto"]
     todo = dc._gasto_cubierto(Decimal("50"), Decimal("50"))
-    assert todo["gasto_cubierto_texto"] == "Esta ganancia cubre todo el gasto"
+    assert todo["gasto_cubierto_texto"] == (
+        "Esta cuenta incluye todo el gasto en anuncios de estos 90 días"
+    )
     assert todo["gasto_cubierto_pct"] == 100
     casi = dc._gasto_cubierto(Decimal("100"), Decimal("99.96"))
-    assert casi["gasto_cubierto_texto"] == "Esta ganancia cubre 99 % del gasto"
+    assert casi["gasto_cubierto_texto"] == (
+        "Esta cuenta incluye el 99 % del gasto en anuncios de estos 90 días;"
+        " del resto falta algún dato"
+    )
     assert casi["gasto_cubierto_pct"] == 99
     noventa_y_ocho = dc._gasto_cubierto(Decimal("100"), Decimal("98"))
-    assert noventa_y_ocho["gasto_cubierto_texto"] == "Esta ganancia cubre 98 % del gasto"
+    assert noventa_y_ocho["gasto_cubierto_texto"] == (
+        "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+        " del resto falta algún dato"
+    )
 
 
 def test_clases_en_lenguaje_llano_y_nota_fija(monkeypatch):
@@ -118,10 +126,16 @@ def test_clases_en_lenguaje_llano_y_nota_fija(monkeypatch):
                     _item(nombre="C", sin_halo="-10", con_halo="-5"),
                     _item(nombre="D", sin_halo=None, con_halo=None, motivo="sin precio"),
                 ],
-                gasto_cubierto_texto="Esta ganancia cubre 98 % del gasto",
+                gasto_cubierto_texto=(
+                    "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+                    " del resto falta algún dato"
+                ),
             ),
             "amazon_us": _payload_plataforma(
-                filas=[], gasto_cubierto_texto="Esta ganancia cubre todo el gasto"
+                filas=[],
+                gasto_cubierto_texto=(
+                    "Esta cuenta incluye todo el gasto en anuncios de estos 90 días"
+                ),
             ),
         }
     }
@@ -129,10 +143,17 @@ def test_clases_en_lenguaje_llano_y_nota_fija(monkeypatch):
     assert "Deja dinero antes de comisiones" in html
     assert "Puede ganar o perder" in html
     assert "Pierde dinero" in html
-    assert NOTA_CONTRIBUCION in html
+    assert "Faltan comisiones" not in html
+    assert (
+        "Cada rango compara dos cuentas: solo el producto anunciado, o todo lo que"
+        " compró ese cliente." in html
+    )
     assert "Positiva" not in html and "Negativa" not in html and "Cruza 0" not in html
-    assert "Esta ganancia cubre 98 % del gasto" in html
-    assert "Esta ganancia cubre todo el gasto" in html
+    assert (
+        "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+        " del resto falta algún dato" in html
+    )
+    assert "Esta cuenta incluye todo el gasto en anuncios de estos 90 días" in html
 
 
 def test_fila_ordena_el_rango_invertido_antes_de_clasificar_y_dibujar(monkeypatch):
@@ -162,7 +183,7 @@ def test_campana_parcial_lo_dice_en_su_fila(monkeypatch):
                 filas=[
                     _item(
                         nombre="Camp parcial",
-                        motivo="Falta el costo o el precio de algún producto",
+                        motivo="falta el costo o el precio de algún producto",
                     )
                 ]
             ),
@@ -172,7 +193,7 @@ def test_campana_parcial_lo_dice_en_su_fila(monkeypatch):
     html = _html(monkeypatch, payload)
     row = _fila_de(html, "Camp parcial")
     assert "Parte de su gasto sin cifra" in row
-    assert "Falta el costo o el precio de algún producto" in row
+    assert "falta el costo o el precio de algún producto" in row
 
 
 @pytest.mark.parametrize("valor", ["Positiva", "Negativa", "Cruza 0", "pre-cargos"])
@@ -181,7 +202,10 @@ def test_pagina_sin_jerga_vieja(monkeypatch, valor):
         "plataformas": {
             "amazon_mx": _payload_plataforma(
                 filas=[_item(nombre="Camp MX")],
-                gasto_cubierto_texto="Esta ganancia cubre 98 % del gasto",
+                gasto_cubierto_texto=(
+                    "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+                    " del resto falta algún dato"
+                ),
             ),
             "amazon_us": _payload_plataforma(filas=[]),
         }
@@ -243,13 +267,19 @@ def test_gasto_cubierto_por_mercado_contra_sql_aparte_y_campana_parcial(monkeypa
         api = cliente.get("/api/dashboard/contribucion").json()
         mx = api["plataformas"]["amazon_mx"]
         assert mx["gasto_cubierto_pct"] == 98
-        assert mx["gasto_cubierto_texto"] == "Esta ganancia cubre 98 % del gasto"
+        assert mx["gasto_cubierto_texto"] == (
+            "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+            " del resto falta algún dato"
+        )
         assert Decimal(mx["gasto_total"]) == Decimal(total)
         assert Decimal(mx["gasto_cubierto"]) == Decimal(cubierto)
         assert [f["nombre"] for f in mx["filas"]] == ["C-PANT"]
 
         html = cliente.get("/contribucion").text
-        assert "Esta ganancia cubre 98 % del gasto" in html
+        assert (
+            "Esta cuenta incluye el 98 % del gasto en anuncios de estos 90 días;"
+            " del resto falta algún dato" in html
+        )
         row = _fila_de(html, "C-PANT")
         assert "Parte de su gasto sin cifra" in row
         assert ETIQUETA_CONTRIBUCION in html

@@ -13,13 +13,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from app.etiquetas import (
     CLASES_CONTRIBUCION,
     ETIQUETA_CONTRIBUCION,
-    HALO_CONTRIBUCION,
-    NOTA_CONTRIBUCION,
     PRECIO_MIN_MULTILISTING,
 )
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
-_CLASES = CLASES_CONTRIBUCION
 _ORDEN_CLASES = ("pos", "cruza", "neg", "sin")
 _RAYA = "—"
 _PASOS_NICE = (Decimal(1), Decimal(2), Decimal("2.5"), Decimal(5), Decimal(10))
@@ -136,7 +133,7 @@ def _segmentos(conteos: dict[str, int], total: int) -> list[dict]:
         segmentos.append(
             {
                 "clase": clase,
-                "etiqueta": _CLASES[clase],
+                "etiqueta": CLASES_CONTRIBUCION[clase],
                 "n": n,
                 "x": acum_x,
                 "ancho": fin - acum_x,
@@ -163,7 +160,7 @@ def _fila(item: dict, eje: dict | None) -> dict:
     fila = {
         "nombre": item.get("nombre") or _RAYA,
         "clase": clase,
-        "etiqueta": _CLASES[clase],
+        "etiqueta": CLASES_CONTRIBUCION[clase],
         "texto": _sin_dato_texto(motivo)
         if ausente
         else (f"{_dinero(sin_halo)} .. {_dinero(con_halo)}"),
@@ -238,7 +235,6 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
         "n": total,
         "campanas": campanas,
         "gasto_cubierto_texto": datos.get("gasto_cubierto_texto") or "Sin dato",
-        "nota": NOTA_CONTRIBUCION,
         "leyenda": (
             f"{ETIQUETA_CONTRIBUCION} · {moneda} · el tipo de cambio aproximado se marca en la fila"
         ),
@@ -251,7 +247,6 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
 def vista_contribucion(plataformas: dict) -> dict:
     """Vista lista para `contribucion.html`; conserva el orden del payload."""
     return {
-        "halo": HALO_CONTRIBUCION,
         "plataformas": [
             _plataforma(plataforma, datos) for plataforma, datos in (plataformas or {}).items()
         ],

@@ -17,14 +17,8 @@ from app.api_common import _dec_str
 from app.etiquetas import ETIQUETA_CONTRIBUCION, etiqueta
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
-# Una sola pasada, ambas plataformas. Filtrar por plataforma aqui re-evaluaba
-# las vistas 4 veces (ent + cob, que JOINea entidad, x MX + US). Medido
-# 2026-09-01: ~87s la pagina en fixture tipo-prod; una pasada ~43s.
-# Las vistas se materializan UNA vez (0007 las dejo en ~2.5s CON Hash Join).
-# Sin MATERIALIZED el planner las inlinea, misestima rows=1 y cae en Nested
-# Loop: >240s medido en prod (2026-09-01).
-# hijos sale de ent U cob (grano entidad). JOIN a v_metric_mature dejaba
-# grano (leaf, dia) y el rollup SUMaba x dias (~x65-90 en prod).
+# Una sola query para ambas plataformas: ent y cob se materializan una vez y
+# el rollup sale de ent U cob (grano entidad, sin multiplicar por dia).
 _SQL_CONTRIBUCION_CAMPANAS = """
 WITH ventana AS (
     SELECT ((now() AT TIME ZONE 'UTC')::date - 15 - 89) AS d_from,
@@ -153,9 +147,8 @@ _SQL_VENTANA = (
 
 
 # HTTP no-store obliga un GET nuevo al volver al tab. Sin snapshot cada
-# reopen reevalua las vistas (~10s en prod). Si el primer GET sigue vivo
-# (el browser aborta, el SQL no) dos Hash Join se pisan. Un calculo a la
-# vez + TTL corto: el segundo GET es el mismo payload, no otra query.
+# reopen reevalua las vistas. Un calculo a la vez + TTL corto: el segundo
+# GET es el mismo payload, no otra query.
 _CACHE_TTL_S = 60.0
 _cache_lock = threading.Lock()
 _cache: tuple[str, float, dict] | None = None
@@ -208,11 +201,14 @@ def _gasto_cubierto(total, cubierto) -> dict:
     if t is None or t <= 0:
         pct, texto = None, "Sin dato"
     elif c >= t:
-        pct, texto = 100, "Esta ganancia cubre todo el gasto"
+        pct, texto = 100, "Esta cuenta incluye todo el gasto en anuncios de estos 90 días"
     else:
         pct = int((Decimal(100) * c / t).to_integral_value(rounding=ROUND_FLOOR))
         pct = max(0, min(99, pct))
-        texto = f"Esta ganancia cubre {pct} % del gasto"
+        texto = (
+            f"Esta cuenta incluye el {pct} % del gasto en anuncios de estos 90 días;"
+            " del resto falta algún dato"
+        )
     return {
         "gasto_total": _dec_str(total),
         "gasto_cubierto": _dec_str(cubierto),

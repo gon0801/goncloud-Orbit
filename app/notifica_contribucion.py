@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.db import connect
-from app.etiquetas import ETIQUETA_CONTRIBUCION, PRECIO_MIN_MULTILISTING
+from app.etiquetas import ETIQUETA_CONTRIBUCION, MOTIVO_CONTRIBUCION, PRECIO_MIN_MULTILISTING
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,6 @@ SELECT metric_currency::text,
        count(*)::int,
        sum(contrib_sin_halo),
        sum(contrib_con_halo),
-       bool_or(rango_invertido) AS rango_invertido,
        bool_or(precio_min_multilisting) AS precio_min_multilisting
   FROM v_contribucion_entidad
  WHERE platform = %s::platform
@@ -59,7 +58,6 @@ class RangoContribucion:
     entidades: int
     sin_halo: Decimal
     con_halo: Decimal
-    invertido: bool = False
     entidades_maduras: int | None = None
     # 0008: alguna entidad publicada uso el precio MENOR de un producto US
     # multilisting (enmienda D1.bis) — la linea del digest lo declara.
@@ -94,26 +92,17 @@ def linea_contribucion(datos: ContribucionDigest) -> str | None:
         return f"{ETIQUETA_CONTRIBUCION}: lectura no disponible"
     if datos.rango is not None:
         r = datos.rango
-        sufijo = ""
+        lo, hi = sorted((r.sin_halo, r.con_halo))
         if r.entidades_maduras is not None and r.entidades_maduras > r.entidades:
-            sufijo = f" de {r.entidades_maduras} entidades maduras"
-        if r.precio_min_multilisting:
-            sufijo += f" · {PRECIO_MIN_MULTILISTING}"
-        if r.invertido:
-            cuerpo = (
-                f"totales sin_halo={formatea_monto(r.sin_halo)},"
-                f" con_halo={formatea_monto(r.con_halo)} {r.moneda}"
-                f" ({r.entidades} entidades{sufijo}; rango_invertido en alguna)"
-            )
+            cuenta = f"{r.entidades} de {r.entidades_maduras} anuncios con dato"
         else:
-            cuerpo = (
-                f"{formatea_monto(r.sin_halo)} .. {formatea_monto(r.con_halo)}"
-                f" {r.moneda} ({r.entidades} entidades{sufijo})"
-            )
+            cuenta = f"{r.entidades} anuncios con dato"
+        sufijo = f" · {PRECIO_MIN_MULTILISTING}" if r.precio_min_multilisting else ""
+        cuerpo = f"{formatea_monto(lo)} .. {formatea_monto(hi)} {r.moneda} ({cuenta}{sufijo})"
     elif datos.sin_dato is not None:
         s = datos.sin_dato
-        motivos = ", ".join(f"{m} {n}" for m, n in s.por_motivo)
-        cuerpo = f"sin dato ({s.total_ausentes} entidades ausentes: {motivos})"
+        motivos = ", ".join(f"{MOTIVO_CONTRIBUCION.get(m, m)} ({n})" for m, n in s.por_motivo)
+        cuerpo = f"sin dato ({s.total_ausentes} anuncios ausentes: {motivos})"
     else:
         return None
     return f"{ETIQUETA_CONTRIBUCION}: {cuerpo}"
@@ -129,7 +118,7 @@ def _arma_contribucion_digest(
     por_motivo = tuple((m, n) for m, n in filas_ausentes)
     total_ausentes = sum(n for _, n in por_motivo)
     if len(filas_rango) == 1:
-        moneda, entidades, sin_h, con_h, invertido, multilisting = filas_rango[0]
+        moneda, entidades, sin_h, con_h, multilisting = filas_rango[0]
         if entidades and sin_h is not None and con_h is not None:
             maduras = entidades + total_ausentes if total_ausentes else None
             rango = RangoContribucion(
@@ -137,7 +126,6 @@ def _arma_contribucion_digest(
                 entidades,
                 sin_h,
                 con_h,
-                bool(invertido),
                 maduras,
                 bool(multilisting),
             )

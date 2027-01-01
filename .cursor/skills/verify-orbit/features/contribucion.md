@@ -1,10 +1,11 @@
 # Contribucion
 
 Contribucion muestra, por plataforma, el rango antes de comisiones, envío e impuestos
-(solo el producto anunciado .. todo lo que compró ese cliente)
-de cada campana en la ventana madura de 90d con vintage D-15 UTC. El rollup
-suma hijas `keyword` / `product_target`; la campana no publica fila propia.
-Sin JS: tarjetas y tabla server-rendered. Solo informa; el motor no la usa (etiqueta fija).
+de cada campana en la ventana madura de 90d con vintage D-15 UTC. El intro dice
+«Cada rango compara dos cuentas: solo el producto anunciado, o todo lo que compró ese
+cliente.». El rollup suma hijas `keyword` / `product_target`; la campana no publica
+fila propia. Sin JS: tarjetas y tabla server-rendered. Solo informa; el motor no la usa
+(etiqueta fija).
 
 ## Sub-features
 
@@ -12,11 +13,11 @@ Sin JS: tarjetas y tabla server-rendered. Solo informa; el motor no la usa (etiq
 - `contribucion-selector` `div.selector-plataforma-layout` envuelve el rail compartido (`_selector_plataforma.html`) y el contenido. El rail de 190 px lista todas las plataformas con `?plataforma=<id>`; en movil el rail se oculta y el disparador abre la hoja inferior con opciones de al menos 48 px. Sin JavaScript, `noscript nav.contribucion-noscript` deja los mismos enlaces GET visibles en movil. Una plataforma por vista: la pedida queda visible y las demas llevan el atributo `hidden` con su resumen (segmentos y leyenda), sin tabla. La tabla solo se renderiza para la plataforma visible. Sin `?plataforma=`, manda la primera con filas; si ninguna tiene, la primera del payload. Un id desconocido cae en esa misma.
 - `contribucion-resumen` una sola `section.contribucion-plataformas.rendimiento-resumen` agrupa una tarjeta por plataforma (`article.contribucion-tarjeta.superficie#contribucion-card-amazon_us` / `-amazon_mx`) con
   moneda, numero de campanas, rango de fechas, `p.contribucion-gasto` con
-  `Esta ganancia cubre N % del gasto` / `Esta ganancia cubre todo el gasto` /
-  `Sin dato`, barra segmentada (`div.contribucion-segmentos`), conteo por clase
-  (`ul.contribucion-clases`), la nota fija `p.contribucion-nota` (`Faltan comisiones,
-  envío e impuestos retenidos.`) y la leyenda `Antes de comisiones, envío e
-  impuestos. Solo informa; el motor no la usa · MONEDA · el tipo de cambio
+  `Esta cuenta incluye todo el gasto en anuncios de estos 90 días` /
+  `Esta cuenta incluye el N % del gasto en anuncios de estos 90 días; del resto
+  falta algún dato` / `Sin dato`, barra segmentada (`div.contribucion-segmentos`),
+  conteo por clase (`ul.contribucion-clases`) y la leyenda `Antes de comisiones,
+  envío e impuestos. Solo informa; el motor no la usa · MONEDA · el tipo de cambio
   aproximado se marca en la fila`. Las cabeceras `.contribucion-cab` tambien usan
   `.seccion-encabezado`.
 - `contribucion-clases` cada fila y cada segmento llevan `contribucion-pos`,
@@ -90,7 +91,7 @@ Preconditions:
 ## Gotchas
 
 - Un 500 aqui suele ser migracion 0006/0007 ausente (`v_contribucion_entidad` no existe). No es "tabla vacia".
-- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `Falta el costo o el precio de algún producto`, `faltan días en la serie`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`. Una campana con parte del gasto sin cifra agrega `Parte de su gasto sin cifra: <motivo>` en su fila.
+- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `falta el costo o el precio de algún producto`, `faltan días de datos`, `todavía no hay ventas registradas de ese producto`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`. Una campana con parte del gasto sin cifra agrega `Parte de su gasto sin cifra: <motivo>` en su fila.
 - `fx_source=nearest_prior` se ve como chip `Tipo de cambio aproximado: del último día con dato` (`exact` sería `del día`; no solo `Tipo de cambio aproximado`). La semilla baseline no lo ejercita.
 - Multilisting (`precio_min_multilisting`) pinta chip `Se usó el precio más bajo porque el producto tiene varias publicaciones` cuando aplica; la semilla baseline no lo ejercita.
 - La etiqueta visible es `Antes de comisiones, envío e impuestos. Solo informa; el motor no la usa` (`ETIQUETA_CONTRIBUCION` en `app/etiquetas.py`, la misma para pantalla, API y Telegram). Aparece una vez en la tarjeta y otra en el encabezado de su tabla; nunca por fila.
