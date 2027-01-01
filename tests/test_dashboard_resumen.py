@@ -81,7 +81,7 @@ def test_hoy_es_la_zona_local_minima_y_d1_queda_cerrado_en_todos():
         "amazon_us": dt.date(2026, 10, 31),
         "meli": dt.date(2026, 10, 31),
     }
-    hoy = resumen.hoy_resumen(canales, instante)
+    hoy = resumen.hoy_resumen(instante)
     assert hoy == dt.date(2026, 10, 31)
     ventana = resumen.ventana_resumen(periodo=7, desde=None, hasta=None, hoy=hoy)
     assert ventana.desde == dt.date(2026, 10, 24)
@@ -91,7 +91,7 @@ def test_hoy_es_la_zona_local_minima_y_d1_queda_cerrado_en_todos():
     # El Resumen toma la fecha MINIMA para que D-1 este cerrado en todos.
     instante_min = dt.datetime(2026, 11, 1, 6, 30, tzinfo=dt.UTC)
     assert resumen.hoy_por_canal(canales, instante_min)["amazon_mx"] == dt.date(2026, 11, 1)
-    assert resumen.hoy_resumen(canales, instante_min) == dt.date(2026, 10, 31)
+    assert resumen.hoy_resumen(instante_min) == dt.date(2026, 10, 31)
 
 
 def test_ventana_personalizada_recorta_hoy_y_rechaza_rangos_invalidos():
@@ -534,3 +534,13 @@ def test_acos_prioriza_la_cobertura_sobre_el_dinero_alineado():
     assert var_vacia["acos_pp"] is None and var_vacia["roas_delta"] is None
     assert var_vacia["motivo_por_metrica"]["acos_pp"] is None
     assert var_vacia["motivo_por_metrica"]["roas_delta"] is None
+
+
+def test_hoy_resumen_es_el_mismo_para_todos_y_para_un_canal_a_las_07_utc():
+    """C.3a (P2 10): a las 07:00 UTC CDMX ya es 15-ene y Los Angeles aun es
+    14-ene; el «ayer» no cambia segun el filtro y manda el menor dia cerrado."""
+    instante = dt.datetime(2027, 1, 15, 7, 0, tzinfo=dt.UTC)
+    todos = resumen.hoy_resumen(instante)
+    assert todos == dt.date(2027, 1, 14)
+    ventana = resumen.ventana_resumen(periodo=7, desde=None, hasta=None, hoy=todos)
+    assert (ventana.desde, ventana.hasta) == (dt.date(2027, 1, 7), dt.date(2027, 1, 13))

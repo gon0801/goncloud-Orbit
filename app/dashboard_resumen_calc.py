@@ -174,6 +174,7 @@ def totales_dias(dias: Sequence[Dia], dias_rango: int) -> dict:
         "dias_cost": agregado.dias_cost,
         "dias_ad_revenue": agregado.dias_ad_revenue,
         "dias_clicks": agregado.dias_clicks,
+        "dias_pares": agregado.dias_pares,
         "dinero_alineado": alineado,
     }
 
@@ -239,6 +240,26 @@ def _cerrado(dia: Dia, canal: Canal) -> bool | None:
     if observado.tzinfo is None:
         observado = observado.replace(tzinfo=dt.UTC)
     return observado >= fin_del_dia(canal.plataforma, dia.fecha)
+
+
+def maduracion(canal: Canal, hoy: dt.date) -> dict:
+    """Ventana de inmadurez del canal; sin madurez publicada queda explicito."""
+    if canal.dias_inmaduros is None:
+        return {
+            "aplica": False,
+            "dias_inmaduros": None,
+            "ventana_inmaduros": None,
+            "motivo": canal.motivo_sin_madurez,
+        }
+    return {
+        "aplica": True,
+        "dias_inmaduros": canal.dias_inmaduros,
+        "ventana_inmaduros": {
+            "desde": (hoy - dt.timedelta(days=canal.dias_inmaduros)).isoformat(),
+            "hasta": (hoy - dt.timedelta(days=1)).isoformat(),
+        },
+        "motivo": None,
+    }
 
 
 def fila_serie(dia: Dia, ma7: dict | None, canal: Canal, hoy: dt.date) -> dict:

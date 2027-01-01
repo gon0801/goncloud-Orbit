@@ -20,7 +20,7 @@
 {%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero_miles_ui }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'roas' -%}{{ valor }}×{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- else -%}{{ valor }}{%- endif -%}
 {%- endmacro %}
 {% macro cifra_tabla(valor, tipo) -%}
-{%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- else -%}{{ valor }}{%- endif -%}
+{%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- elif tipo == 'un_decimal' -%}{{ valor | numero(1) }}{%- else -%}{{ valor }}{%- endif -%}
 {%- endmacro %}
 {% macro motivo_texto(motivo) -%}
 {%- if motivo is not none -%}{{ motivo | etiqueta('motivo_variacion') }}{%- endif -%}
@@ -41,7 +41,7 @@
   <span class="cifra-tile-val{% if valor_txt | length > 12 %} larga{% endif %}">{{ valor_txt }}</span>
   {% if delta_texto %}<span class="v-delta {{ delta_clase }}">{{ delta_texto }}</span>{% endif %}
   {% if clave == 'acos' %}
-  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% else %}Meta sin configurar{% endif %}</span>
+  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}</span>
   {% endif %}
 </button>
 {%- endmacro %}
@@ -124,7 +124,7 @@
     {{ tile(nombre, bloque, t, 'orders', 'Órdenes atribuidas', 'entero', t.orders_delta_texto, 'flat') }}
   </div>
   {% else %}
-  <p class="mutado">El contrato no trae canales.</p>
+  <p class="mutado">No hay canales para mostrar.</p>
   {% endfor %}
 </section>
 
@@ -192,9 +192,9 @@
       </div>
       <div class="chart-note">
         {% if bloque.maduracion.aplica %}
-        <span class="chart-note-madurez"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }}. La atribución de ventas y el cierre de gasto siguen ajustándose en esa ventana.</span>
+        <span class="chart-note-madurez"><strong>{{ nombre | etiqueta('plataforma') }}:</strong> las cifras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} aún pueden cambiar, porque {{ 'Amazon' if nombre in ('amazon_mx', 'amazon_us') else nombre | etiqueta('plataforma') }} sigue sumando ventas y ajustando el gasto.</span>
         {% elif bloque.maduracion.motivo %}
-        <span class="chart-note-madurez"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }}</span>
+        <span class="chart-note-madurez"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }}</span>
         {% endif %}
         <span class="chart-note-huecos">La media suaviza la lectura diaria; los huecos nunca se convierten en cero.</span>
         <span class="chart-note-alcance">Moneda: <strong>{{ bloque.moneda }}</strong> · Cobertura: <strong>{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días</strong></span>
@@ -238,12 +238,12 @@
           <td class="num">{{ cifra(bloque.totals.cost, 'dinero') }}<span class="v-delta flat">{{ t.gasto_delta_texto }}</span></td>
           <td class="num">{{ cifra(bloque.totals.acos, 'acos') }}<span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span></td>
           <td class="num">
-            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}sin configurar<br><a href="/settings">Configurar</a>{% endif %}
+            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}
           </td>
           <td class="num">{{ cifra(bloque.totals.roas, 'roas') }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="mutado">El contrato no trae canales.</td></tr>
+        <tr><td colspan="7" class="mutado">No hay canales para mostrar.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -274,7 +274,7 @@
             <span class="canal-cifra-lab">ACoS</span>
             <span class="canal-cifra-val">{{ cifra(bloque.totals.acos, 'acos') }}</span>
             <span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span>
-            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}</span>{% elif vista.hay_meta_acos %}<span class="canal-meta">Sin meta</span>{% endif %}
+            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}</span>{% else %}<span class="canal-meta">Sin meta</span>{% endif %}
           </div>
         </div>
         {% if t.dias_gasto_sin_venta %}
@@ -282,13 +282,9 @@
         {% endif %}
       </li>
       {% else %}
-      <li class="mutado">El contrato no trae canales.</li>
+      <li class="mutado">No hay canales para mostrar.</li>
       {% endfor %}
     </ul>
-    {% if contrato.canales and not vista.hay_meta_acos %}
-    <p class="canales-sin-meta mutado">Ningún canal tiene meta de ACoS. <a href="/settings">Configurar metas</a></p>
-    {% endif %}
-
     <details class="canales-notas">
       <summary>Cómo se calculan estas cifras</summary>
       {% if vista.comparison_ventana and vista.comparison_ventana.observado_hasta %}
@@ -297,9 +293,9 @@
       {% for nombre, bloque in contrato.canales.items() %}
       {% set muestra_ordenes = nombre != 'meli' or bloque.totals.orders is not none or bloque.coverage.por_metrica.orders %}
       {% if bloque.maduracion.aplica %}
-      <p class="ch-madurez mutado"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics{% if muestra_ordenes %} · {{ cifra(bloque.totals.orders, 'entero') }} órdenes{% endif %}).</p>
+      <p class="ch-madurez mutado"><strong>{{ nombre | etiqueta('plataforma') }}:</strong> las cifras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} aún pueden cambiar, porque {{ 'Amazon' if nombre in ('amazon_mx', 'amazon_us') else nombre | etiqueta('plataforma') }} sigue sumando ventas y ajustando el gasto ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics{% if muestra_ordenes %} · {{ cifra(bloque.totals.orders, 'entero') }} órdenes{% endif %}).</p>
       {% elif bloque.maduracion.motivo %}
-      <p class="ch-madurez mutado"><strong>Maduración {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }} ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics).</p>
+      <p class="ch-madurez mutado"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }} ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics).</p>
       {% endif %}
       {% endfor %}
     </details>
@@ -354,7 +350,7 @@
       </div>
     </section>
     {% else %}
-    <p class="mutado">El contrato no trae totales por moneda.</p>
+    <p class="mutado">No hay totales por moneda.</p>
     {% endfor %}
   </div>
 </section>
@@ -369,7 +365,7 @@
         <h2>Tabla por canal</h2>
         <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla por canal">
           <table>
-            <caption>Totales del contrato, una fila por canal. Cada fila conserva su moneda.</caption>
+            <caption>Totales del periodo, una fila por canal. Cada fila conserva su moneda.</caption>
             <thead>
               <tr>
                 <th>Canal</th>
@@ -393,7 +389,7 @@
                 <td class="num">{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días</td>
               </tr>
               {% else %}
-              <tr><td colspan="9">El contrato no trae canales.</td></tr>
+              <tr><td colspan="9">No hay canales para mostrar.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -437,14 +433,14 @@
                 <td class="num">{{ cifra_tabla(prev.ad_revenue, 'dinero') }}</td>
                 <td class="num">{% if var.ad_revenue_pct is none %}{{ motivo_texto(var.motivo_por_metrica.ad_revenue_pct) or '—' }}{% else %}{{ var.ad_revenue_pct | pct }}{% endif %}</td>
                 <td class="num">{{ cifra_tabla(prev.acos, 'acos') }}</td>
-                <td class="num">{% if var.acos_pp is none %}{{ motivo_texto(var.motivo_por_metrica.acos_pp) or '—' }}{% else %}{{ var.acos_pp | numero(2) }} pp{% endif %}</td>
+                <td class="num">{% if var.acos_pp is none %}{{ motivo_texto(var.motivo_por_metrica.acos_pp) or '—' }}{% else %}{{ var.acos_pp | numero(2) }} puntos{% endif %}</td>
                 <td class="num">{{ cifra_tabla(prev.roas, 'roas') }}</td>
                 <td class="num">{% if var.roas_delta is none %}{{ motivo_texto(var.motivo_por_metrica.roas_delta) or '—' }}{% else %}{{ var.roas_delta }}{% endif %}</td>
                 <td class="num">{{ cifra_tabla(prev.clicks, 'entero') }}</td>
                 <td class="num">{% if var.clicks_pct is none %}{{ motivo_texto(var.motivo_por_metrica.clicks_pct) or '—' }}{% else %}{{ var.clicks_pct | pct }}{% endif %}</td>
               </tr>
               {% else %}
-              <tr><td colspan="11">El contrato no trae canales.</td></tr>
+              <tr><td colspan="11">No hay canales para mostrar.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -457,12 +453,12 @@
     <details class="detail-box">
       <summary>
         <span>Datos diarios · {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }})</span>
-        <span class="sum-meta">{{ bloque.series | length }} filas · día y media de 7 días del contrato</span>
+        <span class="sum-meta">{{ bloque.series | length }} filas · cada día y su media de 7 días</span>
       </summary>
       <div class="detail-body">
         <div class="tabla-scroll" tabindex="0" role="region" aria-label="Serie de {{ nombre | etiqueta('plataforma') }}">
           <table id="serie-{{ nombre }}">
-            <caption>Equivalente textual de la serie de {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }}). El día y la media de 7 días salen del contrato.</caption>
+            <caption>Datos de la gráfica en tabla de {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }}).</caption>
             <thead>
               <tr>
                 <th>Fecha</th>
@@ -490,11 +486,11 @@
                 <td class="num">{{ cifra_tabla(fila.ma7.clicks, 'entero') }}</td>
                 {% if muestra_ordenes %}
                 <td class="num">{{ cifra_tabla(fila.orders, 'entero') }}</td>
-                <td class="num">{{ cifra_tabla(fila.ma7.orders, 'entero') }}</td>
+                <td class="num">{{ cifra_tabla(fila.ma7.orders, 'un_decimal') }}</td>
                 {% endif %}
               </tr>
               {% else %}
-              <tr><td colspan="9">El contrato no trae serie.</td></tr>
+              <tr><td colspan="9">No hay datos diarios.</td></tr>
               {% endfor %}
             </tbody>
           </table>

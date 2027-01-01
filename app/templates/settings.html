@@ -20,9 +20,9 @@
       </p>
     </div>
     <details class="detalle-progresivo settings-token">
-      <summary>Token de escritura</summary>
-      <label class="form-campo">Token
-        <input type="password" id="settings-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+      <summary>Clave para guardar cambios</summary>
+      <label class="form-campo">Clave para guardar cambios
+        <input type="password" id="settings-token" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required>
         <small>Obligatorio para guardar. No se muestra ni viaja en la URL.</small>
       </label>
     </details>
@@ -73,7 +73,7 @@
           <summary>
             <span>
               <strong>Editar configuración de {{ p.plataforma | etiqueta("plataforma") }}</strong>
-              <small>Target, margen, confianzas, motores, ACoS del Resumen y topes diarios.</small>
+              <small>Target, margen, confianzas, motores y topes diarios.</small>
             </span>
           </summary>
           <form data-settings-config="{{ p.plataforma }}" data-config-id="{{ datos.config_version_id }}">
@@ -164,19 +164,6 @@
                 {% endfor %}
               </div>
               <p class="mutado">Sin entrada = off. Se guarda igual desde cualquier plataforma.</p>
-            </div>
-
-            <div class="settings-subseccion">
-              <h3>ACoS objetivo del Resumen (opcional, %)</h3>
-              <div class="settings-campos">
-                {% for c in datos.resumen_canales or ['amazon_mx', 'amazon_us', 'meli'] %}
-                {% set meta_c = (datos.resumen_acos_objetivo or {}).get(c) or '' %}
-                <label class="form-campo">{{ c | etiqueta("plataforma") }}
-                  <input type="text" name="resumen_acos_{{ c }}" data-resumen-acos="{{ c }}" value="{{ meta_c }}" inputmode="decimal" placeholder="sin configurar">
-                </label>
-                {% endfor %}
-              </div>
-              <p class="mutado">Sin valor por defecto. Define la meta de ACoS de la tabla Canales del Resumen (vaciar quita la meta). Se guarda igual desde cualquier plataforma.</p>
             </div>
 
             <div class="settings-subseccion">

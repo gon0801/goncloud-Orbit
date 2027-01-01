@@ -173,7 +173,7 @@
 
   function enviaAccion(accion) {
     if (!token || !token.value.trim()) {
-      avisoEscritura("Escribe el token de escritura para mandar la acción.");
+      avisoEscritura("Escribe la clave para guardar cambios y vuelve a intentarlo.");
       if (token) token.focus();
       return;
     }
@@ -363,7 +363,7 @@
   function enviaAmazon(modo) {
     if (!formAmazon) return;
     if (!token || !token.value.trim()) {
-      avisoEscritura("Escribe el token de escritura para mandar la acción.");
+      avisoEscritura("Escribe la clave para guardar cambios y vuelve a intentarlo.");
       if (token) token.focus();
       return;
     }

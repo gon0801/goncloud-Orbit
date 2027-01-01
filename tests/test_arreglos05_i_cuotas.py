@@ -216,16 +216,17 @@ def test_arreglos05_i_api_cuota_omitida_conserva_y_apila_una_fila(tmp_path, monk
 
 @_skip_db
 def test_arreglos05_i_api_null_valido_en_otro_campo_se_guarda(tmp_path, monkeypatch):
-    """El rechazo de null es SOLO para cuotas: `resumen_acos_objetivo` conserva
-    su null valido (quitar la meta) y se guarda."""
+    """El rechazo de null es SOLO para cuotas: un null en otro campo
+    (`precio_modo_global`) no bloquea el guardado de la cuota valida."""
     with _db_con_rol_admin("orbit_i_nullok") as (conn, dsn_admin, _dsn_l):
-        base = _siembra(conn, resumen_acos_objetivo={"amazon_us": "15"})
+        base = _siembra(conn)
         cliente = _cliente(tmp_path, monkeypatch, dsn_admin)
         resp = cliente.post(
             URL,
             json={
                 "base_config_version_id": base,
-                "resumen_acos_objetivo": {"amazon_us": None},
+                "precio_modo_global": None,
+                "caps": {"bid": 25},
             },
             headers={"x-orbit-token": TOKEN},
         )
@@ -235,8 +236,8 @@ def test_arreglos05_i_api_null_valido_en_otro_campo_se_guarda(tmp_path, monkeypa
             "SELECT settings FROM config_version WHERE id = %s",
             (resp.json()["config_version_id"],),
         ).fetchone()[0]
-        assert "resumen_acos_objetivo" not in guardada
-        assert guardada[CLAVE_CAP_BID] == "10"
+        assert "precio_modo_global" not in guardada
+        assert guardada[CLAVE_CAP_BID] == "25"
 
 
 @_skip_db

@@ -504,7 +504,7 @@ silencioso: el recorte se declara.
   "totals": {"cost": "1234.5600", "ad_revenue": "5678.9000", "clicks": 456,
              "orders": 32, "acos": "21.74", "roas": "4.60", "sin_ventas": false,
              "dias_con_dato": 28, "dias_cost": 28, "dias_ad_revenue": 28,
-             "dias_clicks": 28, "dinero_alineado": true},
+             "dias_clicks": 28, "dias_pares": 28, "dinero_alineado": true},
   "comparison": {"desde": "2026-09-01", "hasta": "2026-09-30", "dias": 30,
                  "observado_hasta": "2026-10-11T18:00:00+00:00",
                  "totals": {}, "variacion": {"cost_pct": "3.21",
@@ -574,7 +574,10 @@ keyword/product_target: duplicarían el dinero.
   `cobertura_distinta`, no `dinero_no_alineado`) y solo después exigen
   `dinero_alineado` en ambos periodos. Sin dinero en ninguno de los dos
   periodos el motivo es `null`: no hay cobertura que comparar ni sumas que
-  alinear.
+  alinear. `dias_pares` cuenta los días con gasto y venta conocidos, los
+  únicos que sostienen ACoS y ROAS; el Resumen lo usa para decir cuántos
+  días de esa métrica tiene el periodo actual y cuántos el anterior cuando
+  no hay variación por cobertura.
 - Dinero en JSON = **STRING** con la escala del `NUMERIC(14,4)`
   (`"1234.5600"`); en los valores diarios y en `totals`, `clicks`/`orders` son
   enteros. En `ma7` las cuatro métricas viajan como STRING: dinero con 4

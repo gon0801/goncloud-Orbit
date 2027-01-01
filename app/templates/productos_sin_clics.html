@@ -105,8 +105,8 @@
       <form data-reponer data-retiros="{{ i.retiro_ids | join(',') }}" data-esperada="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS">
         <p>Escribe <code>REGRESAR {{ i.retiro_ids | length }} ANUNCIOS</code> para confirmar.</p>
         <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR {{ i.retiro_ids | length }} ANUNCIOS" autocomplete="off" spellcheck="false" required></label>
-        <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
-        <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        <label>Quién lo hizo <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
+        <label>Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
         <button type="submit">Regresarlo a sus grupos de antes</button>
         <span data-estado class="mutado"></span>
       </form>
@@ -140,8 +140,8 @@
       <form data-reponer data-retiros="{{ r.retiro_id }}" data-esperada="REGRESAR 1 ANUNCIOS">
         <p>Escribe <code>REGRESAR 1 ANUNCIOS</code> para confirmar.</p>
         <label>Confirmación <input type="text" name="confirmacion" maxlength="60" placeholder="REGRESAR 1 ANUNCIOS" autocomplete="off" spellcheck="false" required></label>
-        <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
-        <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        <label>Quién lo hizo <input type="text" name="actor" maxlength="100" placeholder="quien regresa" autocomplete="off" required></label>
+        <label>Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
         <button type="submit">Regresarlo a sus grupos de antes</button>
         <span data-estado class="mutado"></span>
       </form>
@@ -377,8 +377,8 @@
   <details class="detalle-progresivo pi-panel-edicion" id="limites-guardar-panel">
     <summary>Guardar límites con token</summary>
     <form id="limites-guardar" class="filtros" data-plataforma="{{ mercado_actual }}" data-config-id="{{ lim.config_version_id }}" data-guardados="{{ 'true' if lim.guardados else 'false' }}">
-      <label for="limites-token">Token
-        <input type="password" id="limites-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+      <label for="limites-token">Clave para guardar cambios
+        <input type="password" id="limites-token" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required>
       </label>
       <button type="submit">Guardar límites</button>
       <span data-estado role="status"></span>
@@ -411,8 +411,8 @@
       <p id="pausa-confirmar-titulo"><strong></strong></p>
       <div id="pausa-confirmar-detalle"></div>
       <form id="pausa-confirmar-form" class="filtros" hidden>
-        <label for="pausa-token">Token
-          <input type="password" id="pausa-token" name="token" placeholder="Token de escritura" autocomplete="off" required>
+        <label for="pausa-token">Clave para guardar cambios
+          <input type="password" id="pausa-token" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required>
         </label>
         <button type="submit">Confirmar</button>
       </form>
@@ -430,8 +430,8 @@
   <form id="productos-retiro-ejecutar" data-plataforma="{{ mercado_actual }}" hidden>
     <p>Escribe <code id="productos-retiro-esperada"></code> para confirmar.</p>
     <label>Confirmación <input type="text" name="confirmacion" maxlength="60" autocomplete="off" spellcheck="false" required></label>
-    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien saca" autocomplete="off" required></label>
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+    <label>Quién lo hizo <input type="text" name="actor" maxlength="100" placeholder="quien saca" autocomplete="off" required></label>
+    <label>Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
     <button type="submit">Sacar de las bolsas compartidas</button>
     <span data-estado class="mutado"></span>
   </form>
@@ -443,8 +443,8 @@
   <form id="productos-lanzar" data-plataforma="{{ mercado_actual }}" hidden>
     <p>Escribe <code id="productos-esperada"></code> para confirmar.</p>
     <label>Confirmación <input type="text" name="confirmacion" maxlength="60" autocomplete="off" spellcheck="false" required></label>
-    <label>Actor <input type="text" name="actor" maxlength="100" placeholder="quien lanza" autocomplete="off" required></label>
-    <label>Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+    <label>Quién lo hizo <input type="text" name="actor" maxlength="100" placeholder="quien lanza" autocomplete="off" required></label>
+    <label>Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
     <label id="productos-casilla-presupuesto" hidden>
       <input type="checkbox" id="productos-acepto-presupuesto-alto" data-acepto-presupuesto-alto>
       Sí, quiero ese presupuesto

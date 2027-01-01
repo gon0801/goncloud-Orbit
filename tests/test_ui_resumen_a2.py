@@ -175,7 +175,7 @@ def test_seis_recuadros_de_cifra_por_canal_con_su_data():
     assert html.count('aria-pressed="true"') == len(contexto["contrato"]["canales"])
     assert 'class="cifra-tile sel"' in html
     assert "Meta 25.00 %" in html
-    assert "Meta sin configurar" in html
+    assert "Sin meta" in html
 
 
 def test_totales_grandes_de_moneda_ya_no_se_repiten():
@@ -185,7 +185,7 @@ def test_totales_grandes_de_moneda_ya_no_se_repiten():
     assert html.count('class="curr-code">Totales USD') == 0
 
 
-def test_tabla_de_canales_una_fila_por_canal_con_estado_y_configurar():
+def test_tabla_de_canales_una_fila_por_canal_con_estado_y_meta():
     contexto = _ctx_con_canales()
     html = ui.templates.env.get_template("resumen.html").render(**contexto)
     assert html.count("data-canal-fila=") == len(contexto["contrato"]["canales"])
@@ -193,8 +193,8 @@ def test_tabla_de_canales_una_fila_por_canal_con_estado_y_configurar():
     assert 'data-canal-fila="meli"' in html
     assert 'class="status-pill status-good"' in html
     assert "Bien" in html
-    assert "sin configurar" in html
-    assert 'href="/settings"' in html
+    assert "Sin meta" in html
+    assert "Meta 25.00 %" in html
     assert "ACoS en 25.00 % cumple la meta configurada (25.00 %)" in html
 
 
@@ -210,8 +210,19 @@ def test_ventana_se_lee_con_fechas_cortas_y_acentos():
     assert "Ventana <strong>25 jul – 23 ago</strong>" in html
     assert "2026-07-25 .. 2026-08-23" not in html
     assert "días" in html
-    assert "Maduración" in html
+    assert "las cifras del 19 nov al 26 nov aún pueden cambiar" in html
     assert "Órdenes atribuidas" in html
+
+
+def test_resumen_sin_jerga_de_madurez_ni_contrato():
+    html = ui.templates.env.get_template("resumen.html").render(**_ctx_con_canales())
+    assert "Amazon MX:</strong> las cifras del 19 nov al 26 nov aún pueden cambiar" in html
+    assert "porque Amazon sigue sumando ventas y ajustando el gasto" in html
+    assert "Mercado Libre:</strong> las cifras del 19 nov al 26 nov aún pueden cambiar" in html
+    assert "porque Mercado Libre sigue sumando ventas y ajustando el gasto" in html
+    assert "La atribución de ventas y el cierre de gasto" not in html
+    assert "inmaduras" not in html
+    assert "contrato" not in html.lower()
 
 
 def test_cifras_grandes_no_se_parten_y_caben_en_su_recuadro():
@@ -428,14 +439,15 @@ def test_sin_dias_con_gasto_sin_venta_no_hay_renglon():
     assert "con gasto y sin ventas" not in lista
 
 
-def test_un_solo_aviso_cuando_ningun_canal_tiene_meta():
+def test_cada_canal_sin_meta_dice_sin_meta():
     contexto = _ctx_con_canales()
     contexto["contrato"]["metas_acos"] = {}
     html = ui.templates.env.get_template("resumen.html").render(**contexto)
-    assert html.count("Ningún canal tiene meta de ACoS.") == 1
-    assert 'href="/settings">Configurar metas</a>' in html
     lista = _lista_canales(html)
-    assert "Sin meta" not in lista
+    assert lista.count('<span class="canal-meta">Sin meta</span>') == len(
+        contexto["contrato"]["canales"]
+    )
+    assert "Ningún canal tiene meta de ACoS." not in html
 
 
 def test_canal_sin_meta_lo_dice_cuando_otros_si_tienen():
@@ -457,3 +469,18 @@ def test_notas_de_canales_van_plegadas_con_comparacion_y_madurez():
     assert "<summary>Cómo se calculan estas cifras</summary>" in notas
     assert 'class="ch-comparacion mutado"' in notas
     assert notas.count('class="ch-madurez mutado"') == len(contexto["contrato"]["canales"])
+
+
+def test_media_de_ordenes_de_7_dias_lleva_un_decimal_y_el_dia_sigue_entero():
+    """C.3a (P2 7): la media de ordenes de 7 dias muestra 0.3, no 0; el dia
+    sigue siendo entero."""
+    contexto = _ctx_con_canales()
+    canal = contexto["contrato"]["canales"]["amazon_mx"]
+    canal["series"][0]["orders"] = 1
+    canal["series"][0]["ma7"]["orders"] = "0.29"
+    html = ui.templates.env.get_template("resumen.html").render(**contexto)
+    tramo = html[html.index('id="serie-amazon_mx"') :]
+    fin = tramo[: tramo.index("</tbody>")]
+    ultima = fin[fin.rindex("<tr>") :]
+    assert ">0.3<" in ultima
+    assert ">1<" in ultima

@@ -93,8 +93,8 @@
       <p class="mutado">Este rechazo no se puede deshacer. Bloquea la propuesta durante los días que pongas abajo, contados desde hoy.</p>
       <div class="cortes-campos">
         <label class="form-campo">Días <input type="number" name="dias" min="1" max="365" value="30"></label>
-        <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien rechaza" autocomplete="off" required></label>
-        <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+        <label class="form-campo">Quién lo hizo <input type="text" name="actor" maxlength="200" placeholder="quien rechaza" autocomplete="off" required></label>
+        <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
       </div>
       <div class="form-acciones">
         <button type="submit">Confirmar rechazo</button>
@@ -211,8 +211,8 @@
               observada abre un episodio nuevo.
             </p>
             <div class="cortes-campos">
-              <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
-              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+              <label class="form-campo">Quién lo hizo <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
+              <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
             </div>
             <div class="form-acciones">
               <button type="submit">Confirmar descarte</button>
@@ -301,8 +301,8 @@
             <p class="mutado">Descartar cierra esta propuesta en Orbit y no toca Mercado Libre: la campaña o el anuncio siguen como están. El descarte no se puede deshacer y bloquea la propuesta durante los días que pongas abajo.</p>
             <div class="cortes-campos">
               <label class="form-campo">Días <input type="number" name="dias" min="1" max="365" value="30"></label>
-              <label class="form-campo">Actor <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
-              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+              <label class="form-campo">Quién lo hizo <input type="text" name="actor" maxlength="200" placeholder="quien descarta" autocomplete="off" required></label>
+              <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
             </div>
             <div class="form-acciones">
               <button type="submit">Confirmar descarte</button>
@@ -409,7 +409,7 @@
     <div id="reanudar-{{ plat.plataforma }}" hidden>
       <form data-bloqueo="reanudar" data-plataforma="{{ plat.plataforma }}">
         <div class="cortes-campos">
-          <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+          <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
         </div>
         <div class="form-acciones">
           <button type="submit">Confirmar reanudación</button>
@@ -450,7 +450,7 @@
         <td colspan="7">
           <form data-bloqueo="aprobar" data-senal="{{ prop.senal_id }}">
             <div class="cortes-campos">
-              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+              <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
             </div>
             <div class="form-acciones">
               <button type="submit">Confirmar bloqueo</button>
@@ -463,7 +463,7 @@
         <td colspan="7">
           <form data-bloqueo="rechazar" data-senal="{{ prop.senal_id }}">
             <div class="cortes-campos">
-              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+              <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
             </div>
             <div class="form-acciones">
               <button type="submit">Confirmar rechazo</button>
@@ -525,7 +525,7 @@
         <td colspan="6">
           <form data-bloqueo="quitar" data-veredicto="{{ bloqueo.veredicto_id }}">
             <div class="cortes-campos">
-              <label class="form-campo">Token <input type="password" name="token" placeholder="Token de escritura" autocomplete="off" required></label>
+              <label class="form-campo">Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
             </div>
             <div class="form-acciones">
               <button type="submit">Confirmar quitar</button>

@@ -19,6 +19,9 @@
         el total no coincide con el Resumen.
       </p>
       <p class="mutado">Ventana por tipo {{ desde }} a {{ hasta }} ({{ moneda }}); ubicación y campaña, últimos 30 días.</p>
+      {% if coverage and coverage.dias_rango %}
+      <p class="mutado" data-dinero-cobertura>{{ coverage.dias_con_dato }} de {{ coverage.dias_rango }} días con datos.{% if maduracion and maduracion.aplica and maduracion.ventana_inmaduros %} Días que aún pueden cambiar: del {{ maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ maduracion.ventana_inmaduros.hasta | fecha_corta }}.{% endif %}</p>
+      {% endif %}
       {% if hojas_sin_clasificar %}
       <p class="mutado">{{ hojas_sin_clasificar | numero }} {% if hojas_sin_clasificar != 1 %}keywords o productos sin clasificar entran{% else %}keyword o producto sin clasificar entra{% endif %} al total.</p>
       {% endif %}
@@ -162,8 +165,8 @@
                   <button type="button" data-ver-plan>Ver plan</button>
                   <p data-frase></p>
                   <p data-aviso-presupuesto role="alert" hidden></p>
-                  <label>Actor <input name="actor"></label>
-                  <label>Token <input name="token" type="password"></label>
+                  <label>Quién lo hizo <input name="actor"></label>
+                  <label>Clave para guardar cambios <input name="token" type="password"></label>
                   <label>Escribe APLICAR AJUSTE <input name="confirmacion"></label>
                   <label data-casilla-presupuesto hidden>Sí, quiero ese presupuesto
                     <input type="checkbox" data-acepto-presupuesto-alto name="acepto_presupuesto_alto">
@@ -175,8 +178,8 @@
                 {% for reg in fila.ajustes_regresables %}
                 <form hidden id="regreso-ajuste-{{ reg.ajuste_id }}" data-regresar-form data-ajuste-id="{{ reg.ajuste_id }}">
                   <p data-dato-libre>{{ reg.frase }}</p>
-                  <label>Actor <input name="actor"></label>
-                  <label>Token <input name="token" type="password"></label>
+                  <label>Quién lo hizo <input name="actor"></label>
+                  <label>Clave para guardar cambios <input name="token" type="password"></label>
                   <button type="submit">Regresar</button>
                   <p data-estado></p>
                 </form>
@@ -293,9 +296,9 @@
               </label>
               {% endfor %}
             </div>
-            <label>Vencimiento (UTC ISO, ej. 2026-12-20T23:59:00Z) <input name="vence_el" placeholder="2026-12-20T23:59:00Z" required></label>
-            <label>Actor <input name="actor" required></label>
-            <label>Token <input name="token" type="password" required></label>
+            <label>Vence el (fecha y hora) <input type="datetime-local" name="vence_el" required></label>
+            <label>Quién lo hizo <input name="actor" required></label>
+            <label>Clave para guardar cambios <input name="token" type="password" required></label>
             <label>Escribe AUTORIZAR TOTAL <input name="confirmacion" required></label>
             <button type="button" data-refrescar-plan-grupo>Actualizar revisiones</button>
             <button type="submit">Autorizar total</button>
@@ -333,8 +336,8 @@
                 {% if lote.modo_origen == "live" and lote.tipo != "reversa" and not lote.reversa_autorizada and lote.estado in ("confirmado", "compensacion_pendiente") %}
                 <button type="button" data-revertir-lote="{{ lote.lote_id }}">Revertir lote</button>
                 <form hidden id="revertir-lote-{{ lote.lote_id }}" data-revertir-lote-form data-lote-id="{{ lote.lote_id }}">
-                  <label>Actor <input name="actor"></label>
-                  <label>Token <input name="token" type="password"></label>
+                  <label>Quién lo hizo <input name="actor"></label>
+                  <label>Clave para guardar cambios <input name="token" type="password"></label>
                   <label>Escribe REVERTIR LOTE <input name="confirmacion"></label>
                   <button type="submit">Autorizar reversa</button>
                   <p data-estado></p>

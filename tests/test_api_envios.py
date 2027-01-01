@@ -657,6 +657,11 @@ def test_dias_de_cierre_invalidos_son_un_error_visible(monkeypatch, ruta):
         resp = cliente.get(ruta)
         assert resp.status_code == 503
         assert "centinela-ventana-9q2x" not in resp.text
+        if ruta == "/envios":
+            assert resp.headers["content-type"].startswith("text/html")
+            assert "No se pudieron leer los datos. Intenta de nuevo en un minuto." in resp.text
+            assert '{"detail"' not in resp.text
+            return
         assert resp.json()["detail"] == (
             "Configuración inválida: envios_meli_dias_cierre debe ser un número entero de"
             " 30 a 365. Se ajusta con: python -m app.cli envios-ventana --dias N"

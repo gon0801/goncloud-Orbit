@@ -282,11 +282,11 @@ function cablearSoltar(boton) {
       "form",
       { "data-liberar-form": "true" },
       " ",
-      Orbit.el("label", null, "Actor ", inActor),
+      Orbit.el("label", null, "Quién lo hizo ", inActor),
       " ",
       Orbit.el("label", null, "Nota ", inNota),
       " ",
-      Orbit.el("label", null, "Token ", inToken),
+      Orbit.el("label", null, "Clave para guardar cambios ", inToken),
       " ",
       btnOk,
       " ",
@@ -304,7 +304,7 @@ function cablearSoltar(boton) {
       var nota = inNota.value.trim();
       var token = inToken.value;
       if (!actor || !nota) {
-        estado.textContent = "Soltar firma: actor y nota.";
+        estado.textContent = "Para soltar la firma, escribe quién lo hace y una nota.";
         return;
       }
       Orbit.enviarUnaVez(

@@ -254,7 +254,7 @@ function dibujarCanal(nombre, clave) {
         ctx.fillStyle = colorCss("--color-mutado", "#5b5d70");
         ctx.font = "600 10px -apple-system, BlinkMacSystemFont, sans-serif";
         ctx.textAlign = "right";
-        ctx.fillText("cifras inmaduras", area.right - 6, area.top + 14);
+        ctx.fillText("aún pueden cambiar", area.right - 6, area.top + 14);
         ctx.restore();
       }
     }],

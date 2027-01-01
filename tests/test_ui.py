@@ -1235,7 +1235,7 @@ def test_estado_fila_sigue_el_orden_del_diseno():
     )
     sobre = estado_de(_item_campana("Z", cost="30.0000", revenue="100.0000", acos="30.00"))
     assert sobre.clave == "sobre"
-    assert sobre.etiqueta == "+5.00 pp sobre la meta"
+    assert sobre.etiqueta == "+5.00 puntos sobre la meta"
     assert estado_de(_item_campana("Z", acos="25.00")).clave == "en"
     assert estado_de(_item_campana("Z", acos="25.00")).etiqueta == "En meta"
     sin_dato = estado_de(_item_campana("Z", cost=None, revenue=None, acos=None))

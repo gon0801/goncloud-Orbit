@@ -10,7 +10,7 @@
 // CLARIDAD 01 C.3: el 422 de FastAPI trae detail como lista de
 // {loc, msg}; un 401/409 lo trae como texto. Sin esto se pinta
 // "[object Object]".
-var CAMPOS = { dias: "Días", actor: "Actor", queue_id: "Propuesta" };
+var CAMPOS = { dias: "Días", actor: "Quién lo hizo", queue_id: "Propuesta" };
 
 function mensajeError(data, status) {
   return Orbit.errorTexto(data, status, CAMPOS);
