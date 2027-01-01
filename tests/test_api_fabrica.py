@@ -42,7 +42,6 @@ def escenario(monkeypatch):
         migraciones = Path(__file__).resolve().parents[1] / "migrations"
         for nombre in (
             "0020_ads_producto_metrica.sql",
-            "0021_economia_observada.sql",
             "0022_disponibilidad_snapshot.sql",
             "0028_estimacion_venta.sql",
             "0049_jev_ads.sql",

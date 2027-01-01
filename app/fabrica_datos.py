@@ -24,7 +24,7 @@ from app.optimizer.goals import fraccion_desde_settings, presupuesto_alto
 _SQL_SETTINGS = "SELECT id, settings FROM config_version ORDER BY id DESC LIMIT 1"
 
 _SQL_PUBLICACIONES = """
-SELECT l.id, p.id, l.external_id, l.seller_sku, m.margen_neto_pct
+SELECT l.id, p.id, l.external_id, l.seller_sku, m.margen_vigente_pct
   FROM listing l
   JOIN product p ON p.id = l.product_id
   LEFT JOIN v_margen_producto m ON m.product_id = p.id AND m.platform = l.platform

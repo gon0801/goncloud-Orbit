@@ -843,13 +843,20 @@ def test_cli_dry_run_end_to_end_por_stdin_y_por_archivo(plataforma, moneda, bid,
             args[args.index(f"--bid-{rol}") + 1] = bid
             args[args.index(f"--budget-{rol}") + 1] = budget
         env = {k: v for k, v in os.environ.items() if not k.startswith("ORBIT_")}
-        env.update(ORBIT_DSN_READ=dsn_db, PYTHONPATH=str(RAIZ))
+        env.update(ORBIT_DSN_READ=dsn_db, PYTHONPATH=str(RAIZ), PYTHONIOENCODING="utf-8")
         fuente = (RAIZ / "tools" / "fabrica_campanas.py").read_text(encoding="utf-8")
         for argv in (
             [sys.executable, "-", *args],  # por stdin (como en el contenedor)
             [sys.executable, str(RAIZ / "tools" / "fabrica_campanas.py"), *args],  # por archivo
         ):
-            corrida = subprocess.run(argv, input=fuente, env=env, capture_output=True, text=True)
+            corrida = subprocess.run(
+                argv,
+                input=fuente,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
             assert corrida.returncode == 0, corrida.stderr
             assert "huella del conjunto:" in corrida.stdout
             assert f"publicacion={lid}" in corrida.stdout
@@ -885,10 +892,15 @@ def test_arreglos04_w_n_el_cli_end_to_end_avisa_y_sale_cero():
         for rol in ("auto", "phrase", "product", "broad", "exact"):
             args[args.index(f"--budget-{rol}") + 1] = "20000"
         env = {k: v for k, v in os.environ.items() if not k.startswith("ORBIT_")}
-        env.update(ORBIT_DSN_READ=dsn_db, PYTHONPATH=str(RAIZ))
+        env.update(ORBIT_DSN_READ=dsn_db, PYTHONPATH=str(RAIZ), PYTHONIOENCODING="utf-8")
         fuente = (RAIZ / "tools" / "fabrica_campanas.py").read_text(encoding="utf-8")
         corrida = subprocess.run(
-            [sys.executable, "-", *args], input=fuente, env=env, capture_output=True, text=True
+            [sys.executable, "-", *args],
+            input=fuente,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
         assert corrida.returncode == 0, corrida.stderr
         assert "20,000.00 MXN" in corrida.stdout

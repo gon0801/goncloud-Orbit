@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app import config_write
@@ -76,9 +77,9 @@ SELECT product_id, external_id, seller_sku
 # margen_vigente_pct -> MedicionMargen.margen_neto_pct y conserva el
 # historico de la ventana en MedicionMargen.margen_historico_pct.
 _SQL_MARGEN = """
-SELECT product_id, margen_neto_pct, cobertura, dias_con_venta, venta_cubierta,
-       ledger_fresco_at, moneda, ventana_desde, ventana_hasta,
-       cogs_vigente, cobertura_vigente, margen_vigente_pct, venta_total
+SELECT product_id, ventana_desde, ventana_hasta, dias_con_venta,
+       margen_neto_pct, ledger_fresco_at, moneda, cobertura_vigente,
+       margen_vigente_pct, venta_total
   FROM v_margen_producto
  WHERE platform = %s::platform AND product_id = ANY(%s)
 """
@@ -177,6 +178,14 @@ class ResultadoGuardado:
     retiros_cerrados: tuple[int, ...] = ()
 
 
+def _lee_margenes_producto(
+    conn: psycopg.Connection, plataforma: str, productos_ids: Sequence[int]
+) -> dict[int, g.MedicionMargen]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        filas = cur.execute(_SQL_MARGEN, (plataforma, productos_ids)).fetchall()
+    return {fila["product_id"]: g.medicion_desde_fila(fila) for fila in filas}
+
+
 def lee_entradas_productos(
     conn: psycopg.Connection,
     plataforma: str,
@@ -241,23 +250,7 @@ def lee_entradas_productos(
         hojas[grupo].append(hoja)
 
     claves = claves_por_producto(conn, plataforma, productos_ids)
-    margenes = {
-        fila[0]: g.MedicionMargen(
-            margen_neto_pct=fila[11],
-            cobertura=fila[10],
-            dias_con_venta=fila[3],
-            # TEMPORADA 01 I: la venta cubierta de la guarda es la proyeccion
-            # vigente de la misma fila (las ventas cubiertas son las que
-            # tienen costo de hoy), no la historica que trae la vista.
-            venta_cubierta=g.importe_cubierto_vigente(fila[12], fila[10]),
-            ledger_fresco_at=fila[5],
-            moneda=str(fila[6]) if fila[6] is not None else None,
-            ventana_desde=fila[7],
-            ventana_hasta=fila[8],
-            margen_historico_pct=fila[1],
-        )
-        for fila in conn.execute(_SQL_MARGEN, (plataforma, productos_ids))
-    }
+    margenes = _lee_margenes_producto(conn, plataforma, productos_ids)
     observaciones, ad_ids = _lee_observaciones(
         conn,
         plataforma,

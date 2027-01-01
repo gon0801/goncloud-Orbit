@@ -200,7 +200,7 @@ def frase_fuera_de_amazon(clics_fuera: int | None, clics: int | None) -> str | N
 
 
 _CTE_VENTAS = """ventas AS (
-    SELECT product_id, sum(quantity)::bigint AS unidades FROM ledger_event
+    SELECT product_id, sum(quantity)::bigint AS unidades FROM v_ledger_vigente
      WHERE platform = %s AND kind = 'sale' AND event_date >= %s::date - %s GROUP BY 1)"""
 
 _SQL_CANDIDATOS = f"""

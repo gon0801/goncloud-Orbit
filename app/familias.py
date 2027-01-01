@@ -155,7 +155,7 @@ _SQL_ARBOL = """
 SELECT f.id, f.nombre, f.slug, f.padre_id, COUNT(pf.product_id) AS productos,
        (SELECT COALESCE(SUM(l.quantity), 0)
           FROM producto_familia pf2
-          JOIN ledger_event l ON l.product_id = pf2.product_id
+          JOIN v_ledger_vigente l ON l.product_id = pf2.product_id
            AND l.platform = pf2.platform
          WHERE pf2.familia_id = f.id
            AND l.kind = 'sale'
@@ -238,7 +238,7 @@ _SQL_PRODUCTOS = """
 SELECT p.id, p.odoo_sku, p.name,
        f.id, f.nombre, f.slug,
        (SELECT COALESCE(SUM(l.quantity), 0)
-          FROM ledger_event l
+          FROM v_ledger_vigente l
          WHERE l.product_id = p.id
            AND l.platform = %s::platform
            AND l.kind = 'sale'

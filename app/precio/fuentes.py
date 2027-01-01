@@ -300,7 +300,7 @@ _SIN_CACHE_LEDGER = object()
 def ledger_cubierto_hasta(conn: psycopg.Connection, platform: str) -> date | None:
     """Ultimo `event_date` de ventas del ledger cubierto para la plataforma."""
     return conn.execute(
-        "SELECT max(e.event_date) FROM ledger_event e"
+        "SELECT max(e.event_date) FROM v_ledger_vigente e"
         " JOIN ingest_run r ON r.id = e.ingest_run_id"
         " WHERE e.platform = %s AND e.kind = 'sale' AND r.ok"
         " AND r.source = 'accounting_ledger_events'",
