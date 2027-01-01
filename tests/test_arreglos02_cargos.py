@@ -219,6 +219,14 @@ def test_arreglos02_d_la_reversa_regresa_las_vistas():
         # que les dio 0086, y despues la reversa de 0086. Sin esos pasos la
         # cadena no aplica: las vistas nuevas dependen de v_margen_linea y
         # v_ledger_vigente, y 0086 no puede quitar tres columnas de 0092.
+        # Con filas en el libro, 0118 reversa exige la fraccion 0.60 vigente.
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('a2', %s::jsonb)",
+            (
+                '{"ads_target_fraccion_margen_amazon_mx": "0.5",'
+                ' "ads_target_fraccion_margen_amazon_us": "0.60"}',
+            ),
+        )
         for nombre in (
             "0118_reversa_ventas_a2_cuenta.sql",
             "0117_reversa_ventas_a1_ledger.sql",

@@ -20,6 +20,7 @@ Cubre lo que pide el plan aprobado en el diseno 1, 2, 3 y 6:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import socket
@@ -47,20 +48,32 @@ _skip_db = pytest.mark.skipif(
 
 IDA = MIGRATIONS_DIR / "0117_ventas_a1_ledger.sql"
 REVERSA = MIGRATIONS_DIR / "0117_reversa_ventas_a1_ledger.sql"
-IDA_A2 = MIGRATIONS_DIR / "0118_ventas_a2_cuenta.sql"
-REVERSA_A2 = MIGRATIONS_DIR / "0118_reversa_ventas_a2_cuenta.sql"
 
 
-def _reversa_a2(conn) -> None:
-    """La cadena canonica ya trae 0118: se revierte antes que la 0117, como
-    hace rollback.sh (orden inverso de aplicacion)."""
-    if REVERSA_A2.exists():
-        conn.execute(_sql(REVERSA_A2))
-
-
-def _ida_a2(conn) -> None:
-    if IDA_A2.exists():
-        conn.execute(_sql(IDA_A2))
+@contextlib.contextmanager
+def _db_0117(prefijo: str):
+    """DB temporal con la cadena hasta 0117, sin la 0118 (los ciclos de 0117
+    van sin la cuenta y la fraccion nuevos)."""
+    nombre = f"{prefijo}_{socket.gethostname().lower().replace('-', '_')}_{os.getpid()}"
+    base = dsn_base()
+    admin = psycopg.connect(base, autocommit=True)
+    conn = None
+    try:
+        admin.execute(pgsql.SQL("DROP DATABASE IF EXISTS {}").format(pgsql.Identifier(nombre)))
+        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(nombre)))
+        conn = psycopg.connect(base.rsplit("/", 1)[0] + f"/{nombre}", autocommit=True)
+        conn.execute("SET TIME ZONE 'UTC'")
+        for ruta in migraciones_canonicas():
+            if not ruta.name.startswith("0118_"):
+                conn.execute(ruta.read_text(encoding="utf-8"))
+        yield conn
+    finally:
+        with contextlib.suppress(Exception):
+            conn.close()
+        admin.execute(
+            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(nombre))
+        )
+        admin.close()
 
 
 ROLES = ("app_read", "app_ingest", "app_decide", "app_admin")
@@ -491,11 +504,10 @@ def _foto_0116() -> dict:
 @_skip_db
 def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
     foto_0116 = _foto_0116()
-    with db_desde_template("orbit_a1_ciclo_vacia", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_ciclo_vacia") as conn:
         assert _sonda_da(conn), "la sonda de 0117 debe dar true recien aplicada"
         foto_ida = _foto(conn)
 
-        _reversa_a2(conn)
         conn.execute(_sql(REVERSA))
         assert not _sonda_da(conn), "tras la reversa la sonda debe dar false"
         assert conn.execute(
@@ -507,14 +519,13 @@ def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
         assert _foto(conn) == foto_0116, "la reversa devuelve el esquema de la 0116"
 
         conn.execute(_sql(IDA))
-        _ida_a2(conn)
         assert _sonda_da(conn), "la ida vuelve a aplicar tras la reversa"
         assert _foto(conn) == foto_ida, "ida, reversa e ida dejan el esquema igual"
 
 
 @_skip_db
 def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
-    with db_desde_template("orbit_a1_ciclo_filas", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_ciclo_filas") as conn:
         run = _run(conn)
         venta = _evento(conn, run, kind="sale", order_id="a1-fila", source="v|fila")
         cargo = _evento(conn, run, kind="fee", amount="-20", fee_type="Commission", source="f|fila")
@@ -523,7 +534,6 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
         ).fetchall()
         foto_ida = _foto(conn)
 
-        _reversa_a2(conn)
         conn.execute(_sql(REVERSA))
         assert not _sonda_da(conn)
         assert conn.execute("SELECT id, kind, amount FROM ledger_event ORDER BY id").fetchall() == [
@@ -532,7 +542,6 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
         ]
 
         conn.execute(_sql(IDA))
-        _ida_a2(conn)
         assert _sonda_da(conn)
         assert _foto(conn) == foto_ida, "el esquema queda igual tambien con filas"
         assert (
@@ -545,7 +554,7 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
 
 @_skip_db
 def test_0117_reversa_aborta_con_es_reversa_y_no_borra_eventos():
-    with db_desde_template("orbit_a1_reversa_aborta", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_reversa_aborta") as conn:
         run = _run(conn)
         _evento(conn, run, kind="sale", source="v|aborta")
         cargo = _evento(
@@ -559,7 +568,6 @@ def test_0117_reversa_aborta_con_es_reversa_y_no_borra_eventos():
         )
         total = conn.execute("SELECT count(*) FROM ledger_event").fetchone()[0]
 
-        _reversa_a2(conn)
         with pytest.raises(psycopg.errors.RestrictViolation, match="es_reversa"):
             conn.execute(_sql(REVERSA))
 

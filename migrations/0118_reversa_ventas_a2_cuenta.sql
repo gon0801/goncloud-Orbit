@@ -1,6 +1,24 @@
--- 0118 REVERSA (VENTAS 01 A2.1a): devuelve las vistas, permisos y
--- comentarios de hoy. Formato normal en las vistas de margen.
--- Sin BEGIN/COMMIT.
+-- 0118 REVERSA (VENTAS 01 A2.1a): devuelve vistas, permisos, comentarios y
+-- configuracion (US 0.60 -> 0.8). Formato normal en las vistas de margen.
+-- Reversa: aborta si la fraccion de US ya no es la que puso este bloque.
+DO $$
+DECLARE
+    v_us text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ledger_event) THEN
+        RETURN;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('config_version'));
+    SELECT settings ->> 'ads_target_fraccion_margen_amazon_us'
+      INTO v_us
+      FROM config_version ORDER BY id DESC LIMIT 1;
+    IF v_us IS NULL THEN
+        RAISE EXCEPTION '0118 reversa: no hay ads_target_fraccion_margen_amazon_us vigente';
+    ELSIF v_us::numeric <> 0.60 THEN
+        RAISE EXCEPTION '0118 reversa: fraccion vigente de US no es 0.60: %', v_us;
+    END IF;
+END $$;
+
 CREATE OR REPLACE VIEW v_target_margen_plataforma AS
  WITH ventana AS (
          SELECT CURRENT_DATE - 105 AS desde,
@@ -867,3 +885,10 @@ COMMENT ON VIEW v_margen_plataforma IS
   'no esta vista.';
 
 GRANT SELECT ON v_margen_plataforma TO app_read, app_ingest, app_decide, app_admin;
+
+INSERT INTO config_version (label, settings)
+SELECT 'VENTAS 01 A2 reversa: cuenta vieja y ads_target_fraccion_margen_amazon_us 0.60 -> 0.8',
+       settings || '{"ads_target_fraccion_margen_amazon_us": "0.8"}'::jsonb
+  FROM config_version
+ WHERE EXISTS (SELECT 1 FROM ledger_event)
+ ORDER BY id DESC LIMIT 1;

@@ -27,6 +27,27 @@
 -- Sin BEGIN/COMMIT (docs/DEPLOY.md, Cabecera de sonda). No re-runnable.
 -- Reversa: 0118_reversa_ventas_a2_cuenta.sql.
 
+-- Pasos 1 y 2 del plan: candado de config_version y fracciones vigentes.
+DO $$
+DECLARE
+    v_mx text;
+    v_us text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ledger_event) THEN
+        RETURN;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('config_version'));
+    SELECT settings ->> 'ads_target_fraccion_margen_amazon_mx',
+           settings ->> 'ads_target_fraccion_margen_amazon_us'
+      INTO v_mx, v_us
+      FROM config_version ORDER BY id DESC LIMIT 1;
+    IF v_mx IS NULL OR v_us IS NULL THEN
+        RAISE EXCEPTION '0118: faltan fracciones vigentes (mx=%, us=%)', v_mx, v_us;
+    ELSIF v_mx::numeric <> 0.5 OR v_us::numeric <> 0.8 THEN
+        RAISE EXCEPTION '0118: fracciones vigentes no son 0.5 y 0.8 (mx=%, us=%)', v_mx, v_us;
+    END IF;
+END $$;
+
 CREATE FUNCTION margen_sobre_base_pct(ganancia numeric, base numeric, cobertura numeric)
 RETURNS numeric
 LANGUAGE sql
@@ -607,3 +628,35 @@ END $$;
 
 -- v_margen_plataforma: sin lectores en app/ ni tools/.
 DROP VIEW v_margen_plataforma;
+
+-- Paso 4 del plan: metas de las vistas nuevas dentro de rango.
+DO $$
+DECLARE
+    v_mx numeric;
+    v_us numeric;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ledger_event) THEN
+        RETURN;
+    END IF;
+    SELECT margen_vigente_pct INTO v_mx
+      FROM v_target_margen_plataforma WHERE platform = 'amazon_mx';
+    SELECT margen_vigente_pct INTO v_us
+      FROM v_target_margen_plataforma WHERE platform = 'amazon_us';
+    IF v_mx IS NULL OR v_us IS NULL THEN
+        RAISE EXCEPTION '0118: falta margen vigente de plataforma (mx=%, us=%)', v_mx, v_us;
+    END IF;
+    IF v_mx * 0.5 < 30 OR v_mx * 0.5 > 33 THEN
+        RAISE EXCEPTION '0118: meta de amazon_mx fuera de 30 a 33: %', v_mx * 0.5;
+    END IF;
+    IF v_us * 0.60 < 37 OR v_us * 0.60 > 39 THEN
+        RAISE EXCEPTION '0118: meta de amazon_us fuera de 37 a 39: %', v_us * 0.60;
+    END IF;
+END $$;
+
+-- Paso 5 del plan: configuracion vigente completa con US en 0.60.
+INSERT INTO config_version (label, settings)
+SELECT 'VENTAS 01 A2: cuenta nueva y ads_target_fraccion_margen_amazon_us 0.8 -> 0.60',
+       settings || '{"ads_target_fraccion_margen_amazon_us": "0.60"}'::jsonb
+  FROM config_version
+ WHERE EXISTS (SELECT 1 FROM ledger_event)
+ ORDER BY id DESC LIMIT 1;
