@@ -26,7 +26,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app.estimacion_insumos import SOURCE_COSTOS
 from app.estimacion_proyeccion import proyeccion_s5
-from app.estimacion_reader import leer_cuenta, leer_escenarios
+from app.estimacion_reader import leer_cuenta, leer_margenes_vigentes
 from app.estimacion_repository import (
     persistir_escenario,
     resolver_politica_aplicable,
@@ -623,8 +623,8 @@ def test_migracion_0093_ida_reversa_y_escenario_s4_en_pg16():
         persistir_escenario(conn, esc)
 
         # Proyeccion S5 informa base precio_bruto en S4.
-        leidos = leer_escenarios(conn, [lid], as_of=ahora)
-        sobre = proyeccion_s5(leidos[0])
+        margen = leer_margenes_vigentes(conn, [lid], as_of=ahora)[lid]
+        sobre = proyeccion_s5(margen)
         assert sobre["escenario"]["version_formula"] == "S4"
         assert sobre["base_porcentaje"] == "precio_bruto"
 
@@ -714,14 +714,14 @@ def test_reancle_goals_s4_en_pg16():
         conn,
         _,
     ):
-        # Volver temporalmente a S3 para sembrar escenario S3 y goal S3.
-        conn.execute(SQL_0093_REV)
+        from dataclasses import replace
+
         conn.execute(
             "INSERT INTO config_version (label, settings) VALUES ('test', %s)",
             (Json({"precio_goal_min_pct": "0.10", "precio_goal_max_pct": "0.60"}),),
         )
         _, lid, oid, fid, hoy, ahora = _sembrar_base_s4(conn)
-        esc_s3 = sembrar_escenario_desde_refs(
+        esc_s4 = sembrar_escenario_desde_refs(
             conn,
             listing_id=lid,
             oferta_observation_id=oid,
@@ -729,8 +729,22 @@ def test_reancle_goals_s4_en_pg16():
             valoracion_date=hoy,
             observed_at=ahora,
         )
+        assert esc_s4.formula_version == "S4"
+        assert esc_s4.estado == "disponible"
+        # Volver temporalmente a S3 y guardar el escenario S3 historico (fee sin IVA).
+        conn.execute(SQL_0093_REV)
+        pol_s3 = conn.execute(
+            "SELECT id FROM estimacion_politica_version"
+            " WHERE universo = 'amazon_mx/fba' AND formula_version = 'S3' AND valid_to IS NULL"
+        ).fetchone()[0]
+        esc_s3 = replace(
+            esc_s4,
+            formula_version="S3",
+            politica_version_id=pol_s3,
+            fee_variable=(esc_s4.fee_variable / Decimal("1.16")).quantize(Decimal("0.0001")),
+            source_event_id="evt-s3-hist",
+        )
         assert esc_s3.formula_version == "S3"
-        assert esc_s3.estado == "disponible"
         persistir_escenario(conn, esc_s3)
 
         # Sembrar goal vigente en base S3 (~53.36%).

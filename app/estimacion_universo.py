@@ -1,29 +1,19 @@
 """Registro de universos de estimacion (REPRICING 02, seccion M, corte 0).
 
 La frontera de ABAJO de la estimacion: un universo es un `platform/canal`
-con su moneda de venta, de donde sale su envio (L) y si tiene cotizador
-real. Cuatro entradas; agregar un universo es una linea aqui y una fila en
+con su moneda de venta y de donde sale su envio (L). Cuatro entradas;
+agregar un universo es una linea aqui y una fila en
 `estimacion_politica_version`.
-
-En 0.a el registro existe y el cotizador de todas las entradas es None: F.3
-cablea el de Amazon y M.3 el de MeLi (`CotizadorMeli`, GET a
-`listing_prices`). `logistica_del_universo` tambien llega con F.3.
-
-`cotizador` guarda la CLASE (factoria), no una instancia: construir un
-cotizador pide credenciales y transporte, y el registro se importa sin
-ellos. `None` sigue significando "este universo no cotiza de verdad".
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 import psycopg
 
-from app.estimacion_amazon import CotizadorAmazon
-from app.meli.estimacion import CotizadorMeli
 from app.precio.tipos import (
     EnvioImputado,
     EnvioIncluido,
@@ -38,11 +28,9 @@ __all__ = [
     "Universo",
     "envio_a_logistica",
     "logistica_del_universo",
-    "plataformas_con_cotizador",
     "universo_de",
 ]
 
-Cotizador = Any
 Envio = EnvioIncluido | EnvioPropio | EnvioImputado
 
 
@@ -83,7 +71,6 @@ class Universo:
     envio: Literal["politica", "muestra"]
     fx_max_dias: int | None
     cobra_envio: bool
-    cotizador: Cotizador | None = None
 
     @property
     def clave(self) -> str:
@@ -98,7 +85,6 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         envio="politica",
         fx_max_dias=None,
         cobra_envio=False,
-        cotizador=CotizadorAmazon,
     ),
     ("amazon_mx", "fbm"): Universo(
         plataforma="amazon_mx",
@@ -107,7 +93,6 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         envio="muestra",
         fx_max_dias=None,
         cobra_envio=False,
-        cotizador=CotizadorAmazon,
     ),
     ("amazon_us", "fbm"): Universo(
         plataforma="amazon_us",
@@ -116,7 +101,6 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         envio="muestra",
         fx_max_dias=3,
         cobra_envio=True,
-        cotizador=CotizadorAmazon,
     ),
     ("meli", "meli"): Universo(
         plataforma="meli",
@@ -125,7 +109,6 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         envio="muestra",
         fx_max_dias=None,
         cobra_envio=False,
-        cotizador=CotizadorMeli,
     ),
 }
 
@@ -133,11 +116,6 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
 def universo_de(plataforma: str, canal: str) -> Universo | None:
     """None = `universo_no_soportado` (motivo, no excepcion)."""
     return _REGISTRO.get((plataforma, canal))
-
-
-def plataformas_con_cotizador() -> tuple[str, ...]:
-    """Plataformas del registro con cotizador (las que ingiere la estimacion)."""
-    return tuple(sorted({u.plataforma for u in _REGISTRO.values() if u.cotizador is not None}))
 
 
 _SQL_MUESTRA = (

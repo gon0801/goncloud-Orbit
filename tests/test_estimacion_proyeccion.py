@@ -64,21 +64,29 @@ AS_OF = datetime(2026, 9, 8, 18, 0, tzinfo=UTC)
 _skip_db = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres")
 
 
-def _escenario(**overrides):
-    from app.estimacion_repository import EscenarioLeido
+def _margen(**overrides):
+    from app.estimacion_reader import MargenVigente
 
     datos = dict(
-        id=10,
         listing_id=1,
-        canal="fba",
-        valoracion_date=date(2026, 9, 8),
-        observed_at=datetime(2026, 9, 8, 12, 0, tzinfo=UTC),
+        escenario_id=10,
+        situacion="vigente",
+        observada_en=datetime(2026, 9, 8, 12, 0, tzinfo=UTC),
         estado="disponible",
         motivos=(),
+        formula_version="S3",
         contribucion=Decimal("42.5000"),
         contribucion_pct=Decimal("36.6379"),
         moneda="MXN",
+        canal="fba",
+        logistica_origen=None,
         componentes=[],
+        fee_variable=None,
+        fee_fijo=None,
+        fee_observation_id=None,
+        oferta_observation_id=None,
+        valoracion_date=date(2026, 9, 8),
+        politica_version_id=3,
         exclusiones=("ads",),
         canonical_input={
             "resultado": {
@@ -87,12 +95,10 @@ def _escenario(**overrides):
                 "contribucion_pct": "36.6379",
             }
         },
-        context_fingerprint="fp",
-        politica_version_id=3,
-        formula_version="S3",
+        procedencia=None,
     )
     datos.update(overrides)
-    return EscenarioLeido(**datos)
+    return MargenVigente(**datos)
 
 
 def test_proyeccion_s5_stub_escenario_ausente():
@@ -107,7 +113,7 @@ def test_proyeccion_s5_stub_escenario_ausente():
 def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     from app.estimacion_proyeccion import proyeccion_s5
 
-    sobre = proyeccion_s5(_escenario())
+    sobre = proyeccion_s5(_margen())
     assert sobre["contribucion"] == "42.5000"
     assert sobre["contribucion_pct"] == "36.6379"
     assert isinstance(sobre["contribucion"], str)
@@ -118,7 +124,8 @@ def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     assert sobre["detalle"] is None
 
     nulo = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="incompleta",
             contribucion=None,
             contribucion_pct=None,
@@ -131,11 +138,124 @@ def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     assert nulo["moneda"] is None
 
 
+def test_proyeccion_s5_en_us_el_pct_comparable_es_sobre_precio_del_articulo():
+    """D.2: junto al ACoS, US muestra la ganancia sobre el precio del articulo.
+
+    Caso de `test_estimacion_b2` (S4, US con envio cobrado): precio 100, envio
+    5, ganancia 24.25. El guardado trae 23.0952 (% del ingreso normalizado,
+    que es el que usa el motor de precios); la proyeccion de Fabrica publica
+    24.2500, que es 23.0952 x (100 + 5) / 100.
+    """
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    margen = _margen(
+        formula_version="S4",
+        moneda="USD",
+        contribucion=Decimal("24.2500"),
+        contribucion_pct=Decimal("23.0952"),
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "100.0000"},
+            {"nombre": "ingreso_normalizado", "importe_normalizado": "105.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
+    )
+    sobre = proyeccion_s5(margen)
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion"] == "24.2500"
+    assert sobre["contribucion_pct"] == "24.2500"
+    assert margen.contribucion_pct == Decimal("23.0952")
+
+
+def test_proyeccion_s5_sin_envio_cobrado_conserva_el_pct_guardado():
+    """MX y US con envio en cero: el porcentaje sale igual, caracter por caracter."""
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    mx = _margen(
+        formula_version="S4",
+        contribucion=Decimal("42.5000"),
+        contribucion_pct=Decimal("36.6379"),
+        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "116.0000"}],
+    )
+    sobre = proyeccion_s5(mx)
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion_pct"] == "36.6379"
+
+    us_sin_cobro = _margen(
+        formula_version="S4",
+        moneda="USD",
+        contribucion=Decimal("42.5000"),
+        contribucion_pct=Decimal("36.6379"),
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "116.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "0.0000"},
+            {"nombre": "ingreso_normalizado", "importe_normalizado": "116.0000"},
+        ],
+    )
+    assert proyeccion_s5(us_sin_cobro)["contribucion_pct"] == "36.6379"
+
+
+def test_proyeccion_s5_con_envio_y_sin_precio_positivo_deja_el_pct_en_none():
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    sin_precio = _margen(
+        formula_version="S4",
+        componentes=[{"nombre": "envio_cobrado", "importe_normalizado": "5.0000"}],
+    )
+    assert proyeccion_s5(sin_precio)["contribucion_pct"] is None
+
+    precio_cero = _margen(
+        formula_version="S4",
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "0.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
+    )
+    assert proyeccion_s5(precio_cero)["contribucion_pct"] is None
+
+
+def test_proyeccion_s5_detalle_con_envio_cobrado_tambien_va_sobre_precio():
+    """El numero congelado del detalle tiene la misma base y se convierte igual."""
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    congelado = {
+        "resultado": {
+            "estado": "disponible",
+            "contribucion": "24.2500",
+            "contribucion_pct": "23.0952",
+        }
+    }
+    con_envio = _margen(
+        situacion="invalidado",
+        formula_version="S4",
+        moneda="USD",
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "100.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
+        canonical_input=congelado,
+    )
+    detalle = proyeccion_s5(con_envio)["detalle"]
+    assert detalle == {
+        "contribucion": "24.2500",
+        "contribucion_pct": "24.2500",
+        "estado": "disponible",
+    }
+
+    sin_envio = _margen(
+        situacion="invalidado",
+        formula_version="S4",
+        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "100.0000"}],
+        canonical_input=congelado,
+    )
+    assert proyeccion_s5(sin_envio)["detalle"]["contribucion_pct"] == "23.0952"
+
+
 def test_proyeccion_s5_no_disponible_fuerza_principales_null():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="desactualizada",
             motivos=("oferta_desactualizada",),
             contribucion=Decimal("42.5000"),
@@ -164,7 +284,8 @@ def test_proyeccion_s5_detalle_omitido_si_no_hay_numero_congelado():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="incompleta",
             contribucion=None,
             contribucion_pct=None,
@@ -188,8 +309,8 @@ def test_proyeccion_s5_no_inventa_procedencia_sin_refs():
 
     observado = datetime(2026, 9, 8, 18, 0, tzinfo=UTC)
     sobre = proyeccion_s5(
-        _escenario(
-            observed_at=observado,
+        _margen(
+            observada_en=observado,
             canonical_input={
                 "entrada": {
                     "costo_validated_at": "2026-09-08T08:15:02+00:00",
@@ -276,7 +397,7 @@ def test_proyeccion_s5_mapea_procedencia_desde_refs_reales():
         politica_label="fixture-fba-mx",
     )
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
             procedencia=refs,
             componentes=[
                 {"nombre": "precio_bruto", "pertenece_a_total": True},
@@ -309,7 +430,7 @@ def test_proyeccion_s5_fuente_null_sin_refs():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(componentes=[{"nombre": "precio_bruto", "pertenece_a_total": True}])
+        _margen(componentes=[{"nombre": "precio_bruto", "pertenece_a_total": True}])
     )
     assert sobre["componentes"][0]["fuente"] is None
 
@@ -328,25 +449,25 @@ def test_adjuntar_estimaciones_stub_si_reader_omite(monkeypatch):
 
     def fake_leer(conn, listing_ids, *, as_of):
         llamadas.append((list(listing_ids), as_of))
-        return []
+        return {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     mapa = adjuntar_estimaciones(object(), [7, 8], as_of=AS_OF)
     assert llamadas == [([7, 8], AS_OF)]
     assert mapa[7] == STUB
     assert mapa[8] == STUB
 
 
-def test_adjuntar_estimaciones_una_sola_llamada_a_leer_escenarios(monkeypatch):
+def test_adjuntar_estimaciones_una_sola_llamada_a_leer_margenes_vigentes(monkeypatch):
     from app.estimacion_proyeccion import adjuntar_estimaciones
 
     llamadas = []
 
     def fake_leer(conn, listing_ids, *, as_of):
         llamadas.append(list(listing_ids))
-        return [_escenario(id=11, listing_id=listing_ids[0])]
+        return {listing_ids[0]: _margen(escenario_id=11, listing_id=listing_ids[0])}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     mapa = adjuntar_estimaciones(object(), [11, 12], as_of=AS_OF)
     assert llamadas == [[11, 12]]
     assert mapa[11]["snapshot_id"] == 11
@@ -393,3 +514,34 @@ def test_adjuntar_as_of_temprano_no_usa_filas_futuras():
         tarde = adjuntar_estimaciones(conn, [lid], as_of=futuro + timedelta(minutes=1))
         assert tarde[lid]["motivos"] == ["futuro"]
         assert tarde[lid]["snapshot_id"] != id_temprano
+
+
+@_skip_db
+def test_adjuntar_estimaciones_us_con_envio_cobrado_publica_pct_sobre_precio():
+    """El caso B2 por la funcion real de Fabrica: precio 100, envio 5, ganancia 24.25.
+
+    El escenario guardado repite 23.0952 (% de 105, ingreso normalizado); el
+    sobre de Fabrica publica 24.2500 (% de 100) para poder compararlo con el ACoS.
+    """
+    from test_estimacion_b2 import _sembrar_b4_us, _sembrar_escenario
+    from test_precio02_escenario_fbm import NOW, _db
+
+    from app.estimacion_proyeccion import adjuntar_estimaciones
+    from app.estimacion_repository import persistir_escenario
+
+    with _db() as conn:
+        _pid, lid, oid, fid = _sembrar_b4_us(conn)
+        esc = _sembrar_escenario(conn, lid=lid, oid=oid, fid=fid)
+        assert esc.estado == "disponible"
+        assert esc.contribucion_pct == Decimal("23.0952")
+        persistir_escenario(conn, esc)
+        guardado = conn.execute(
+            "SELECT contribucion_pct FROM estimacion_escenario WHERE listing_id = %s",
+            (lid,),
+        ).fetchone()[0]
+        sobre = adjuntar_estimaciones(conn, [lid], as_of=NOW)[lid]
+    assert guardado == Decimal("23.0952")
+    assert sobre["estado"] == "disponible"
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion"] == "24.2500"
+    assert sobre["contribucion_pct"] == "24.2500"

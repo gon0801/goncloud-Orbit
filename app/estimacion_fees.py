@@ -12,7 +12,6 @@ source_event_id derivado de request + outcome normalizado).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -136,13 +135,12 @@ def construir_fee_canonical_input(oferta: OfertaResuelta) -> dict[str, Any]:
 
 
 def construir_fee_outcome_canonical(
-    oferta: OfertaResuelta,
+    canonica_entrada: dict[str, Any],
     resultado: ResultadoCotizacion,
     *,
     attempted_at: datetime,
 ) -> dict[str, Any]:
     """Identidad de persistencia: request + outcome normalizado."""
-    base = construir_fee_canonical_input(oferta)
     obs = attempted_at if attempted_at.tzinfo else attempted_at.replace(tzinfo=UTC)
     obs_utc = obs.astimezone(UTC)
     if resultado.estado == "success":
@@ -152,24 +150,18 @@ def construir_fee_outcome_canonical(
         if fee_at.tzinfo is None:
             raise FeesClientError("fees_estimated_at debe ser tz-aware")
         return {
-            **base,
+            **canonica_entrada,
             "outcome": "success",
             "fees_estimated_at": fee_at.astimezone(UTC).isoformat(),
             "total_fees": str(resultado.total_fees),
             "fee_details": resultado.fee_details,
         }
     return {
-        **base,
+        **canonica_entrada,
         "outcome": "error",
         "error_code": resultado.error_code or "fee_error",
         "attempted_at": obs_utc.isoformat(),
     }
-
-
-def construir_fee_source_event_id(canonical_outcome: dict[str, Any]) -> str:
-    payload = json.dumps(canonical_outcome, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"pf-fee:{digest}"
 
 
 def _decimal_a_json_number(valor: Decimal) -> str:

@@ -114,7 +114,7 @@ def _respuesta_fee(fetched: dt.datetime, hecha: dt.datetime) -> dict:
                     "MarketplaceId": "A1AM78C64UM0Y8",
                     "IdType": "SellerSKU",
                     "IdValue": "SS-MX-1",
-                    "SellerInputIdentifier": construir_source_event_id(canon),
+                    "SellerInputIdentifier": construir_source_event_id("bridge-oferta", canon),
                     "IsAmazonFulfilled": True,
                     "PriceToEstimateFees": {
                         "ListingPrice": {"CurrencyCode": "MXN", "Amount": 116.0}
@@ -160,7 +160,7 @@ def _sembrar_amazon(conn: psycopg.Connection, costo_en: dt.datetime) -> int:
     conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"
-        " VALUES (%s, 'vigencia-mx', 'amazon_mx/fba', 'S3', %s, '2026-01-01')",
+        " VALUES (%s, 'vigencia-mx', 'amazon_mx/fba', 'S4', %s, '2026-01-01')",
         (costo_en - dt.timedelta(days=30), Json(POLITICA_FBA_MX_SELLADA)),
     )
     conn.execute(
@@ -169,11 +169,13 @@ def _sembrar_amazon(conn: psycopg.Connection, costo_en: dt.datetime) -> int:
     return lid
 
 
-def _margen_de_precios(dsn: str, monkeypatch, listing_id: int) -> dict:
+def _margen_de_precios(
+    dsn: str, monkeypatch, listing_id: int, plataforma: str = "amazon_mx"
+) -> dict:
     monkeypatch.setenv("ORBIT_DSN_READ", dsn)
     resp = TestClient(app).get("/api/dashboard/precios")
     assert resp.status_code == 200, resp.text
-    datos = resp.json()["plataformas"]["amazon_mx"]
+    datos = resp.json()["plataformas"][plataforma]
     (unidad,) = [u for u in datos["unidades"] if u["listing_id"] == listing_id]
     return unidad
 
@@ -593,7 +595,8 @@ def _cadena_de_hace(conn, edad: dt.timedelta) -> int:
     politica = conn.execute(
         "INSERT INTO estimacion_politica_version (created_at, label, universo,"
         " formula_version, settings, valid_from)"
-        " VALUES (%s, 'test-goals', 'amazon_mx/fba', 'vtest', '{}', '2026-09-01') RETURNING id",
+        " VALUES (%s, 'test-goals', 'amazon_mx/fba', 'S4',"
+        " '{\"referral_fee_iva_multiplicador\": \"1\"}', '2026-09-01') RETURNING id",
         (marca - dt.timedelta(days=30),),
     ).fetchone()[0]
     _escenario(

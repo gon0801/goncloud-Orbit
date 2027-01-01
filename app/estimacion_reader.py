@@ -32,7 +32,7 @@ __all__ = [
     "ProcedenciaRefs",
     "EscenarioLeido",
     "CuentaLeida",
-    "leer_escenarios",
+    "leer_escenario",
     "leer_cuenta",
     "MargenVigente",
     "MOTIVOS_SIN_NOTICIA",
@@ -72,115 +72,59 @@ FUENTE_POLITICA = "politica"
 
 @dataclass(frozen=True)
 class EscenarioLeido:
+    """Lo que `leer_cuenta` necesita del escenario vigente de una publicacion."""
+
     id: int
-    listing_id: int
-    canal: str
-    valoracion_date: date
-    observed_at: datetime
     estado: str
     motivos: tuple[str, ...]
-    contribucion: Decimal | None
-    contribucion_pct: Decimal | None
-    moneda: str | None
     componentes: list[dict[str, Any]]
-    exclusiones: tuple[str, ...]
-    canonical_input: dict[str, Any]
-    context_fingerprint: str
-    politica_version_id: int | None
+    canal: str
     formula_version: str
-    procedencia: ProcedenciaRefs | None = None
+    politica_settings: dict[str, Any] | None = None
 
 
-def leer_escenarios(
-    conn: psycopg.Connection,
-    listing_ids: list[int],
-    *,
-    as_of: datetime,
-) -> list[EscenarioLeido]:
-    """Reader batch: latest observed_at <= as_of por listing, sin N+1."""
-    if not listing_ids:
-        return []
+_SQL_ESCENARIO = (
+    "SELECT e.id, e.estado, e.motivos, e.componentes, e.canal::text, e.formula_version,"
+    " e.valoracion_date, o.fetched_at, p.settings"
+    " FROM estimacion_escenario e"
+    " LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id"
+    " LEFT JOIN estimacion_politica_version p ON p.id = e.politica_version_id"
+    " WHERE e.listing_id = %s AND e.observed_at <= %s"
+    " ORDER BY e.observed_at DESC, e.id DESC LIMIT 1"
+)
+
+
+def leer_escenario(
+    conn: psycopg.Connection, listing_id: int, *, as_of: datetime
+) -> EscenarioLeido | None:
+    """Escenario vigente a `as_of`, con la frescura del motor de precios."""
     if as_of.tzinfo is None:
         raise ValueError("as_of debe incluir zona horaria")
     as_of_utc = as_of.astimezone(UTC)
-    dia_as_of = as_of_utc.date()
-    filas = conn.execute(
-        "SELECT DISTINCT ON (e.listing_id)"
-        " e.id, e.listing_id, e.canal, e.valoracion_date, e.observed_at, e.estado, e.motivos,"
-        " e.contribucion, e.contribucion_pct, e.moneda, e.componentes, e.exclusiones,"
-        " e.canonical_input, e.context_fingerprint, e.politica_version_id, e.formula_version,"
-        " o.fetched_at, o.observed_at,"
-        " f.fees_estimated_at, f.observed_at,"
-        " c.valid_from, c.valid_to,"
-        " p.valid_from, p.valid_to, p.label, p.settings"
-        " FROM estimacion_escenario e"
-        " LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id"
-        " LEFT JOIN estimacion_fee_observation f ON f.id = e.fee_observation_id"
-        " LEFT JOIN sku_cost c ON c.id = e.sku_cost_id"
-        " LEFT JOIN estimacion_politica_version p ON p.id = e.politica_version_id"
-        " WHERE e.listing_id = ANY(%s) AND e.observed_at <= %s"
-        " ORDER BY e.listing_id, e.observed_at DESC, e.id DESC",
-        (listing_ids, as_of_utc),
-    ).fetchall()
-    resultado: list[EscenarioLeido] = []
-    for f in filas:
-        motivos_raw = f[6] or []
-        exclusiones_raw = f[11] or []
-        motivos = tuple(motivos_raw)
-        estado = f[5]
-        contribucion = f[7]
-        contribucion_pct = f[8]
-        moneda = f[9]
-        componentes = list(f[10] or [])
-        oferta_fetched_at = f[16]
-        motivos_invalidacion: list[str] = []
-        if f[3] != dia_as_of:
-            motivos_invalidacion.append("valoracion_desactualizada")
-        if oferta_fetched_at is not None:
-            if oferta_fetched_at > as_of_utc:
-                motivos_invalidacion.append("oferta_futura")
-            elif as_of_utc - oferta_fetched_at > FRESHNESS_LIMIT:
-                motivos_invalidacion.append("oferta_desactualizada")
-        if motivos_invalidacion and estado == "disponible":
-            estado = "desactualizada"
-            motivos = tuple(dict.fromkeys((*motivos, *motivos_invalidacion)))
-            contribucion = None
-            contribucion_pct = None
-            moneda = None
-        procedencia = ProcedenciaRefs(
-            oferta_fetched_at=f[16],
-            oferta_observed_at=f[17],
-            fee_fees_estimated_at=f[18],
-            fee_observed_at=f[19],
-            costo_valid_from=f[20],
-            costo_valid_to=f[21],
-            politica_valid_from=f[22],
-            politica_valid_to=f[23],
-            politica_label=f[24],
-            politica_settings=dict(f[25]) if f[25] is not None else None,
-        )
-        resultado.append(
-            EscenarioLeido(
-                id=f[0],
-                listing_id=f[1],
-                canal=f[2],
-                valoracion_date=f[3],
-                observed_at=f[4],
-                estado=estado,
-                motivos=motivos,
-                contribucion=contribucion,
-                contribucion_pct=contribucion_pct,
-                moneda=moneda,
-                componentes=componentes,
-                exclusiones=tuple(exclusiones_raw),
-                canonical_input=dict(f[12] or {}),
-                context_fingerprint=f[13],
-                politica_version_id=f[14],
-                formula_version=f[15],
-                procedencia=procedencia,
-            )
-        )
-    return resultado
+    f = conn.execute(_SQL_ESCENARIO, (listing_id, as_of_utc)).fetchone()
+    if f is None:
+        return None
+    estado, motivos, componentes = f[1], tuple(f[2] or []), list(f[3] or [])
+    invalidos: list[str] = []
+    if f[6] != as_of_utc.date():
+        invalidos.append("valoracion_desactualizada")
+    if f[7] is not None:
+        if f[7] > as_of_utc:
+            invalidos.append("oferta_futura")
+        elif as_of_utc - f[7] > FRESHNESS_LIMIT:
+            invalidos.append("oferta_desactualizada")
+    if invalidos and estado == "disponible":
+        estado = "desactualizada"
+        motivos = tuple(dict.fromkeys((*motivos, *invalidos)))
+    return EscenarioLeido(
+        id=f[0],
+        estado=estado,
+        motivos=motivos,
+        componentes=componentes,
+        canal=f[4],
+        formula_version=f[5],
+        politica_settings=dict(f[8]) if f[8] is not None else None,
+    )
 
 
 @dataclass(frozen=True)
@@ -252,12 +196,13 @@ def leer_cuenta(
     escenario esta `disponible` pero sus piezas no cuadran (el llamador lo
     vuelve `escenario_incoherente` con este texto de diagnostico).
     """
-    escenarios = leer_escenarios(conn, [listing_id], as_of=as_of)
-    if not escenarios:
+    esc = leer_escenario(conn, listing_id, as_of=as_of)
+    if esc is None:
         return None
-    esc = escenarios[0]
     if esc.estado != "disponible":
         return esc.motivos[0] if esc.motivos else "estimacion_motivo_desconocido"
+    if esc.formula_version != "S4":
+        return None
 
     fila = conn.execute(_SQL_CUENTA_DETALLE, (esc.id,)).fetchone()
     if fila is None:
@@ -319,7 +264,6 @@ def leer_cuenta(
         raise ValueError(f"fee {fee_id} del escenario {esc.id} ausente")
 
     partes = _componentes_por_nombre(esc.componentes)
-    es_s4 = esc.formula_version == "S4"
     try:
         bruto = partes["precio_bruto"]
         ingreso_c = partes["ingreso_normalizado"]
@@ -342,31 +286,26 @@ def leer_cuenta(
             envio_cobrado_c = partes["envio_cobrado"]
             envio_cobrado = Decimal(str(envio_cobrado_c.get("importe_normalizado")))
             monedas.add(envio_cobrado_c.get("moneda_normalizada"))
-        if es_s4:
-            ret_iva_c = partes["retencion_iva"]
-            monedas.add(ret_iva_c.get("moneda_normalizada"))
-            if esc.procedencia is None or esc.procedencia.politica_settings is None:
-                raise ValueError(f"escenario S4 {esc.id} sin settings de politica")
-            mult_raw = esc.procedencia.politica_settings.get("referral_fee_iva_multiplicador")
-            if mult_raw is None:
-                raise ValueError(f"escenario S4 {esc.id} sin referral_fee_iva_multiplicador")
-            mult_ref = Decimal(str(mult_raw))
-            if not mult_ref.is_finite() or mult_ref < Decimal("1"):
-                raise ValueError(
-                    f"escenario S4 {esc.id} con referral_fee_iva_multiplicador invalido: {mult_ref}"
-                )
-            fee_efectivo = (
-                fee_c.get("importe_normalizado")
-                if fee_c is not None and fee_c.get("importe_normalizado") is not None
-                else fee_total
+        ret_iva_c = partes["retencion_iva"]
+        monedas.add(ret_iva_c.get("moneda_normalizada"))
+        if esc.politica_settings is None:
+            raise ValueError(f"escenario S4 {esc.id} sin settings de politica")
+        mult_raw = esc.politica_settings.get("referral_fee_iva_multiplicador")
+        if mult_raw is None:
+            raise ValueError(f"escenario S4 {esc.id} sin referral_fee_iva_multiplicador")
+        mult_ref = Decimal(str(mult_raw))
+        if not mult_ref.is_finite() or mult_ref < Decimal("1"):
+            raise ValueError(
+                f"escenario S4 {esc.id} con referral_fee_iva_multiplicador invalido: {mult_ref}"
             )
-            retenciones_total = Decimal(str(isr_c.get("importe_normalizado"))) + Decimal(
-                str(ret_iva_c.get("importe_normalizado"))
-            )
-        else:
-            mult_ref = Decimal("1")
-            fee_efectivo = fee_total
-            retenciones_total = isr_c.get("importe_normalizado")
+        fee_efectivo = (
+            fee_c.get("importe_normalizado")
+            if fee_c is not None and fee_c.get("importe_normalizado") is not None
+            else fee_total
+        )
+        retenciones_total = Decimal(str(isr_c.get("importe_normalizado"))) + Decimal(
+            str(ret_iva_c.get("importe_normalizado"))
+        )
         if len(monedas) != 1:
             raise ValueError(
                 f"escenario {esc.id} con monedas divergentes: {sorted(map(str, monedas))}"
@@ -466,6 +405,11 @@ class MargenVigente:
     fee_observation_id: int | None
     oferta_observation_id: int | None
     cambio: Cambio | None = None
+    valoracion_date: date | None = None
+    politica_version_id: int | None = None
+    exclusiones: tuple[str, ...] = ()
+    canonical_input: dict[str, Any] | None = None
+    procedencia: ProcedenciaRefs | None = None
 
 
 _SQL_MARGEN_EFECTIVO = """
@@ -478,8 +422,17 @@ SELECT DISTINCT ON (e.listing_id)
        e.seller_sku, e.sku_cost_id, e.miembro_product_id,
        e.canonical_input -> 'miembros' AS miembros,
        (e.estado <> 'disponible' AND jsonb_array_length(e.motivos) > 0
-        AND e.motivos <@ %(sin_noticia)s) AS sin_noticia
+        AND e.motivos <@ %(sin_noticia)s) AS sin_noticia,
+       e.valoracion_date, e.politica_version_id, e.exclusiones, e.canonical_input,
+       o.fetched_at AS oferta_fetched_at, o.observed_at AS oferta_observed_at,
+       f.fees_estimated_at AS fee_fees_estimated_at, f.observed_at AS fee_observed_at,
+       c.valid_from AS costo_valid_from,
+       p.valid_from AS politica_valid_from, p.label AS politica_label
   FROM estimacion_escenario e
+  LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id
+  LEFT JOIN estimacion_fee_observation f ON f.id = e.fee_observation_id
+  LEFT JOIN sku_cost c ON c.id = e.sku_cost_id
+  LEFT JOIN estimacion_politica_version p ON p.id = e.politica_version_id
  WHERE e.listing_id = ANY(%(ids)s) AND e.observed_at <= %(as_of)s{ventana}
  ORDER BY e.listing_id, sin_noticia, e.observed_at DESC, e.id DESC
 """
@@ -676,6 +629,19 @@ def leer_margenes_vigentes(
             fee_observation_id=f.fee_observation_id,
             oferta_observation_id=f.oferta_observation_id,
             cambio=cambio,
+            valoracion_date=f.valoracion_date,
+            politica_version_id=f.politica_version_id,
+            exclusiones=tuple(f.exclusiones or ()),
+            canonical_input=dict(f.canonical_input or {}),
+            procedencia=ProcedenciaRefs(
+                oferta_fetched_at=f.oferta_fetched_at,
+                oferta_observed_at=f.oferta_observed_at,
+                fee_fees_estimated_at=f.fee_fees_estimated_at,
+                fee_observed_at=f.fee_observed_at,
+                costo_valid_from=f.costo_valid_from,
+                politica_valid_from=f.politica_valid_from,
+                politica_label=f.politica_label,
+            ),
         )
     return margenes
 
@@ -742,8 +708,8 @@ def leer_cuentas_para_promos(
 ) -> dict[int, CuentaBase | SinCuenta]:
     """La cuenta vigente por publicacion, en la forma de la seccion 6.2.
 
-    No filtra por formula: en Amazon una transicion negativa escribe S3 y la
-    cuenta tambien sirve. Devuelve la fila cruda (estado, `observed_at` y
+    Solo las filas S4 se calculan; una fila vieja de otra formula queda como
+    historia y da `SinCuenta`. Devuelve la fila cruda (estado, `observed_at` y
     montos) y NUNCA un motivo: los motivos de `sin_datos` son de
     `app/promos/evaluacion.py`, y este modulo no toca el candado de
     `MOTIVOS_ESTIMACION` (`tests/test_precio02_contratos.py`).
@@ -756,7 +722,7 @@ def leer_cuentas_para_promos(
     margenes = leer_margenes_vigentes(conn, listing_ids, as_of=as_of, max_edad=max_edad)
     for listing_id, margen in margenes.items():
         estado, observada = margen.estado, margen.observada_en
-        if margen.situacion != "vigente":
+        if margen.situacion != "vigente" or margen.formula_version != "S4":
             cuentas[listing_id] = SinCuenta(
                 estado=estado, observada_en=observada, vencida=margen.situacion == "vencido"
             )
@@ -772,8 +738,6 @@ def leer_cuentas_para_promos(
         envio = _importe_componente(partes, "logistica")
         isr = _importe_componente(partes, "isr")
         retencion_iva = _importe_componente(partes, "retencion_iva")
-        if retencion_iva is None:
-            retencion_iva = _importe_componente(partes, "retencion_iva_conciliacion")
         if (
             precio is None
             or precio <= 0

@@ -667,6 +667,12 @@ def db_evaluacion():
         conn.execute("SET TIME ZONE 'UTC'")
         for nombre in _ORDEN_DB:
             conn.execute((ROOT / "migrations" / nombre).read_text(encoding="utf-8"))
+        # Columnas de 0054 que lee `leer_margenes_vigentes` (la regla de Fabrica).
+        conn.execute(
+            "ALTER TABLE estimacion_escenario ADD COLUMN logistica_origen TEXT,"
+            " ADD COLUMN miembro_product_id BIGINT,"
+            " ADD COLUMN fee_variable NUMERIC(14, 4), ADD COLUMN fee_fijo NUMERIC(14, 4)"
+        )
         yield conn
     finally:
         if conn is not None:

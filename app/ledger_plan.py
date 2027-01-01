@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, NamedTuple
 
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
 from app.optimizer.goals import MARGEN_RANCIO_DIAS
 
 # (event_type, fee_category|None) -> (kind, fee_type_policy).
@@ -36,7 +37,6 @@ _PLATAFORMA_ORIGEN = {
 
 MONEDAS = ("MXN", "USD")
 _MAX_DECIMALES = Decimal("0.0001")
-_RUIDO_FLOAT = Decimal("0.00001")
 _MAX_AMOUNT = Decimal(10) ** 10
 
 _FUENTES_REVERSA = frozenset({"refund", "fee_reversal", "audit_backfill_jun10"})
@@ -92,6 +92,8 @@ class EventoLedger:
     (ARREGLOS 03 D-I): importe antes de conversion, moneda original y dia
     de tasa exacta. `es_reversa` marca un cargo positivo identificado como
     reversa; `desglose` es None o la base de una venta de Amazon.
+    `listing_id` no se persiste: es la publicacion del ASIN de la venta, la
+    misma busqueda que fija `product_id` (VENTAS 01 D.1).
     """
 
     platform: str
@@ -114,6 +116,7 @@ class EventoLedger:
     payload: dict | None = None
     es_reversa: bool = False
     desglose: DesgloseVenta | None = None
+    listing_id: int | None = None
 
 
 class EventoLibro(NamedTuple):
@@ -188,23 +191,10 @@ def _money_from_payload(payload: dict[str, Any], clave: str, moneda_amount: str)
     raw = bloque.get("Amount")
     if raw is None:
         return None
-    try:
-        valor = Decimal(str(raw))
-    except Exception:
+    monto, motivo = dinero_de_real(raw)
+    if motivo is not None or monto is None or monto < 0:
         return None
-    if not valor.is_finite():
-        return None
-    if abs(valor) >= _MAX_AMOUNT:
-        return None
-    try:
-        cuantizado = valor.quantize(_MAX_DECIMALES)
-    except InvalidOperation:
-        return None
-    if abs(valor - cuantizado) >= _RUIDO_FLOAT:
-        return None
-    if cuantizado < 0:
-        return None
-    return cuantizado
+    return monto
 
 
 def _desglose_negativo_en_payload(payload: dict[str, Any], moneda_amount: str) -> int:
@@ -347,21 +337,6 @@ def _desglose_de_venta(
     )
 
 
-def _amount_decimal(amount: float) -> Decimal | None:
-    valor = Decimal(str(amount))
-    if not valor.is_finite():
-        return None
-    if abs(valor) >= _MAX_AMOUNT:
-        return None
-    try:
-        cuantizado = valor.quantize(_MAX_DECIMALES)
-    except InvalidOperation:
-        return None
-    if abs(valor - cuantizado) >= _RUIDO_FLOAT:
-        return None
-    return cuantizado
-
-
 def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
     plataforma = (fila.platform or "").strip()
     if plataforma not in _PLATAFORMA_ORIGEN:
@@ -380,9 +355,9 @@ def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
         return f"moneda fuera de dominio (MXN/USD): {fila.currency}"
     if not isinstance(fila.event_date, str) or _dia(fila.event_date) is None:
         return "fecha ilegible (event_date)"
-    if _amount_decimal(fila.amount) is None:
-        valor = Decimal(str(fila.amount))
-        if abs(valor) >= _MAX_AMOUNT:
+    monto, motivo = dinero_de_real(fila.amount)
+    if monto is None:
+        if motivo == FUERA_DE_RANGO:
             return "amount fuera de rango NUMERIC(14,4)"
         return "amount con mas de 4 decimales"
     if fila.dedupe_key is None or not str(fila.dedupe_key).strip():
@@ -438,7 +413,7 @@ def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
 
 def mapear_destino(
     fila: FilaOrigenLedger,
-    listings: dict[tuple[str, str], int] | None = None,
+    listings: dict[tuple[str, str], tuple[int, int]] | None = None,
     productos: dict[str, int] | None = None,
     *,
     es_reversa: bool = False,
@@ -451,7 +426,7 @@ def mapear_destino(
     kind_fee = _lookup_kind(fila.event_type, fila.fee_category)
     assert kind_fee is not None
     kind, fee_type = kind_fee
-    amount = _amount_decimal(fila.amount)
+    amount, _ = dinero_de_real(fila.amount)
     assert amount is not None
     payload = _parse_payload(fila.raw_payload)
     # D4: signo TAL CUAL; lo que viola el CHECK no se escribe ni se voltea.
@@ -475,10 +450,12 @@ def mapear_destino(
             quantity = int(qs)
 
     product_id = None
+    listing_id = None
     if kind == "sale" and listings is not None:
         asin = payload.get("ASIN")
         if isinstance(asin, str) and asin.strip():
-            product_id = listings.get((plataforma, asin.strip()))
+            # (producto, publicacion) de su ASIN: una sola busqueda (D.1).
+            product_id, listing_id = listings.get((plataforma, asin.strip()), (None, None))
     if kind == "sale" and product_id is None and plataforma == "meli" and productos is not None:
         sku = fila.sku
         if isinstance(sku, str) and sku.strip():
@@ -487,6 +464,7 @@ def mapear_destino(
     # CHECK ledger_venta_con_cantidad: sale + product_id exige quantity > 0.
     if kind == "sale" and product_id is not None and (quantity is None or quantity <= 0):
         product_id = None
+        listing_id = None
 
     dia = _dia(fila.event_date)
     assert dia is not None
@@ -516,13 +494,14 @@ def mapear_destino(
         payload=payload,
         es_reversa=es_reversa,
         desglose=desglose,
+        listing_id=listing_id,
     )
 
 
 def plan_eventos(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
     *,
-    listings: dict[tuple[str, str], int],
+    listings: dict[tuple[str, str], tuple[int, int]],
     productos: dict[str, int],
 ) -> tuple[list[EventoLedger], Counter, Counter]:
     """Filas crudas -> eventos listos + skips (no escritos) + huecos producto."""
@@ -539,7 +518,7 @@ def plan_eventos(
         kind_fee = _lookup_kind(fila.event_type, fila.fee_category)
         assert kind_fee is not None
         kind, _ = kind_fee
-        amount = _amount_decimal(fila.amount)
+        amount, _ = dinero_de_real(fila.amount)
         assert amount is not None
         es_reversa = _es_reversa(
             fila, kind, amount, _parse_payload(fila.raw_payload), con_reembolso
@@ -562,9 +541,8 @@ def plan_eventos(
                 huecos["venta sin ASIN"] += 1
             else:
                 asin_s = asin.strip()
-                listing_pid = listings.get((ev.platform, asin_s))
                 qty_ok = ev.quantity is not None and ev.quantity > 0
-                if listing_pid is None:
+                if listings.get((ev.platform, asin_s)) is None:
                     huecos["sin listing para ASIN"] += 1
                 elif not qty_ok:
                     huecos["venta con ASIN sin cantidad"] += 1

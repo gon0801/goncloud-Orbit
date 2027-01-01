@@ -28,7 +28,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app.estimacion_insumos import SOURCE_COSTOS
 from app.estimacion_proyeccion import proyeccion_s5
-from app.estimacion_reader import leer_cuenta, leer_escenarios
+from app.estimacion_reader import leer_cuenta, leer_margenes_vigentes
 from app.estimacion_repository import (
     persistir_escenario,
     resolver_politica_aplicable,
@@ -618,8 +618,8 @@ def test_arreglos05_k_migracion_0100_ida_reversa_y_escenario_us_s4_en_pg16():
         persistir_escenario(conn, esc)
 
         # Reader + proyeccion S5 coherentes con precios.
-        leidos = leer_escenarios(conn, [lid], as_of=ahora)
-        sobre = proyeccion_s5(leidos[0])
+        margen = leer_margenes_vigentes(conn, [lid], as_of=ahora)[lid]
+        sobre = proyeccion_s5(margen)
         assert sobre["escenario"]["version_formula"] == "S4"
         assert sobre["base_porcentaje"] == "precio_bruto"
 
@@ -671,28 +671,7 @@ def test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte()
         conn,
         _,
     ):
-        # Volver US a S3 para sembrar escenarios y goals S3 reales (en banda y en 12.06%).
-        conn.execute(sql_rev)
-        conn.execute(
-            """
-            INSERT INTO estimacion_politica_version
-                (label, universo, formula_version, settings, valid_from, valid_to)
-            SELECT 'repricing02_fbm_us', 'amazon_us/fbm', 'S3',
-                   '{"iva_divisor": "1", "precio_incluye_iva": false, "isr_tasa": "0.0207",
-                     "logistica": "0", "logistica_semantica": "L sale de precio_envio_muestra",
-                     "retencion_iva_reconciliacion": "0.08",
-                     "fee_tax_amount_requiere_politica": true}'::jsonb,
-                   DATE '2026-10-15', NULL
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM estimacion_politica_version
-                  WHERE universo = 'amazon_us/fbm' AND formula_version = 'S3' AND valid_to IS NULL
-             )
-            """
-        )
-        conn.execute(
-            "INSERT INTO config_version (label, settings) VALUES ('test-k-us', %s)",
-            (Json({"precio_goal_min_pct": "0.10", "precio_goal_max_pct": "0.60"}),),
-        )
+        from dataclasses import replace
 
         # Listing 1: en banda (~38% S3 -> ~35.6% S4).
         _, lid1, oid1, fid1, _, hoy, ahora = _sembrar_base_us(
@@ -706,19 +685,7 @@ def test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte()
             valoracion_date=hoy,
             observed_at=ahora,
         )
-        assert esc1.formula_version == "S3" and esc1.estado == "disponible"
-        persistir_escenario(conn, esc1)
-        sembrar_goal(
-            conn,
-            listing_id=lid1,
-            platform="amazon_us",
-            goal_pct="36.00",
-            mode="live",
-            go_literal="GO-US-S3-1",
-            creado_por="X.3 encender.sh",
-            origen="cambio_de_modo",
-            m_referencia=Decimal("0.3600"),
-        )
+        assert esc1.formula_version == "S4" and esc1.estado == "disponible"
 
         # Listing 2: replica el borde real de produccion (p=$48, goal_s3=12.06% -> 9.67% < 10%).
         pid2 = conn.execute(
@@ -792,8 +759,58 @@ def test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte()
             valoracion_date=hoy,
             observed_at=ahora,
         )
-        assert esc2.formula_version == "S3" and esc2.estado == "disponible"
-        persistir_escenario(conn, esc2)
+        assert esc2.formula_version == "S4" and esc2.estado == "disponible"
+        # Volver temporalmente a S3 y guardar los escenarios S3 historicos (fee sin IVA).
+        conn.execute(sql_rev)
+        conn.execute(
+            """
+            INSERT INTO estimacion_politica_version
+                (created_at, label, universo, formula_version, settings, valid_from, valid_to)
+            SELECT TIMESTAMPTZ '2026-10-15 00:00:00+00', 'repricing02_fbm_us', 'amazon_us/fbm',
+                   'S3',
+                   '{"iva_divisor": "1", "precio_incluye_iva": false, "isr_tasa": "0.0207",
+                     "logistica": "0", "logistica_semantica": "L sale de precio_envio_muestra",
+                     "retencion_iva_reconciliacion": "0.08",
+                     "fee_tax_amount_requiere_politica": true}'::jsonb,
+                   DATE '2026-10-15', NULL
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM estimacion_politica_version
+                  WHERE universo = 'amazon_us/fbm' AND formula_version = 'S3' AND valid_to IS NULL
+             )
+            """
+        )
+        conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES ('test-k-us', %s)",
+            (Json({"precio_goal_min_pct": "0.10", "precio_goal_max_pct": "0.60"}),),
+        )
+        pol_s3 = conn.execute(
+            "SELECT id FROM estimacion_politica_version"
+            " WHERE universo = 'amazon_us/fbm' AND formula_version = 'S3' AND valid_to IS NULL"
+        ).fetchone()[0]
+        for esc_s4, evento in ((esc1, "evt-s3-hist-1"), (esc2, "evt-s3-hist-2")):
+            persistir_escenario(
+                conn,
+                replace(
+                    esc_s4,
+                    formula_version="S3",
+                    politica_version_id=pol_s3,
+                    fee_variable=(esc_s4.fee_variable / Decimal("1.16")).quantize(
+                        Decimal("0.0001")
+                    ),
+                    source_event_id=evento,
+                ),
+            )
+        sembrar_goal(
+            conn,
+            listing_id=lid1,
+            platform="amazon_us",
+            goal_pct="36.00",
+            mode="live",
+            go_literal="GO-US-S3-1",
+            creado_por="X.3 encender.sh",
+            origen="cambio_de_modo",
+            m_referencia=Decimal("0.3600"),
+        )
         sembrar_goal(
             conn,
             listing_id=lid2,

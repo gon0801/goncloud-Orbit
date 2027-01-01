@@ -439,12 +439,13 @@ def test_product_id_solo_via_asin_nunca_por_sku():
     sku = "LQ-FV4D-DY2I"
     listings = _Lookups(
         {
-            ("amazon_mx", "B0TESTASIN1"): 42,
-            ("amazon_mx", sku): 99,
+            ("amazon_mx", "B0TESTASIN1"): (42, 420),
+            ("amazon_mx", sku): (99, 990),
         }
     )
     con_asin = mapear_destino(_fila(sku=sku), listings=listings, productos={})
     assert con_asin is not None and con_asin.product_id == 42
+    assert con_asin.listing_id == 420
     assert all(k[1] != sku for k in listings.claves)
     assert ("amazon_mx", "B0TESTASIN1") in listings.claves
 
@@ -467,13 +468,13 @@ def test_product_id_solo_via_asin_nunca_por_sku():
     )
     assert fee is not None and fee.product_id is None
 
-    wrong = mapear_destino(_fila(), listings={("amazon_us", "B0TESTASIN1"): 99})
+    wrong = mapear_destino(_fila(), listings={("amazon_us", "B0TESTASIN1"): (99, 990)})
     assert wrong is not None and wrong.product_id is None
 
 
 def test_venta_con_asin_sin_cantidad_no_es_sin_listing():
     """D5+CHECK: sale+ASIN+listing pero qty NULL → product_id NULL y hueco propio."""
-    listings = {("amazon_mx", "B0TESTASIN1"): 42}
+    listings = {("amazon_mx", "B0TESTASIN1"): (42, 420)}
     fila = _fila(
         quantity=None,
         raw_payload=json.dumps({"ASIN": "B0TESTASIN1"}),
@@ -482,6 +483,7 @@ def test_venta_con_asin_sin_cantidad_no_es_sin_listing():
     ev = mapear_destino(fila, listings=listings, productos={})
     assert ev is not None
     assert ev.product_id is None
+    assert ev.listing_id is None
     eventos, _, huecos = plan_eventos([fila], listings=listings, productos={})
     assert len(eventos) == 1 and eventos[0].product_id is None
     assert huecos["venta con ASIN sin cantidad"] == 1

@@ -130,7 +130,7 @@ def _siembra(conn) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def test_lector_toma_la_ultima_fila_y_no_filtra_por_s4(base):
+def test_lector_toma_la_ultima_fila_s4_y_descarta_la_s3(base):
     conn, _cliente = base
     lid = cuenta(
         conn,
@@ -161,9 +161,8 @@ def test_lector_toma_la_ultima_fila_y_no_filtra_por_s4(base):
     cuentas = estimacion_reader.leer_cuentas_para_promos(conn, [lid, solo_s3], as_of=AHORA)
     assert isinstance(cuentas[lid], CuentaBase)
     assert cuentas[lid].precio == Decimal("1189")
-    # Sin filtro por formula: una fila S3 sirve y trae su retencion.
-    assert isinstance(cuentas[solo_s3], CuentaBase)
-    assert cuentas[solo_s3].precio == Decimal("700")
+    # Una fila S3 vieja queda como historia y no se calcula.
+    assert isinstance(cuentas[solo_s3], SinCuenta)
 
 
 def test_lector_rechaza_filas_viejas_y_estados_no_disponibles(base):

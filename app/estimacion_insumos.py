@@ -23,6 +23,8 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Json
 
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
+from app.estimacion_universo import universo_de
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
 SOURCE_BRIDGE = "bridge_amazon_listing_prices"
@@ -39,10 +41,6 @@ CANAL_POR_FULFILLMENT: dict[str, str] = {
 }
 
 FRESHNESS_LIMIT = timedelta(hours=6)
-
-_MAX_DECIMALES = Decimal("0.0001")
-_RUIDO_FLOAT = Decimal("0.00001")
-_MAX_PRECIO = Decimal(10) ** 10
 
 
 class InsumosError(Exception):
@@ -174,12 +172,11 @@ def normalizar_precio(precio: float | None) -> tuple[Decimal | None, str | None]
         return None, None
     if not math.isfinite(precio) or precio <= 0:
         return None, "precio no positivo (dato faltante)"
-    valor = Decimal(str(precio))
-    if abs(valor) >= _MAX_PRECIO:
+    cuantizado, motivo = dinero_de_real(precio)
+    if motivo == FUERA_DE_RANGO:
         return None, "precio fuera de rango NUMERIC(14,4)"
-    if abs(valor - valor.quantize(_MAX_DECIMALES)) >= _RUIDO_FLOAT:
+    if motivo is not None:
         return None, "precio con mas de 4 decimales (dato faltante)"
-    cuantizado = valor.quantize(_MAX_DECIMALES)
     if cuantizado <= 0:
         return None, "precio no positivo (dato faltante)"
     return cuantizado, None
@@ -210,9 +207,6 @@ def evaluar_frescura(fetched_at: datetime, now_utc: datetime) -> str:
 
 
 def _motivo_universo(platform: str, canal: str) -> str | None:
-    # Local: universo -> amazon -> fees -> insumos; arriba seria ciclo.
-    from app.estimacion_universo import universo_de
-
     if universo_de(platform, canal) is None:
         return "universo_no_soportado"
     return None
@@ -250,10 +244,10 @@ def construir_context_fingerprint(
     return f"{canal}:{precio}:{moneda}:{fetched_at.isoformat()}"
 
 
-def construir_source_event_id(canonical_input: dict[str, Any]) -> str:
-    payload = json.dumps(canonical_input, sort_keys=True, separators=(",", ":"))
+def construir_source_event_id(prefijo: str, campos: dict[str, Any]) -> str:
+    payload = json.dumps(campos, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"bridge-oferta:{digest}"
+    return f"{prefijo}:{digest}"
 
 
 def construir_huella_snapshot_listing(
@@ -390,7 +384,7 @@ def resolver_oferta_para_listing(
         fetched_at=fetched,
         canonical_input=canon,
         context_fingerprint=construir_context_fingerprint(canal, precio, moneda, fetched),
-        source_event_id=construir_source_event_id(canon),
+        source_event_id=construir_source_event_id("bridge-oferta", canon),
     )
     return ResultadoResolucionOferta(motivo=None, oferta=oferta)
 

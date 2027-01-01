@@ -23,6 +23,7 @@ from decimal import Decimal
 import pytest
 
 from app import dashboard_resumen as resumen
+from app.dashboard_resumen_calc import _inmaduro
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
 HOY = dt.date(2026, 10, 31)
@@ -52,14 +53,20 @@ def test_catalogo_moneda_nativa_sin_ampliar_el_optimizador():
     assert "meli" not in PLATAFORMAS_MONEDA
 
 
+def test_dashboard_resumen_no_reexporta_nombres_privados():
+    """D.4: solo el contrato publico se reexporta; los privados van de su modulo."""
+    for privado in ("_inmaduro", "_decimal", "_ma7", "_pct", "_cerrado", "_entero"):
+        assert not hasattr(resumen, privado)
+
+
 def test_meli_no_hereda_la_madurez_d8_de_amazon():
     """MeLi sin madurez publicada: la respuesta lo declara, no la inventa."""
     amazon = resumen.CANALES["amazon_mx"]
     meli = resumen.CANALES["meli"]
     assert amazon.dias_inmaduros == resumen.DIAS_INMADUROS
     assert meli.dias_inmaduros is None and meli.motivo_sin_madurez
-    assert resumen._inmaduro(HOY - UN_DIA, HOY, meli) is None
-    assert resumen._inmaduro(HOY - UN_DIA, HOY, amazon) is True
+    assert _inmaduro(HOY - UN_DIA, HOY, meli) is None
+    assert _inmaduro(HOY - UN_DIA, HOY, amazon) is True
 
 
 def test_ventana_periodos_terminan_en_d1_y_comparacion_igual():

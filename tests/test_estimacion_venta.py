@@ -1,6 +1,6 @@
 """Tests MARGEN ESTIMADO 01 A.4 — calculador puro y lectura de escenario.
 
-(a) UNITARIOS: formula S3, validaciones, FX, TaxAmount, estados (AC1-AC9).
+(a) UNITARIOS: formula S4, validaciones, FX, TaxAmount, estados (AC1-AC9).
 (b) INTEGRACION: persistencia idempotente, reader batch as-of, pipeline (AC11).
 (c) REGRESION: sin imports Ads, politica cero/multiple, no HTTP en TX.
 
@@ -52,34 +52,37 @@ _skip_db = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postg
 
 POLITICA_AC1 = {
     "universo": "amazon_mx/fba",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1.16",
     "isr_tasa": "0.01",
     "logistica": "5",
-    "retencion_iva_reconciliacion": "0.08",
+    "retencion_iva_tasa": "0.08",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": True,
     "fee_tax_amount_requiere_politica": True,
 }
 
 POLITICA_FBA_MX_SELLADA = {
     "universo": "amazon_mx/fba",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1.16",
     "isr_tasa": "0.025",
     "logistica": "0",
     "logistica_semantica": "L=0 solo porque logistica FBA esta incluida en fees Amazon",
-    "retencion_iva_reconciliacion": "0.08",
+    "retencion_iva_tasa": "0.08",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": True,
     "fee_tax_amount_requiere_politica": True,
 }
 
 POLITICA_USD_AC5 = {
     "universo": "amazon_us/fba",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1",
     "isr_tasa": "0.01",
     "logistica": "5",
-    "retencion_iva_reconciliacion": "0",
+    "retencion_iva_tasa": "0",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": False,
     "fee_tax_amount_requiere_politica": True,
 }
@@ -218,14 +221,14 @@ def test_sin_imports_motor_ads():
         assert "httpx" not in mod_repo
 
 
-def test_ac1_inputs_completos_contribucion_39():
+def test_ac1_inputs_completos_contribucion_s4():
     m = _importar_modulos()
     resultado = m["calcular_contribucion"](
         _entrada_completa_ac1(), _politica_ac1(), valoracion_date=VALORACION
     )
     assert resultado.estado == "disponible"
-    assert resultado.contribucion == Decimal("39.0000")
-    assert resultado.contribucion_pct == Decimal("39.0000")
+    assert resultado.contribucion == Decimal("47.0000")
+    assert resultado.contribucion_pct == Decimal("40.5172")
     assert resultado.moneda == "MXN"
     assert resultado.motivos == ()
 
@@ -281,7 +284,7 @@ def test_ac5_fx_usd_mxn_contribucion_39():
         politica_version_id=2,
         label="fixture-usd",
         universo=POLITICA_USD_AC5["universo"],
-        formula_version="S3",
+        formula_version="S4",
         settings=POLITICA_USD_AC5,
         valid_from=date(2026, 1, 1),
         valid_to=None,
@@ -322,7 +325,7 @@ def test_ac5_sin_fx_null_con_motivo():
         politica_version_id=2,
         label="fixture-usd",
         universo=POLITICA_USD_AC5["universo"],
-        formula_version="S3",
+        formula_version="S4",
         settings=POLITICA_USD_AC5,
         valid_from=date(2026, 1, 1),
         valid_to=None,
@@ -358,7 +361,7 @@ def test_ac6_identidad_ambigua():
 def test_ac7_contribucion_cero_sigue_disponible():
     m = _importar_modulos()
     entrada = _entrada_completa_ac1(
-        costo_original=Decimal("79.0000"),
+        costo_original=Decimal("87.0000"),
         fee_total=Decimal("15.0000"),
     )
     resultado = m["calcular_contribucion"](entrada, _politica_ac1(), valoracion_date=VALORACION)
@@ -369,11 +372,11 @@ def test_ac7_contribucion_cero_sigue_disponible():
 
 def test_ac7_contribucion_negativa_sigue_disponible():
     m = _importar_modulos()
-    entrada = _entrada_completa_ac1(costo_original=Decimal("89.0000"))
+    entrada = _entrada_completa_ac1(costo_original=Decimal("97.0000"))
     resultado = m["calcular_contribucion"](entrada, _politica_ac1(), valoracion_date=VALORACION)
     assert resultado.estado == "disponible"
     assert resultado.contribucion == Decimal("-10.0000")
-    assert resultado.contribucion_pct == Decimal("-10.0000")
+    assert resultado.contribucion_pct == Decimal("-8.6207")
 
 
 def test_ac8_total_fee_se_resta_una_sola_vez():
@@ -385,7 +388,7 @@ def test_ac8_total_fee_se_resta_una_sola_vez():
     entrada = _entrada_completa_ac1(fee_total=Decimal("15.0000"), fee_detalles=detalles)
     resultado = m["calcular_contribucion"](entrada, _politica_ac1(), valoracion_date=VALORACION)
     assert resultado.estado == "disponible"
-    assert resultado.contribucion == Decimal("39.0000")
+    assert resultado.contribucion == Decimal("47.0000")
     fee_comp = next(c for c in resultado.componentes if c.nombre == "fee_total")
     assert fee_comp.importe_normalizado == Decimal("15.0000")
 
@@ -529,17 +532,6 @@ def test_tax_amount_anidado_en_included_fee_detail():
     assert "impuesto_fee_pendiente" in resultado.motivos
 
 
-def test_retencion_iva_solo_conciliacion_no_resta():
-    m = _importar_modulos()
-    resultado = m["calcular_contribucion"](
-        _entrada_completa_ac1(), _politica_ac1(), valoracion_date=VALORACION
-    )
-    ret_iva = next(c for c in resultado.componentes if c.nombre == "retencion_iva_conciliacion")
-    assert ret_iva.importe_normalizado == Decimal("8.0000")
-    assert ret_iva.pertenece_a_total is False
-    assert resultado.contribucion == Decimal("39.0000")
-
-
 def test_exclusiones_auditables():
     m = _importar_modulos()
     resultado = m["calcular_contribucion"](
@@ -566,13 +558,20 @@ def test_sin_redondeo_intermedio_divisor_irracional():
     )
     resultado = m["calcular_contribucion"](entrada, politica, valoracion_date=VALORACION)
     assert resultado.estado == "disponible"
-    ingreso_exacto = Decimal("100.0000") / Decimal("3")
-    isr_exacto = ingreso_exacto * Decimal("0.3333")
+    ingreso_exacto = Decimal("100.0000")
+    base_fiscal = ingreso_exacto / Decimal("3")
+    isr_exacto = base_fiscal * Decimal("0.3333")
+    ret_iva_exacto = base_fiscal * Decimal("0.08")
     contrib_exacto = (
-        ingreso_exacto - Decimal("40.0000") - Decimal("10.0000") - Decimal("5") - isr_exacto
+        ingreso_exacto
+        - Decimal("40.0000")
+        - Decimal("10.0000")
+        - Decimal("5")
+        - isr_exacto
+        - ret_iva_exacto
     )
     assert resultado.contribucion == contrib_exacto.quantize(Decimal("0.0001"))
-    assert resultado.contribucion != Decimal("38.3333")
+    assert resultado.contribucion != Decimal("31.2259")
 
 
 def test_fee_detalle_suma_distinta_incompatible():
@@ -661,7 +660,7 @@ def db_estimacion(prefijo: str = "orbit_margen_a4", *, incluir_politica_seed: bo
             conn.execute(
                 "INSERT INTO estimacion_politica_version"
                 " (created_at, label, universo, formula_version, settings, valid_from)"
-                " VALUES (%s, 'fixture-fba-mx', 'amazon_mx/fba', 'S3', %s, '2026-01-01')",
+                " VALUES (%s, 'fixture-fba-mx', 'amazon_mx/fba', 'S4', %s, '2026-01-01')",
                 (FETCH, Json(POLITICA_FBA_MX_SELLADA)),
             )
         conn.commit()
@@ -825,8 +824,8 @@ def test_ac11_correccion_posterior_nueva_fila():
 
 @_skip_db
 def test_ac11_reader_as_of_sin_datos_futuros():
+    from app.estimacion_reader import leer_escenario, leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -895,24 +894,22 @@ def test_ac11_reader_as_of_sin_datos_futuros():
         persistir_escenario(conn, esc_futuro)
         conn.commit()
 
-        filas = leer_escenarios(conn, [lid], as_of=corte)
-        assert len(filas) == 1
+        esc = leer_escenario(conn, lid, as_of=corte)
+        assert esc is not None
         pk = conn.execute(
             "SELECT id FROM estimacion_escenario WHERE listing_id = %s"
             " AND observed_at <= %s ORDER BY observed_at DESC LIMIT 1",
             (lid, corte),
         ).fetchone()[0]
-        assert filas[0].id == pk
-        assert filas[0].observed_at <= corte
-        assert Decimal(str(filas[0].contribucion)) == Decimal("42.5000")
+        assert esc.id == pk
+        margen = leer_margenes_vigentes(conn, [lid], as_of=corte)[lid]
+        assert margen.situacion == "vigente"
+        assert Decimal(str(margen.contribucion)) == Decimal("50.5000")
 
-        vencidas = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=7))
-        assert len(vencidas) == 1
-        assert vencidas[0].estado == "desactualizada"
-        assert vencidas[0].contribucion is None
-        assert vencidas[0].contribucion_pct is None
-        assert vencidas[0].moneda is None
-        assert "oferta_desactualizada" in vencidas[0].motivos
+        vencido = leer_escenario(conn, lid, as_of=NOW + timedelta(hours=7))
+        assert vencido is not None
+        assert vencido.estado == "desactualizada"
+        assert "oferta_desactualizada" in vencido.motivos
 
 
 @_skip_db
@@ -923,13 +920,13 @@ def test_politica_cero_o_multiple_sin_elegir():
         conn.execute(
             "INSERT INTO estimacion_politica_version"
             " (created_at, label, universo, formula_version, settings, valid_from, valid_to)"
-            " VALUES (%s, 'dup-a', 'amazon_mx/fba', 'S3', %s, '2026-01-01', NULL)",
+            " VALUES (%s, 'dup-a', 'amazon_mx/fba', 'S4', %s, '2026-01-01', NULL)",
             (FETCH, Json(POLITICA_FBA_MX_SELLADA)),
         )
         conn.execute(
             "INSERT INTO estimacion_politica_version"
             " (created_at, label, universo, formula_version, settings, valid_from, valid_to)"
-            " VALUES (%s, 'dup-b', 'amazon_mx/fba', 'S3', %s, '2026-01-01', NULL)",
+            " VALUES (%s, 'dup-b', 'amazon_mx/fba', 'S4', %s, '2026-01-01', NULL)",
             (FETCH, Json(POLITICA_FBA_MX_SELLADA)),
         )
         conn.commit()
@@ -981,7 +978,7 @@ def test_politica_created_at_futura_no_aplica():
         conn.execute(
             "INSERT INTO estimacion_politica_version"
             " (created_at, label, universo, formula_version, settings, valid_from, valid_to)"
-            " VALUES (%s, 'futura', 'amazon_mx/fba', 'S3', %s, '2026-01-01', NULL)",
+            " VALUES (%s, 'futura', 'amazon_mx/fba', 'S4', %s, '2026-01-01', NULL)",
             (NOW + timedelta(days=1), Json(POLITICA_FBA_MX_SELLADA)),
         )
         conn.commit()
@@ -1116,7 +1113,7 @@ def test_contribucion_cero_preservada_canonical_y_db():
 
     with db_estimacion() as conn:
         pid, lid = _sembrar_listing(conn)
-        _sembrar_costo(conn, pid, amount="82.5000")
+        _sembrar_costo(conn, pid, amount="90.5000")
         oid = _sembrar_oferta(conn, lid, evento="evt-cero")
         fid = _insertar_fee(
             conn,
@@ -1175,7 +1172,7 @@ def test_fx_corregido_crea_evento_nuevo():
         conn.execute(
             "INSERT INTO estimacion_politica_version"
             " (created_at, label, universo, formula_version, settings, valid_from, valid_to)"
-            " VALUES (%s, 'usd-fba', 'amazon_us/fba', 'S3', %s, '2026-01-01', NULL)",
+            " VALUES (%s, 'usd-fba', 'amazon_us/fba', 'S4', %s, '2026-01-01', NULL)",
             (FETCH, Json(POLITICA_USD_AC5)),
         )
         conn.execute(
@@ -1394,8 +1391,8 @@ def _entrada_desde_canonical(canonical: dict) -> EntradaCalculo:
 
 @_skip_db
 def test_ac11_reproducible_tras_cambio_fuentes():
+    from app.estimacion_reader import leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -1451,9 +1448,9 @@ def test_ac11_reproducible_tras_cambio_fuentes():
         assert dict(fila_db[0]) == canonical_antes
         assert Decimal(str(fila_db[1])) == contrib_antes
 
-        leido = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=1))[0]
-        assert leido.contribucion == contrib_antes
-        assert leido.canonical_input == canonical_antes
+        margen = leer_margenes_vigentes(conn, [lid], as_of=NOW + timedelta(hours=1))[lid]
+        assert margen.contribucion == contrib_antes
+        assert margen.canonical_input == canonical_antes
 
         politica = conn.execute(
             "SELECT id, label, universo, formula_version, settings,"
@@ -1480,8 +1477,8 @@ def test_ac11_reproducible_tras_cambio_fuentes():
 
 @_skip_db
 def test_transicion_disponible_a_ausente_reader_null():
+    from app.estimacion_reader import leer_escenario, leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
         sembrar_escenario_negativo_transicion,
@@ -1520,10 +1517,12 @@ def test_transicion_disponible_a_ausente_reader_null():
         persistir_escenario(conn, esc_neg)
         conn.commit()
 
-        leido = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=1))[0]
+        leido = leer_escenario(conn, lid, as_of=NOW + timedelta(hours=1))
+        assert leido is not None
         assert leido.estado == "incompleta"
-        assert leido.contribucion is None
         assert "oferta_ausente" in leido.motivos
+        margen = leer_margenes_vigentes(conn, [lid], as_of=NOW + timedelta(hours=1))[lid]
+        assert margen.contribucion is None
 
 
 @_skip_db
@@ -1706,11 +1705,11 @@ def test_transiciones_de_oferta_invalidan_contexto_fba_previo(motivo: str, estad
 
 
 @_skip_db
-def test_leer_escenarios_rechaza_as_of_naive():
-    from app.estimacion_repository import leer_escenarios
+def test_leer_escenario_rechaza_as_of_naive():
+    from app.estimacion_reader import leer_escenario
 
     with db_estimacion() as conn, pytest.raises(ValueError, match="zona horaria"):
-        leer_escenarios(conn, [1], as_of=datetime(2026, 9, 8, 12, 0, 0))
+        leer_escenario(conn, 1, as_of=datetime(2026, 9, 8, 12, 0, 0))
 
 
 @_skip_db
@@ -1885,7 +1884,7 @@ def test_pipeline_crea_escenario_tras_fee(tmp_path):
             context_fingerprint=construir_context_fingerprint(
                 "fba", Decimal("116.0000"), "MXN", FETCH
             ),
-            source_event_id=construir_source_event_id(canon),
+            source_event_id=construir_source_event_id("bridge-oferta", canon),
         )
 
     client = ProductFeesClient(
@@ -1916,7 +1915,7 @@ def test_pipeline_crea_escenario_tras_fee(tmp_path):
         ).fetchone()
         assert esc[0] == "disponible"
         assert esc[1] is not None
-        assert Decimal(str(esc[1])) == Decimal("42.5000")
+        assert Decimal(str(esc[1])) == Decimal("50.5000")
 
 
 @_skip_db
@@ -1972,7 +1971,7 @@ def test_pipeline_no_http_dentro_de_transaccion(tmp_path):
             context_fingerprint=construir_context_fingerprint(
                 "fba", Decimal("116.0000"), "MXN", FETCH
             ),
-            source_event_id=construir_source_event_id(canon),
+            source_event_id=construir_source_event_id("bridge-oferta", canon),
         )
 
     def _respuesta_exito(oferta):
@@ -2078,9 +2077,9 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
         FUENTE_OFERTA,
         FUENTE_PRODUCT_FEES,
         FUENTE_SKU_COST,
+        leer_margenes_vigentes,
     )
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -2144,21 +2143,19 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
         )
         pers = persistir_escenario(conn, esc)
         conn.commit()
-        leidos = leer_escenarios(conn, [lid], as_of=obs_esc + timedelta(minutes=1))
-        assert len(leidos) == 1
-        leido = leidos[0]
-        assert leido.id == pers.id
-        assert leido.procedencia is not None
-        assert leido.procedencia.oferta_fetched_at == fetch_oferta
-        assert leido.procedencia.fee_fees_estimated_at == fee_time
-        assert leido.procedencia.costo_valid_from == date(2026, 8, 18)
-        assert leido.procedencia.politica_valid_from == date(2026, 1, 1)
-        assert leido.procedencia.politica_label == "fixture-fba-mx"
-        sobre = proyeccion_s5(leido)
+        margen = leer_margenes_vigentes(conn, [lid], as_of=obs_esc + timedelta(minutes=1))[lid]
+        assert margen.escenario_id == pers.id
+        assert margen.procedencia is not None
+        assert margen.procedencia.oferta_fetched_at == fetch_oferta
+        assert margen.procedencia.fee_fees_estimated_at == fee_time
+        assert margen.procedencia.costo_valid_from == date(2026, 8, 18)
+        assert margen.procedencia.politica_valid_from == date(2026, 1, 1)
+        assert margen.procedencia.politica_label == "fixture-fba-mx"
+        sobre = proyeccion_s5(margen)
         assert sobre["snapshot_id"] == pers.id
         assert sobre["estado"] == "disponible"
-        assert Decimal(sobre["contribucion"]) == Decimal("297.6710")
-        assert Decimal(sobre["contribucion_pct"]) == Decimal("34.9492")
+        assert Decimal(sobre["contribucion"]) == Decimal("365.8090")
+        assert Decimal(sobre["contribucion_pct"]) == Decimal("37.0252")
         por_nombre = {c["nombre"]: c for c in sobre["componentes"]}
         assert por_nombre["precio_bruto"]["fuente"] == FUENTE_OFERTA
         assert por_nombre["precio_bruto"]["fecha_fuente"] == fetch_oferta.isoformat()
@@ -2202,10 +2199,10 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
 
 
 @_skip_db
-def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
+def test_leer_escenario_desempata_mismo_observed_at_por_id_desc():
     """Dos escenarios con el mismo observed_at: gana el id mayor (e.id DESC)."""
+    from app.estimacion_reader import leer_escenario
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -2265,6 +2262,6 @@ def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
         conn.commit()
         assert p2.id > p1.id
         assert p1.observed_at == p2.observed_at == mismo_obs
-        leidos = leer_escenarios(conn, [lid], as_of=mismo_obs + timedelta(minutes=1))
-        assert len(leidos) == 1
-        assert leidos[0].id == p2.id
+        leido = leer_escenario(conn, lid, as_of=mismo_obs + timedelta(minutes=1))
+        assert leido is not None
+        assert leido.id == p2.id

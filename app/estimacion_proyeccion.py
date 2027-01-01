@@ -18,6 +18,7 @@ unidad del escenario = "1" (acta 0.3: una unidad vendible por listing).
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import psycopg
@@ -27,10 +28,11 @@ from app.estimacion_reader import (
     FUENTE_POLITICA,
     FUENTE_PRODUCT_FEES,
     FUENTE_SKU_COST,
-    EscenarioLeido,
+    MargenVigente,
     ProcedenciaRefs,
-    leer_escenarios,
+    leer_margenes_vigentes,
 )
+from app.estimacion_venta import porcentaje_sobre_precio_articulo
 
 # Acta 0.3 / spec S1: un listing modela una unidad vendible; no hay kits.
 UNIDAD_ESCENARIO_V1 = "1"
@@ -158,9 +160,9 @@ def _procedencia_componente(
     return fuente, fecha_fuente, observed_at, vigencia, estado
 
 
-def _componente_s5(raw: dict[str, Any], escenario: EscenarioLeido) -> dict[str, Any]:
+def _componente_s5(raw: dict[str, Any], margen: MargenVigente) -> dict[str, Any]:
     fuente, fecha_fuente, observed_at, vigencia, estado = _procedencia_componente(
-        raw, escenario.procedencia
+        raw, margen.procedencia
     )
     return {
         "nombre": raw["nombre"],
@@ -177,47 +179,95 @@ def _componente_s5(raw: dict[str, Any], escenario: EscenarioLeido) -> dict[str, 
     }
 
 
-def _detalle_opcional(escenario: EscenarioLeido) -> dict[str, Any] | None:
-    if escenario.estado == "disponible":
+def _detalle_opcional(margen: MargenVigente, disponible: bool) -> dict[str, Any] | None:
+    if disponible:
         return None
-    resultado = (escenario.canonical_input or {}).get("resultado") or {}
+    resultado = (margen.canonical_input or {}).get("resultado") or {}
     contribucion = resultado.get("contribucion")
     contribucion_pct = resultado.get("contribucion_pct")
     if contribucion is None and contribucion_pct is None:
         return None
     return {
         "contribucion": _str_o_none(contribucion),
-        "contribucion_pct": _str_o_none(contribucion_pct),
+        "contribucion_pct": _str_o_none(_pct_sobre_precio_articulo(margen, contribucion_pct)),
         "estado": resultado.get("estado"),
     }
 
 
-def proyeccion_s5(escenario: EscenarioLeido | None) -> dict:
-    """EscenarioLeido -> sobre S5. Sin IO. Sin recalculo."""
-    if escenario is None:
+def _importe_de(componentes: list, nombre: str) -> Decimal | None:
+    """`importe_normalizado` de un componente del sobre, o None."""
+    for componente in componentes:
+        if not isinstance(componente, dict) or componente.get("nombre") != nombre:
+            continue
+        valor = componente.get("importe_normalizado")
+        if valor is None:
+            return None
+        try:
+            return Decimal(str(valor))
+        except (InvalidOperation, TypeError, ValueError):
+            return None
+    return None
+
+
+def _pct_sobre_precio_articulo(margen: MargenVigente, pct: Any) -> Decimal | None:
+    """El porcentaje del sobre en la base del ACoS: precio del articulo.
+
+    En US el porcentaje guardado divide entre el ingreso normalizado, que suma
+    el envio que paga el cliente (Bloque B); solo con ese componente se pasa a
+    la base del precio. Sin el (MX, MeLi, US con envio 0) queda igual, y sin
+    precio positivo queda None.
+    """
+    if pct is None:
+        return None
+    try:
+        valor = pct if isinstance(pct, Decimal) else Decimal(str(pct))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if margen.formula_version != "S4":
+        return valor
+    envio = _importe_de(margen.componentes, "envio_cobrado")
+    if envio is None:
+        return valor
+    precio = _importe_de(margen.componentes, "precio_bruto")
+    if precio is None or precio <= 0:
+        return None
+    return porcentaje_sobre_precio_articulo(valor, precio, envio)
+
+
+def proyeccion_s5(margen: MargenVigente | None) -> dict:
+    """MargenVigente -> sobre S5. Sin IO. Sin recalculo."""
+    if margen is None:
         return _sobre_ausente()
-    disponible = escenario.estado == "disponible"
-    fecha = escenario.valoracion_date
+    disponible = margen.situacion == "vigente"
+    motivos = list(margen.motivos)
+    if margen.situacion == "vencido":
+        estado = "vencido"
+    elif margen.cambio is not None:
+        estado = "desactualizada"
+        motivos = [f"cambio_{margen.cambio}", *motivos]
+    else:
+        estado = margen.estado
+    fecha = margen.valoracion_date
+    base_porcentaje = "precio_bruto" if margen.formula_version == "S4" else "ingreso_normalizado"
+    pct = _pct_sobre_precio_articulo(margen, margen.contribucion_pct) if disponible else None
     return {
-        "estado": escenario.estado,
-        "motivos": list(escenario.motivos),
-        "snapshot_id": escenario.id,
+        "estado": estado,
+        "motivos": motivos,
+        "snapshot_id": margen.escenario_id,
         "escenario": {
             "unidad": UNIDAD_ESCENARIO_V1,
-            "canal": escenario.canal,
+            "canal": margen.canal,
             "fecha_valoracion": fecha.isoformat() if fecha is not None else None,
-            "version_formula": escenario.formula_version,
-            "version_politica": escenario.politica_version_id,
+            "version_formula": margen.formula_version,
+            "version_politica": margen.politica_version_id,
         },
-        "moneda": escenario.moneda,
-        "contribucion": _str_o_none(escenario.contribucion) if disponible else None,
-        "contribucion_pct": (_str_o_none(escenario.contribucion_pct) if disponible else None),
-        "base_porcentaje": (
-            "precio_bruto" if escenario.formula_version == "S4" else "ingreso_normalizado"
-        ),
-        "componentes": [_componente_s5(c, escenario) for c in escenario.componentes],
-        "exclusiones": list(escenario.exclusiones),
-        "detalle": _detalle_opcional(escenario),
+        "moneda": margen.moneda if disponible else None,
+        "contribucion": _str_o_none(margen.contribucion) if disponible else None,
+        "contribucion_pct": _str_o_none(pct),
+        "base_porcentaje": base_porcentaje,
+        "componentes": [_componente_s5(c, margen) for c in margen.componentes],
+        "exclusiones": list(margen.exclusiones),
+        "detalle": _detalle_opcional(margen, disponible),
     }
 
 
@@ -227,8 +277,8 @@ def adjuntar_estimaciones(
     *,
     as_of: datetime,
 ) -> dict[int, dict]:
-    """Un as_of tz-aware. Un batch leer_escenarios. Stub por listing omitido."""
+    """Un as_of tz-aware; el margen vigente de cada publicacion."""
     if as_of.tzinfo is None:
         raise ValueError("as_of debe incluir zona horaria")
-    leidos = {e.listing_id: e for e in leer_escenarios(conn, listing_ids, as_of=as_of)}
-    return {lid: proyeccion_s5(leidos.get(lid)) for lid in listing_ids}
+    margenes = leer_margenes_vigentes(conn, listing_ids, as_of=as_of)
+    return {lid: proyeccion_s5(margenes.get(lid)) for lid in listing_ids}

@@ -16,7 +16,10 @@ Decisiones selladas (plans/orbit-06.md, "Decisiones de la 0.6"):
 4. Signo TAL CUAL; filas que violan ledger_convencion_signos → NO escritas
    (jamas voltear un fee+).
 5. product_id: ASIN→listing (Amazon), SKU→product.odoo_sku o meli_sku_alias (MeLi);
-   cogs_at_sale NO se ingiere.
+   cogs_at_sale NO se ingiere. La publicacion vendida sale de la MISMA
+   busqueda por ASIN en Amazon (resuelto_por 'asin'; una fila con otra se
+   corrige y queda en ledger_reatribucion, VENTAS 01 D.1) y de
+   `AtribuidorMeli` en MeLi.
 6. Orden_id ''→NULL; ISR sin orden ENTRA. Llave unica: todas las filas traen
    dedupe_key (source_event_id); una fila sin ella se rechaza ('sin
    dedupe_key'). ON CONFLICT DO NOTHING sobre el indice de source_event_id.
@@ -49,14 +52,12 @@ import psycopg
 
 from app.db import connect
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
-from app.ledger_atribucion import Atribuidor, AtribuidorAmazon, atribuidor_amazon
 from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion pura
     _BLOQUES_VENTA,
     _DESGLOSE_NO_CUADRA,
     _MAX_AMOUNT,
     _MAX_DECIMALES,
     _PLATAFORMA_ORIGEN,
-    _RUIDO_FLOAT,
     _SIN_ORIGINAL,
     MAPA_KIND,
     MONEDAS,
@@ -64,7 +65,6 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     EventoLibro,
     FilaOrigenLedger,
     LedgerError,
-    _amount_decimal,
     _ausencias,
     _desglose_del_libro,
     _desglose_negativo_en_payload,
@@ -81,7 +81,7 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     mapear_destino,
     plan_eventos,
 )
-from app.meli.ledger import AtribuidorMeli, atribuidor_meli
+from app.meli.ledger import AtribuidorMeli
 from app.meli.sku_map import mapa_sku_producto
 from app.redaction import install_scrub_filter, scrub
 
@@ -89,16 +89,6 @@ logger = logging.getLogger(__name__)
 install_scrub_filter(logger)
 
 SOURCE = "accounting_ledger_events"
-
-
-# REPRICING 02: despacho de la atribucion por plataforma de destino (F.1
-# lleno el de Amazon, M.2 el de MeLi). La ingesta inserta lo que devuelvan
-# y cuenta `venta_sin_atribuir` cuando no pueden.
-_ATRIBUIDORES: dict[str, Atribuidor] = {
-    "amazon_mx": atribuidor_amazon,
-    "amazon_us": atribuidor_amazon,
-    "meli": atribuidor_meli,
-}
 
 
 @dataclass(frozen=True)
@@ -236,6 +226,18 @@ VALUES (%s, %s, %s, %s, %s, %s)
 ON CONFLICT (ledger_event_id) DO NOTHING
 """
 
+# Amazon (VENTAS 01 D.1): la publicacion es la de su ASIN. Si la fila escrita
+# tiene otra se corrige y el trigger 0120 deja la auditoria en
+# ledger_reatribucion; la que ya es correcta no se reescribe.
+_SQL_ATRIBUIR_ASIN = """
+INSERT INTO ledger_event_atribucion
+    (ledger_event_id, platform, listing_id, variante_ext, resuelto_por, ingest_run_id)
+VALUES (%s, %s, %s, NULL, 'asin', %s)
+ON CONFLICT (ledger_event_id) DO UPDATE
+   SET listing_id = EXCLUDED.listing_id, resuelto_por = EXCLUDED.resuelto_por
+ WHERE ledger_event_atribucion.listing_id <> EXCLUDED.listing_id
+"""
+
 # Solo ventas de Amazon: la atribucion de MeLi sale del SKU y no del mapa
 # ASIN -> listing (ver el diseno de H-H4).
 _PLATAFORMAS_REATRIBUIBLES = frozenset({"amazon_mx", "amazon_us"})
@@ -267,29 +269,34 @@ def _atribuir_ventas(
     ventas: list[EventoLedger],
     *,
     run_id: int,
-    atribuidores: Mapping[str, Atribuidor],
     mapa: Mapping[tuple[str, str, str], int],
 ) -> Counter:
     """Atribuye toda venta del plan, tambien la ya ingerida: la primera
-    corrida con atribuidor llena la historia. Devuelve el contador de las
-    que quedaron sin atribuir (van al skip_reason, no a rows_skipped)."""
+    corrida con publicacion llena la historia.
+
+    Amazon: la publicacion es la de su ASIN, ya resuelta en el plan (sin ASIN
+    o sin publicacion no hay `listing_id`) y una fila con otra se corrige.
+    MeLi: la decide `AtribuidorMeli` con la conexion de la ingesta. Devuelve
+    el contador de las que quedaron sin atribuir (van al skip_reason, no a
+    rows_skipped)."""
     sin_atribuir: Counter = Counter()
+    meli = AtribuidorMeli(conn)
+    # El trigger de reatribucion lee esta marca local para sellar ingest_run_id.
+    conn.execute("SELECT set_config('orbit.ingest_run_id', %s, true)", (str(run_id),))
     for ev in ventas:
-        atribuidor = atribuidores.get(ev.platform)
-        if atribuidor is None:
-            sin_atribuir["venta_sin_atribuir"] += 1
+        eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
+        if ev.platform != "meli":
+            if eid is None or ev.listing_id is None:
+                sin_atribuir["venta_sin_atribuir"] += 1
+                continue
+            conn.execute(_SQL_ATRIBUIR_ASIN, (eid, ev.platform, ev.listing_id, run_id))
             continue
         try:
-            atribucion = atribuidor.atribuir(ev)
+            atribucion = meli.atribuir(ev) if eid is not None else None
         except Exception as exc:
             logger.warning("atribucion de platform=%s reviento: %s", ev.platform, scrub(str(exc)))
-            sin_atribuir["venta_sin_atribuir"] += 1
-            continue
+            atribucion = None
         if atribucion is None:
-            sin_atribuir["venta_sin_atribuir"] += 1
-            continue
-        eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
-        if eid is None:
             sin_atribuir["venta_sin_atribuir"] += 1
             continue
         conn.execute(
@@ -343,7 +350,6 @@ def sync_ledger(
     conn: psycopg.Connection,
     ruta_sqlite: Path | str,
     *,
-    atribuidores: Mapping[str, Atribuidor] | None = None,
     ausencias_hasta: int | None = None,
 ) -> ResultadoSync:
     """Corre la ingesta completa y sella su ingest_run.
@@ -364,20 +370,11 @@ def sync_ledger(
     reversas = desgloses = 0
     try:
         origen = leer_origen(ruta_sqlite)
-        if atribuidores is None:
-            atr_amz = AtribuidorAmazon(conn)
-            despacho: Mapping[str, Atribuidor] = {
-                "amazon_mx": atr_amz,
-                "amazon_us": atr_amz,
-                "meli": AtribuidorMeli(conn),
-            }
-        else:
-            despacho = atribuidores
         with conn.transaction():
             listings = {
-                (plataforma, external_id): product_id
-                for plataforma, external_id, product_id in conn.execute(
-                    "SELECT platform, external_id, product_id FROM listing"
+                (plataforma, external_id): (product_id, listing_id)
+                for plataforma, external_id, product_id, listing_id in conn.execute(
+                    "SELECT platform, external_id, product_id, id FROM listing"
                 )
             }
             # Solo ventas de MeLi, y solo filas nuevas: el ledger inserta con
@@ -423,20 +420,12 @@ def sync_ledger(
                 )
                 desgloses += cur.rowcount or 0
             ventas = [ev for ev in eventos if ev.kind == "sale"]
-            tiene_tabla_atrib = atribuidores is not None or (
+            tiene_tabla_atrib = (
                 conn.execute("SELECT to_regclass('public.ledger_event_atribucion')").fetchone()[0]
                 is not None
             )
             if tiene_tabla_atrib:
-                skips.update(
-                    _atribuir_ventas(
-                        conn,
-                        ventas,
-                        run_id=run_id,
-                        atribuidores=despacho,
-                        mapa=mapa,
-                    )
-                )
+                skips.update(_atribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa))
             reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa)
             copias = _grupos_de_copia(origen)
             for grupo, filas_leidas, max_created_at in copias:

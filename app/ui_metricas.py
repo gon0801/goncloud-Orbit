@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
-from app.dashboard_resumen import acos_texto, agrega_filas, roas_texto, variacion
+from app.dashboard_resumen import totales_dias, variacion
 from app.etiquetas import etiqueta as etiqueta_de
 from app.formato import fecha_corta as _fecha_corta
 
@@ -61,47 +61,6 @@ def kpis_inertes(items: list[dict]) -> dict:
     }
 
 
-def _spark_paths(series: list[dict]) -> tuple[str, str]:
-    """Rutas SVG (linea y area) para ma7.ad_revenue en viewBox 280x34."""
-    n = len(series)
-    if n == 0:
-        return "", ""
-    puntos: list[tuple[int, Decimal | None]] = [
-        (i, _dec((f.get("ma7") or {}).get("ad_revenue"))) for i, f in enumerate(series)
-    ]
-    presentes = [v for _, v in puntos if v is not None]
-    if not presentes:
-        return "", ""
-    max_v = max(presentes)
-    ancho = Decimal("280")
-    alto_util = Decimal("26")
-    y_base = Decimal("30")
-    segmentos: list[list[tuple[Decimal, Decimal]]] = []
-    actual: list[tuple[Decimal, Decimal]] = []
-    for idx, val in puntos:
-        if val is None:
-            if actual:
-                segmentos.append(actual)
-                actual = []
-            continue
-        x = Decimal(0) if n == 1 else (Decimal(idx) * ancho / Decimal(n - 1))
-        y = y_base if max_v <= 0 else y_base - (val / max_v) * alto_util
-        actual.append((x.quantize(Decimal("0.1")), y.quantize(Decimal("0.1"))))
-    if actual:
-        segmentos.append(actual)
-    partes_linea: list[str] = []
-    partes_area: list[str] = []
-    for seg in segmentos:
-        if len(seg) == 1:
-            x0, y0 = seg[0]
-            partes_linea.append(f"M{x0},{y0} L{x0},{y0}")
-            continue
-        trazo = " L".join(f"{x},{y}" for x, y in seg)
-        partes_linea.append(f"M{trazo}")
-        partes_area.append(f"M{trazo} L{seg[-1][0]},34 L{seg[0][0]},34 Z")
-    return " ".join(partes_linea), " ".join(partes_area)
-
-
 def _dias_gasto_sin_venta(series: list[dict]) -> list[dict]:
     salida: list[dict] = []
     for fila in series:
@@ -121,29 +80,6 @@ def _dias_gasto_sin_venta_cerrados(series: list[dict]) -> tuple[list[dict], int]
     todos = _dias_gasto_sin_venta(series)
     cerrados = [fila for fila in todos if fila.get("inmaduro") is not True]
     return cerrados, len(todos) - len(cerrados)
-
-
-def _totales_filas(filas: list[dict], dias_rango: int) -> dict:
-    agregado = agrega_filas(filas)
-    alineado = agregado.dinero_alineado
-    return {
-        "cost": f"{agregado.cost:.4f}" if agregado.cost is not None else None,
-        "ad_revenue": f"{agregado.ad_revenue:.4f}" if agregado.ad_revenue is not None else None,
-        "clicks": agregado.clicks,
-        "orders": agregado.orders,
-        "acos": acos_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
-        "roas": roas_texto(agregado.cost, agregado.ad_revenue) if alineado else None,
-        "sin_ventas": (
-            agregado.ad_revenue is not None
-            and agregado.ad_revenue == 0
-            and agregado.dias_ad_revenue == dias_rango
-        ),
-        "dias_con_dato": agregado.dias_con_dato,
-        "dias_cost": agregado.dias_cost,
-        "dias_ad_revenue": agregado.dias_ad_revenue,
-        "dias_clicks": agregado.dias_clicks,
-        "dinero_alineado": alineado,
-    }
 
 
 def _picos_ma7(series: list[dict]) -> dict | None:
@@ -188,20 +124,20 @@ def _estado_tarjeta(
     acos_pp: Decimal | None,
     sin_ventas: bool,
     cobertura_completa: bool,
-) -> tuple[str, str, str]:
+) -> tuple[str, str]:
     if cost is None and rev is None:
-        return "Sin dato", "status-neutral", "#64748B"
+        return "Sin dato", "status-neutral"
     if meta is not None:
         if acos is not None and acos <= meta:
-            return "Bien", "status-good", "#0F766E"
-        return "Atención", "status-warn", "#D97706"
+            return "Bien", "status-good"
+        return "Atención", "status-warn"
     if rev_pct is not None and acos_pp is not None:
         if rev_pct > 0 and acos_pp < 0:
-            return "Bien", "status-good", "#0F766E"
-        return "Atención", "status-warn", "#D97706"
+            return "Bien", "status-good"
+        return "Atención", "status-warn"
     if sin_ventas or not cobertura_completa:
-        return "Atención", "status-warn", "#D97706"
-    return "Sin dato", "status-neutral", "#64748B"
+        return "Atención", "status-warn"
+    return "Sin dato", "status-neutral"
 
 
 def _delta_mini(
@@ -343,7 +279,7 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
     roas_delta = _dec(var.get("roas_delta"))
     motivos = var.get("motivo_por_metrica") or {}
 
-    estado_texto, estado_clase, color_spark = _estado_tarjeta(
+    estado_texto, estado_clase = _estado_tarjeta(
         cost,
         rev,
         acos,
@@ -426,7 +362,6 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         acos_pp=acos_pp,
         series=series,
     )
-    linea_svg, area_svg = _spark_paths(series)
     dias_sv, recientes_sv = _dias_gasto_sin_venta_cerrados(series)
     gasto_sv = sum((_dec(d.get("cost")) or Decimal(0) for d in dias_sv), Decimal(0))
     return {
@@ -436,7 +371,6 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "meta_acos": meta_str,
         "estado_texto": estado_texto,
         "estado_clase": estado_clase,
-        "color_spark": color_spark,
         "acos_delta_clase": acos_delta_clase,
         "acos_delta_texto": acos_delta_texto,
         "ventas_delta_clase": v_clase,
@@ -448,8 +382,6 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "roas_delta_clase": r_clase,
         "roas_delta_texto": r_texto,
         "orders_delta_texto": orders_delta_texto,
-        "spark_linea": linea_svg,
-        "spark_area": area_svg,
         "frase": frase,
         "dias_gasto_sin_venta": len(dias_sv) if series else None,
         "dias_gasto_sin_venta_recientes": recientes_sv,
@@ -561,8 +493,8 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
     series = list(bloque.get("series") or [])
     if len(series) < 14:
         return None
-    prev7 = _totales_filas(series[-14:-7], 7)
-    ult7 = _totales_filas(series[-7:], 7)
+    prev7 = totales_dias(series[-14:-7], 7)
+    ult7 = totales_dias(series[-7:], 7)
     var7 = variacion(ult7, prev7)
     c_ult, r_ult = _dec(ult7.get("cost")), _dec(ult7.get("ad_revenue"))
     c_prev, r_prev = _dec(prev7.get("cost")), _dec(prev7.get("ad_revenue"))
