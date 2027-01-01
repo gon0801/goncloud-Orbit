@@ -1277,10 +1277,9 @@ def test_presupuesto_ciclo_y_bids_resuelven_mismo_target_margen_plataforma(monke
             " WHERE scope = 'platform' AND platform = 'amazon_mx'"
         )
         # Sembramos ledger feliz en amazon_mx (margen 40% * fraccion 0.5 = 20% -> target_acos 0.20).
-        run_l = conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', now(), true) RETURNING id"
-        ).fetchone()[0]
+        from tests.helpers.ventas_a2 import completa_desglose, marca_ledger_fresco
+
+        run_l = marca_ledger_fresco(conn)
         prod = conn.execute(
             "INSERT INTO product (odoo_sku, name) VALUES ('PM-A05', 'PM-A05') RETURNING id"
         ).fetchone()[0]
@@ -1291,12 +1290,13 @@ def test_presupuesto_ciclo_y_bids_resuelven_mismo_target_margen_plataforma(monke
             (prod, hoy_bd - dt.timedelta(days=200)),
         )
         for i in range(70):
-            conn.execute(
+            evento = conn.execute(
                 "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity,"
                 " amount, amount_currency, ingest_run_id)"
-                " VALUES ('amazon_mx', 'sale', %s, %s, 1, 100, 'MXN', %s)",
+                " VALUES ('amazon_mx', 'sale', %s, %s, 1, 100, 'MXN', %s) RETURNING id",
                 (hoy_bd - dt.timedelta(days=100 - i), prod, run_l),
-            )
+            ).fetchone()[0]
+            completa_desglose(conn, evento)
         for i in range(7):
             conn.execute(
                 "INSERT INTO ledger_event (platform, kind, event_date, amount,"

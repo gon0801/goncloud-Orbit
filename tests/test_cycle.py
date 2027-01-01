@@ -3052,12 +3052,12 @@ def _siembra_ledger_feliz(conn, hoy: dt.date) -> None:
     """Ledger feliz relativo a hoy (vista 0015): 70 ventas x100 con costo 50
     + 7 fees x-100 + 1 fee ads: margen 40, cobertura 1, dias 70."""
     # Frescura de v_target_margen_plataforma: sale de la corrida de ingesta
-    # del ledger (cross-review grok H5), no de max(observed_at) — una venta
-    # nueva blanqueaba la guarda `ledger_rancio`. La siembra la sella.
-    conn.execute(
-        "INSERT INTO ingest_run (source, finished_at, ok) VALUES"
-        " ('accounting_ledger_events', now(), true)"
-    )
+    # del ledger y su copia por grupo (cross-review grok H5), no de
+    # max(observed_at) — una venta nueva blanqueaba la guarda `ledger_rancio`.
+    # La siembra la sella.
+    from tests.helpers.ventas_a2 import completa_desglose, marca_ledger_fresco
+
+    marca_ledger_fresco(conn)
     run = _run(conn)
     prod = conn.execute(
         "INSERT INTO product (odoo_sku, name) VALUES ('PM1', 'PM1') RETURNING id"
@@ -3068,12 +3068,13 @@ def _siembra_ledger_feliz(conn, hoy: dt.date) -> None:
         (prod, hoy - dt.timedelta(days=200)),
     )
     for i in range(70):
-        conn.execute(
+        evento = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity,"
             " amount, amount_currency, ingest_run_id)"
-            " VALUES ('amazon_us', 'sale', %s, %s, 1, 100, 'MXN', %s)",
+            " VALUES ('amazon_us', 'sale', %s, %s, 1, 100, 'MXN', %s) RETURNING id",
             (hoy - dt.timedelta(days=100 - i), prod, run),
-        )
+        ).fetchone()[0]
+        completa_desglose(conn, evento)
     for i in range(7):
         conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, amount,"
