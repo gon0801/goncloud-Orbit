@@ -57,6 +57,7 @@ __all__ = [
     "EntradaDecision",
     "Decision",
     "exigir_decimal",
+    "divisor_de_iva",
     "motivo_permitido",
 ]
 
@@ -184,6 +185,14 @@ def exigir_decimal(valor: object, *, campo: str) -> Decimal:
 
 class MonedasMezcladas(TypeError):
     """Se intento operar dos importes de moneda distinta. Nunca se convierte solo."""
+
+
+def divisor_de_iva(precio: Decimal, ingreso: Decimal, envio_cobrado: Decimal) -> Decimal:
+    """`d` del precio: P / (I - E). Unico lugar que lo deduce (reader, puerto, siembra)."""
+    articulo = ingreso - envio_cobrado
+    if articulo <= 0:
+        raise ValueError("ingreso del articulo no positivo")
+    return precio / articulo
 
 
 @dataclass(frozen=True)
@@ -364,6 +373,7 @@ class Cuenta:
     fees: Fees
     envio: EnvioIncluido | EnvioPropio | EnvioImputado
     retencion: Importe
+    envio_cobrado: Importe
 
     def __post_init__(self) -> None:
         monedas = {
@@ -373,6 +383,7 @@ class Cuenta:
             self.fees.total.moneda,
             self.envio.importe.moneda,
             self.retencion.moneda,
+            self.envio_cobrado.moneda,
         }
         if len(monedas) != 1:
             raise MonedasMezcladas(f"cuenta con monedas mezcladas: {sorted(monedas)}")
@@ -388,7 +399,7 @@ class Cuenta:
 
 @dataclass(frozen=True)
 class Componentes:
-    """P, I, C, F, L, R ya extraidos y tipados del escenario (S2)."""
+    """P, I, C, F, L, R y el envio cobrado ya extraidos del escenario (S2)."""
 
     p_actual: Importe
     ingreso: Importe
@@ -396,6 +407,7 @@ class Componentes:
     fees: Importe
     envio: Importe
     isr: Importe
+    envio_cobrado: Importe
 
 
 @dataclass(frozen=True)

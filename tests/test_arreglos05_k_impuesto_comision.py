@@ -318,6 +318,7 @@ def test_arreglos05_k_impuesto_separado_us_concilia_contra_spapi_finances_y_mx_m
         fees=Importe(f_eff_us, "USD"),
         envio=Importe(l_us, "USD"),
         isr=Importe(isr_us, "USD"),
+        envio_cobrado=Importe(Decimal("0"), "USD"),
     )
     esc_us = Escenario(
         componentes=comp_us,
@@ -398,6 +399,7 @@ def test_arreglos05_k_impuesto_separado_us_concilia_contra_spapi_finances_y_mx_m
         moneda="USD",
         tolerancia=Decimal("0.01"),
         cotizaciones=(cot1,),
+        cobrado=Decimal("0"),
         fee_variable_multiplicador=Decimal("1"),
     )
     assert hasattr(rebote, "intento") and rebote.intento == 2

@@ -40,6 +40,7 @@ def test_miembro_que_manda_usa_ref_sobre_precio_bruto_con_iva():
             ),
             envio=EnvioIncluido(Importe(Decimal("0.0000"), "MXN")),
             retencion=Importe(Decimal("2.5000"), "MXN"),
+            envio_cobrado=Importe(Decimal("0.0000"), "MXN"),
         )
 
     c1 = _cuenta(Decimal("50.0000"), Decimal("17.4000"))
@@ -60,6 +61,7 @@ def test_miembro_que_manda_usa_ref_sobre_precio_bruto_con_iva():
         Decimal("1.16"),
         True,
         Decimal("0.60"),
+        cobrado=Decimal("0"),
     )
     assert est > 0
     ganador_alto, _ = miembro_que_manda([(m1, c_alto)], lambda _m: Decimal("0.20"))

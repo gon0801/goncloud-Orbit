@@ -22,9 +22,10 @@ from psycopg.rows import namedtuple_row
 from psycopg.types.json import Jsonb
 
 from app.estimacion_insumos import FRESHNESS_LIMIT
+from app.estimacion_universo import Universo, universo_de
 from app.estimacion_venta import DetalleFee, detalles_fee_desde_json
 from app.precio.puerto import RefsAuditoria
-from app.precio.tipos import Componentes, Importe, MuestraEnvio, Tasas
+from app.precio.tipos import Componentes, Importe, MuestraEnvio, Tasas, divisor_de_iva
 from app.promos.evaluacion import EDAD_MAXIMA, CuentaBase, SinCuenta, es_vieja
 
 __all__ = [
@@ -231,7 +232,8 @@ _SQL_CUENTA_DETALLE = (
     " o.id, o.price_amount, o.price_currency, o.observed_at,"
     " f.id, f.total_fees, f.quoted_price_currency, f.fee_details,"
     " m.id, m.product_id, m.platform, m.canal, m.origen, m.valor, m.valor_currency,"
-    " m.envios, m.donantes, m.ventana_desde, m.ventana_hasta, m.regla_version"
+    " m.envios, m.donantes, m.ventana_desde, m.ventana_hasta, m.regla_version,"
+    " e.platform::text"
     " FROM estimacion_escenario e"
     " LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id"
     " LEFT JOIN estimacion_fee_observation f ON f.id = e.fee_observation_id"
@@ -289,7 +291,12 @@ def leer_cuenta(
         m_desde,
         m_hasta,
         m_regla,
+        plat_esc,
     ) = fila
+    universo = universo_de(plat_esc, esc.canal)
+    motivo_cobro = _motivo_envio_cobrado(universo, esc.componentes)
+    if motivo_cobro is not None:
+        return motivo_cobro
     muestra = None
     if muestra_id is not None:
         if m_id is None:
@@ -330,6 +337,11 @@ def leer_cuenta(
         }
         if fee_c is not None and fee_c.get("moneda_normalizada") is not None:
             monedas.add(fee_c.get("moneda_normalizada"))
+        envio_cobrado = Decimal(0)
+        if universo is not None and universo.cobra_envio:
+            envio_cobrado_c = partes["envio_cobrado"]
+            envio_cobrado = Decimal(str(envio_cobrado_c.get("importe_normalizado")))
+            monedas.add(envio_cobrado_c.get("moneda_normalizada"))
         if es_s4:
             ret_iva_c = partes["retencion_iva"]
             monedas.add(ret_iva_c.get("moneda_normalizada"))
@@ -366,10 +378,15 @@ def leer_cuenta(
             fees=_importe(fee_efectivo, p_moneda, campo="fees"),
             envio=_importe(envio_c.get("importe_normalizado"), p_moneda, campo="envio"),
             isr=_importe(retenciones_total, p_moneda, campo="isr"),
+            envio_cobrado=_importe(envio_cobrado, p_moneda, campo="envio_cobrado"),
         )
         if comp.ingreso.valor <= 0:
             raise ValueError(f"escenario {esc.id} con ingreso no positivo")
-        divisor_iva = Decimal(bruto.get("importe_normalizado")) / comp.ingreso.valor
+        divisor_iva = divisor_de_iva(
+            Decimal(bruto.get("importe_normalizado")),
+            comp.ingreso.valor,
+            comp.envio_cobrado.valor,
+        )
         isr_tasa = comp.isr.valor / comp.ingreso.valor
         try:
             detalles = detalles_fee_desde_json(fee_detalles_raw, estricto=False)
@@ -455,8 +472,9 @@ _SQL_MARGEN_EFECTIVO = """
 SELECT DISTINCT ON (e.listing_id)
        e.listing_id, e.id AS escenario_id, e.estado, e.motivos, e.observed_at,
        e.formula_version, e.contribucion, e.contribucion_pct, e.moneda,
-       e.canal::text AS canal, e.logistica_origen, e.componentes, e.fee_variable,
-       e.fee_fijo, e.fee_observation_id, e.oferta_observation_id,
+       e.canal::text AS canal, e.platform::text AS platform, e.logistica_origen,
+       e.componentes, e.fee_variable, e.fee_fijo, e.fee_observation_id,
+       e.oferta_observation_id,
        e.seller_sku, e.sku_cost_id, e.miembro_product_id,
        e.canonical_input -> 'miembros' AS miembros,
        (e.estado <> 'disponible' AND jsonb_array_length(e.motivos) > 0
@@ -616,8 +634,14 @@ def leer_margenes_vigentes(
             filas.update({f.listing_id: f for f in historial})
 
     situaciones: dict[int, Situacion] = {}
+    motivos_cobro: dict[int, str] = {}
     for listing_id, f in filas.items():
         if f.estado != "disponible":
+            situaciones[listing_id] = "invalidado"
+            continue
+        motivo = _motivo_envio_cobrado(universo_de(f.platform, f.canal), list(f.componentes or []))
+        if motivo is not None:
+            motivos_cobro[listing_id] = motivo
             situaciones[listing_id] = "invalidado"
         elif es_vieja(f.observed_at, as_of_utc, max_edad):
             situaciones[listing_id] = "vencido"
@@ -632,17 +656,18 @@ def leer_margenes_vigentes(
     margenes: dict[int, MargenVigente] = {}
     for listing_id, f in filas.items():
         cambio = cambios.get(listing_id)
+        motivo_cobro = motivos_cobro.get(listing_id)
         margenes[listing_id] = MargenVigente(
             listing_id=listing_id,
             escenario_id=f.escenario_id,
             situacion="invalidado" if cambio is not None else situaciones[listing_id],
             observada_en=f.observed_at,
-            estado=f.estado,
-            motivos=tuple(f.motivos or ()),
+            estado="incompleta" if motivo_cobro is not None else f.estado,
+            motivos=(motivo_cobro,) if motivo_cobro is not None else tuple(f.motivos or ()),
             formula_version=f.formula_version,
-            contribucion=f.contribucion,
-            contribucion_pct=f.contribucion_pct,
-            moneda=f.moneda,
+            contribucion=None if motivo_cobro is not None else f.contribucion,
+            contribucion_pct=None if motivo_cobro is not None else f.contribucion_pct,
+            moneda=None if motivo_cobro is not None else f.moneda,
             canal=f.canal,
             logistica_origen=f.logistica_origen,
             componentes=list(f.componentes or []),
@@ -695,6 +720,17 @@ def _importe_componente(partes: dict, nombre: str) -> Decimal | None:
         return Decimal(str(valor))
     except (InvalidOperation, TypeError, ValueError):
         return None
+
+
+def _motivo_envio_cobrado(universo: Universo | None, componentes: list) -> str | None:
+    """Universo con `cobra_envio`: sin componente `envio_cobrado` no hay cuenta (cero vale)."""
+    if universo is None or not universo.cobra_envio:
+        return None
+    try:
+        partes = _componentes_por_nombre(componentes)
+    except ValueError:
+        return "envio_sin_historia"
+    return "envio_sin_historia" if _importe_componente(partes, "envio_cobrado") is None else None
 
 
 def leer_cuentas_para_promos(
@@ -750,7 +786,15 @@ def leer_cuentas_para_promos(
         ):
             cuentas[listing_id] = SinCuenta(estado=estado, observada_en=observada)
             continue
-        proporcional = (Decimal(fee_variable) + isr + retencion_iva) / precio
+        envio_cobrado = _importe_componente(partes, "envio_cobrado") or Decimal(0)
+        ingreso = _importe_componente(partes, "ingreso_normalizado")
+        retencion = isr + retencion_iva
+        if envio_cobrado != 0 and (ingreso is None or ingreso <= 0):
+            cuentas[listing_id] = SinCuenta(estado=estado, observada_en=observada)
+            continue
+        tasa = retencion / ingreso if ingreso else Decimal(0)
+        envio_neto = envio_cobrado * (Decimal(1) - tasa)
+        proporcional = (Decimal(fee_variable) + retencion - envio_cobrado * tasa) / precio
         cuentas[listing_id] = CuentaBase(
             moneda=str(moneda),  # type: ignore[arg-type]
             precio=precio,
@@ -758,6 +802,7 @@ def leer_cuentas_para_promos(
             envio=envio,
             fee_fijo=Decimal(fee_fijo),
             proporcional=proporcional,
+            envio_cobrado=envio_neto,
             observada_en=observada,
         )
     return cuentas

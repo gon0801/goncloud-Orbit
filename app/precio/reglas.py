@@ -101,7 +101,7 @@ def _coherencia_escenario(entrada: EntradaDecision) -> str | None:
     """r1-A1: componentes y tasas que cuadran entre si, antes de `m_actual`.
 
     `precio_cotizado == p_actual` (S2: son el mismo precio); `Σ final_fee ==
-    F`; `|I − P / divisor| ≤ 0.01`; `|R − isr_tasa · I| ≤ 0.01`. Si algo
+    F`; `|I − (P / divisor + E)| ≤ 0.01`; `|R − isr_tasa · I| ≤ 0.01`. Si algo
     falla, el qué viaja en el diagnostico.
     """
     comp = entrada.escenario.componentes
@@ -132,8 +132,9 @@ def _coherencia_escenario(entrada: EntradaDecision) -> str | None:
         if abs(esperado - comp.fees.valor) > Decimal("0.01"):
             return f"Σ final_fee ajustado {esperado} != F {comp.fees.valor}"
     divisor = escenario.iva_divisor if escenario.precio_incluye_iva else Decimal(1)
-    if abs(comp.ingreso.valor - comp.p_actual.valor / divisor) > Decimal("0.01"):
-        return f"I {comp.ingreso.valor} != P/divisor {comp.p_actual.valor / divisor}"
+    esperado_i = comp.p_actual.valor / divisor + comp.envio_cobrado.valor
+    if abs(comp.ingreso.valor - esperado_i) > Decimal("0.01"):
+        return f"I {comp.ingreso.valor} != P/divisor+E {esperado_i}"
     if abs(comp.isr.valor - escenario.isr_tasa * comp.ingreso.valor) > Decimal("0.01"):
         return f"R {comp.isr.valor} != isr_tasa·I {escenario.isr_tasa * comp.ingreso.valor}"
     return None
@@ -391,6 +392,7 @@ def _mover(
         moneda=moneda,
         tolerancia=config.tolerancia,
         cotizaciones=cotizaciones,
+        cobrado=comp.envio_cobrado.valor,
         fee_variable_multiplicador=escenario.referral_fee_iva_multiplicador,
     )
     if isinstance(salida, PideCotizacion):

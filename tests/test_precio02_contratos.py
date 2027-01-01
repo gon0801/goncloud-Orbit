@@ -82,6 +82,7 @@ def _cuenta(
         fees=fees if fees is not None else _fees(),
         envio=envio if envio is not None else EnvioIncluido(importe=imp("0", moneda)),
         retencion=imp(retencion, moneda),
+        envio_cobrado=imp("0", moneda),
     )
 
 

@@ -18,7 +18,14 @@ from decimal import Decimal
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from app.precio.objetivo import precio_estrella
-from app.precio.tipos import Cuenta, EntradaDecision, Fees, Importe, ObservacionPricing
+from app.precio.tipos import (
+    Cuenta,
+    EntradaDecision,
+    Fees,
+    Importe,
+    ObservacionPricing,
+    divisor_de_iva,
+)
 
 __all__ = [
     "Miembro",
@@ -308,7 +315,9 @@ def miembro_que_manda(
     mejor_p = None
     for miembro, cuenta in sorted(cuentas, key=lambda par: par[0].seller_sku):
         ref = cuenta.fees.variable.valor / cuenta.precio.valor
-        iva_divisor = cuenta.precio.valor / cuenta.ingreso.valor
+        iva_divisor = divisor_de_iva(
+            cuenta.precio.valor, cuenta.ingreso.valor, cuenta.envio_cobrado.valor
+        )
         estrella = precio_estrella(
             cuenta.costo.valor,
             cuenta.fees.fijo.valor,
@@ -318,6 +327,7 @@ def miembro_que_manda(
             iva_divisor,
             iva_divisor != 1,
             ref,
+            cobrado=cuenta.envio_cobrado.valor,
         )
         if mejor_p is None or estrella > mejor_p:
             mejor, mejor_p = (miembro, cuenta), estrella
