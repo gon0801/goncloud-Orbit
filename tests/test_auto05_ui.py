@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import uuid
 from contextlib import contextmanager
 from decimal import Decimal
@@ -1245,7 +1246,7 @@ const form = {
   hidden: true,
   elements: {
     total_nuevo: {value: "550.00"},
-    vence_el: {value: "2026-12-20T23:59:00Z"},
+    vence_el: {value: "2026-12-20T17:59"},
     actor: {value: "david"},
     token: {value: "tok-js"},
     confirmacion: {value: "AUTORIZAR TOTAL"},
@@ -1353,7 +1354,7 @@ vm.runInThisContext(fs.readFileSync(dineroPath, "utf8"));
     grupo_id: 2, moneda: "MXN", total_nuevo: "750.00",
     destinos: {"10": "350.00", "11": "400.00"},
     revisiones: {"10": "cfg:9:300.00:MXN", "11": "cfg:2:350.00:MXN"},
-    vence_el: "2026-12-20T23:59:00Z", actor: "david", confirmacion: "AUTORIZAR TOTAL",
+    vence_el: "2026-12-20T23:59:00.000Z", actor: "david", confirmacion: "AUTORIZAR TOTAL",
   });
   assert.equal(estado.textContent, "Autorización registrada (#42).");
 })().catch(e => { console.error(e); process.exitCode = 1; });
@@ -1366,6 +1367,7 @@ vm.runInThisContext(fs.readFileSync(dineroPath, "utf8"));
         encoding="utf-8",
         check=False,
         timeout=15,
+        env={**os.environ, "TZ": "America/Mexico_City"},
     )
     assert res.returncode == 0, res.stderr or res.stdout
 

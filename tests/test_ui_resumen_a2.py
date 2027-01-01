@@ -210,8 +210,19 @@ def test_ventana_se_lee_con_fechas_cortas_y_acentos():
     assert "Ventana <strong>25 jul – 23 ago</strong>" in html
     assert "2026-07-25 .. 2026-08-23" not in html
     assert "días" in html
-    assert "Días que aún pueden cambiar" in html
+    assert "las cifras del 19 nov al 26 nov aún pueden cambiar" in html
     assert "Órdenes atribuidas" in html
+
+
+def test_resumen_sin_jerga_de_madurez_ni_contrato():
+    html = ui.templates.env.get_template("resumen.html").render(**_ctx_con_canales())
+    assert "Amazon MX:</strong> las cifras del 19 nov al 26 nov aún pueden cambiar" in html
+    assert "porque Amazon sigue sumando ventas y ajustando el gasto" in html
+    assert "Mercado Libre:</strong> las cifras del 19 nov al 26 nov aún pueden cambiar" in html
+    assert "porque Mercado Libre sigue sumando ventas y ajustando el gasto" in html
+    assert "La atribución de ventas y el cierre de gasto" not in html
+    assert "inmaduras" not in html
+    assert "contrato" not in html.lower()
 
 
 def test_cifras_grandes_no_se_parten_y_caben_en_su_recuadro():

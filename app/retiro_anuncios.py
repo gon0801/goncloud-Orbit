@@ -141,7 +141,7 @@ def planea_retiro(
         raise ValueError(f"motivo de retiro fuera de vocabulario: {motivo!r}")
     vendieron: tuple[int, ...] = ()
     if motivo == "sin_pedidos":
-        hoy = hoy or hoy_resumen((plataforma,), dt.datetime.now(dt.UTC))
+        hoy = hoy or hoy_resumen(dt.datetime.now(dt.UTC))
         libro = pp.ultimo_libro(conn)
         if libro is None or dia_local(plataforma, libro) < hoy - dt.timedelta(
             days=DIAS_LIBRO_AL_DIA

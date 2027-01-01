@@ -124,7 +124,7 @@
     {{ tile(nombre, bloque, t, 'orders', 'Órdenes atribuidas', 'entero', t.orders_delta_texto, 'flat') }}
   </div>
   {% else %}
-  <p class="mutado">El contrato no trae canales.</p>
+  <p class="mutado">No hay canales para mostrar.</p>
   {% endfor %}
 </section>
 
@@ -192,7 +192,7 @@
       </div>
       <div class="chart-note">
         {% if bloque.maduracion.aplica %}
-        <span class="chart-note-madurez"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }}. La atribución de ventas y el cierre de gasto siguen ajustándose en esa ventana.</span>
+        <span class="chart-note-madurez"><strong>{{ nombre | etiqueta('plataforma') }}:</strong> las cifras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} aún pueden cambiar, porque {{ 'Amazon' if nombre in ('amazon_mx', 'amazon_us') else nombre | etiqueta('plataforma') }} sigue sumando ventas y ajustando el gasto.</span>
         {% elif bloque.maduracion.motivo %}
         <span class="chart-note-madurez"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }}</span>
         {% endif %}
@@ -243,7 +243,7 @@
           <td class="num">{{ cifra(bloque.totals.roas, 'roas') }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="mutado">El contrato no trae canales.</td></tr>
+        <tr><td colspan="7" class="mutado">No hay canales para mostrar.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -282,7 +282,7 @@
         {% endif %}
       </li>
       {% else %}
-      <li class="mutado">El contrato no trae canales.</li>
+      <li class="mutado">No hay canales para mostrar.</li>
       {% endfor %}
     </ul>
     <details class="canales-notas">
@@ -293,7 +293,7 @@
       {% for nombre, bloque in contrato.canales.items() %}
       {% set muestra_ordenes = nombre != 'meli' or bloque.totals.orders is not none or bloque.coverage.por_metrica.orders %}
       {% if bloque.maduracion.aplica %}
-      <p class="ch-madurez mutado"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> cifras inmaduras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics{% if muestra_ordenes %} · {{ cifra(bloque.totals.orders, 'entero') }} órdenes{% endif %}).</p>
+      <p class="ch-madurez mutado"><strong>{{ nombre | etiqueta('plataforma') }}:</strong> las cifras del {{ bloque.maduracion.ventana_inmaduros.desde | fecha_corta }} al {{ bloque.maduracion.ventana_inmaduros.hasta | fecha_corta }} aún pueden cambiar, porque {{ 'Amazon' if nombre in ('amazon_mx', 'amazon_us') else nombre | etiqueta('plataforma') }} sigue sumando ventas y ajustando el gasto ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics{% if muestra_ordenes %} · {{ cifra(bloque.totals.orders, 'entero') }} órdenes{% endif %}).</p>
       {% elif bloque.maduracion.motivo %}
       <p class="ch-madurez mutado"><strong>Días que aún pueden cambiar {{ nombre | etiqueta('plataforma') }}:</strong> {{ bloque.maduracion.motivo }} ({{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días con dato · {{ cifra(bloque.totals.clicks, 'entero') }} clics).</p>
       {% endif %}
@@ -350,7 +350,7 @@
       </div>
     </section>
     {% else %}
-    <p class="mutado">El contrato no trae totales por moneda.</p>
+    <p class="mutado">No hay totales por moneda.</p>
     {% endfor %}
   </div>
 </section>
@@ -389,7 +389,7 @@
                 <td class="num">{{ bloque.coverage.dias_con_dato }}/{{ bloque.dias }} días</td>
               </tr>
               {% else %}
-              <tr><td colspan="9">El contrato no trae canales.</td></tr>
+              <tr><td colspan="9">No hay canales para mostrar.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -440,7 +440,7 @@
                 <td class="num">{% if var.clicks_pct is none %}{{ motivo_texto(var.motivo_por_metrica.clicks_pct) or '—' }}{% else %}{{ var.clicks_pct | pct }}{% endif %}</td>
               </tr>
               {% else %}
-              <tr><td colspan="11">El contrato no trae canales.</td></tr>
+              <tr><td colspan="11">No hay canales para mostrar.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -453,12 +453,12 @@
     <details class="detail-box">
       <summary>
         <span>Datos diarios · {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }})</span>
-        <span class="sum-meta">{{ bloque.series | length }} filas · día y media de 7 días del contrato</span>
+        <span class="sum-meta">{{ bloque.series | length }} filas · cada día y su media de 7 días</span>
       </summary>
       <div class="detail-body">
         <div class="tabla-scroll" tabindex="0" role="region" aria-label="Serie de {{ nombre | etiqueta('plataforma') }}">
           <table id="serie-{{ nombre }}">
-            <caption>Datos de la gráfica en tabla de {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }}). El día y la media de 7 días salen del contrato.</caption>
+            <caption>Datos de la gráfica en tabla de {{ nombre | etiqueta('plataforma') }} ({{ bloque.moneda }}).</caption>
             <thead>
               <tr>
                 <th>Fecha</th>
@@ -490,7 +490,7 @@
                 {% endif %}
               </tr>
               {% else %}
-              <tr><td colspan="9">El contrato no trae serie.</td></tr>
+              <tr><td colspan="9">No hay datos diarios.</td></tr>
               {% endfor %}
             </tbody>
           </table>
