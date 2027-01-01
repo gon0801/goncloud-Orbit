@@ -2,20 +2,21 @@
 -- 0119 (VENTAS 01 C.1): contribucion con costo vigente hoy y cobertura por monto.
 --
 -- 1. v_contribucion_base: una fila por (grupo, dia, moneda) con lo comun a
---    entidad y cobertura: peso total, peso cubierto, peso sin precio, peso sin
---    costo, peso sin tipo de cambio, razon costo/precio, fuente del fx del
---    dia, si el dia cubre el 95 % y la marca multilisting del grupo.
---    Solo entran productos CON peso (JOIN a pesos, no LEFT JOIN): los demas
---    no cuentan ni en la cobertura ni en la razon.
--- 2. Peso, precio y costo son constantes por (grupo, producto) en la ventana;
+--    entidad y cobertura: venta total, venta cubierta, venta sin precio, venta
+--    sin costo, venta sin tipo de cambio, razon costo/precio, fuente del fx
+--    del dia, si el dia cubre el 95 % y la marca multilisting del grupo. Las
+--    columnas peso_* son importes de venta en la moneda del libro, no
+--    fracciones. Solo entran productos con venta en el libro (JOIN a
+--    ventas_peso, no LEFT JOIN): los demas no cuentan en cobertura ni razon.
+-- 2. Venta, precio y costo son constantes por (grupo, producto) en la ventana;
 --    solo cambia la tasa por dia. Se resuelve primero (grupo, producto), se
 --    agrega por moneda de costo y se cruza con los dias al final.
 -- 3. Costo: el vigente hoy del producto, la misma condicion que usa
 --    v_margen_linea para costo_vigente. El tipo de cambio es el de cada dia.
 -- 4. Cobertura por monto: productos con precio, costo y tipo de cambio que
---    suman al menos 95 % del peso de venta del grupo ese dia. La razon
---    costo/precio se calcula sobre ese peso cubierto. Una sola definicion del
---    0.95, en la vista base.
+--    suman al menos 95 % de la venta del grupo ese dia. La razon costo/precio
+--    se calcula sobre esa venta cubierta. El 0.95 se escribe una sola vez,
+--    en la vista base.
 -- 5. v_contribucion_entidad y v_contribucion_cobertura solo unen la vista base
 --    a metricas por igualdad. Conservan nombres, orden, tipos y permisos de
 --    sus columnas; la cobertura da el motivo con la misma regla.
@@ -144,24 +145,6 @@ ventas_peso AS (
      GROUP BY 1, 2, 3
     HAVING COUNT(DISTINCT vl.amount_currency) = 1
 ),
-sigma AS (
-    SELECT ad_group_id,
-           platform,
-           SUM(venta_ledger) AS sigma_ventas
-      FROM ventas_peso
-     GROUP BY 1, 2
-),
-pesos AS (
-    SELECT p.ad_group_id,
-           p.platform,
-           p.product_id,
-           p.venta_ledger / s.sigma_ventas AS w_i
-      FROM ventas_peso p
-      JOIN sigma s
-        ON s.ad_group_id = p.ad_group_id
-       AND s.platform = p.platform
-     WHERE s.sigma_ventas > 0
-),
 costo_vigente AS (
     SELECT c.product_id, c.cost_amount, c.cost_currency
       FROM sku_cost c
@@ -173,13 +156,13 @@ fx_dia AS (
       FROM (SELECT DISTINCT metric_date FROM dias) d
       CROSS JOIN LATERAL fx_resolve(d.metric_date, 'USD'::currency, 'MXN'::currency) r
 ),
--- (grupo, moneda de reporte, producto) con peso: lo que no cambia por dia.
+-- (grupo, moneda de reporte, producto) con venta: lo que no cambia por dia.
 por_producto AS (
     SELECT g.platform,
            g.ad_group_id,
            g.metric_currency,
            p.product_id,
-           p.w_i,
+           p.venta_ledger AS venta,
            CASE
                WHEN g.platform = 'amazon_mx'::platform THEN pm.price_i
                WHEN g.platform = 'amazon_us'::platform
@@ -190,7 +173,7 @@ por_producto AS (
            co.cost_currency,
            (pm2.product_id IS NOT NULL) AS multilisting
       FROM grupos_moneda g
-      JOIN pesos p
+      JOIN ventas_peso p
         ON p.platform = g.platform
        AND p.ad_group_id = g.ad_group_id
       LEFT JOIN precio_mx pm
@@ -209,14 +192,14 @@ por_producto_ok AS (
     SELECT platform,
            ad_group_id,
            metric_currency,
-           w_i,
+           venta,
            (price_i IS NOT NULL AND price_i > 0) AS precio_ok,
            cost_amount,
            cost_currency,
            multilisting,
            CASE
                WHEN price_i IS NOT NULL AND price_i > 0 AND cost_amount IS NOT NULL
-                   THEN w_i * (cost_amount::numeric / price_i)
+                   THEN venta * (cost_amount::numeric / price_i)
                ELSE NULL::numeric
            END AS termino
       FROM por_producto
@@ -225,20 +208,21 @@ resumen_grupo AS (
     SELECT platform,
            ad_group_id,
            metric_currency,
-           SUM(w_i) AS peso_total,
-           SUM(w_i) FILTER (WHERE NOT precio_ok) AS peso_sin_precio,
-           SUM(w_i) FILTER (WHERE precio_ok AND cost_amount IS NULL) AS peso_sin_costo
+           SUM(venta) AS peso_total,
+           SUM(venta) FILTER (WHERE NOT precio_ok) AS peso_sin_precio,
+           SUM(venta) FILTER (WHERE precio_ok AND cost_amount IS NULL) AS peso_sin_costo
       FROM por_producto_ok
      GROUP BY 1, 2, 3
+    HAVING SUM(venta) > 0
 ),
 por_moneda_costo AS (
     SELECT platform,
            ad_group_id,
            metric_currency,
            cost_currency,
-           SUM(w_i) AS peso_cubrible,
+           SUM(venta) AS peso_cubrible,
            SUM(termino) AS numerador,
-           SUM(w_i) FILTER (WHERE multilisting) AS peso_multilisting
+           SUM(venta) FILTER (WHERE multilisting) AS peso_multilisting
       FROM por_producto_ok
      WHERE precio_ok AND cost_amount IS NOT NULL
      GROUP BY 1, 2, 3, 4
@@ -347,14 +331,15 @@ SELECT d.platform,
 COMMENT ON VIEW v_contribucion_base IS
   'VENTAS 01 C.1 (0119): lo comun de v_contribucion_entidad y '
   'v_contribucion_cobertura, a grano (grupo, dia, moneda). Solo cuentan '
-  'productos CON peso (JOIN a pesos, no LEFT JOIN): los demas no cuentan en '
-  'cobertura ni en la razon. Costo vigente hoy del producto (misma condicion '
-  'que v_margen_linea.costo_vigente) convertido con la tasa de cada dia. '
-  'peso_total, peso_cubierto, peso_sin_precio, peso_sin_costo y peso_sin_fx '
-  'son sumas de peso; ratio_g = razon costo/precio sobre el peso cubierto; '
-  'fx_source_dia = fuente peor de la tasa usada; cobertura_ok = el dia cubre '
-  'al menos 95 % del peso (unica definicion del umbral); multilisting = el '
-  'grupo tiene un producto US multilisting con peso cubierto en algun dia.';
+  'productos con venta en el libro (JOIN a ventas_peso, no LEFT JOIN): los '
+  'demas no cuentan en cobertura ni en la razon. Costo vigente hoy del '
+  'producto (misma condicion que v_margen_linea.costo_vigente) convertido con '
+  'la tasa de cada dia. peso_total, peso_cubierto, peso_sin_precio, '
+  'peso_sin_costo y peso_sin_fx son sumas de venta en la moneda del libro '
+  '(no fracciones); ratio_g = razon costo/precio sobre la venta cubierta; '
+  'fx_source_dia = fuente peor de la tasa usada; cobertura_ok = la venta '
+  'cubierta es al menos 95 % de la venta total del dia; multilisting = el '
+  'grupo tiene un producto US multilisting con venta cubierta en algun dia.';
 
 GRANT SELECT ON v_contribucion_base TO app_read, app_ingest, app_decide, app_admin;
 
@@ -532,8 +517,7 @@ cob_ent AS (
     SELECT m.ad_entity_id,
            BOOL_OR(b.peso_total IS NULL OR b.peso_total <= 0) AS sin_peso,
            BOOL_OR(b.peso_total IS NOT NULL AND b.peso_total > 0
-                   AND COALESCE(b.peso_cubierto, 0) < 0.95 * b.peso_total)
-               AS cobertura_baja,
+                   AND NOT COALESCE(b.cobertura_ok, false)) AS cobertura_baja,
            COALESCE(SUM(b.peso_sin_precio) FILTER (WHERE b.peso_total > 0), 0)
                AS w_sin_precio,
            COALESCE(SUM(b.peso_sin_costo) FILTER (WHERE b.peso_total > 0), 0)
