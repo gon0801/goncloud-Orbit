@@ -14,9 +14,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, NamedTuple
 
-from app.optimizer.goals import MARGEN_RANCIO_DIAS
-
 from app.dinero import FUERA_DE_RANGO, dinero_de_real
+from app.optimizer.goals import MARGEN_RANCIO_DIAS
 
 # (event_type, fee_category|None) -> (kind, fee_type_policy).
 # fee_type_policy None -> fee_type NULL; "category" -> fee_category (o NULL).
@@ -372,13 +371,14 @@ def _pedidos_con_reembolso(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
 ) -> frozenset[tuple[str, str | None]]:
     """(plataforma, pedido) con un refund negativo que el planificador acepta."""
-    return frozenset(
-        (fila.platform.strip(), _order_id_de(fila.order_id))
-        for fila in filas
-        if (fila.event_type or "").strip() == "refund"
-        and _motivo_skip_basico(fila) is None
-        and _amount_decimal(fila.amount) < 0
-    )
+    pares: set[tuple[str, str | None]] = set()
+    for fila in filas:
+        if (fila.event_type or "").strip() != "refund" or _motivo_skip_basico(fila) is not None:
+            continue
+        monto, _motivo = dinero_de_real(fila.amount)
+        if monto is not None and monto < 0:
+            pares.add((fila.platform.strip(), _order_id_de(fila.order_id)))
+    return frozenset(pares)
 
 
 def _es_reversa(
