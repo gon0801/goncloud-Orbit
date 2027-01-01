@@ -84,7 +84,7 @@ SELECT DISTINCT ON (item_id) item_id, estado, stock, variantes, observed_at
 """
 _SQL_LEDGER = """
 SELECT l.external_id, count(*), max(le.observed_at)
-  FROM ledger_event le
+  FROM v_ledger_vigente le
   JOIN ledger_event_atribucion a
     ON a.ledger_event_id = le.id AND a.platform = 'meli'
   JOIN listing l ON l.id = a.listing_id AND l.platform = 'meli'

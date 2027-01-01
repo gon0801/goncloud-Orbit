@@ -52,13 +52,13 @@ __all__ = ["refrescar_muestras", "main"]
 
 _SQL_CARGOS = (
     "SELECT order_id, source_event_id, fee_type, amount, amount_currency, event_date"
-    " FROM ledger_event"
+    " FROM v_ledger_vigente"
     " WHERE platform = %s AND kind = 'fee' AND fee_type = 'shipping_fee'"
     " AND NOT es_reversa"
     " AND event_date BETWEEN %s AND %s"
 )
 _SQL_VENTAS = (
-    "SELECT order_id, product_id FROM ledger_event"
+    "SELECT order_id, product_id FROM v_ledger_vigente"
     " WHERE platform = %s AND kind = 'sale' AND event_date BETWEEN %s AND %s"
     " AND order_id IS NOT NULL"
 )

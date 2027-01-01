@@ -35,25 +35,22 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
-import socket
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
 import pglast
-import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from formato_js import sin_registro
-from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Json
-from test_schema import _postgres_obligatorio_ausente, _test_dsn
+from test_schema import _postgres_obligatorio_ausente
 
 from app import api_dashboard as dash
 from app.etiquetas import ETIQUETAS
 from app.main import app
 from app.optimizer import hygiene
+from tests.helpers.pg import db_desde_template
 
 _DIA = dt.timedelta(days=1)
 
@@ -61,93 +58,6 @@ _DIA = dt.timedelta(days=1)
 # cuelgan de AHORA (patron test_api).
 AHORA = dt.datetime(2026, 8, 22, 12, 0, tzinfo=dt.UTC)
 DECIDED_AT = AHORA
-
-SQL_MIGRACION = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0001_initial.sql"
-).read_text(encoding="utf-8")
-# SP-API 01 A.5: /salud siempre trae el bloque spapi, que lee
-# ingest_run.llamadas (0033) y .platform (0036). Aditivas puras.
-for _mig in (
-    "0033_ingest_run_llamadas.sql",
-    "0034_ingest_run_llamadas_grant.sql",
-    "0036_ingest_run_platform.sql",
-    "0037_ingest_run_salud_idx.sql",
-):
-    SQL_MIGRACION += (Path(__file__).resolve().parent.parent / "migrations" / _mig).read_text(
-        encoding="utf-8"
-    )
-
-# CORTES UI 01: la cola apply_queue vive en la migracion 0002.
-SQL02 = (Path(__file__).resolve().parent.parent / "migrations" / "0002_apply.sql").read_text(
-    encoding="utf-8"
-)
-
-# ADS PROTECCION C.4: propuestas de campana (pantalla + /salud).
-SQL42 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0042_ads_campaign_proposal.sql"
-).read_text(encoding="utf-8")
-
-# BIDS 01 1.3: la vista v_entidad_inerte (migracion 0013) es la UNICA fuente
-# de "inerte" (D2 sellada); el endpoint la lee, no reimplementa el diagnostico.
-SQL13 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0013_entidad_inerte.sql"
-).read_text(encoding="utf-8")
-
-# A5: /campanas lee el mapeo campana -> familia (kind 'product_ad', 0004),
-# la membresia 0047 y la vista v_margen_familia 0048.
-SQL04 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0004_ad_entity_kind_product_ad.sql"
-).read_text(encoding="utf-8")
-SQL46 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0046_target_acos_ciclo.sql"
-).read_text(encoding="utf-8")
-SQL47 = (Path(__file__).resolve().parent.parent / "migrations" / "0047_familias.sql").read_text(
-    encoding="utf-8"
-)
-SQL48 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0048_margen_familia.sql"
-).read_text(encoding="utf-8")
-# TEMPORADA 01 A: /settings lee el equilibrio de la MISMA vista del ciclo
-# (0015+0016) con el margen vigente del bloque I (0086+0092).
-SQL15 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0015_target_margen_plataforma.sql"
-).read_text(encoding="utf-8")
-SQL16 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0016_target_margen_correcciones.sql"
-).read_text(encoding="utf-8")
-SQL86 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0086_arreglos02_cargos.sql"
-).read_text(encoding="utf-8")
-SQL92 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0092_temporada01_margen_vigente.sql"
-).read_text(encoding="utf-8")
-
-# ARREGLOS 01 J: la guarda de frescura de estructura lee el acta de listado
-# por plataforma (0051), no ad_entity_state.synced_at.
-SQL51 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0051_ads_acta_listado.sql"
-).read_text(encoding="utf-8")
-
-# BIDS 01 2.6: /inertes muestra la puerta de antiguedad del archivado
-# (first_seen_at, migracion 0017) y el resumen del ledger de lotes
-# (keyword_archivo_manual, migracion 0014).
-SQL14 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0014_keyword_archivo_manual.sql"
-).read_text(encoding="utf-8")
-SQL17 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0017_first_seen_at.sql"
-).read_text(encoding="utf-8")
-
-# MELI FIXES 02 2.4: /resumen y /campanas leen v_meli_campana_dia para meli.
-SQL106 = (Path(__file__).resolve().parent.parent / "migrations" / "0106_meli_ads_01.sql").read_text(
-    encoding="utf-8"
-)
-SQL114 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0114_meli_gasto_unico.sql"
-).read_text(encoding="utf-8")
-SQL115 = (
-    Path(__file__).resolve().parent.parent / "migrations" / "0115_meli_gasto_unico_plan.sql"
-).read_text(encoding="utf-8")
 
 
 def _obs(fecha: dt.date, hora: int = 1) -> dt.datetime:
@@ -162,42 +72,10 @@ def _obs(fecha: dt.date, hora: int = 1) -> dt.datetime:
 
 @contextmanager
 def _db_temporal(prefijo: str):
-    """DB temporal con la migracion entera; yields (conn, dsn_lectura)."""
-    from psycopg import sql as pgsql
-
-    dsn = _test_dsn()
-    db = f"{prefijo}_{socket.gethostname().lower()}_{os.getpid()}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
+    """DB temporal canonica; yields (conn, dsn_lectura)."""
+    with db_desde_template(prefijo, autocommit=True) as (conn, dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        conn.execute(SQL_MIGRACION)
-        conn.execute(SQL04)  # 0004 (A5): /campanas lee kind 'product_ad'
-        conn.execute(SQL46)  # 0046 (A5): snapshot target_acos_ciclo
-        conn.execute(SQL47)  # 0047 (A5): membresia producto_familia
-        conn.execute(SQL48)  # 0048 (A5): vista v_margen_familia
-        # TEMPORADA 01 A: /settings lee el equilibrio con el costo de hoy de
-        # la MISMA vista del ciclo; 0086 (v_ledger_cargo) y 0092 (margen
-        # vigente) van DESPUES de 0047 porque recrean vistas que la usan.
-        conn.execute(SQL15)  # 0015 (ORBIT 06): v_target_margen_plataforma
-        conn.execute(SQL16)  # 0016: correcciones del margen de plataforma
-        conn.execute(SQL86)  # ARREGLOS 02 D: v_ledger_cargo y vistas de margen
-        conn.execute(SQL92)  # TEMPORADA 01 I: margen vigente (costo de hoy)
-        conn.execute(SQL51)  # ARREGLOS 01 J: acta de listado por plataforma
-        conn.execute(SQL106)  # MELI ADS 01: tablas y vistas de la API
-        conn.execute(SQL114)  # MELI FIXES 02 2.4: gasto unico de meli
-        conn.execute(SQL115)
-        dsn_lectura = make_conninfo(dsn, dbname=db)
-        yield conn, dsn_lectura
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
+        yield conn, dsn
 
 
 def _cliente(dsn_lectura: str, monkeypatch) -> TestClient:
@@ -1875,9 +1753,6 @@ def test_inertes_devuelve_shape_y_totales(monkeypatch):
     items + totales por plataforma y clasificacion; la hoja con trafico
     reciente NO aparece; dinero con moneda y NULL como null."""
     with _db_temporal("orbit_dash_inertes") as (conn, dsn):
-        conn.execute(SQL13)
-        conn.execute(SQL17)
-        conn.execute(SQL14)
         _siembra_inertes(conn)
         resp = _cliente(dsn, monkeypatch).get("/api/dashboard/inertes")
         assert resp.status_code == 200, resp.text
@@ -1951,9 +1826,6 @@ def test_inertes_en_espera_por_antiguedad(monkeypatch):
     true y archivable_desde = hoy + 30; hoja vieja (60d, pisada con UPDATE)
     -> en_espera false. Sin lotes sembrados -> lotes = []."""
     with _db_temporal("orbit_dash_inertes_espera") as (conn, dsn):
-        conn.execute(SQL13)
-        conn.execute(SQL17)
-        conn.execute(SQL14)
         _siembra_inertes(conn)
         conn.execute(
             "UPDATE ad_entity SET first_seen_at = (now() AT TIME ZONE 'UTC')::date - 60"
@@ -1985,9 +1857,6 @@ def test_inertes_lotes_resumen_por_lote(monkeypatch):
     """BIDS 01 2.6: lotes resume keyword_archivo_manual por lote (conteos por
     estado, min(intentado_at) como fecha ISO, mas reciente primero, tope 5)."""
     with _db_temporal("orbit_dash_inertes_lotes") as (conn, dsn):
-        conn.execute(SQL13)
-        conn.execute(SQL17)
-        conn.execute(SQL14)
         _siembra_inertes(conn)
         keyword_id = conn.execute("SELECT id FROM ad_entity WHERE external_id = '8103'").fetchone()[
             0
@@ -2185,7 +2054,6 @@ def test_cortes_ui01_etiqueta_direccion_efecto_e_indicador(monkeypatch):
     termino, el indicador leido de decision.inputs->'termino'.
     Sin termino: indicador None (regla 3, jamas inventado)."""
     with _db_temporal("orbit_dash_cortesui") as (conn, dsn):
-        conn.execute(SQL02)
         _siembra_cortes_ui01(conn)
         resp = _cliente(dsn, monkeypatch).get("/api/dashboard/cortes")
         assert resp.status_code == 200, resp.text
@@ -2456,8 +2324,6 @@ def test_cortes_incluye_propuestas_campana(monkeypatch):
     """C.4 B2: /api/dashboard/cortes trae open + paused_observed con motivo,
     sales30d y aviso (la pantalla los pinta en su seccion)."""
     with _db_temporal("orbit_dash_cortesprop") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL42)
         camp = _campana(conn, "amazon_us", "9001", name="A1U")
         _propuesta_campana(conn, camp)
         camp2 = _campana(conn, "amazon_us", "9002", name="AU2")
@@ -2479,8 +2345,6 @@ def test_cortes_propuestas_campana_tope_por_estado(monkeypatch):
     from app.api import LIMITE_MAX
 
     with _db_temporal("orbit_dash_cortes_tope") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL42)
         conn.execute(
             """
             WITH cams AS (
@@ -2519,7 +2383,6 @@ def test_cortes_propuestas_campana_tope_por_estado(monkeypatch):
 def test_salud_muestra_avisos_propuesta_pendientes_y_fallo(monkeypatch):
     """C.4 B1: /salud trae pendientes de aviso + fallo del ultimo ciclo."""
     with _db_temporal("orbit_dash_saludaviso") as (conn, dsn):
-        conn.execute(SQL42)
         camp = _campana(conn, "amazon_us", "9001", name="A1U")
         _propuesta_campana(conn, camp)
         # M12r2: una paused_observed pending NO cuenta (solo open avisan).
@@ -2719,15 +2582,6 @@ def test_decisiones_feed_fallback_muestra_abstencion_no_motivo_v1(monkeypatch):
 # HTTP ni INSERT/UPDATE) y contexto local de la plantilla
 # ---------------------------------------------------------------------------
 
-SQL_JEV = "\n".join(
-    (Path(__file__).resolve().parent.parent / "migrations" / nombre).read_text(encoding="utf-8")
-    for nombre in (
-        "0049_jev_ads.sql",
-        "0050_jev_revision_created_at.sql",
-        "0052_jev_senales.sql",
-    )
-)
-
 
 def _ficha_jev(
     conn, producto: int, listing: int, sha: str = "f" * 64, revisar_antes_de=None
@@ -2877,8 +2731,6 @@ def test_asesoria_vigencia_vigente_obsoleta_y_no_comprobable():
     from app.jev_asesor import AsesorAds
 
     with _db_temporal("orbit_dash_jevvig") as (conn, _dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         p1, l1, grupo = _grupo_jev(conn)
         ficha_id = _ficha_jev(conn, p1, l1)
@@ -2924,8 +2776,6 @@ def test_asesoria_vigencia_usa_el_predicado_de_ficha_vigente():
     from app.jev_asesor import AsesorAds
 
     with _db_temporal("orbit_dash_jevb4r3a") as (conn, _dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         p1, l1, grupo = _grupo_jev(conn)
         l2 = conn.execute(
@@ -2976,8 +2826,6 @@ def test_asesoria_leer_salta_solo_no_activos_como_evaluar():
     from app.jev_asesor import AsesorAds
 
     with _db_temporal("orbit_dash_jevb4r3b") as (conn, _dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         p1, l1, grupo = _grupo_jev(conn)
         p2 = conn.execute(
@@ -3027,8 +2875,6 @@ def test_asesoria_lee_solo_eventos_de_su_revision():
     from app.jev_asesor import AsesorAds
 
     with _db_temporal("orbit_dash_jeviso") as (conn, _dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         p1, l1, grupo = _grupo_jev(conn)
         ficha_id = _ficha_jev(conn, p1, l1)
@@ -3070,8 +2916,6 @@ def test_asesoria_muestra_el_exito_de_la_reanudacion():
     from app.jev_asesor import AsesorAds
 
     with _db_temporal("orbit_dash_jevb4r2") as (conn, _dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         p1, l1, grupo = _grupo_jev(conn)
         ficha_id = _ficha_jev(conn, p1, l1)
@@ -3233,8 +3077,6 @@ def test_cortes_senal_en_items_con_transporte_roto_y_sin_escrituras(monkeypatch)
     """S.5.1 (mitad /cortes): con transporte que revienta, el GET trae la
     senal sellada en su item y ninguna tabla jev_* cambia."""
     with _db_temporal("orbit_dash_jevs5c") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         dec_neg = conn.execute("SELECT id FROM decision WHERE kind = 'negative'").fetchone()[0]
         kw = conn.execute(
@@ -3293,8 +3135,6 @@ def test_cortes_senal_harvest_dos_bloques_y_destino_ilegible(monkeypatch):
     """S.5.7: un harvest con destino pinta origen y destino; uno sin
     destino pinta "sin lectura"."""
     with _db_temporal("orbit_dash_jevs5h") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         camp = conn.execute("SELECT id FROM ad_entity WHERE external_id = '9001'").fetchone()[0]
         ag = conn.execute("SELECT id FROM ad_entity WHERE external_id = '9101'").fetchone()[0]
@@ -3353,8 +3193,6 @@ def test_cortes_senal_harvest_dos_bloques_y_destino_ilegible(monkeypatch):
 def test_cortes_senal_ilegible_se_avisa_y_la_pantalla_sigue(monkeypatch):
     """S.5.4: si la lectura de senal falla, 200 con los mismos items y aviso."""
     with _db_temporal("orbit_dash_jevs5f") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         cliente = _cliente(dsn, monkeypatch)
         normal = cliente.get("/api/dashboard/cortes")
@@ -3381,8 +3219,6 @@ def test_cortes_senal_revocada_sale_desactualizada(monkeypatch):
     """S.5.3: tras revocar una ficha citada por el roster, la senal sale
     "desactualizada" en la API y en el HTML."""
     with _db_temporal("orbit_dash_jevs5v") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         _siembra_cortes_ui01(conn)
         dec_neg = conn.execute("SELECT id FROM decision WHERE kind = 'negative'").fetchone()[0]
         kw = conn.execute(
@@ -3433,8 +3269,6 @@ def test_gasto_sin_venta_api_forma_totales_y_get_puro(monkeypatch):
     from decimal import Decimal
 
     with _db_temporal("orbit_dash_jevs5g") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         grupo = _grupo(conn, "amazon_mx", "9301", _campana(conn, "amazon_mx", "9300"))
         lote = _lote_s5(conn)
         roster = _roster_s5(conn, "amazon_mx", grupo)
@@ -3501,8 +3335,6 @@ def test_r13k_busquedas_gasto_con_dos_decimales(monkeypatch):
 def test_r13k_pagina_gasto_sin_venta_dos_decimales(monkeypatch):
     """R13-K: la pagina pinta el gasto con dos decimales, no cuatro."""
     with _db_temporal("orbit_dash_r13k") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         grupo = _grupo(conn, "amazon_mx", "9301", _campana(conn, "amazon_mx", "9300"))
         lote = _lote_s5(conn)
         roster = _roster_s5(conn, "amazon_mx", grupo)
@@ -3521,8 +3353,6 @@ def test_gasto_sin_venta_nunca_ninguno_sin_roster_probado(monkeypatch):
     """S.5.5: una fila 0 de 3 sin roster probado cae en banda `sin_dato`
     en la API, y el HTML no pinta ningun "Ninguno"."""
     with _db_temporal("orbit_dash_jevs5n") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         grupo = _grupo(conn, "amazon_mx", "9401", _campana(conn, "amazon_mx", "9400"))
         lote = _lote_s5(conn)
         _senal_s5(
@@ -3557,8 +3387,6 @@ def test_gasto_sin_venta_vocab_cerrado_y_mercado_por_omision(monkeypatch):
     """S.5.6 (ruta) + S.5.5 (mercado): mercado ajeno es 422; sin mercado
     se mira amazon_mx."""
     with _db_temporal("orbit_dash_jevs5m") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         cliente = _cliente(dsn, monkeypatch)
         assert cliente.get("/gasto-sin-venta", params={"plataforma": "meli"}).status_code == 422
         assert (
@@ -3919,38 +3747,6 @@ def test_salud_avisos_campana_roto_da_none(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def _db_p4_dash(conn):
-    import test_pantalla_productos as tp
-    from test_fabrica_migracion import ORDEN
-    from test_migracion_0064 import SQL64
-    from test_migracion_0065 import SQL65
-    from test_migracion_0066 import SQL66
-
-    migraciones = Path(__file__).resolve().parent.parent / "migrations"
-    aplicadas = {"0001_initial.sql", "0004_ad_entity_kind_product_ad.sql", "0047_familias.sql"}
-    # TEMPORADA 01 A: _db_temporal ya aplico la cadena de margen del bloque I
-    # y ORDEN trae creates planos de esas vistas: se sueltan, corre ORDEN
-    # completo y se reaplica 0086+0092 para que queden con las columnas
-    # vigentes (productos_io lee margen_vigente_pct).
-    conn.execute(
-        "DROP VIEW IF EXISTS v_target_margen_plataforma, v_margen_producto,"
-        " v_margen_familia, v_ledger_cargo CASCADE"
-    )
-    for nombre in ORDEN:
-        if nombre not in aplicadas:
-            conn.execute((migraciones / nombre).read_text(encoding="utf-8"))
-    conn.execute((migraciones / "0086_arreglos02_cargos.sql").read_text(encoding="utf-8"))
-    conn.execute(SQL92)
-    conn.execute(tp.SQL20)
-    conn.execute(tp.SQL62)
-    conn.execute(SQL64)
-    conn.execute(SQL65)
-    conn.execute(SQL66)
-    # AUTO-03 E.1: la seccion de decisiones por producto lee evaluacion_producto_ciclo.
-    for nombre in ("0040_ads_report_result.sql", "0077_auto03_evaluacion_producto.sql"):
-        conn.execute((migraciones / nombre).read_text(encoding="utf-8"))
-
-
 @pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres local")
 def test_productos_sin_clics_api_forma_y_422(monkeypatch):
     """P.4: el endpoint trae las tres secciones y el conteo, sin escribir;
@@ -3959,7 +3755,6 @@ def test_productos_sin_clics_api_forma_y_422(monkeypatch):
     from test_fabrica_migracion import _producto
 
     with _db_temporal("orbit_dash_p4") as (conn, dsn):
-        _db_p4_dash(conn)
         pid, lid = _producto(conn, sku="S-API", asin="B0API00001", seller_sku="SA-1")
         tp._activa(conn, lid, "ad-api")
         tp._ventas(conn, pid, 2)
@@ -4046,7 +3841,6 @@ def test_busquedas_sin_venta_api_forma_y_422(monkeypatch):
 def test_ola_f1_sin_inversion_ni_commits_en_lectura():
     """Ola F1: config_write/api_temporada no importan api_dashboard, el router
     de lectura no hace conn.commit() y aplicar_goals no recalcula dos veces."""
-    from pathlib import Path
 
     raiz = Path(__file__).resolve().parent.parent
     for ruta in ("app/config_write.py", "app/api_temporada.py"):

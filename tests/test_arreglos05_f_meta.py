@@ -25,6 +25,8 @@ from test_cycle import (
 )
 from test_schema import _postgres_obligatorio_ausente
 
+from tests.helpers.ventas_a2 import envejece_ledger, marca_ledger_fresco
+
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
@@ -102,11 +104,7 @@ def _mundo(conn, *, setting="29.5") -> dict:
 
 def _envejece_ledger(conn) -> None:
     """Ledger con 10 dias sin sincronizar: la vista publica ledger_rancio."""
-    conn.execute(
-        "UPDATE ingest_run SET started_at = now() - interval '10 days',"
-        " finished_at = now() - interval '10 days'"
-        " WHERE source = 'accounting_ledger_events'"
-    )
+    envejece_ledger(conn)
 
 
 def _target_de(conn, cycle_id: int) -> dict:
@@ -331,10 +329,7 @@ def test_arreglos05_f_ledger_refrescado_tras_el_destino_camina_medio_punto():
         assert target_destino["target_aplicado"] is None
 
         # El ledger se recupera y el margen fresco da un derivado menor (20).
-        conn.execute(
-            "UPDATE ingest_run SET started_at = now(), finished_at = now()"
-            " WHERE source = 'accounting_ledger_events'"
-        )
+        marca_ledger_fresco(conn)
         refrescado = _corre_f(conn)
         assert refrescado.status == "done", refrescado.notes
         target = _target_de(conn, refrescado.cycle_id)

@@ -17,6 +17,7 @@ import datetime as dt
 from decimal import Decimal
 
 import psycopg
+from psycopg.rows import dict_row
 
 from app import productos_io
 from app.optimizer import goals as g
@@ -42,9 +43,9 @@ SELECT pf.familia_id, f.padre_id
 """
 
 _SQL_MARGEN_FAMILIA = """
-SELECT familia_id, padre_id, margen_neto_pct, cobertura, dias_con_venta,
-       venta_cubierta, ledger_fresco_at, moneda, ventana_desde, ventana_hasta,
-       cogs_vigente, cobertura_vigente, margen_vigente_pct, venta_total
+SELECT familia_id, padre_id, ventana_desde, ventana_hasta, dias_con_venta,
+       margen_neto_pct, ledger_fresco_at, moneda, cobertura_vigente,
+       margen_vigente_pct, venta_total
   FROM v_margen_familia
  WHERE platform = %s::platform AND familia_id = ANY(%s)
 """
@@ -85,24 +86,6 @@ def lee_evaluacion_ciclo(
     if fila is None:
         return None
     return (fila[0], productos_io.evaluacion_de_fila(fila[1], fila[2]))
-
-
-def _medicion(fila) -> g.MedicionMargen:
-    # TEMPORADA 01 I: gobierna el margen vigente (costo de hoy); el historico
-    # de la ventana viaja en margen_historico_pct. La venta cubierta de la
-    # guarda es la proyeccion vigente de la misma fila (las ventas cubiertas
-    # son las que tienen costo de hoy), no la historica que trae la vista.
-    return g.MedicionMargen(
-        margen_neto_pct=fila[12],
-        cobertura=fila[11],
-        dias_con_venta=fila[4],
-        venta_cubierta=g.importe_cubierto_vigente(fila[13], fila[11]),
-        ledger_fresco_at=fila[6],
-        moneda=str(fila[7]) if fila[7] is not None else None,
-        ventana_desde=fila[8],
-        ventana_hasta=fila[9],
-        margen_historico_pct=fila[2],
-    )
 
 
 def previo_hoja(
@@ -153,18 +136,30 @@ def familia_fresca(
     padre_id = padre_par.get(familia)
     if padre_id is not None and padre_id not in consulta_ids:
         consulta_ids.append(padre_id)
-    filas = {fila[0]: fila for fila in conn.execute(_SQL_MARGEN_FAMILIA, (platform, consulta_ids))}
+    with conn.cursor(row_factory=dict_row) as cur:
+        filas = {
+            f["familia_id"]: f
+            for f in cur.execute(_SQL_MARGEN_FAMILIA, (platform, consulta_ids)).fetchall()
+        }
     fila = filas.get(familia)
-    if fila is not None and fila[1] is not None:
-        padre_id = fila[1]
+    if fila is not None and fila["padre_id"] is not None:
+        padre_id = fila["padre_id"]
         if padre_id not in filas:
-            filas.update(
-                {f[0]: f for f in conn.execute(_SQL_MARGEN_FAMILIA, (platform, [padre_id]))}
-            )
+            with conn.cursor(row_factory=dict_row) as cur:
+                filas.update(
+                    {
+                        f["familia_id"]: f
+                        for f in cur.execute(_SQL_MARGEN_FAMILIA, (platform, [padre_id])).fetchall()
+                    }
+                )
     # Etiqueta conocida sin fila = MEDICION_NULA (el ciclo la trata asi y
     # reintenta al padre); etiqueta ausente = None (no aplica el peldano).
-    medicion = _medicion(fila) if fila is not None else g.MEDICION_NULA
-    padre = _medicion(filas[padre_id]) if padre_id is not None and padre_id in filas else None
+    medicion = g.medicion_desde_fila(fila) if fila is not None else g.MEDICION_NULA
+    padre = (
+        g.medicion_desde_fila(filas[padre_id])
+        if padre_id is not None and padre_id in filas
+        else None
+    )
     previo = previo_hoja(conn, ad_entity_id, platform, cycle_id)
     ultimo, tiene_previo = p.ancla_familia(previo, destino, version=version)
     detalle["previo"] = str(previo[0]) if previo is not None else None

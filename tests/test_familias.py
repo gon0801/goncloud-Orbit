@@ -25,7 +25,7 @@ TOKEN = "token-familias-test-271828"
 HOY = dt.datetime.now(dt.UTC).date()
 
 MIGRACIONES = Path(__file__).resolve().parents[1] / "migrations"
-ORDEN_FAMILIAS = ("0001_initial.sql", "0047_familias.sql")
+ORDEN_FAMILIAS = ("0001_initial.sql", "0047_familias.sql", "0117_ventas_a1_ledger.sql")
 
 
 @contextmanager

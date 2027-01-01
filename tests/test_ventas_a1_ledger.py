@@ -20,6 +20,7 @@ Cubre lo que pide el plan aprobado en el diseno 1, 2, 3 y 6:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import socket
@@ -47,6 +48,34 @@ _skip_db = pytest.mark.skipif(
 
 IDA = MIGRATIONS_DIR / "0117_ventas_a1_ledger.sql"
 REVERSA = MIGRATIONS_DIR / "0117_reversa_ventas_a1_ledger.sql"
+
+
+@contextlib.contextmanager
+def _db_0117(prefijo: str):
+    """DB temporal con la cadena hasta 0117, sin la 0118 (los ciclos de 0117
+    van sin la cuenta y la fraccion nuevos)."""
+    nombre = f"{prefijo}_{socket.gethostname().lower().replace('-', '_')}_{os.getpid()}"
+    base = dsn_base()
+    admin = psycopg.connect(base, autocommit=True)
+    conn = None
+    try:
+        admin.execute(pgsql.SQL("DROP DATABASE IF EXISTS {}").format(pgsql.Identifier(nombre)))
+        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(nombre)))
+        conn = psycopg.connect(base.rsplit("/", 1)[0] + f"/{nombre}", autocommit=True)
+        conn.execute("SET TIME ZONE 'UTC'")
+        for ruta in migraciones_canonicas():
+            if not ruta.name.startswith("0118_"):
+                conn.execute(ruta.read_text(encoding="utf-8"))
+        yield conn
+    finally:
+        with contextlib.suppress(Exception):
+            conn.close()
+        admin.execute(
+            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(nombre))
+        )
+        admin.close()
+
+
 ROLES = ("app_read", "app_ingest", "app_decide", "app_admin")
 DIA = date(2026, 12, 1)
 _SIN_RELOJ = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?\+00")
@@ -192,8 +221,9 @@ def test_0117_cargo_positivo_sin_es_reversa_viola_y_con_es_reversa_entra():
 
 @_skip_db
 def test_0117_reversa_no_oculta_la_comision_provisional():
-    """La real que oculta a la provisional debe poder ocultarla de verdad: una
-    reversa del mismo kind y fee_type no cuenta como la comision real."""
+    """VENTAS 01 A2: v_ledger_cargo lee lo vigente (las ausencias las marca la
+    ingesta), incluye las reversas y ya no filtra fee_estimate: una provisional
+    solo desaparece si la fuente la borra, no por existir una real del pedido."""
     with db_desde_template("orbit_a1_provisional", autocommit=True) as (conn, _dsn):
         run = _run(conn)
         provisional = _evento(
@@ -217,7 +247,7 @@ def test_0117_reversa_no_oculta_la_comision_provisional():
         )
         cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
         assert provisional in cargos, "la provisional sigue sin la real"
-        assert reversa not in cargos, "v_ledger_cargo excluye las reversas"
+        assert reversa in cargos, "A2 incluye la reversa con su signo real"
 
         real = _evento(
             conn,
@@ -229,7 +259,7 @@ def test_0117_reversa_no_oculta_la_comision_provisional():
             source="amazon|finance|fee|a1-prov|SKU|Commission",
         )
         cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
-        assert provisional not in cargos, "con la real negativa la provisional desaparece"
+        assert provisional in cargos, "sin ausencia en la fuente la provisional sigue contando"
         assert real in cargos
 
 
@@ -459,7 +489,7 @@ def _foto_0116() -> dict:
         admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(nombre)))
         with psycopg.connect(dsn_de_db(base, nombre), autocommit=True) as conn:
             for ruta in migraciones_canonicas():
-                if ruta.name.startswith("0117_"):
+                if ruta.name.startswith(("0117_", "0118_")):
                     continue
                 conn.execute(ruta.read_text(encoding="utf-8"))
             assert not _sonda_da(conn), "la sonda de 0117 debe dar false antes de aplicarla"
@@ -474,7 +504,7 @@ def _foto_0116() -> dict:
 @_skip_db
 def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
     foto_0116 = _foto_0116()
-    with db_desde_template("orbit_a1_ciclo_vacia", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_ciclo_vacia") as conn:
         assert _sonda_da(conn), "la sonda de 0117 debe dar true recien aplicada"
         foto_ida = _foto(conn)
 
@@ -495,7 +525,7 @@ def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
 
 @_skip_db
 def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
-    with db_desde_template("orbit_a1_ciclo_filas", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_ciclo_filas") as conn:
         run = _run(conn)
         venta = _evento(conn, run, kind="sale", order_id="a1-fila", source="v|fila")
         cargo = _evento(conn, run, kind="fee", amount="-20", fee_type="Commission", source="f|fila")
@@ -524,7 +554,7 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
 
 @_skip_db
 def test_0117_reversa_aborta_con_es_reversa_y_no_borra_eventos():
-    with db_desde_template("orbit_a1_reversa_aborta", autocommit=True) as (conn, _dsn):
+    with _db_0117("orbit_a1_reversa_aborta") as conn:
         run = _run(conn)
         _evento(conn, run, kind="sale", source="v|aborta")
         cargo = _evento(

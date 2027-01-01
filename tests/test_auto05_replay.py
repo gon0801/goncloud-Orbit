@@ -380,18 +380,18 @@ class ConexionBitemporalFalsa:
 
         if "from v_target_margen_plataforma" in low:
             filas = [
-                (
-                    mp["platform"],
-                    mp["ventana_desde"],
-                    mp["ventana_hasta"],
-                    mp["margen_neto_pct"],
-                    mp["margen_vigente_pct"],
-                    mp["cobertura_vigente"],
-                    mp["dias_con_venta"],
-                    mp["moneda"],
-                    mp.get("ledger_fresco_at"),
-                    mp.get("venta_total"),
-                )
+                {
+                    "platform": mp["platform"],
+                    "ventana_desde": mp["ventana_desde"],
+                    "ventana_hasta": mp["ventana_hasta"],
+                    "margen_neto_pct": mp["margen_neto_pct"],
+                    "margen_vigente_pct": mp["margen_vigente_pct"],
+                    "cobertura_vigente": mp["cobertura_vigente"],
+                    "dias_con_venta": mp["dias_con_venta"],
+                    "moneda": mp["moneda"],
+                    "ledger_fresco_at": mp.get("ledger_fresco_at"),
+                    "venta_total": mp.get("venta_total"),
+                }
                 for mp in self.margenes_plataforma
             ]
             return _Res(filas)

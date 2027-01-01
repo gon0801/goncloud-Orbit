@@ -70,8 +70,9 @@ VENTANA_DIAS = (105, 15)  # [D-105, D-15): biblioteca y terminos (NO el margen p
 # (DIAS_MADUREZ_CORTES, regla 6) de app/optimizer/windows.py; en el SQL:
 # metric_date >= CURRENT_DATE - 39 AND metric_date < CURRENT_DATE - 9.
 VENTANA_CORTES_DIAS = (39, 9)  # pineada contra windows.py por test (regla 2)
-# Margen por producto (v_margen_producto): decision ESCRITA del dueno 2026-09-05
-# (tarea 1, "Decisiones y evidencia"): guard de 30 dias con venta sobre la
+# Margen por producto (v_margen_producto, columna margen_vigente_pct): decision
+# ESCRITA del dueno 2026-09-05 (tarea 1, "Decisiones y evidencia"): guard de
+# 30 dias con venta sobre la
 # ventana [MARGEN_VENTANA_DESDE, D-15) con arranque FIJO = primer valid_from
 # de sku_cost. Ambos pineados contra el SQL de 0018 por test (regla 2).
 MARGEN_VENTANA_DESDE = dt.date(2026, 2, 20)

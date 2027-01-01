@@ -12,9 +12,6 @@ cero Amazon, cero reintentos en rafaga (sleeps falsos).
 
 from __future__ import annotations
 
-import itertools
-import os
-import socket
 import threading
 from contextlib import contextmanager
 from contextlib import nullcontext as _nullcontext
@@ -22,7 +19,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 import psycopg
@@ -34,42 +30,14 @@ from test_schema import _postgres_obligatorio_ausente
 from app.precio.corrida import LockOcupado, Resumen, correr
 from app.spapi.client import MERCADOS, VENDEDORES_PROPIOS, CuboTasa, SpapiClient
 from app.spapi.precio_write import construir_escritor
+from tests.helpers.pg import db_desde_template
 
 RAIZ = Path(__file__).resolve().parents[1]
-
-# ARREGLOS 03 P-C: el cierre por observacion lleva un `error` a `confirmado`;
-# sin esta migracion el trigger lo rechaza. Se busca por tema: el numero puede
-# moverse al rebasar.
-MIGRACION_PC = next(
-    ruta.name
-    for ruta in sorted((RAIZ / "migrations").glob("*_arreglos03_error_cierra_por_observacion.sql"))
-    if "_reversa_" not in ruta.name
-)
-
-ORDEN59 = (
-    "0001_initial.sql",
-    "0020_ads_producto_metrica.sql",
-    "0002_apply.sql",
-    "0028_estimacion_venta.sql",
-    "0032_spapi_pricing.sql",
-    "0035_spapi_listings_inventario.sql",
-    "0039_precio.sql",
-    "0047_familias.sql",
-    "0053_precio02_canal_meli.sql",
-    "0054_precio02_base.sql",
-    "0058_precio02_decision_exige.sql",
-    "0059_precio02_repara_retencion_coherente.sql",
-    MIGRACION_PC,
-    # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
-    "0108_promociones01_lista.sql",
-)
 
 _skip_sin_pg = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
 )
-
-_CONTADOR = itertools.count()
 
 PROPIO = VENDEDORES_PROPIOS[MERCADOS["amazon_mx"]]
 CRED = {"lwa_app_id": "id-a5", "lwa_client_secret": "sec-a5", "refresh_token": "r-a5"}
@@ -108,38 +76,12 @@ SETTINGS = {
 }
 
 
-def _dsn_base() -> str:
-    return os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-
-
-def _dsn_de_db(dsn_base: str, db: str) -> str:
-    partes = urlsplit(dsn_base)
-    return urlunsplit((partes.scheme, partes.netloc, "/" + db, partes.query, partes.fragment))
-
-
 @contextmanager
 def _db():
-    """DB temporal con ORDEN59; entrega `(conn, dsn)` con conn en autocommit."""
-    from psycopg import sql as pgsql
-
-    dsn = _dsn_base()
-    db = f"corrida_{socket.gethostname().lower()}_{os.getpid()}_{next(_CONTADOR)}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(_dsn_de_db(dsn, db), autocommit=True)
+    """DB temporal canonica; entrega `(conn, dsn)` con conn en autocommit."""
+    with db_desde_template("corrida", autocommit=True) as (conn, dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in ORDEN59:
-            conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
-        yield conn, _dsn_de_db(dsn, db)
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
+        yield conn, dsn
 
 
 # ---------------------------------------------------------------------------
@@ -397,8 +339,10 @@ def _escenario(
     estado="disponible",
     costo="60",
     motivos=None,
-    fee_variable=None,
-    fee_fijo=None,
+    fee_variable="12",
+    fee_fijo="3",
+    logistica_origen="politica",
+    fee_cotizable=True,
 ) -> int:
     evento = evento or f"esc-{sku}"
     # Reloj de la base: el trigger exige politica.created_at (now()) <= observed_at.
@@ -414,10 +358,10 @@ def _escenario(
         " oferta_observation_id, fee_observation_id, sku_cost_id, costo_validation_run_id,"
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
         " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
-        " fee_variable, fee_fijo)"
+        " fee_variable, fee_fijo, logistica_origen, fee_cotizable)"
         " VALUES (%s, %s, %s, %s, 'fba', %s, %s, %s, 'vtest', %s, %s, %s, %s,"
         " %s, " + moneda_sql + ", %s, %s, %s, %s, %s, %s, %s,"
-        " %s, %s, %s, %s) RETURNING id",
+        " %s, %s, %s, %s, %s, %s) RETURNING id",
         (
             listing,
             platform,
@@ -443,6 +387,8 @@ def _escenario(
             evento,
             None if fee_variable is None else Decimal(fee_variable),
             None if fee_fijo is None else Decimal(fee_fijo),
+            logistica_origen,
+            fee_cotizable,
         ),
     ).fetchone()[0]
 

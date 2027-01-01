@@ -1,4 +1,4 @@
--- sonda-aplicada: SELECT pg_get_viewdef('public.v_target_margen_plataforma'::regclass) LIKE '%margen_vigente_pct%' AND pg_get_viewdef('public.v_margen_producto'::regclass) LIKE '%margen_vigente_pct%' AND pg_get_viewdef('public.v_margen_familia'::regclass) LIKE '%margen_vigente_pct%'
+-- sonda-aplicada: SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.v_target_margen_plataforma'::regclass AND attname = 'margen_vigente_pct' AND NOT attisdropped) AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.v_margen_producto'::regclass AND attname = 'margen_vigente_pct' AND NOT attisdropped) AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.v_margen_familia'::regclass AND attname = 'margen_vigente_pct' AND NOT attisdropped)
 -- 0092 (TEMPORADA 01 I.2, diseno "Punto de equilibrio con el costo vigente"):
 -- el equilibrio pasa a gobernarse con el costo de HOY de cada producto, no con
 -- el que tenia cuando se vendio. Las tres vistas de margen agregan AL FINAL

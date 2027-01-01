@@ -22,7 +22,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any
 
-from app.db import OrbitDbError, connect
+from app.db import OrbitDbError, connect, cursor_dict
 from app.dia_cerrado import ZONAS, dia_local
 from app.optimizer import goals as g
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -171,7 +171,7 @@ SELECT (SELECT id FROM cfg),
 """
 
 _SQL_MARGEN_PLATAFORMA = """
-SELECT platform::text, ventana_desde, ventana_hasta, margen_neto_pct,
+SELECT platform::text AS platform, ventana_desde, ventana_hasta, margen_neto_pct,
        margen_vigente_pct, cobertura_vigente, dias_con_venta, moneda,
        ledger_fresco_at, venta_total
   FROM v_target_margen_plataforma
@@ -627,23 +627,15 @@ def _lee_targets_cascada(
             hoja_por_campana[cid] = (next(iter(valores)), next(iter(procs)))
 
     if plataformas_sin_ciclo:
-        for row in conn.execute(_SQL_MARGEN_PLATAFORMA).fetchall():
-            plat = str(row[0])
+        with cursor_dict(conn) as cur:
+            filas_plataforma = cur.execute(_SQL_MARGEN_PLATAFORMA).fetchall()
+        for row in filas_plataforma:
+            plat = str(row["platform"])
             if plat not in plataformas_sin_ciclo:
                 continue
             fraccion = g.fraccion_desde_settings(settings, plat)
             setting_tgt = g.target_desde_settings(settings, plat)
-            med = g.MedicionMargen(
-                margen_neto_pct=row[4],
-                cobertura=row[5],
-                dias_con_venta=row[6],
-                venta_cubierta=g.importe_cubierto_vigente(row[9], row[5]),
-                ledger_fresco_at=row[8],
-                moneda=str(row[7]) if row[7] is not None else None,
-                ventana_desde=row[1],
-                ventana_hasta=row[2],
-                margen_historico_pct=row[3],
-            )
+            med = g.medicion_desde_fila(row)
             res = g.resuelve_target_margen(med, fraccion, hasta, None, setting_tgt)
             if res.motivo is None and res.aplicado is not None:
                 margen_ciclo_plat[plat] = res.aplicado

@@ -22,17 +22,12 @@ con el cambio pasan:
 
 from __future__ import annotations
 
-import itertools
-import os
-import socket
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 import httpx
-import psycopg
 import pytest
 from psycopg.types.json import Json
 from test_schema import _postgres_obligatorio_ausente
@@ -48,6 +43,7 @@ from app.precio.puerto import (
     PrecioVivoAusente,
     UnidadPrecio,
 )
+from tests.helpers.pg import db_desde_template
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -62,48 +58,18 @@ ITEM = "MLM1890586139"
 NOW = datetime(2026, 9, 8, 12, 0, 0, tzinfo=UTC)
 HOY = date(2026, 9, 8)
 
-_CONTADOR = itertools.count()
-
 
 # ---------------------------------------------------------------------------
 # DB: la cadena de MercadoMeli + promo_observacion (0109)
 # ---------------------------------------------------------------------------
 
 
-def _dsn_base() -> str:
-    return os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-
-
-def _dsn_de_db(dsn_base: str, db: str) -> str:
-    partes = urlsplit(dsn_base)
-    return urlunsplit((partes.scheme, partes.netloc, "/" + db, partes.query, partes.fragment))
-
-
 @contextmanager
 def _db_motor():
-    """DB temporal con la cadena de MercadoMeli + `promo_observacion` (0109)."""
-    from psycopg import sql as pgsql
-    from test_precio02_mercado_meli import ORDEN_M4
-
-    orden = (*ORDEN_M4, "0109_promociones01.sql")
-    dsn = _dsn_base()
-    db = f"promo02b_{socket.gethostname().lower()}_{os.getpid()}_{next(_CONTADOR)}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(_dsn_de_db(dsn, db), autocommit=True)
+    """DB temporal canonica; conn en autocommit."""
+    with db_desde_template("promo02b", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in orden:
-            conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 def _m3():

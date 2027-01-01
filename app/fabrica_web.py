@@ -50,7 +50,7 @@ _SQL_LOTE = _SQL_RESUMEN_LOTE + " WHERE l.lote = %s"
 _SQL_CATALOGO = """
 SELECT p.id, p.odoo_sku, p.name, jsonb_agg(jsonb_build_object(
            'id', l.id, 'asin', l.external_id, 'seller_sku', l.seller_sku,
-           'platform', l.platform::text, 'margen_neto_pct', m.margen_neto_pct::text,
+           'platform', l.platform::text, 'margen_neto_pct', m.margen_vigente_pct::text,
            'dias_con_venta', m.dias_con_venta,
            'ventana_desde', m.ventana_desde::text, 'ventana_hasta', m.ventana_hasta::text,
            'historial_ads', NULL

@@ -13,18 +13,16 @@
 from __future__ import annotations
 
 import datetime as dt
-import os
-import socket
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
 import pglast
-import psycopg
 import pytest
-from psycopg import sql as pgsql
-from test_fabrica_migracion import ORDEN, _producto
-from test_schema import _postgres_obligatorio_ausente, _test_dsn
+from test_fabrica_migracion import _producto
+from test_schema import _postgres_obligatorio_ausente
+
+from tests.helpers.pg import db_con_migraciones
 
 ROOT_MIGRACIONES = Path(__file__).resolve().parents[1] / "migrations"
 SQL21 = (ROOT_MIGRACIONES / "0021_economia_observada.sql").read_text(encoding="utf-8")
@@ -34,26 +32,11 @@ _skip_db = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postg
 
 @contextmanager
 def db_economia(con_0021: bool = True):
-    """DB temporal con ORDEN (hasta 0019) y, opcionalmente, 0021."""
-    dsn = _test_dsn()
-    db = f"orbit_b2_{socket.gethostname().lower()}_{os.getpid()}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
-        conn.execute("SET TIME ZONE 'UTC'")
-        orden = ORDEN if not con_0021 else (*ORDEN, "0021_economia_observada.sql")
-        for nombre in orden:
-            conn.execute((ROOT_MIGRACIONES / nombre).read_text(encoding="utf-8"))
+    """DB temporal con las canonicas hasta 0020 y, opcionalmente, 0021."""
+    with db_con_migraciones("orbit_b2", limite=20) as (conn, _dsn):
+        if con_0021:
+            conn.execute(SQL21)
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 # ---------------------------------------------------------------------------

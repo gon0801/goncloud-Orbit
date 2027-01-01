@@ -41,9 +41,9 @@ SELECT platform, ventana_desde, ventana_hasta, venta_total, venta_cubierta,
 # A5: medicion del margen POR FAMILIA (la vista SOLO MIDE; la resolucion es
 # goals.resuelve_target_margen_familia en Python, por hoja).
 _SQL_MARGENES_FAMILIA = """
-SELECT familia_id, padre_id, ventana_desde, ventana_hasta, venta_cubierta,
-       cobertura, dias_con_venta, margen_neto_pct, ledger_fresco_at, moneda,
-       cogs_vigente, cobertura_vigente, margen_vigente_pct, venta_total
+SELECT familia_id, padre_id, ventana_desde, ventana_hasta, dias_con_venta,
+       margen_neto_pct, ledger_fresco_at, moneda, cobertura_vigente,
+       margen_vigente_pct, venta_total
   FROM v_margen_familia
  WHERE platform = %s::platform
 """
@@ -378,20 +378,12 @@ def _lee_familias_ciclo(
     """Tres lecturas (margenes, parejas, previos) + colapso puro."""
     mediciones: dict[int, g.MedicionMargen] = {}
     padres: dict[int, int | None] = {}
-    for fila in conn.execute(_SQL_MARGENES_FAMILIA, (platform,)).fetchall():
-        fid = fila[0]
-        padres[fid] = fila[1]
-        mediciones[fid] = g.MedicionMargen(
-            margen_neto_pct=fila[12],
-            cobertura=fila[11],
-            dias_con_venta=fila[6],
-            venta_cubierta=g.importe_cubierto_vigente(fila[13], fila[11]),
-            ledger_fresco_at=fila[8],
-            moneda=str(fila[9]) if fila[9] is not None else None,
-            ventana_desde=fila[2],
-            ventana_hasta=fila[3],
-            margen_historico_pct=fila[7],
-        )
+    with conn.cursor(row_factory=dict_row) as cur:
+        filas_familia = cur.execute(_SQL_MARGENES_FAMILIA, (platform,)).fetchall()
+    for fila in filas_familia:
+        fid = fila["familia_id"]
+        padres[fid] = fila["padre_id"]
+        mediciones[fid] = g.medicion_desde_fila(fila)
     pares: list[tuple[int, int | None]] = []
     for fila in conn.execute(_SQL_PAREJAS_CAMPANA_FAMILIA, (platform,)).fetchall():
         pares.append((fila[0], fila[1]))

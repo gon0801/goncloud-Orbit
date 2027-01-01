@@ -9,14 +9,10 @@ por `CotizadorMeli`, vivo por GET).
 
 from __future__ import annotations
 
-import itertools
-import os
-import socket
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 import psycopg
@@ -30,23 +26,9 @@ from app.precio.puerto import (
     PrecioVivoAusente,
     UnidadPrecio,
 )
+from tests.helpers.pg import db_desde_template
 
 RAIZ = Path(__file__).resolve().parents[1]
-
-ORDEN_M4 = (
-    "0001_initial.sql",
-    "0028_estimacion_venta.sql",
-    "0039_precio.sql",
-    "0047_familias.sql",
-    "0053_precio02_canal_meli.sql",
-    "0054_precio02_base.sql",
-    "0055_precio02_escenario_exige.sql",
-    "0073_precio02_meli_miembro_costo.sql",
-    # PROMOCIONES 01 P1: precio_original de MeLi, que P2 lee (0108). La 0108
-    # tambien altera `spapi_listing_estado_observation` (0035).
-    "0035_spapi_listings_inventario.sql",
-    "0108_promociones01_lista.sql",
-)
 
 _skip_sin_pg = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -55,8 +37,6 @@ _skip_sin_pg = pytest.mark.skipif(
 
 NOW = datetime(2026, 9, 8, 12, 0, 0, tzinfo=UTC)
 HOY = date(2026, 9, 8)
-
-_CONTADOR = itertools.count()
 
 
 def _creds() -> MeliCredentials:
@@ -265,37 +245,11 @@ def test_cliente_meli_rechaza_put_sin_red():
 # ---------------------------------------------------------------------------
 
 
-def _dsn_base() -> str:
-    return os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-
-
-def _dsn_de_db(dsn_base: str, db: str) -> str:
-    partes = urlsplit(dsn_base)
-    return urlunsplit((partes.scheme, partes.netloc, "/" + db, partes.query, partes.fragment))
-
-
 @contextmanager
 def _db():
-    from psycopg import sql as pgsql
-
-    dsn = _dsn_base()
-    db = f"precio02m4_{socket.gethostname().lower()}_{os.getpid()}_{next(_CONTADOR)}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(_dsn_de_db(dsn, db), autocommit=True)
+    with db_desde_template("precio02m4", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in ORDEN_M4:
-            conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 def _m3():

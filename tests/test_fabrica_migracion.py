@@ -56,6 +56,10 @@ ORDEN = (
     "0047_familias.sql",
     # ARREGLOS 04 W-N: la previa lee el P90 de v_campana_config_vigente.
     "0061_bids02_campana_config.sql",
+    # VENTAS 01 A2.2: Fabrica lee margen_vigente_pct de v_margen_producto.
+    "0086_arreglos02_cargos.sql",
+    "0092_temporada01_margen_vigente.sql",
+    "0117_ventas_a1_ledger.sql",
 )
 SQL18 = (MIGRACIONES / "0018_fabrica_campanas.sql").read_text(encoding="utf-8")
 SQL19 = (MIGRACIONES / "0019_fabrica_grupo_publicacion_v2.sql").read_text(encoding="utf-8")
