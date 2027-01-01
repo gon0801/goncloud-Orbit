@@ -9,21 +9,15 @@ escenario que hoy arma la corrida.
 
 from __future__ import annotations
 
-import itertools
-import os
-import socket
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
-import psycopg
 import pytest
 from conftest import ahora_db
 from psycopg.types.json import Json
 from test_precio_corrida import (
-    ORDEN59,
     SETTINGS,
     _cadena,
     _config,
@@ -34,52 +28,22 @@ from test_precio_corrida import (
     _producto,
 )
 
-RAIZ = Path(__file__).resolve().parents[1]
+from tests.helpers.pg import db_desde_template
 
-# ORDEN59 ya trae 0020 + 0047 + 0053 + 0054 (la corrida de hoy corre sobre
-# la 0054; S.7 usa la 0020 para el trafico de la historia).
-ORDEN02B = (*ORDEN59,)
+RAIZ = Path(__file__).resolve().parents[1]
 
 _skip_sin_pg = pytest.mark.skipif(
     __import__("test_schema")._postgres_obligatorio_ausente(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
 )
 
-_CONTADOR = itertools.count()
-
-
-def _dsn_base() -> str:
-    return os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-
-
-def _dsn_de_db(dsn_base: str, db: str) -> str:
-    partes = urlsplit(dsn_base)
-    return urlunsplit((partes.scheme, partes.netloc, "/" + db, partes.query, partes.fragment))
-
 
 @contextmanager
 def _db02():
-    """DB temporal con ORDEN59 + 0047 + 0053 + 0054; conn en autocommit."""
-    from psycopg import sql as pgsql
-
-    dsn = _dsn_base()
-    db = f"precio02m_{socket.gethostname().lower()}_{os.getpid()}_{next(_CONTADOR)}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(_dsn_de_db(dsn, db), autocommit=True)
+    """DB temporal canonica; conn en autocommit."""
+    with db_desde_template("precio02m", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in ORDEN02B:
-            conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
         yield conn
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 def _hoy(conn) -> object:
@@ -492,13 +456,14 @@ def _cadena_sin_referral(conn):
         " valoracion_date, observed_at, politica_version_id, formula_version,"
         " oferta_observation_id, fee_observation_id, sku_cost_id, costo_validation_run_id,"
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
-        " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id)"
+        " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
+        " fee_variable, fee_fijo, logistica_origen, fee_cotizable)"
         " SELECT listing_id, platform, seller_sku, asin, canal,"
         " valoracion_date, observed_at, politica_version_id, formula_version,"
         " %s, %s, sku_cost_id, costo_validation_run_id,"
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
         " componentes, exclusiones, canonical_input, 'ctx-sin-referral',"
-        " 'esc-sin-referral'"
+        " 'esc-sin-referral', fee_variable, fee_fijo, logistica_origen, fee_cotizable"
         " FROM estimacion_escenario WHERE listing_id = %s ORDER BY id DESC LIMIT 1",
         (oferta_nueva, fee_nuevo, datos["listing"]),
     )

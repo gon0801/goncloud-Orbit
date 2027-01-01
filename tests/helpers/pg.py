@@ -124,6 +124,54 @@ def limpiar_templates() -> None:
 atexit.register(limpiar_templates)
 
 
+def migraciones_hasta(limite: int, excluir: tuple[str, ...] = ()) -> tuple[Path, ...]:
+    """Canonicas en orden hasta el prefijo numerico `limite` (inclusivo)."""
+    rutas = []
+    for ruta in migraciones_canonicas():
+        prefijo = ruta.name.split("_", 1)[0]
+        if prefijo.isdigit() and int(prefijo) > limite:
+            break
+        if ruta.name in excluir:
+            continue
+        rutas.append(ruta)
+    return tuple(rutas)
+
+
+@contextmanager
+def db_con_migraciones(
+    prefijo: str = "orbit_m",
+    *,
+    limite: int | None = None,
+    excluir: tuple[str, ...] = (),
+    extra: tuple[str, ...] = (),
+) -> Iterator[tuple[psycopg.Connection, str]]:
+    """DB temporal nueva con las migraciones canonicas en orden.
+
+    `limite` corta por prefijo numerico (inclusivo), `excluir` quita nombres
+    concretos y `extra` anade migraciones nombradas al final (en orden). Para
+    bases con el esquema de produccion completo usa `db_desde_template`, que
+    clona el template cacheado.
+    """
+    dsn = dsn_base()
+    nombre = f"{prefijo}_{uuid.uuid4().hex[:8]}"
+    rutas = migraciones_canonicas() if limite is None else migraciones_hasta(limite, excluir)
+    if limite is None and excluir:
+        rutas = tuple(r for r in rutas if r.name not in excluir)
+    if extra:
+        rutas = tuple(sorted({*rutas, *(MIGRATIONS_DIR / nombre for nombre in extra)}))
+    with psycopg.connect(dsn, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(nombre)))
+    conn = psycopg.connect(dsn_de_db(dsn, nombre), autocommit=True)
+    try:
+        conn.execute("SET TIME ZONE 'UTC'")
+        for ruta in rutas:
+            _aplicar_migracion(conn, ruta.read_text(encoding="utf-8"))
+        yield conn, dsn_de_db(dsn, nombre)
+    finally:
+        conn.close()
+        _borrar_db(dsn, nombre)
+
+
 @contextmanager
 def db_desde_template(
     prefijo: str = "orbit_t",
