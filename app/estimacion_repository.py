@@ -15,14 +15,8 @@ import psycopg
 from psycopg.types.json import Json
 
 from app.estimacion_insumos import FRESHNESS_LIMIT
-from app.estimacion_reader import (
-    EscenarioLeido,
-    ProcedenciaRefs,
-    leer_escenarios,
-    ultimo_contexto,
-)
+from app.estimacion_reader import ultimo_contexto
 from app.estimacion_siembra import (
-    CostoFxEscenario,
     EscenarioPersistible,
     sembrar_desde_insumos,
     sembrar_negativo_desde_contexto,
@@ -30,8 +24,6 @@ from app.estimacion_siembra import (
 )
 from app.estimacion_universo import universo_de
 from app.estimacion_venta import PoliticaCalculo
-
-_ = (CostoFxEscenario, EscenarioLeido, ProcedenciaRefs, leer_escenarios)
 
 
 @dataclass(frozen=True)

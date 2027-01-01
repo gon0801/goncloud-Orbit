@@ -48,6 +48,12 @@ def escenario(monkeypatch):
             "0050_jev_revision_created_at.sql",
         ):
             conn.execute((migraciones / nombre).read_text(encoding="utf-8"))
+        # Columnas de 0054 que lee `leer_margenes_vigentes` (la regla de Fabrica).
+        conn.execute(
+            "ALTER TABLE estimacion_escenario ADD COLUMN logistica_origen TEXT,"
+            " ADD COLUMN miembro_product_id BIGINT,"
+            " ADD COLUMN fee_variable NUMERIC(14, 4), ADD COLUMN fee_fijo NUMERIC(14, 4)"
+        )
         conn.row_factory = tuple_row
         dsn = make_conninfo(_test_dsn(), dbname=conn.info.dbname)
         monkeypatch.setenv("ORBIT_DSN_READ", dsn)
@@ -866,23 +872,31 @@ def _listing_mx(conn, product_id):
     ).fetchone()[0]
 
 
-def _escenario_leido(listing_id, **overrides):
+def _margen(listing_id, **overrides):
     from decimal import Decimal
 
-    from app.estimacion_repository import EscenarioLeido
+    from app.estimacion_reader import MargenVigente
 
     datos = dict(
-        id=99,
         listing_id=listing_id,
-        canal="fba",
-        valoracion_date=dt.date(2026, 9, 8),
-        observed_at=dt.datetime(2026, 9, 8, 12, 0, tzinfo=dt.UTC),
+        escenario_id=99,
+        situacion="vigente",
+        observada_en=dt.datetime(2026, 9, 8, 12, 0, tzinfo=dt.UTC),
         estado="disponible",
         motivos=(),
+        formula_version="S3",
         contribucion=Decimal("42.5000"),
         contribucion_pct=Decimal("36.6379"),
         moneda="MXN",
+        canal="fba",
+        logistica_origen=None,
         componentes=[],
+        fee_variable=None,
+        fee_fijo=None,
+        fee_observation_id=None,
+        oferta_observation_id=None,
+        valoracion_date=dt.date(2026, 9, 8),
+        politica_version_id=3,
         exclusiones=(),
         canonical_input={
             "resultado": {
@@ -891,12 +905,10 @@ def _escenario_leido(listing_id, **overrides):
                 "contribucion_pct": "36.6379",
             }
         },
-        context_fingerprint="fp-api",
-        politica_version_id=3,
-        formula_version="S3",
+        procedencia=None,
     )
     datos.update(overrides)
-    return EscenarioLeido(**datos)
+    return MargenVigente(**datos)
 
 
 def test_catalogo_y_evaluacion_estimacion_mismo_snapshot(escenario, monkeypatch):
@@ -907,9 +919,9 @@ def test_catalogo_y_evaluacion_estimacion_mismo_snapshot(escenario, monkeypatch)
 
     def fake_leer(_conn, listing_ids, *, as_of):
         llamadas.append((tuple(listing_ids), as_of))
-        return [_escenario_leido(lid)] if lid in listing_ids else []
+        return {lid: _margen(lid)} if lid in listing_ids else {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
 
     class _Reloj(dt.datetime):
         @classmethod
@@ -953,9 +965,9 @@ def test_evaluacion_reutiliza_as_of_de_catalogo(escenario, monkeypatch):
 
     def fake_leer(_conn, listing_ids, *, as_of):
         llamadas.append(as_of)
-        return [_escenario_leido(lid)] if lid in listing_ids else []
+        return {lid: _margen(lid)} if lid in listing_ids else {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
 
     class _Reloj(dt.datetime):
         @classmethod
@@ -997,9 +1009,9 @@ def test_get_estimacion_decimal_como_cadena_y_null_se_queda_null(escenario, monk
     lid_sin = _listing_mx(conn, ids[1])
 
     def fake_leer(_conn, listing_ids, *, as_of):
-        return [_escenario_leido(lid)] if lid in listing_ids else []
+        return {lid: _margen(lid)} if lid in listing_ids else {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     data = cliente.get("/api/fabrica/catalogo?plataforma=amazon_mx").json()
     por_id = {p["id"]: p["estimacion"] for prod in data["productos"] for p in prod["publicaciones"]}
     assert por_id[lid]["contribucion"] == "42.5000"
@@ -1025,15 +1037,15 @@ def test_get_estimacion_no_llama_http_oauth_ni_write(escenario, monkeypatch):
     assert "estimacion" in eva.json()["publicaciones"][0]
 
 
-def test_get_estimacion_leer_escenarios_una_vez_por_request(escenario, monkeypatch):
+def test_get_estimacion_leer_margenes_una_vez_por_request(escenario, monkeypatch):
     cliente, _, _, _, _ = escenario
     llamadas = []
 
     def fake_leer(_conn, listing_ids, *, as_of):
         llamadas.append(list(listing_ids))
-        return []
+        return {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     cat = cliente.get("/api/fabrica/catalogo?plataforma=amazon_mx")
     eva = cliente.get("/api/fabrica/evaluacion?plataforma=amazon_mx")
     assert cat.status_code == eva.status_code == 200
