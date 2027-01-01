@@ -10,9 +10,11 @@ import json
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
+from app.optimizer.goals import MARGEN_RANCIO_DIAS
 
 # (event_type, fee_category|None) -> (kind, fee_type_policy).
 # fee_type_policy None -> fee_type NULL; "category" -> fee_category (o NULL).
@@ -616,6 +618,24 @@ def _grupos_de_copia(
         instantes = [t for t in map(_instante_utc, (f.created_at for f in filas)) if t]
         copia.append((grupo, len(filas), max(instantes) if instantes else None))
     return copia
+
+
+def _marcas_sello(
+    copias: list[tuple[str, int, datetime | None]], ausencias_hasta: int | None
+) -> list[str]:
+    """Marcas del skip_reason: ausencias_hasta y fuente congelada por grupo."""
+    marcas = []
+    if ausencias_hasta is not None:
+        marcas.append(f"ausencias_hasta={ausencias_hasta}")
+    hoy = datetime.now(UTC).date()
+    for grupo, _filas, max_created_at in copias:
+        if max_created_at is None:
+            marcas.append(f"fuente congelada {grupo}: sin fecha")
+        elif max_created_at.date() < hoy - timedelta(days=MARGEN_RANCIO_DIAS):
+            marcas.append(
+                f"fuente congelada {grupo}: ultimo dato {max_created_at.date().isoformat()}"
+            )
+    return marcas
 
 
 def _ausencias(

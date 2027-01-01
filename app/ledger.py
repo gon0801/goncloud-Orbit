@@ -69,6 +69,7 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     _grupos_de_copia,
     _importe_de_bloque,
     _lookup_kind,
+    _marcas_sello,
     _money_from_payload,
     _motivo_skip_basico,
     _original_de,
@@ -439,13 +440,11 @@ def sync_ledger(
                     )
                 )
             reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa)
-            for grupo, filas_leidas, max_created_at in _grupos_de_copia(origen):
+            copias = _grupos_de_copia(origen)
+            for grupo, filas_leidas, max_created_at in copias:
                 conn.execute(_SQL_COPIA, (run_id, grupo, filas_leidas, max_created_at))
-
-            skip_reason = _formato_skip_reason(skips)
-            if ausencias_hasta is not None:
-                marca = f"ausencias_hasta={ausencias_hasta}"
-                skip_reason = f"{skip_reason}; {marca}" if skip_reason else marca
+            marcas = _marcas_sello(copias, ausencias_hasta)
+            skip_reason = "; ".join(filter(None, [_formato_skip_reason(skips), *marcas])) or None
             sellar_run(
                 conn,
                 run_id,
