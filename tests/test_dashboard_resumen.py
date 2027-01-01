@@ -534,3 +534,15 @@ def test_acos_prioriza_la_cobertura_sobre_el_dinero_alineado():
     assert var_vacia["acos_pp"] is None and var_vacia["roas_delta"] is None
     assert var_vacia["motivo_por_metrica"]["acos_pp"] is None
     assert var_vacia["motivo_por_metrica"]["roas_delta"] is None
+
+
+def test_hoy_resumen_es_el_mismo_para_todos_y_para_un_canal_a_las_07_utc():
+    """C.3a (P2 10): a las 07:00 UTC CDMX ya es 15-ene y Los Angeles aun es
+    14-ene; el «ayer» no cambia segun el filtro y manda el menor dia cerrado."""
+    instante = dt.datetime(2027, 1, 15, 7, 0, tzinfo=dt.UTC)
+    todos = resumen.hoy_resumen(tuple(resumen.CANALES), instante)
+    assert resumen.hoy_resumen(("amazon_mx",), instante) == todos
+    assert resumen.hoy_resumen(("amazon_us",), instante) == todos
+    assert todos == dt.date(2027, 1, 14)
+    ventana = resumen.ventana_resumen(periodo=7, desde=None, hasta=None, hoy=todos)
+    assert (ventana.desde, ventana.hasta) == (dt.date(2027, 1, 7), dt.date(2027, 1, 13))

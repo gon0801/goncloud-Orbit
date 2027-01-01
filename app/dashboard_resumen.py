@@ -43,6 +43,7 @@ from app.dashboard_resumen_calc import (  # noqa: F401 - reexport contrato publi
     cierre_cobertura,
     cobertura,
     fila_serie,
+    maduracion,
     roas_texto,
     serie_publica,
     totales_dias,
@@ -176,9 +177,13 @@ def hoy_por_canal(canales: Iterable[str], instante: dt.datetime) -> dict[str, dt
     return {nombre: dia_local(CANALES[nombre].plataforma, instante) for nombre in canales}
 
 
-def hoy_resumen(canales: Iterable[str], instante: dt.datetime) -> dt.date:
-    """`hoy` del Resumen: fecha local MINIMA entre los canales pedidos."""
-    return min(hoy_por_canal(canales, instante).values())
+def hoy_resumen(_canales: Iterable[str], instante: dt.datetime) -> dt.date:
+    """`hoy` del Resumen: fecha local MINIMA entre TODOS los canales.
+
+    Es la misma para «Todos» y para un solo canal: si los canales no coinciden
+    en fecha (06:00-08:00 UTC), manda el menor dia cerrado y «ayer» no cambia
+    al filtrar."""
+    return min(hoy_por_canal(CANALES, instante).values())
 
 
 def ventana_resumen(
@@ -230,26 +235,6 @@ def ventana_resumen(
         anterior_hasta=anterior_hasta,
         calentamiento_desde=calentamiento_desde,
     )
-
-
-def _maduracion(canal: Canal, hoy: dt.date) -> dict:
-    """Ventana de inmadurez del canal; sin madurez publicada queda explicito."""
-    if canal.dias_inmaduros is None:
-        return {
-            "aplica": False,
-            "dias_inmaduros": None,
-            "ventana_inmaduros": None,
-            "motivo": canal.motivo_sin_madurez,
-        }
-    return {
-        "aplica": True,
-        "dias_inmaduros": canal.dias_inmaduros,
-        "ventana_inmaduros": {
-            "desde": (hoy - dt.timedelta(days=canal.dias_inmaduros)).isoformat(),
-            "hasta": (hoy - dt.timedelta(days=1)).isoformat(),
-        },
-        "motivo": None,
-    }
 
 
 def max_metric_date(conn, plataforma: str) -> dt.date | None:
@@ -322,7 +307,7 @@ def bloque_canal(
         "max_metric_date": None if max_fecha is None else max_fecha.isoformat(),
         "last_ingest_at": None if ingest is None else ingest.isoformat(),
         "edad_dias": None if max_fecha is None else (hoy - max_fecha).days,
-        "maduracion": _maduracion(canal, hoy),
+        "maduracion": maduracion(canal, hoy),
     }
 
 

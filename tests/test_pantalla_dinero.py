@@ -75,6 +75,7 @@ def _lee(
     dias=90,
     hasta=None,
     target=None,
+    dias_datos=(),
     ubicaciones=(),
     settings_fila=(),
     campanas=(),
@@ -102,6 +103,8 @@ def _lee(
     conn = _ConnFalsa(
         [
             list(grupos),
+            # C.3a: serie diaria de hojas activas para la cobertura del Resumen.
+            list(dias_datos),
             # Ola 3A: lee_dinero lee config_version UNA sola vez y la comparte
             # entre lee_ubicaciones, lee_campanas y _con_avisos.
             settings_norm,
@@ -149,14 +152,14 @@ def test_cinco_tipos_dan_cinco_renglones_y_total_parte_100():
     assert pantalla.total.parte_del_gasto_pct == Decimal("100.0")
     assert pantalla.hojas_sin_clasificar == 0
     assert pantalla.moneda == "MXN"
-    assert (pantalla.desde, pantalla.hasta) == (dt.date(2026, 7, 6), dt.date(2026, 10, 4))
+    assert (pantalla.desde, pantalla.hasta) == (dt.date(2026, 7, 7), dt.date(2026, 10, 4))
 
 
 def test_pasa_plataforma_y_ventana_al_select():
     _, conn = _lee([], plataforma="amazon_us", dias=30, hasta=dt.date(2026, 10, 4))
     sql, params = conn.consultas[0]
     assert "v_hoja_activa" in sql and "ads_metric_observation" in sql
-    assert params == ("amazon_us", dt.date(2026, 9, 4), dt.date(2026, 10, 4))
+    assert params == ("amazon_us", dt.date(2026, 9, 5), dt.date(2026, 10, 4))
 
 
 def test_venta_cero_da_acos_none_y_metrica_null_da_suma_none():
@@ -232,7 +235,36 @@ def test_hasta_omiso_es_ayer_utc():
     pantalla, _ = _lee(_cinco_grupos())
     ayer = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=1)
     assert pantalla.hasta == ayer
-    assert pantalla.desde == ayer - dt.timedelta(days=90)
+    assert pantalla.desde == ayer - dt.timedelta(days=89)
+
+
+def test_cobertura_y_maduracion_reutilizan_la_del_resumen():
+    """C.3a (P2 2): 87 de 90 dias con datos y la ventana de inmaduros del
+    Resumen, con la misma funcion `cobertura`."""
+    desde = dt.date(2026, 10, 17)
+    hasta = dt.date(2027, 1, 14)
+    dias_datos = [
+        (
+            desde + dt.timedelta(days=i),
+            Decimal("10"),
+            Decimal("100"),
+            1,
+            1,
+            dt.datetime(2027, 1, 15, tzinfo=dt.UTC),
+        )
+        for i in range(87)
+    ]
+    pantalla, _ = _lee(_cinco_grupos(), dias_datos=dias_datos, hasta=hasta)
+    assert pantalla.coverage["dias_rango"] == 90
+    assert pantalla.coverage["dias_con_dato"] == 87
+    assert pantalla.coverage["dias_faltantes"] == 3
+    assert pantalla.maduracion["ventana_inmaduros"] == {
+        "desde": "2027-01-07",
+        "hasta": "2027-01-14",
+    }
+    dato = pantalla.como_dict()
+    assert dato["coverage"]["dias_con_dato"] == 87
+    assert dato["maduracion"]["aplica"] is True
 
 
 def test_como_dict_serializa_decimales_y_fechas():
@@ -240,7 +272,7 @@ def test_como_dict_serializa_decimales_y_fechas():
     dato = pantalla.como_dict()
     assert dato["plataforma"] == "amazon_mx"
     assert dato["moneda"] == "MXN"
-    assert (dato["desde"], dato["hasta"]) == ("2026-07-06", "2026-10-04")
+    assert (dato["desde"], dato["hasta"]) == ("2026-07-07", "2026-10-04")
     assert dato["hojas_sin_clasificar"] == 0
     assert dato["target_acos_pct"] == "13.3"
     assert dato["filas"][0] == {
@@ -471,7 +503,7 @@ def _html_dinero(filas, total=None, **cambios):
         "pantalla": "donde-poner-el-dinero",
         "plataforma": "amazon_mx",
         "moneda": "MXN",
-        "desde": "2026-07-06",
+        "desde": "2026-07-07",
         "hasta": "2026-10-04",
         "filas": filas,
         "total": total or _fila_ui(tipo="", gasto="500", pedidos=50, venta="5000", acos_pct="10.0"),
@@ -494,6 +526,23 @@ def test_pantalla_dinero_pinta_aviso_renglones_y_target():
         "así que el total no coincide con el Resumen." in html
     )
     assert "Exacta" in html and "meta 13.30 %" in html
+
+
+def test_pantalla_dinero_dice_dias_con_datos_y_recientes():
+    """C.3a (P2 2): la pagina dice cuantos dias tienen datos y marca los
+    recientes que aun pueden cambiar."""
+    html = _plano(
+        _html_dinero(
+            [_fila_ui()],
+            coverage={"dias_rango": 90, "dias_con_dato": 87, "dias_faltantes": 3},
+            maduracion={
+                "aplica": True,
+                "ventana_inmaduros": {"desde": "2027-01-07", "hasta": "2027-01-14"},
+            },
+        )
+    )
+    assert "87 de 90 días con datos" in html
+    assert "Días que aún pueden cambiar: del 7 ene al 14 ene." in html
 
 
 def test_pantalla_dinero_venta_cero_dice_sin_ventas_y_null_pinta_guion():

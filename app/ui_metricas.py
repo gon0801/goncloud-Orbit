@@ -211,13 +211,19 @@ def _delta_mini(
     *,
     neutro: bool = False,
     motivo: str | None = None,
+    dias_con_dato: int | None = None,
+    dias: int | None = None,
 ) -> tuple[str, str]:
     if delta is not None:
         clase = "flat" if neutro else ("up" if delta > 0 else "down" if delta < 0 else "flat")
         pref = "▲ +" if delta > 0 else "▼ " if delta < 0 else ""
         return clase, f"{pref}{delta}{sufijo}"
     if previo_txt is not None:
-        return "flat", f"antes {previo_txt}*"
+        if motivo and dias is not None and dias_con_dato is not None:
+            return "flat", f"antes {previo_txt}, con {dias_con_dato} de {dias} días"
+        if motivo:
+            return "flat", f"antes {previo_txt} ({etiqueta_de(motivo, 'motivo_variacion')})"
+        return "flat", f"antes {previo_txt}"
     if motivo:
         return "flat", etiqueta_de(motivo, "motivo_variacion")
     return "flat", "sin comparación"
@@ -335,11 +341,15 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         acos_delta_clase, acos_delta_texto = "delta-neutral", "0.00 pp"
 
     prev_rev = _dec(prev_totals.get("ad_revenue"))
+    dias_bloque = bloque.get("dias")
+    dias_con_dato = cov.get("dias_con_dato")
     v_clase, v_texto = _delta_mini(
         rev_pct,
         _fmt_dinero(prev_rev) if prev_rev is not None else None,
         "%",
         motivo=motivos.get("ad_revenue_pct"),
+        dias_con_dato=dias_con_dato,
+        dias=dias_bloque,
     )
     prev_cost = _dec(prev_totals.get("cost"))
     g_clase, g_texto = _delta_mini(
@@ -348,9 +358,17 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "%",
         neutro=True,
         motivo=motivos.get("cost_pct"),
+        dias_con_dato=dias_con_dato,
+        dias=dias_bloque,
     )
     c_clase, c_texto = _delta_mini(
-        clicks_pct, None, "%", neutro=True, motivo=motivos.get("clicks_pct")
+        clicks_pct,
+        None,
+        "%",
+        neutro=True,
+        motivo=motivos.get("clicks_pct"),
+        dias_con_dato=dias_con_dato,
+        dias=dias_bloque,
     )
     prev_roas = prev_totals.get("roas")
     r_clase, r_texto = _delta_mini(
@@ -358,6 +376,8 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         f"{prev_roas}×" if prev_roas is not None else None,
         "×",
         motivo=motivos.get("roas_delta"),
+        dias_con_dato=dias_con_dato,
+        dias=dias_bloque,
     )
     orders = totals.get("orders")
     orders_delta_texto = None if orders is None else "sin comparación"
@@ -551,7 +571,8 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
                 f"({_fecha_corta(vent['desde'])} a {_fecha_corta(vent['hasta'])}); "
                 "conviene esperar cierre antes de tocar pujas grandes."
             )
-    return c_ult, {
+    cambio_pct = abs(c_pct) if c_pct is not None else Decimal(0)
+    return cambio_pct, {
         "canal": nombre,
         "titulo": f"{etiqueta}, última semana",
         "evidencia": evidencia,

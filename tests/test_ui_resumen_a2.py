@@ -458,3 +458,18 @@ def test_notas_de_canales_van_plegadas_con_comparacion_y_madurez():
     assert "<summary>Cómo se calculan estas cifras</summary>" in notas
     assert 'class="ch-comparacion mutado"' in notas
     assert notas.count('class="ch-madurez mutado"') == len(contexto["contrato"]["canales"])
+
+
+def test_media_de_ordenes_de_7_dias_lleva_un_decimal_y_el_dia_sigue_entero():
+    """C.3a (P2 7): la media de ordenes de 7 dias muestra 0.3, no 0; el dia
+    sigue siendo entero."""
+    contexto = _ctx_con_canales()
+    canal = contexto["contrato"]["canales"]["amazon_mx"]
+    canal["series"][0]["orders"] = 1
+    canal["series"][0]["ma7"]["orders"] = "0.29"
+    html = ui.templates.env.get_template("resumen.html").render(**contexto)
+    tramo = html[html.index('id="serie-amazon_mx"') :]
+    fin = tramo[: tramo.index("</tbody>")]
+    ultima = fin[fin.rindex("<tr>") :]
+    assert ">0.3<" in ultima
+    assert ">1<" in ultima
