@@ -235,7 +235,7 @@ def test_c2_producto_sin_ventas_no_bloquea():
             40,
             d_from - dt.timedelta(days=1),
         )
-        _pid_b, lid_b = _producto(conn, run, "SKU-SV-B", "amazon_mx", "ASIN-SV-B", 250, "MXN")
+        pid_b, lid_b = _producto(conn, run, "SKU-SV-B", "amazon_mx", "ASIN-SV-B", 250, "MXN")
         cam = _entidad(conn, "amazon_mx", "campaign", "C-SV")
         ag = _entidad(conn, "amazon_mx", "ad_group", "AG-SV", cam)
         kw = _entidad(conn, "amazon_mx", "keyword", "KW-SV", ag)
@@ -243,6 +243,19 @@ def test_c2_producto_sin_ventas_no_bloquea():
         _entidad(conn, "amazon_mx", "product_ad", "PA-SV-B", ag, listing_id=lid_b)
         _venta(conn, run, "amazon_mx", pid_a, dia, 100, 100, "S-SV-A")
         _metrica(conn, run, kw, dia, 10, 100, 60)
+        # La base solo lleva productos con peso: B (sin ventas) no aparece.
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_base WHERE product_id = %s", (pid_a,)
+            ).fetchone()
+            is not None
+        )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_base WHERE product_id = %s", (pid_b,)
+            ).fetchone()
+            is None
+        )
         fila = conn.execute(
             "SELECT cogs_sin_halo, cogs_con_halo, contrib_sin_halo, contrib_con_halo"
             " FROM v_contribucion_entidad WHERE ad_entity_id = %s",
@@ -253,6 +266,47 @@ def test_c2_producto_sin_ventas_no_bloquea():
         assert fila[1] == Decimal("40.0000")
         assert fila[2] == Decimal("26.0000")
         assert fila[3] == Decimal("50.0000")
+
+
+def test_c2_grupo_sin_peso_da_sin_mezcla_ledger():
+    """Un grupo sin ventas en el libro no tiene peso: la base no trae filas y
+    el LEFT JOIN de cobertura sigue dando sin_mezcla_ledger."""
+    with db_desde_template("orbit_c1_sinpeso", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        d_from, d_to = _ventana()
+        dia = d_to - dt.timedelta(days=5)
+        run = _run(conn)
+        _pid, lid = _producto(
+            conn,
+            run,
+            "SKU-SP",
+            "amazon_mx",
+            "ASIN-SP",
+            250,
+            "MXN",
+            40,
+            d_from - dt.timedelta(days=1),
+        )
+        _cam, _ag, kw = _grupo(conn, "amazon_mx", "SP", lid)
+        _metrica(conn, run, kw, dia, 10, 100, 60)
+
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_base WHERE ad_group_id = %s",
+                (_ag,),
+            ).fetchone()
+            is None
+        )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_entidad WHERE ad_entity_id = %s", (kw,)
+            ).fetchone()
+            is None
+        )
+        motivo = conn.execute(
+            "SELECT motivo FROM v_contribucion_cobertura WHERE ad_entity_id = %s", (kw,)
+        ).fetchone()
+        assert motivo is not None and motivo[0] == "sin_mezcla_ledger"
 
 
 def test_c2_gasto_cubierto_contra_sql_aparte():
