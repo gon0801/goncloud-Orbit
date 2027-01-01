@@ -20,7 +20,7 @@
 {%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero_miles_ui }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'roas' -%}{{ valor }}×{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- else -%}{{ valor }}{%- endif -%}
 {%- endmacro %}
 {% macro cifra_tabla(valor, tipo) -%}
-{%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- else -%}{{ valor }}{%- endif -%}
+{%- if valor is none -%}—{%- elif tipo == 'dinero' -%}{{ valor | dinero }}{%- elif tipo == 'acos' -%}{{ valor | pct }}{%- elif tipo == 'entero' -%}{{ valor | numero }}{%- elif tipo == 'un_decimal' -%}{{ valor | numero(1) }}{%- else -%}{{ valor }}{%- endif -%}
 {%- endmacro %}
 {% macro motivo_texto(motivo) -%}
 {%- if motivo is not none -%}{{ motivo | etiqueta('motivo_variacion') }}{%- endif -%}
@@ -486,7 +486,7 @@
                 <td class="num">{{ cifra_tabla(fila.ma7.clicks, 'entero') }}</td>
                 {% if muestra_ordenes %}
                 <td class="num">{{ cifra_tabla(fila.orders, 'entero') }}</td>
-                <td class="num">{{ cifra_tabla(fila.ma7.orders, 'entero') }}</td>
+                <td class="num">{{ cifra_tabla(fila.ma7.orders, 'un_decimal') }}</td>
                 {% endif %}
               </tr>
               {% else %}

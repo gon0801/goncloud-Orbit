@@ -88,3 +88,43 @@ def test_pendientes_leen_las_fechas_en_corto_como_el_resto_de_la_pantalla():
         "Amazon puede atribuir ventas hasta 7 días después del clic."
     )
     assert "2026-11-19" not in pendientes[0]["caveat"]
+
+
+def test_delta_mini_sin_asterisco_escribe_el_motivo_con_los_dias():
+    """C.3a (P2 6): sin delta y con motivo, «antes X, con 6 de 7 dias»."""
+    from app.ui_metricas import _delta_mini
+
+    assert _delta_mini(
+        None,
+        "$5,747.00",
+        "%",
+        motivo="cobertura_distinta",
+        dias_con_dato=6,
+        dias=7,
+    ) == ("flat", "antes $5,747.00, con 6 de 7 días")
+    assert _delta_mini(None, "$5,747.00", "%") == ("flat", "antes $5,747.00")
+
+
+def test_ultima_semana_se_ordena_por_cambio_porcentual_del_gasto():
+    """C.3a (P2 11): manda el cambio porcentual del gasto, no el monto."""
+    from app.ui_metricas import _item_ultima_semana
+
+    def _bloque(cost_prev: int, cost_ult: int, moneda: str) -> dict:
+        series = []
+        for i in range(14):
+            cost = cost_prev if i < 7 else cost_ult
+            series.append(
+                {
+                    "fecha": f"2027-01-{i + 1:02d}",
+                    "cost": str(cost),
+                    "ad_revenue": str(cost * 10),
+                    "clicks": 1,
+                    "orders": 1,
+                }
+            )
+        return {"moneda": moneda, "dias": 14, "series": series, "maduracion": {"aplica": False}}
+
+    mx = _item_ultima_semana("amazon_mx", _bloque(100, 105, "MXN"))
+    us = _item_ultima_semana("amazon_us", _bloque(10, 15, "USD"))
+    assert mx is not None and us is not None
+    assert us[0] > mx[0]

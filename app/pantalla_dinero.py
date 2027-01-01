@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, get_args
 
 from app import presupuesto_io, temporada_io
+from app.dashboard_resumen import CANALES as CANALES_RESUMEN
+from app.dashboard_resumen_calc import arma_dias, cobertura
+from app.dashboard_resumen_calc import maduracion as maduracion_canal
 from app.db import settings_vigentes
 from app.lecturas_historia import ultimos_dias_ingesta_campanas
 from app.optimizer import temporada
@@ -76,6 +79,29 @@ SELECT h.tipo_campana AS tipo,
 # hoja, en vez de una vez entera por hoja: medido 2026-10-11 sobre la copia
 # (173,850 filas), MX pasa de 19.87 s a 0.04 s con numeros identicos
 # (ronda 3, B3; evidencia en docs/evidencia/bids-02/ejecucion/P.1/).
+
+# Serie diaria de las mismas hojas activas y con el mismo veneno por metrica
+# que `_SQL_GRUPOS`: alimenta `cobertura` y `maduracion` del Resumen (C.3a).
+_SQL_DIAS = """
+WITH h AS (
+    SELECT hoja_id FROM v_hoja_activa WHERE platform = %s)
+SELECT v.metric_date,
+       CASE WHEN bool_and(v.cost IS NOT NULL) THEN sum(v.cost) END,
+       CASE WHEN bool_and(v.ad_revenue IS NOT NULL) THEN sum(v.ad_revenue) END,
+       CASE WHEN bool_and(v.clicks IS NOT NULL) THEN sum(v.clicks)::bigint END,
+       CASE WHEN bool_and(v.orders IS NOT NULL) THEN sum(v.orders)::bigint END,
+       max(v.observed_at)
+  FROM h
+  JOIN LATERAL (
+        SELECT DISTINCT ON (o.metric_date) o.metric_date, o.cost, o.ad_revenue, o.clicks,
+               o.orders, o.observed_at
+          FROM ads_metric_observation o
+         WHERE o.ad_entity_id = h.hoja_id
+           AND o.metric_date BETWEEN %s AND %s
+         ORDER BY o.metric_date, o.observed_at DESC) v ON true
+ GROUP BY v.metric_date
+ ORDER BY v.metric_date
+"""
 
 _SQL_UBICACIONES = """
 SELECT u.placement, sum(u.cost), sum(u.clicks)::bigint, sum(u.orders)::bigint, sum(u.ad_revenue)
@@ -370,6 +396,8 @@ class PantallaDinero:
     por_campana: tuple[FilaCampana, ...] = ()
     lotes_presupuesto: tuple[FilaLotePresupuesto, ...] = ()
     propuestas_presupuesto: tuple[PropuestaGrupoPresupuesto, ...] = ()
+    coverage: dict = field(default_factory=dict)
+    maduracion: dict = field(default_factory=dict)
 
     def como_dict(self) -> dict:
         from app.campana_ajustes import CLASES_SELLADAS, ORDEN_CLASES
@@ -388,6 +416,8 @@ class PantallaDinero:
             "por_campana": [fila.como_dict() for fila in self.por_campana],
             "lotes_presupuesto": [lote.como_dict() for lote in self.lotes_presupuesto],
             "propuestas_presupuesto": [g.como_dict() for g in self.propuestas_presupuesto],
+            "coverage": dict(self.coverage),
+            "maduracion": dict(self.maduracion),
         }
 
 
@@ -611,18 +641,26 @@ def lee_dinero(
     conn, *, plataforma: Plataforma, dias: int = 90, hasta: dt.date | None = None
 ) -> PantallaDinero:
     """Tabla por tipo de campana del mercado. SOLO SELECT. `hasta` omiso =
-    ayer UTC; la ventana de tipos va de `hasta - dias` a `hasta` (BETWEEN
-    inclusivo) y las de ubicacion/campana cubren los ultimos 30 dias hasta
-    `hasta`. El target es el del ultimo ciclo done (`target_margen_del_ciclo`
-    en `app.api_common`, sin acoplar al router HTTP)."""
+    ayer UTC; la ventana de tipos es de `dias` dias, de `hasta - (dias - 1)` a
+    `hasta` (BETWEEN inclusivo) y las de ubicacion/campana cubren los ultimos
+    30 dias con el mismo corte inclusivo hasta `hasta`. El target es el del
+    ultimo ciclo done (`target_margen_del_ciclo` en `app.api_common`, sin
+    acoplar al router HTTP)."""
     from app.api_common import target_margen_del_ciclo
 
     fin = hasta if hasta is not None else dt.datetime.now(dt.UTC).date() - dt.timedelta(days=1)
-    inicio = fin - dt.timedelta(days=dias)
+    inicio = fin - dt.timedelta(days=dias - 1)
     grupos = {
         fila[0]: fila[1:]
         for fila in conn.execute(_SQL_GRUPOS, (plataforma, inicio, fin)).fetchall()
     }
+    canal = CANALES_RESUMEN[plataforma]
+    por_fecha = {
+        fila[0]: (fila[1], fila[2], fila[3], fila[4], fila[5])
+        for fila in conn.execute(_SQL_DIAS, (plataforma, inicio, fin)).fetchall()
+    }
+    cobertura_dinero = cobertura(arma_dias(por_fecha, inicio, fin), dias, canal)
+    maduracion_dinero = maduracion_canal(canal, fin + dt.timedelta(days=1))
     conocidos = {tipo: grupos.get(tipo) for tipo in TIPOS}
     resto = [(tipo, vals) for tipo, vals in grupos.items() if tipo not in TIPOS]
     presentes = [vals for vals in conocidos.values() if vals is not None] + [
@@ -698,6 +736,8 @@ def lee_dinero(
         por_campana=por_campana,
         lotes_presupuesto=lotes_presupuesto,
         propuestas_presupuesto=propuestas_presupuesto,
+        coverage=cobertura_dinero,
+        maduracion=maduracion_dinero,
     )
 
 
