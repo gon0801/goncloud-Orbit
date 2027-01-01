@@ -213,18 +213,41 @@ def _delta_mini(
     motivo: str | None = None,
     dias_con_dato: int | None = None,
     dias: int | None = None,
+    dias_con_dato_previos: int | None = None,
+    dias_previos: int | None = None,
 ) -> tuple[str, str]:
+    """Diferencia con el periodo anterior (o por que no se puede comparar).
+
+    Sin delta y con cifra previa, el texto nombra el periodo incompleto con
+    el conteo de la metrica de la tarjeta: «antes X, con N de M dias» si falta
+    en el anterior; «este periodo tiene N de M dias; antes X» si falta en el
+    actual; ambos si faltan en los dos.
+    """
     if delta is not None:
         clase = "flat" if neutro else ("up" if delta > 0 else "down" if delta < 0 else "flat")
         pref = "▲ +" if delta > 0 else "▼ " if delta < 0 else ""
         return clase, f"{pref}{delta}{sufijo}"
     if previo_txt is not None:
-        if (
-            motivo in ("cobertura_distinta", "cobertura_incompleta")
-            and dias is not None
-            and dias_con_dato is not None
-        ):
-            return "flat", f"antes {previo_txt}, con {dias_con_dato} de {dias} días"
+        if motivo in ("cobertura_distinta", "cobertura_incompleta"):
+            actual_incompleto = (
+                dias is not None and dias_con_dato is not None and dias_con_dato < dias
+            )
+            previo_incompleto = (
+                dias_previos is not None
+                and dias_con_dato_previos is not None
+                and dias_con_dato_previos < dias_previos
+            )
+            if actual_incompleto or previo_incompleto:
+                partes: list[str] = []
+                if actual_incompleto:
+                    partes.append(f"este periodo tiene {dias_con_dato} de {dias} días")
+                if previo_incompleto:
+                    partes.append(
+                        f"antes {previo_txt}, con {dias_con_dato_previos} de {dias_previos} días"
+                    )
+                else:
+                    partes.append(f"antes {previo_txt}")
+                return "flat", "; ".join(partes)
         if motivo:
             return "flat", f"antes {previo_txt} ({etiqueta_de(motivo, 'motivo_variacion')})"
         return "flat", f"antes {previo_txt}"
@@ -261,7 +284,7 @@ def _frase_tarjeta(
         if acos is not None:
             return (
                 f"ACoS en {_fmt_pct(acos)} supera la meta configurada ({_fmt_pct(meta)}) "
-                f"por +{(acos - meta).quantize(Decimal('0.01'))} puntos."
+                f"por {(acos - meta).quantize(Decimal('0.01'))} puntos."
             )
         if (bloque.get("totals") or {}).get("sin_ventas"):
             return f"Sin ventas atribuidas frente a la meta de {_fmt_pct(meta)}."
@@ -345,22 +368,17 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         acos_delta_clase, acos_delta_texto = "delta-neutral", "0.00 puntos"
 
     prev_rev = _dec(prev_totals.get("ad_revenue"))
-    dias_bloque = comp.get("dias") or bloque.get("dias")
-    dias_actual = cov.get("dias_con_dato")
-    dias_previo = prev_totals.get("dias_con_dato")
-    if dias_actual is not None and dias_bloque and dias_actual < dias_bloque:
-        dias_con_dato = dias_actual
-    elif dias_previo is not None and dias_bloque and dias_previo < dias_bloque:
-        dias_con_dato = dias_previo
-    else:
-        dias_con_dato = dias_actual if dias_actual is not None else dias_previo
+    dias_actuales = bloque.get("dias") or comp.get("dias")
+    dias_previos = comp.get("dias") or dias_actuales
     v_clase, v_texto = _delta_mini(
         rev_pct,
         _fmt_dinero(prev_rev) if prev_rev is not None else None,
         "%",
         motivo=motivos.get("ad_revenue_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_ad_revenue"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_ad_revenue"),
+        dias_previos=dias_previos,
     )
     prev_cost = _dec(prev_totals.get("cost"))
     g_clase, g_texto = _delta_mini(
@@ -369,8 +387,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "%",
         neutro=True,
         motivo=motivos.get("cost_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_cost"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_cost"),
+        dias_previos=dias_previos,
     )
     c_clase, c_texto = _delta_mini(
         clicks_pct,
@@ -378,8 +398,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "%",
         neutro=True,
         motivo=motivos.get("clicks_pct"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_clicks"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_clicks"),
+        dias_previos=dias_previos,
     )
     prev_roas = prev_totals.get("roas")
     r_clase, r_texto = _delta_mini(
@@ -387,8 +409,10 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         f"{prev_roas}×" if prev_roas is not None else None,
         "×",
         motivo=motivos.get("roas_delta"),
-        dias_con_dato=dias_con_dato,
-        dias=dias_bloque,
+        dias_con_dato=totals.get("dias_pares"),
+        dias=dias_actuales,
+        dias_con_dato_previos=prev_totals.get("dias_pares"),
+        dias_previos=dias_previos,
     )
     orders = totals.get("orders")
     orders_delta_texto = None if orders is None else "sin comparación"
@@ -474,10 +498,10 @@ def _item_gasto_sin_venta(
         vent = mad.get("ventana_inmaduros") or {}
         if n_inm > 0 and vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"Ojo: {n_inm} de esos {len(dias_sv)} días caen en la ventana "
-                f"inmadura ({_fecha_corta(vent['desde'])} a "
-                f"{_fecha_corta(vent['hasta'])}); Amazon puede "
-                "atribuir ventas hasta 7 días después del clic."
+                f"Ojo: {n_inm} de esos {len(dias_sv)} días son del "
+                f"{_fecha_corta(vent['desde'])} al {_fecha_corta(vent['hasta'])} "
+                "y aún pueden cambiar; Amazon puede atribuir ventas hasta 7 días "
+                "después del clic."
             )
     enlaces = (
         [
@@ -521,8 +545,8 @@ def _item_caida_ma7(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | None
         vent = mad.get("ventana_inmaduros") or {}
         if vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"Cifras inmaduras del {_fecha_corta(vent['desde'])} "
-                f"al {_fecha_corta(vent['hasta'])}."
+                f"Las cifras del {_fecha_corta(vent['desde'])} "
+                f"al {_fecha_corta(vent['hasta'])} aún pueden cambiar."
             )
     return abs(picos["caida_pct"]), {
         "canal": nombre,
@@ -578,9 +602,9 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
         vent = mad.get("ventana_inmaduros") or {}
         if vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"La última semana coincide con la ventana inmadura "
-                f"({_fecha_corta(vent['desde'])} a {_fecha_corta(vent['hasta'])}); "
-                "conviene esperar cierre antes de tocar pujas grandes."
+                f"Las cifras del {_fecha_corta(vent['desde'])} al "
+                f"{_fecha_corta(vent['hasta'])} aún pueden cambiar; espera unos días "
+                "antes de mover mucho las pujas."
             )
     cambio_pct = abs(c_pct) if c_pct is not None else Decimal(0)
     return cambio_pct, {

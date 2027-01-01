@@ -33,10 +33,12 @@ from app.api_reputacion import router as reputacion_router
 from app.api_temporada import router as temporada_router
 from app.api_write import router as ads_optimizer_write_router
 from app.api_write import router_familias, router_jev_bloqueo
+from app.redaction import install_scrub_filter
 from app.ui import pagina_error
 from app.ui import router as dashboard_ui_router
 
 logger = logging.getLogger(__name__)
+install_scrub_filter(logger)
 
 
 class _HeadersDashboard(BaseHTTPMiddleware):

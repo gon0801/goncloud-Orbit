@@ -174,6 +174,7 @@ def totales_dias(dias: Sequence[Dia], dias_rango: int) -> dict:
         "dias_cost": agregado.dias_cost,
         "dias_ad_revenue": agregado.dias_ad_revenue,
         "dias_clicks": agregado.dias_clicks,
+        "dias_pares": agregado.dias_pares,
         "dinero_alineado": alineado,
     }
 

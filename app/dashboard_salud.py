@@ -140,7 +140,7 @@ def _avisos_campana_de(conn, plataforma: str, *, hoy_pantalla_fn) -> list[str] |
         from app import avisos_campana as ac
         from app import pantalla_dinero as pd
 
-        hasta = hoy_pantalla_fn(plataforma) - dt.timedelta(days=1)
+        hasta = hoy_pantalla_fn() - dt.timedelta(days=1)
         desde = hasta - dt.timedelta(days=pd.DIAS_UBICACION - 1)
         por_ubi = pd.lee_ubicaciones(conn, plataforma=plataforma, desde=desde, hasta=hasta)
         por_camp = pd.lee_campanas(conn, plataforma=plataforma, desde=desde, hasta=hasta)

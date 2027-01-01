@@ -304,7 +304,7 @@ function cablearSoltar(boton) {
       var nota = inNota.value.trim();
       var token = inToken.value;
       if (!actor || !nota) {
-        estado.textContent = "Soltar firma: actor y nota.";
+        estado.textContent = "Para soltar la firma, escribe quién lo hace y una nota.";
         return;
       }
       Orbit.enviarUnaVez(

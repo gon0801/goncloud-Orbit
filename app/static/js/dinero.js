@@ -291,7 +291,7 @@ function autorizarTotal(form) {
     total_nuevo: form.elements.total_nuevo.value.trim(),
     destinos: destinos,
     revisiones: revisiones,
-    vence_el: form.elements.vence_el.value.trim(),
+    vence_el: new Date(form.elements.vence_el.value).toISOString(),
     actor: form.elements.actor.value,
     confirmacion: form.elements.confirmacion.value,
   };

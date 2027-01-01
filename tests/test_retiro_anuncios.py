@@ -2432,3 +2432,54 @@ def test_arreglos04_w_m_retiro_no_saca_nada_si_las_ventas_no_estan_al_dia():
         assert [a.ad_id_externo for a in plan_al_dia.anuncios] == ["ad-sin"]
         assert plan_al_dia.ventas_al_dia is True
         assert plan_al_dia.ventas_al_dia_hasta is None
+
+
+@_skip_db
+def test_retiro_sin_pedidos_usa_el_dia_de_su_mercado_a_las_07_utc(monkeypatch):
+    """El «ayer» de las pantallas no puede cambiar la decision de retiro:
+    a las 07:00 UTC CDMX ya es el dia siguiente, aunque Los Angeles no."""
+    import datetime as dt
+
+    from app import pantalla_productos as pp
+
+    instante = dt.datetime(2026, 12, 20, 7, 0, tzinfo=dt.UTC)
+
+    class _Reloj(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instante
+
+    class _DT:
+        datetime = _Reloj
+        date = dt.date
+        timedelta = dt.timedelta
+        UTC = dt.UTC
+
+    with _db_i4("orbit_i4_hoy", libro_al_dia=False) as conn:
+        conn.execute(
+            "INSERT INTO ingest_run (source, finished_at, ok)"
+            " VALUES ('accounting_ledger_events', %s, true)",
+            (dt.datetime(2026, 12, 20, 8, 0, tzinfo=dt.UTC),),
+        )
+        _pid, lid = _producto(conn)
+        _bolsa(conn, lid, "ad-hoy")
+        conn.commit()
+        vistos: list[dt.date] = []
+        real = pp.vendio_por_listing
+
+        def _espia(conn_, plataforma, listing_ids, hoy):
+            vistos.append(hoy)
+            return real(conn_, plataforma, listing_ids, hoy)
+
+        monkeypatch.setattr(ra, "dt", _DT)
+        monkeypatch.setattr(pp, "vendio_por_listing", _espia)
+        plan = ra.planea_retiro(
+            conn,
+            "amazon_mx",
+            listing_ids=(lid,),
+            motivo="sin_pedidos",
+            conservar_grupo_id=None,
+        )
+        assert plan.ventas_al_dia is True
+        assert vistos == [dt.date(2026, 12, 20)]
+        assert [a.ad_id_externo for a in plan.anuncios] == ["ad-hoy"]

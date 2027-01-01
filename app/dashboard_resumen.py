@@ -177,7 +177,7 @@ def hoy_por_canal(canales: Iterable[str], instante: dt.datetime) -> dict[str, dt
     return {nombre: dia_local(CANALES[nombre].plataforma, instante) for nombre in canales}
 
 
-def hoy_resumen(_canales: Iterable[str], instante: dt.datetime) -> dt.date:
+def hoy_resumen(instante: dt.datetime) -> dt.date:
     """`hoy` del Resumen: fecha local MINIMA entre TODOS los canales.
 
     Es la misma para «Todos» y para un solo canal: si los canales no coinciden

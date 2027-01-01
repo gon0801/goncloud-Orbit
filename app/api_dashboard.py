@@ -206,9 +206,9 @@ def _ahora_utc() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def _hoy_pantalla(*plataformas: str) -> dt.date:
+def _hoy_pantalla() -> dt.date:
     """Hoy de las pantallas: el del Resumen (hoy_resumen), fecha local minima."""
-    return hoy_resumen(plataformas, _ahora_utc())
+    return hoy_resumen(_ahora_utc())
 
 
 def _ventana_campanas(plataformas: Sequence[str], instante: dt.datetime) -> tuple[dt.date, dt.date]:
@@ -218,9 +218,7 @@ def _ventana_campanas(plataformas: Sequence[str], instante: dt.datetime) -> tupl
     Libre no puede mover las cifras de Amazon. Si la lista solo trae meli, se
     usa su propio dia (unico canal pedido).
     """
-    con_amazon = [plataforma for plataforma in plataformas if plataforma in PLATAFORMAS_MONEDA]
-    referencia = con_amazon or list(plataformas)
-    hoy = hoy_resumen(referencia, instante)
+    hoy = hoy_resumen(instante)
     return hoy - dt.timedelta(days=DIAS_VENTANA_CAMPANAS), hoy - dt.timedelta(days=1)
 
 
@@ -249,7 +247,7 @@ def resumen_ads(
     """Resumen multicanal (RESUMEN-ADS-02): valida parametros y delega."""
     canales = (canal,) if canal is not None else CANALES_RESUMEN_POR_DEFECTO
     instante = _ahora_utc()
-    hoy = hoy_resumen(canales, instante)
+    hoy = hoy_resumen(instante)
     try:
         ventana = ventana_resumen(periodo=periodo, desde=desde, hasta=hasta, hoy=hoy)
     except ValueError as exc:
@@ -618,9 +616,7 @@ def ruido(conn: ConexionLectura, plataforma: str | None = None) -> dict:
     from app import pantalla_ruido
 
     mercado = _mercado_o_422(plataforma)
-    return pantalla_ruido.lee_ruido(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
-    ).como_dict()
+    return pantalla_ruido.lee_ruido(conn, plataforma=mercado, hoy=_hoy_pantalla()).como_dict()
 
 
 @router.get("/donde-poner-el-dinero")
@@ -630,7 +626,7 @@ def donde_poner_el_dinero(conn: ConexionLectura, plataforma: str | None = None) 
 
     mercado = _mercado_o_422(plataforma)
     return pantalla_dinero.lee_dinero(
-        conn, plataforma=mercado, hasta=_hoy_pantalla(mercado) - dt.timedelta(days=1)
+        conn, plataforma=mercado, hasta=_hoy_pantalla() - dt.timedelta(days=1)
     ).como_dict()
 
 
@@ -641,7 +637,7 @@ def productos_sin_clics(conn: ConexionLectura, plataforma: str | None = None) ->
 
     mercado = _mercado_o_422(plataforma)
     base = pantalla_productos.lee_productos(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
+        conn, plataforma=mercado, hoy=_hoy_pantalla()
     ).como_dict()
     for impulso in base["impulsos"]:
         impulso["frase_fuera_de_amazon"] = pantalla_productos.frase_fuera_de_amazon(
@@ -749,7 +745,7 @@ def busquedas_sin_venta(conn: ConexionLectura, plataforma: str | None = None) ->
 
     mercado = _mercado_o_422(plataforma)
     datos = pantalla_busquedas.lee_busquedas(
-        conn, plataforma=mercado, hoy=_hoy_pantalla(mercado)
+        conn, plataforma=mercado, hoy=_hoy_pantalla()
     ).como_dict()
     for clave in ("asins", "palabras"):
         for fila in datos[clave]:

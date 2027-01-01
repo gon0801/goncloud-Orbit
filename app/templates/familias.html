@@ -54,7 +54,7 @@
         <p class="familias-resumen-cifra"><strong>{{ items | length }}</strong> producto{{ "" if items | length == 1 else "s" }}{% if filtros.q or filtros.sin_familia %} en este filtro{% endif %}</p>
         <p class="mutado familias-resumen-meta">{{ n_familias }} familia{{ "" if n_familias == 1 else "s" }} · {{ n_sub.n }} subfamilia{{ "" if n_sub.n == 1 else "s" }}<br>La fábrica toma el tipo de producto de aquí.</p>
       </div>
-      <p class="mutado familias-resumen-ayuda">Etiquetas de producto en dos niveles (familia · subfamilia). La fábrica avisa si un grupo mezcla familias. La clave para guardar cambios se pide al guardar cada cambio.</p>
+      <p class="mutado familias-resumen-ayuda">Etiquetas de producto en dos niveles (familia · subfamilia). La fábrica avisa si un grupo mezcla familias. Cada cambio pide la clave al guardarlo.</p>
     </section>
 
     <section class="familias-panel" aria-labelledby="h-familias-vistas">
