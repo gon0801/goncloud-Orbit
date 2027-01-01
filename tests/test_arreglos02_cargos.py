@@ -228,6 +228,7 @@ def test_arreglos02_d_la_reversa_regresa_las_vistas():
             ),
         )
         for nombre in (
+            "0119_reversa_ventas_c_contribucion.sql",
             "0118_reversa_ventas_a2_cuenta.sql",
             "0117_reversa_ventas_a1_ledger.sql",
             "0092_reversa_temporada01_margen_vigente.sql",

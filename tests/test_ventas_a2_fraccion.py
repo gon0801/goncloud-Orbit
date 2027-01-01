@@ -72,7 +72,7 @@ def _db_0117(prefijo: str):
         conn = psycopg.connect(base.rsplit("/", 1)[0] + f"/{nombre}", autocommit=True)
         conn.execute("SET TIME ZONE 'UTC'")
         for ruta in migraciones_canonicas():
-            if not ruta.name.startswith("0118_"):
+            if not (ruta.name[:4].isdigit() and int(ruta.name[:4]) >= 118):
                 conn.execute(ruta.read_text(encoding="utf-8"))
         yield conn
     finally:
@@ -168,6 +168,10 @@ def test_p9_base_vacia_solo_instala_vistas_sin_configuracion():
             assert (reg is None) == (vista == "v_margen_plataforma"), vista
         assert conn.execute("SELECT count(*) FROM config_version").fetchone()[0] == filas
 
+        # La base canonica ya trae la 0119; la vuelta atras va en orden inverso.
+        conn.execute(
+            (MIGRATIONS_DIR / "0119_reversa_ventas_c_contribucion.sql").read_text(encoding="utf-8")
+        )
         conn.execute(_sql(REVERSA))
         assert conn.execute("SELECT count(*) FROM config_version").fetchone()[0] == filas
         assert conn.execute("SELECT to_regclass('public.v_margen_linea')").fetchone()[0] is None

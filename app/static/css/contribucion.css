@@ -94,7 +94,7 @@ html[data-tema="noche"] .contribucion-linea-cero { stroke: #6B7280; }
   .contribucion-tabla colgroup,
   .contribucion-tabla thead { display: none; }
   .contribucion-tabla tbody { display: block; }
-  .contribucion-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .contribucion-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
   .contribucion-tabla tr:first-child { border-top: 0; }
   .contribucion-tabla tbody td { display: block; padding: 0; border: 0; }
   .contribucion-campana { grid-column: 1; grid-row: 1; }

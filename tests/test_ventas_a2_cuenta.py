@@ -716,7 +716,7 @@ def _db_sin_0118(prefijo: str):
         conn = psycopg.connect(base.rsplit("/", 1)[0] + f"/{nombre}", autocommit=True)
         conn.execute("SET TIME ZONE 'UTC'")
         for ruta in migraciones_canonicas():
-            if ruta.name.startswith("0118_"):
+            if ruta.name[:4].isdigit() and int(ruta.name[:4]) >= 118:
                 continue
             conn.execute(ruta.read_text(encoding="utf-8"))
         yield conn

@@ -53,6 +53,7 @@ from app.apply_cola import fila_cola, libera_vencidos
 from app.apply_harvest import aplica_harvest
 from app.apply_harvest_list import MOTIVO_FALLO_KEYWORD
 from app.cycle import corre_ciclo
+from app.etiquetas import ETIQUETA_CONTRIBUCION, PRECIO_MIN_MULTILISTING
 from app.spapi import avisos as spapi_avisos
 
 FAKE_BOT_TOKEN = "7700000001:AAF-fake-token-XYZ"
@@ -396,7 +397,7 @@ def test_digest_derivado_fuera_de_banda():
     )
 
 
-def test_digest_contribucion_rango_invertido_no_usa_notacion_acotada():
+def test_digest_contribucion_rango_se_ordena_de_menor_a_mayor():
     resumen = {
         "cycle_id": 12,
         "plataforma": "amazon_mx",
@@ -408,15 +409,15 @@ def test_digest_contribucion_rango_invertido_no_usa_notacion_acotada():
                 entidades=12,
                 sin_halo=Decimal("-500"),
                 con_halo=Decimal("-900"),
-                invertido=True,
             ),
             sin_dato=None,
             residual_tacos=None,
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "rango_invertido" in texto
-    assert " .. " not in texto.split("contribucion pre-cargos")[1]
+    assert "-900.00 .. -500.00 MXN (12 anuncios con dato)" in texto
+    assert "rango_invertido" not in texto
+    assert "sin_halo=" not in texto and "con_halo=" not in texto
 
 
 def test_digest_contribucion_rango_con_denominador():
@@ -431,7 +432,6 @@ def test_digest_contribucion_rango_con_denominador():
                 entidades=108,
                 sin_halo=Decimal("1200.50"),
                 con_halo=Decimal("3400.75"),
-                invertido=False,
                 entidades_maduras=4998,
             ),
             sin_dato=None,
@@ -439,7 +439,7 @@ def test_digest_contribucion_rango_con_denominador():
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "108 entidades de 4998 entidades maduras" in texto
+    assert "108 de 4998 anuncios con dato" in texto
 
 
 def test_digest_contribucion_multilisting_marcado():
@@ -463,7 +463,8 @@ def test_digest_contribucion_multilisting_marcado():
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "precio min multilisting" in texto
+    assert PRECIO_MIN_MULTILISTING in texto
+    assert "precio min multilisting" not in texto
 
 
 def test_digest_contribucion_sin_multilisting_no_lo_menciona():
@@ -490,7 +491,7 @@ def test_digest_contribucion_sin_multilisting_no_lo_menciona():
 def test_arma_contribucion_digest_propaga_marca_multilisting():
     """La marca viaja desde SQL_CONTRIB_RANGO (6a columna: bool_or del flag)."""
     out = notifica_contribucion._arma_contribucion_digest(
-        [("USD", 42, Decimal("100"), Decimal("200"), False, True)],
+        [("USD", 42, Decimal("100"), Decimal("200"), True)],
         [],
         None,
     )
@@ -536,8 +537,8 @@ def test_digest_contribucion_rango_nunca_numero_unico():
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "contribucion pre-cargos · no decisoria" in texto
-    assert "1200.50 .. 3400.75 MXN (108 entidades)" in texto
+    assert ETIQUETA_CONTRIBUCION in texto
+    assert "1200.50 .. 3400.75 MXN (108 anuncios con dato)" in texto
     assert "margen" not in texto.lower()
 
 
@@ -560,8 +561,11 @@ def test_digest_contribucion_sin_dato_con_motivos():
         ),
     }
     texto = notifica.digest_ciclo(resumen)
-    assert "contribucion pre-cargos · no decisoria" in texto
-    assert "sin dato (4998 entidades ausentes: catalogo_parcial 4800, sin_fx 198)" in texto
+    assert ETIQUETA_CONTRIBUCION in texto
+    assert (
+        "sin dato (4998 anuncios ausentes: falta el costo o el precio de algún producto (4800),"
+        " sin tipo de cambio (198))" in texto
+    )
 
 
 def test_digest_contribucion_residual_tacos_negativo():
@@ -645,7 +649,7 @@ def test_carga_contribucion_digest_rango_y_sin_dato():
         "amazon_mx",
         conn=_Conn(
             [
-                [("MXN", 108, Decimal("100"), Decimal("200"), False, False)],
+                [("MXN", 108, Decimal("100"), Decimal("200"), False)],
                 [],
                 [(Decimal("4.75"),)],
             ]
@@ -699,23 +703,6 @@ def test_carga_contribucion_digest_execute_falla(caplog):
     assert any("fallo leyendo contribucion" in r.message for r in caplog.records)
 
 
-class _ConnNestloopObservado:
-    """Envuelve una conexion real y, al pasar la consulta de
-    v_contribucion_entidad, lee SHOW enable_nestloop en esa misma sesion."""
-
-    def __init__(self, inner):
-        self._inner = inner
-        self.nestloop_durante = None
-
-    def execute(self, sql, params=None):
-        if "v_contribucion_entidad" in sql:
-            self.nestloop_durante = self._inner.execute("SHOW enable_nestloop").fetchone()[0]
-        return self._inner.execute(sql, params)
-
-    def __getattr__(self, nombre):
-        return getattr(self._inner, nombre)
-
-
 @contextmanager
 def _db_contribucion_mx(prefijo: str):
     """DB temporal con el esquema de las vistas y la keyword MX sembrada
@@ -751,51 +738,34 @@ RANGO_MX_SEMILLA = notifica_contribucion.RangoContribucion("MXN", 1, Decimal("26
 
 
 @_skip_db
-def test_carga_contribucion_digest_lee_sin_nestloop_y_no_lo_deja_pegado():
-    """Prod 2026-09-24..10-09: 32 veces 'canceling statement due to statement
-    timeout' leyendo contribucion para el digest. v_contribucion_* con
-    Nested Loop (CTE estimado en pocas filas, 95M filas descartadas en el
-    join) tarda 13-16s por plataforma contra un tope de 10s; con
-    enable_nestloop=off la misma lectura da lo mismo en 4-6s (mismo remedio
-    que el tablero, PR 113). Con conexion prestada el GUC vuelve a on al
-    salir: SET LOCAL, no session."""
+def test_carga_contribucion_digest_lee_sin_set_de_sesion():
+    """La 0119 ya no necesita ajuste de sesion: leer la vista no cambia
+    enable_nestloop ni en la conexion prestada."""
     with _db_contribucion_mx("orbit_digest_nl") as (_dsn, conn):
         conn.execute("SET enable_nestloop = on")
-        observada = _ConnNestloopObservado(conn)
-        out = notifica_contribucion.carga_contribucion_digest("amazon_mx", conn=observada)
+        out = notifica_contribucion.carga_contribucion_digest("amazon_mx", conn=conn)
         despues = conn.execute("SHOW enable_nestloop").fetchone()[0]
 
     assert out is not None and out.lectura_fallida is False
     assert out.rango == RANGO_MX_SEMILLA
-    assert observada.nestloop_durante == "off", (
-        f"v_contribucion_entidad se leyo con enable_nestloop={observada.nestloop_durante}"
+    assert despues == "on", f"leftover enable_nestloop={despues}"
+
+
+def test_linea_contribucion_usa_etiqueta_unica_y_moneda_de_la_fila():
+    out = notifica_contribucion._arma_contribucion_digest(
+        [("USD", 3, Decimal("10"), Decimal("20"), False)], [], None
     )
-    assert despues == "on", f"leftover enable_nestloop={despues} en la conexion prestada"
+    texto = notifica_contribucion.linea_contribucion(out)
+    assert texto is not None
+    assert texto.startswith(f"{ETIQUETA_CONTRIBUCION}: ")
+    assert "10.00 .. 20.00 USD (3 anuncios con dato)" in texto
 
 
-@_skip_db
-def test_carga_contribucion_digest_conexion_propia_lee_sin_nestloop(monkeypatch):
-    """Camino de produccion: sin conn inyectada, carga_contribucion_digest
-    abre la suya via app.db.connect (sin autocommit, como el ciclo). Ahi el
-    SET LOCAL tambien tiene que estar vigente durante la lectura."""
-    abiertas: list[_ConnNestloopObservado] = []
-
-    def connect_observado(dsn, **kw):
-        observada = _ConnNestloopObservado(psycopg.connect(dsn, **kw))
-        abiertas.append(observada)
-        return observada
-
-    with _db_contribucion_mx("orbit_digest_nl_propia") as (dsn, _conn):
-        monkeypatch.setenv("ORBIT_DSN_READ", dsn)
-        monkeypatch.setattr(notifica_contribucion, "connect", connect_observado)
-        out = notifica_contribucion.carga_contribucion_digest("amazon_mx")
-
-    assert out is not None and out.lectura_fallida is False
-    assert out.rango == RANGO_MX_SEMILLA
-    assert len(abiertas) == 1
-    assert abiertas[0].nestloop_durante == "off", (
-        f"v_contribucion_entidad se leyo con enable_nestloop={abiertas[0].nestloop_durante}"
-    )
+def test_linea_contribucion_motivo_desconocido_tal_cual():
+    out = notifica_contribucion._arma_contribucion_digest([], [("motivo_raro_nuevo", 2)], None)
+    texto = notifica_contribucion.linea_contribucion(out)
+    assert texto is not None
+    assert "2 anuncios ausentes: motivo_raro_nuevo (2)" in texto
 
 
 def test_notifica_digest_falla_lectura_muestra_lectura_no_disponible(monkeypatch, tmp_path):
@@ -922,7 +892,7 @@ def test_notifica_temporada_y_propuesta_silenciadas_en_telegram(canal_ok):
 
 def test_carga_contribucion_digest_cobertura_parcial_con_rango():
     out = notifica_contribucion._arma_contribucion_digest(
-        [("MXN", 108, Decimal("100"), Decimal("200"), False, False)],
+        [("MXN", 108, Decimal("100"), Decimal("200"), False)],
         [("catalogo_parcial", 4890)],
         None,
     )

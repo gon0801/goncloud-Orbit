@@ -64,7 +64,7 @@ def _db_0117(prefijo: str):
         conn = psycopg.connect(base.rsplit("/", 1)[0] + f"/{nombre}", autocommit=True)
         conn.execute("SET TIME ZONE 'UTC'")
         for ruta in migraciones_canonicas():
-            if not ruta.name.startswith("0118_"):
+            if not (ruta.name[:4].isdigit() and int(ruta.name[:4]) >= 118):
                 conn.execute(ruta.read_text(encoding="utf-8"))
         yield conn
     finally:
@@ -489,7 +489,7 @@ def _foto_0116() -> dict:
         admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(nombre)))
         with psycopg.connect(dsn_de_db(base, nombre), autocommit=True) as conn:
             for ruta in migraciones_canonicas():
-                if ruta.name.startswith(("0117_", "0118_")):
+                if ruta.name[:4].isdigit() and int(ruta.name[:4]) >= 117:
                     continue
                 conn.execute(ruta.read_text(encoding="utf-8"))
             assert not _sonda_da(conn), "la sonda de 0117 debe dar false antes de aplicarla"

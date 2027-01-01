@@ -10,20 +10,18 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from app.etiquetas import (
+    CLASES_CONTRIBUCION,
+    ETIQUETA_CONTRIBUCION,
+    PRECIO_MIN_MULTILISTING,
+)
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
-_CLASES = {
-    "pos": "Positiva",
-    "cruza": "Cruza 0",
-    "neg": "Negativa",
-    "sin": "Sin dato",
-}
 _ORDEN_CLASES = ("pos", "cruza", "neg", "sin")
 _RAYA = "—"
 _PASOS_NICE = (Decimal(1), Decimal(2), Decimal("2.5"), Decimal(5), Decimal(10))
 _PLATAFORMA = {"amazon_us": "Amazon US", "amazon_mx": "Amazon MX"}
 _METODO_FX = {"nearest_prior": "del último día con dato"}
-_ETIQUETA_FALLBACK = "contribucion pre-cargos · no decisoria"
 
 
 def _dec(valor) -> Decimal | None:
@@ -73,6 +71,10 @@ def _clase_rango(sin_halo: Decimal, con_halo: Decimal) -> str:
     if con_halo < 0:
         return "neg"
     return "cruza"
+
+
+def _ordenar(lo: Decimal, hi: Decimal) -> tuple[Decimal, Decimal]:
+    return (lo, hi) if lo <= hi else (hi, lo)
 
 
 def _sin_dato_texto(motivo: str | None) -> str:
@@ -131,7 +133,7 @@ def _segmentos(conteos: dict[str, int], total: int) -> list[dict]:
         segmentos.append(
             {
                 "clase": clase,
-                "etiqueta": _CLASES[clase],
+                "etiqueta": CLASES_CONTRIBUCION[clase],
                 "n": n,
                 "x": acum_x,
                 "ancho": fin - acum_x,
@@ -146,23 +148,28 @@ def _fila(item: dict, eje: dict | None) -> dict:
     con_halo = _dec(item.get("contrib_con_halo"))
     motivo = item.get("motivo_ausencia")
     ausente = sin_halo is None or con_halo is None
+    if not ausente:
+        sin_halo, con_halo = _ordenar(sin_halo, con_halo)
     clase = "sin" if ausente else _clase_rango(sin_halo, con_halo)
     fecha_desde = item.get("metric_date_from")
     fecha_hasta = item.get("metric_date_to")
     fx_texto = None
     if item.get("fx_source") == "nearest_prior":
         fx_texto = "Tipo de cambio aproximado: " + _METODO_FX["nearest_prior"]
+    parcial = bool(motivo) and not ausente
     fila = {
         "nombre": item.get("nombre") or _RAYA,
         "clase": clase,
-        "etiqueta": _CLASES[clase],
+        "etiqueta": CLASES_CONTRIBUCION[clase],
         "texto": _sin_dato_texto(motivo)
         if ausente
         else (f"{_dinero(sin_halo)} .. {_dinero(con_halo)}"),
         "motivo": motivo or "",
-        "mostrar_parcial": bool(motivo) and not ausente,
+        "mostrar_parcial": parcial,
+        "parcial_texto": f"Parte de su gasto sin cifra: {motivo}" if parcial else "",
         "datos": f"{fecha_desde} .. {fecha_hasta}" if fecha_desde and fecha_hasta else _RAYA,
         "multilisting": bool(item.get("precio_min_multilisting")),
+        "multilisting_texto": PRECIO_MIN_MULTILISTING,
         "fx_texto": fx_texto,
         "punto": False,
         "izquierda": 0,
@@ -199,11 +206,8 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
     filas = datos.get("filas") or []
     moneda = next((f.get("moneda") for f in filas if f.get("moneda")), None)
     moneda = moneda or PLATAFORMAS_MONEDA.get(plataforma, "")
-    etiqueta_contribucion = next(
-        (f.get("etiqueta") for f in filas if f.get("etiqueta")), _ETIQUETA_FALLBACK
-    )
     rangos = [
-        (lo, hi)
+        _ordenar(lo, hi)
         for lo, hi in (
             (_dec(f.get("contrib_sin_halo")), _dec(f.get("contrib_con_halo"))) for f in filas
         )
@@ -230,8 +234,9 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
         "rango": _rango(datos),
         "n": total,
         "campanas": campanas,
+        "gasto_cubierto_texto": datos.get("gasto_cubierto_texto") or "Sin dato",
         "leyenda": (
-            f"{etiqueta_contribucion} · {moneda} · el tipo de cambio aproximado se marca en la fila"
+            f"{ETIQUETA_CONTRIBUCION} · {moneda} · el tipo de cambio aproximado se marca en la fila"
         ),
         "segmentos": _segmentos(conteos, total) if total else [],
         "eje": eje,
@@ -244,5 +249,5 @@ def vista_contribucion(plataformas: dict) -> dict:
     return {
         "plataformas": [
             _plataforma(plataforma, datos) for plataforma, datos in (plataformas or {}).items()
-        ]
+        ],
     }

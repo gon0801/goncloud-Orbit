@@ -1,24 +1,32 @@
 # Contribucion
 
-Contribucion muestra, por plataforma, el rango pre-cargos (sin halo .. con halo)
-de cada campana en la ventana madura de 90d con vintage D-15 UTC. El rollup
-suma hijas `keyword` / `product_target`; la campana no publica fila propia.
-Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
+Contribucion muestra, por plataforma, el rango antes de comisiones, envío e impuestos
+de cada campana en la ventana madura de 90d con vintage D-15 UTC. El intro dice
+«Cada rango compara dos cuentas: solo el producto anunciado, o todo lo que compró ese
+cliente.». El rollup suma hijas `keyword` / `product_target`; la campana no publica
+fila propia. Sin JS: tarjetas y tabla server-rendered. Solo informa; el motor no la usa
+(etiqueta fija).
 
 ## Sub-features
 
 - `contribucion-nav` abre `/contribucion` desde el nav y marca `aria-current="page"`.
 - `contribucion-selector` `div.selector-plataforma-layout` envuelve el rail compartido (`_selector_plataforma.html`) y el contenido. El rail de 190 px lista todas las plataformas con `?plataforma=<id>`; en movil el rail se oculta y el disparador abre la hoja inferior con opciones de al menos 48 px. Sin JavaScript, `noscript nav.contribucion-noscript` deja los mismos enlaces GET visibles en movil. Una plataforma por vista: la pedida queda visible y las demas llevan el atributo `hidden` con su resumen (segmentos y leyenda), sin tabla. La tabla solo se renderiza para la plataforma visible. Sin `?plataforma=`, manda la primera con filas; si ninguna tiene, la primera del payload. Un id desconocido cae en esa misma.
 - `contribucion-resumen` una sola `section.contribucion-plataformas.rendimiento-resumen` agrupa una tarjeta por plataforma (`article.contribucion-tarjeta.superficie#contribucion-card-amazon_us` / `-amazon_mx`) con
-  moneda, numero de campanas, rango de fechas, barra segmentada
-  (`div.contribucion-segmentos`), conteo por clase (`ul.contribucion-clases`) y
-  la leyenda `contribucion pre-cargos · no decisoria · MONEDA · el tipo de cambio
+  moneda, numero de campanas, rango de fechas, `p.contribucion-gasto` con
+  `Esta cuenta incluye todo el gasto en anuncios de estos 90 días` /
+  `Esta cuenta incluye el N % del gasto en anuncios de estos 90 días; del resto
+  falta algún dato` / `Sin dato`, barra segmentada (`div.contribucion-segmentos`),
+  conteo por clase (`ul.contribucion-clases`) y la leyenda `Antes de comisiones,
+  envío e impuestos. Solo informa; el motor no la usa · MONEDA · el tipo de cambio
   aproximado se marca en la fila`. Las cabeceras `.contribucion-cab` tambien usan
   `.seccion-encabezado`.
 - `contribucion-clases` cada fila y cada segmento llevan `contribucion-pos`,
-  `contribucion-cruza`, `contribucion-neg` o `contribucion-sin`; la barra
+  `contribucion-cruza`, `contribucion-neg` o `contribucion-sin` con textos
+  `Deja dinero antes de comisiones`, `Puede ganar o perder`, `Pierde dinero` y
+  `Sin dato`; la barra
   segmentada usa `<svg class="contribucion-segmentos-svg">` con `<rect>`
-  `contribucion-seg-<clase>`.
+  `contribucion-seg-<clase>`. Los dos extremos se ordenan antes de clasificar y
+  dibujar, asi que un rango invertido se lee de menor a mayor.
 - `contribucion-tabla` una tabla real por plataforma
   (`table.contribucion-tabla`) con columnas Campana, Contribucion (MONEDA),
   barra de rango y Datos; solo se dibuja en la plataforma visible. En escritorio
@@ -38,8 +46,11 @@ Sin JS: tarjetas y tabla server-rendered. No es decisoria (etiqueta fija).
   y `.contribucion-eje-max`.
 - `contribucion-vacio` sin hijas con metrica madura muestra `Sin campañas con
   actividad madura en la ventana.` y conserva la tarjeta de la plataforma.
-- `contribucion-api` `GET /api/dashboard/contribucion` es el mismo snapshot y no
-  cambia su forma.
+- `contribucion-api` `GET /api/dashboard/contribucion` es el mismo snapshot; cada
+  plataforma agrega `gasto_total`, `gasto_cubierto`, `gasto_cubierto_pct` (entero
+  hacia abajo) y `gasto_cubierto_texto`. El gasto cubierto es el gasto de las
+  entidades con cifra entre el gasto de TODAS las `keyword`/`product_target` de
+  la misma ventana madura; un total nulo o cero da `Sin dato`.
 
 ## How to get to it (user POV)
 
@@ -80,10 +91,10 @@ Preconditions:
 ## Gotchas
 
 - Un 500 aqui suele ser migracion 0006/0007 ausente (`v_contribucion_entidad` no existe). No es "tabla vacia".
-- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `catálogo incompleto`, `faltan días en la serie`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`.
+- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `falta el costo o el precio de algún producto`, `faltan días de datos`, `todavía no hay ventas registradas de ese producto`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`. Una campana con parte del gasto sin cifra agrega `Parte de su gasto sin cifra: <motivo>` en su fila.
 - `fx_source=nearest_prior` se ve como chip `Tipo de cambio aproximado: del último día con dato` (`exact` sería `del día`; no solo `Tipo de cambio aproximado`). La semilla baseline no lo ejercita.
-- Multilisting (`precio_min_multilisting`) pinta chip `precio min multilisting` cuando aplica; la semilla baseline no lo ejercita.
-- La etiqueta visible es `contribucion pre-cargos · no decisoria` (`ETIQUETA_CONTRIBUCION` en `app/dashboard_contribucion.py`). Aparece una vez en la tarjeta y otra en el encabezado de su tabla; nunca por fila.
+- Multilisting (`precio_min_multilisting`) pinta chip `Se usó el precio más bajo porque el producto tiene varias publicaciones` cuando aplica; la semilla baseline no lo ejercita.
+- La etiqueta visible es `Antes de comisiones, envío e impuestos. Solo informa; el motor no la usa` (`ETIQUETA_CONTRIBUCION` en `app/etiquetas.py`, la misma para pantalla, API y Telegram). Aparece una vez en la tarjeta y otra en el encabezado de su tabla; nunca por fila.
 - En movil la tabla se desplaza dentro de `.tabla-scroll`; el documento no debe
   desbordar a 390 px (lo comprueba `docs/evidencia/disenos-01/C/mide_390.py`).
 - El estilo va por clases en `app/static/css/contribucion.css`; la CSP

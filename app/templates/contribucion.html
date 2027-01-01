@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="/static/css/contribucion.css?v={{ asset_version }}">
 {% endblock %}
 {% block titulo_pagina %}Contribución por campaña{% endblock %}
-{% block subtitulo_pagina %}antes de cargos (90 días cerrados){% endblock %}
+{% block subtitulo_pagina %}antes de comisiones (90 días cerrados){% endblock %}
 {% block contenido %}
 {% set plataformas = vista.plataformas %}
 {% set pedida = request.query_params.get("plataforma") if request is defined and request else none %}
@@ -22,7 +22,7 @@
 {% set selector_actual = seleccion.actual.id if seleccion.actual else "" %}
 {% set selector_titulo = "Plataformas" %}
 
-<p class="contribucion-intro"><strong>Rango sin halo → con halo.</strong> La barra va del
+<p class="contribucion-intro"><strong>Cada rango compara dos cuentas: solo el producto anunciado, o todo lo que compró ese cliente.</strong> La barra va del
    resultado más bajo al más alto. Son 90 días que terminan hace 15, cuando las ventas
    ya no cambian; cada campaña suma lo que dejan sus keywords y sus productos objetivo.</p>
 
@@ -60,6 +60,7 @@
       </ul>
       {% endif %}
       <span class="leyenda">{{ p.leyenda }}</span>
+      <p class="contribucion-gasto mutado">{{ p.gasto_cubierto_texto }}</p>
 
       {% if p.id == seleccion.actual.id %}
       {% if p.filas %}
@@ -106,7 +107,7 @@
               {{ item.texto }}
               <span class="contribucion-etiqueta">{{ item.etiqueta }}</span>
               {% if item.mostrar_parcial %}
-              <br><span class="mutado">parcial: {{ item.motivo }}</span>
+              <br><span class="mutado">{{ item.parcial_texto }}</span>
               {% endif %}
             </td>
             <td class="contribucion-col-barra">
@@ -132,7 +133,7 @@
             <td class="contribucion-datos">
               {{ item.datos }}
               {% if item.multilisting %}
-                <br><span class="chip alerta">precio min multilisting</span>
+                <br><span class="chip alerta">{{ item.multilisting_texto }}</span>
               {% endif %}
               {% if item.fx_texto %}
                 <br><span class="chip aviso">{{ item.fx_texto }}</span>
@@ -153,8 +154,8 @@
 </div>
 
 <p class="contribucion-explica">Cada barra va del valor más bajo al más alto del rango.
-   <strong>Positiva</strong>: todo el rango arriba de 0 ·
-   <strong>Negativa</strong>: todo el rango abajo de 0 ·
-   <strong>Cruza 0</strong>: el rango incluye ganar y perder.</p>
+   <strong>Deja dinero antes de comisiones</strong>: todo el rango arriba de 0 ·
+   <strong>Pierde dinero</strong>: todo el rango abajo de 0 ·
+   <strong>Puede ganar o perder</strong>: el rango incluye ganar y perder.</p>
 {% endif %}
 {% endblock %}

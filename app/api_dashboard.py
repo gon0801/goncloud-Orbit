@@ -434,7 +434,7 @@ def salud(conn: ConexionLectura) -> dict:
 
 @router.get("/contribucion")
 def contribucion_campanas(conn: ConexionLectura) -> dict:
-    """Contribucion pre-cargos por campana (ORBIT 06 1.4, docs/MARGEN-ENTIDAD.md)."""
+    """Contribucion antes de comisiones por campana (ORBIT 06 1.4, docs/MARGEN-ENTIDAD.md)."""
     return _contribucion_campanas(conn)
 
 

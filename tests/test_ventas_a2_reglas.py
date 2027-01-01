@@ -116,7 +116,7 @@ def test_sondas_de_migraciones_dan_t_con_la_cadena_completa_y_hasta_0117():
     hasta_0117 = [
         r for r in migraciones_canonicas() if not (r.name[:4].isdigit() and int(r.name[:4]) > 117)
     ]
-    sondas_0117 = [(n, s) for n, s in sondas if not n.startswith("0118_")]
+    sondas_0117 = [(n, s) for n, s in sondas if not (n[:4].isdigit() and int(n[:4]) >= 118)]
     with _db_con("orbit_a2_sondas_117", hasta_0117) as conn:
         res = _evaluar(conn, sondas_0117)
         malas = {n: v for n, v in res.items() if v is not True}
