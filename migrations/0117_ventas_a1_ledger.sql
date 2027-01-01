@@ -135,17 +135,22 @@ CREATE TRIGGER ledger_copia_append_only_truncate
     FOR EACH STATEMENT EXECUTE FUNCTION prohibir_mutacion();
 
 -- Lo vigente: ledger_event menos los eventos cuya ultima fila dice ausente.
+-- Sin LATERAL: el planificador estima casi cero filas (margen A2: 9.5 s contra 69 ms).
 CREATE VIEW v_ledger_vigente AS
 SELECT l.*
   FROM ledger_event l
-  LEFT JOIN LATERAL (
-       SELECT p.estado
+ WHERE NOT EXISTS (
+       SELECT 1
          FROM ledger_presencia_evento p
         WHERE p.ledger_event_id = l.id
-        ORDER BY p.id DESC
-        LIMIT 1
-  ) u ON true
- WHERE u.estado IS DISTINCT FROM 'ausente';
+          AND p.estado = 'ausente'
+          AND NOT EXISTS (
+              SELECT 1
+                FROM ledger_presencia_evento q
+               WHERE q.ledger_event_id = p.ledger_event_id
+                 AND q.id > p.id
+          )
+ );
 
 COMMENT ON VIEW v_ledger_vigente IS
   'VENTAS 01 A1.1 (0117): ledger_event menos los eventos cuya ultima fila de '
