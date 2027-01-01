@@ -88,7 +88,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function tomarToken() {
     const token = porId("token").value;
-    if (!token.trim()) throw new Error("Escribe la clave para guardar cambios para confirmar la operación.");
+    if (!token.trim()) throw new Error("Escribe la clave para guardar cambios y vuelve a intentarlo.");
     porId("token").value = "";
     return token;
   }

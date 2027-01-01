@@ -84,7 +84,7 @@ def test_pendientes_leen_las_fechas_en_corto_como_el_resto_de_la_pantalla():
     pendientes = ui_metricas.vista_resumen(contrato)["que_revisar"]
     assert len(pendientes) == 1
     assert pendientes[0]["caveat"] == (
-        "Ojo: 1 de esos 1 días caen en la ventana inmadura (19 nov a 26 nov); "
+        "Ojo: 1 de esos 1 días son del 19 nov al 26 nov y aún pueden cambiar; "
         "Amazon puede atribuir ventas hasta 7 días después del clic."
     )
     assert "2026-11-19" not in pendientes[0]["caveat"]

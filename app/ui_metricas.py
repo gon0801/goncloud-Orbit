@@ -261,7 +261,7 @@ def _frase_tarjeta(
         if acos is not None:
             return (
                 f"ACoS en {_fmt_pct(acos)} supera la meta configurada ({_fmt_pct(meta)}) "
-                f"por +{(acos - meta).quantize(Decimal('0.01'))} puntos."
+                f"por {(acos - meta).quantize(Decimal('0.01'))} puntos."
             )
         if (bloque.get("totals") or {}).get("sin_ventas"):
             return f"Sin ventas atribuidas frente a la meta de {_fmt_pct(meta)}."
@@ -474,10 +474,10 @@ def _item_gasto_sin_venta(
         vent = mad.get("ventana_inmaduros") or {}
         if n_inm > 0 and vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"Ojo: {n_inm} de esos {len(dias_sv)} días caen en la ventana "
-                f"inmadura ({_fecha_corta(vent['desde'])} a "
-                f"{_fecha_corta(vent['hasta'])}); Amazon puede "
-                "atribuir ventas hasta 7 días después del clic."
+                f"Ojo: {n_inm} de esos {len(dias_sv)} días son del "
+                f"{_fecha_corta(vent['desde'])} al {_fecha_corta(vent['hasta'])} "
+                "y aún pueden cambiar; Amazon puede atribuir ventas hasta 7 días "
+                "después del clic."
             )
     enlaces = (
         [
@@ -521,8 +521,8 @@ def _item_caida_ma7(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | None
         vent = mad.get("ventana_inmaduros") or {}
         if vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"Cifras inmaduras del {_fecha_corta(vent['desde'])} "
-                f"al {_fecha_corta(vent['hasta'])}."
+                f"Las cifras del {_fecha_corta(vent['desde'])} "
+                f"al {_fecha_corta(vent['hasta'])} aún pueden cambiar."
             )
     return abs(picos["caida_pct"]), {
         "canal": nombre,
@@ -578,9 +578,9 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
         vent = mad.get("ventana_inmaduros") or {}
         if vent.get("desde") and vent.get("hasta"):
             caveat = (
-                f"La última semana coincide con la ventana inmadura "
-                f"({_fecha_corta(vent['desde'])} a {_fecha_corta(vent['hasta'])}); "
-                "conviene esperar cierre antes de tocar pujas grandes."
+                f"Las cifras del {_fecha_corta(vent['desde'])} al "
+                f"{_fecha_corta(vent['hasta'])} aún pueden cambiar; espera unos días "
+                "antes de mover mucho las pujas."
             )
     cambio_pct = abs(c_pct) if c_pct is not None else Decimal(0)
     return cambio_pct, {

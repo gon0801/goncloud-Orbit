@@ -206,9 +206,9 @@ def _ahora_utc() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def _hoy_pantalla(*plataformas: str) -> dt.date:
+def _hoy_pantalla(*_plataformas: str) -> dt.date:
     """Hoy de las pantallas: el del Resumen (hoy_resumen), fecha local minima."""
-    return hoy_resumen(plataformas, _ahora_utc())
+    return hoy_resumen(_ahora_utc())
 
 
 def _ventana_campanas(plataformas: Sequence[str], instante: dt.datetime) -> tuple[dt.date, dt.date]:
@@ -218,9 +218,7 @@ def _ventana_campanas(plataformas: Sequence[str], instante: dt.datetime) -> tupl
     Libre no puede mover las cifras de Amazon. Si la lista solo trae meli, se
     usa su propio dia (unico canal pedido).
     """
-    con_amazon = [plataforma for plataforma in plataformas if plataforma in PLATAFORMAS_MONEDA]
-    referencia = con_amazon or list(plataformas)
-    hoy = hoy_resumen(referencia, instante)
+    hoy = hoy_resumen(instante)
     return hoy - dt.timedelta(days=DIAS_VENTANA_CAMPANAS), hoy - dt.timedelta(days=1)
 
 
@@ -249,7 +247,7 @@ def resumen_ads(
     """Resumen multicanal (RESUMEN-ADS-02): valida parametros y delega."""
     canales = (canal,) if canal is not None else CANALES_RESUMEN_POR_DEFECTO
     instante = _ahora_utc()
-    hoy = hoy_resumen(canales, instante)
+    hoy = hoy_resumen(instante)
     try:
         ventana = ventana_resumen(periodo=periodo, desde=desde, hasta=hasta, hoy=hoy)
     except ValueError as exc:
