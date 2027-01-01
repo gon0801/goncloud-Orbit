@@ -1,5 +1,6 @@
 -- sonda-aplicada: SELECT to_regclass('public.v_margen_linea') IS NOT NULL AND to_regclass('public.v_margen_producto_cuenta') IS NOT NULL AND to_regclass('public.v_margen_fresco_plataforma') IS NOT NULL AND to_regprocedure('public.margen_sobre_base_pct(numeric,numeric,numeric)') IS NOT NULL AND to_regclass('public.v_margen_plataforma') IS NULL AND has_function_privilege('app_read', 'public.margen_sobre_base_pct(numeric,numeric,numeric)', 'EXECUTE')
--- 0118 (VENTAS 01 A2.1a): una sola cuenta de margen por linea de venta.
+-- 0118 (VENTAS 01 A2.1a + A2.1b): una sola cuenta de margen por linea y la
+-- fraccion de US en la misma transaccion.
 --
 -- 1. v_margen_linea: una fila por linea de venta vigente (v_ledger_vigente),
 --    sin ventana. base = articulo del desglose en Amazon, venta en MeLi, NULL
@@ -22,7 +23,15 @@
 -- 7. v_margen_plataforma se borra: sin lectores en app/ ni tools/.
 -- 8. v_contribucion_cobertura, v_contribucion_entidad, v_precio_venta_unidad
 --    y v_tacos solo cambian ledger_event por v_ledger_vigente (bloque DO).
--- 9. config_version no se toca aqui (A2.1b).
+-- 9. En la misma transaccion, en este orden: (1) candado
+--    pg_advisory_xact_lock(hashtext('config_version')); (2) aborta si las
+--    fracciones vigentes no son 0.5 (MX) y 0.8 (US); (3) recrea las vistas;
+--    (4) lee las vistas nuevas y calcula las metas (aborta si falta un margen,
+--    si MX sale de 30 a 33 o si US sale de 37 a 39 con fraccion 0.60); (5)
+--    inserta la configuracion vigente completa con
+--    ads_target_fraccion_margen_amazon_us = 0.60 y su etiqueta; ninguna otra
+--    clave cambia. Con ledger_event sin filas (base nueva) solo instala las
+--    vistas: no exige fracciones ni margenes y no inserta configuracion.
 --
 -- Sin BEGIN/COMMIT (docs/DEPLOY.md, Cabecera de sonda). No re-runnable.
 -- Reversa: 0118_reversa_ventas_a2_cuenta.sql.
