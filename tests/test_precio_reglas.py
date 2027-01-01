@@ -652,6 +652,7 @@ def test_objetivo_estrella_y_margen_cierran_con_el_acta():
         Decimal("1.16"),
         True,
         Decimal("12") / Decimal("116"),
+        cobrado=Decimal("0"),
     )
     assert estrella == Decimal("43") / (
         (Decimal("1") - Decimal("0.025") - Decimal("0.30")) / Decimal("1.16")
@@ -666,6 +667,7 @@ def test_objetivo_estrella_y_margen_cierran_con_el_acta():
         Decimal("0.025"),
         Decimal("1.16"),
         True,
+        cobrado=Decimal("0"),
     )
     # Division finita de Decimal: cierra dentro de la tolerancia, no exacto
     # (por eso la maquina compara con `tol`, nunca con `==`).
@@ -674,7 +676,7 @@ def test_objetivo_estrella_y_margen_cierran_con_el_acta():
 
 @pytest.mark.parametrize(
     "campo",
-    ["precio", "costo", "ref", "fijo", "envio", "isr_tasa", "iva_divisor"],
+    ["precio", "costo", "ref", "fijo", "envio", "isr_tasa", "iva_divisor", "cobrado"],
 )
 @pytest.mark.parametrize("malo", [42, 4.5])
 def test_r6_c2_margen_a_precio_valida_todos_los_decimales(campo, malo):
@@ -688,6 +690,7 @@ def test_r6_c2_margen_a_precio_valida_todos_los_decimales(campo, malo):
         isr_tasa=Decimal("0.025"),
         iva_divisor=Decimal("1.16"),
         incluye_iva=True,
+        cobrado=Decimal("0"),
     )
     base[campo] = malo
     with pytest.raises(TypeError, match=campo):
@@ -705,6 +708,7 @@ def test_objetivo_denominador_no_positivo_es_margen_imposible():
             Decimal("1.16"),
             True,
             Decimal("0.90"),
+            cobrado=Decimal("0"),
         )
 
 
@@ -756,6 +760,7 @@ def test_objetivo_paso_cero_cotizaciones_pide_estrella():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(),
     )
@@ -770,6 +775,7 @@ def test_objetivo_paso_cero_cotizaciones_pide_estrella():
             Decimal("1.16"),
             True,
             Decimal("12") / Decimal("116"),
+            cobrado=Decimal("0"),
         )
     )
 
@@ -785,6 +791,7 @@ def test_objetivo_paso_una_lineal_verifica():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(),
     )
@@ -810,6 +817,7 @@ def test_objetivo_paso_una_lineal_verifica():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(c1,),
     )
@@ -837,6 +845,7 @@ def test_objetivo_paso_dos_no_lineales_es_fee_no_lineal():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(c1,),
     )
@@ -861,6 +870,7 @@ def test_objetivo_paso_dos_no_lineales_es_fee_no_lineal():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(c1, c2),
     )
@@ -896,6 +906,7 @@ def test_objetivo_paso_nunca_pide_tercera():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(c1, c2),
     )
@@ -914,8 +925,18 @@ from app.precio.tipos import (  # noqa: E402
 )
 
 
-def comp(costo="40", precio="116", ingreso="100", fees="15", envio="0", isr="2.50"):
-    return Componentes(imp(precio), imp(ingreso), imp(costo), imp(fees), imp(envio), imp(isr))
+def comp(
+    costo="40", precio="116", ingreso="100", fees="15", envio="0", isr="2.50", envio_cobrado="0"
+):
+    return Componentes(
+        imp(precio),
+        imp(ingreso),
+        imp(costo),
+        imp(fees),
+        imp(envio),
+        imp(isr),
+        imp(envio_cobrado),
+    )
 
 
 def escenario(costo="40", precio="116", tasa_isr="0.025"):
@@ -1434,6 +1455,7 @@ def test_r1_c_o3_tax_anidado_frena():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
     )
     anidado = cotizacion(
@@ -1472,6 +1494,7 @@ def test_r1_c_o4_igual_a_tol_verifica():
         Decimal("0.025"),
         Decimal("1.16"),
         True,
+        cobrado=Decimal("0"),
     )
     tol_exacta = abs(m1 - Decimal("0.30"))
     assert tol_exacta > 0
@@ -1485,6 +1508,7 @@ def test_r1_c_o4_igual_a_tol_verifica():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=tol_exacta,
         cotizaciones=(c1,),
     )
@@ -1512,6 +1536,7 @@ def test_r1_c_o5_segundo_p_sale_de_ref1():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
         cotizaciones=(c1,),
     )
@@ -1528,6 +1553,7 @@ def test_r1_c_o5_segundo_p_sale_de_ref1():
             Decimal("1.16"),
             True,
             ref1,
+            cobrado=Decimal("0"),
         )
     )
     con_ref_viejo = techo_centavo(
@@ -1540,6 +1566,7 @@ def test_r1_c_o5_segundo_p_sale_de_ref1():
             Decimal("1.16"),
             True,
             Decimal("12") / Decimal("116"),
+            cobrado=Decimal("0"),
         )
     )
     assert esperado != con_ref_viejo
@@ -1558,6 +1585,7 @@ def test_r1_c_o7_denominador_cero_es_imposible():
             Decimal("1.16"),
             True,
             ref_cero,
+            cobrado=Decimal("0"),
         )
 
 
@@ -1584,6 +1612,7 @@ def test_r1_c_o9_sin_iva_no_usa_divisor():
         Decimal("1.16"),
         False,
         Decimal("0.15"),
+        cobrado=Decimal("0"),
     ) == Decimal("43") / Decimal("0.54")
 
 
@@ -1992,6 +2021,7 @@ def test_reglas_sin_recorte_el_margen_alcanza_el_goal():
         Decimal("0.025"),
         Decimal("1.16"),
         True,
+        cobrado=Decimal("0"),
     )
     assert m >= Decimal("0.30")
 
@@ -2326,6 +2356,7 @@ def test_objetivo_paso_tax_y_error_y_no_concilia():
         incluye_iva=True,
         ref=Decimal("12") / Decimal("116"),
         moneda=MXN,
+        cobrado=Decimal("0"),
         tolerancia=Decimal("0.005"),
     )
     con_tax = cotizacion(
@@ -2384,6 +2415,7 @@ def test_r1bis_s2_margen_a_precio_sin_iva_no_usa_divisor():
         Decimal("0.10"),
         Decimal("1.16"),
         False,
+        cobrado=Decimal("0"),
     ) == Decimal("0.57")
 
 

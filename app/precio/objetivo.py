@@ -1,12 +1,13 @@
 """Objetivo de precio por forma cerrada (REPRICING 01 A.2, S4 #3 y #11).
 
-De `contribucion = I - C - F - L - R` con `I = P / d` (o `I = P` donde no
-hay impuesto al precio), `R = r * I`, `F = ref * P + fijo` y
-`contribucion / I = goal` sale:
+De `contribucion = I - C - F - L - R` con `I = P / d + E` (E es el envio
+cobrado; `I = P` donde no hay impuesto al precio), `R = r * I`,
+`F = ref * P + fijo` y `contribucion / I = goal` sale:
 
-    P* = (C + fijo + L) / ((1 - r - goal) / d - ref)
+    P* = (C + fijo + L - E * (1 - r - goal)) / ((1 - r - goal) / d - ref)
 
-Denominador <= 0 -> `goal_inalcanzable(margen_imposible)`, sin dividir.
+Numerador o denominador <= 0 -> `goal_inalcanzable(margen_imposible)`, sin
+dividir: nunca sale un precio objetivo de cero o negativo.
 
 Las cotizaciones son `puerto.Cotizacion` con los fees ya partidos por
 el adaptador: `ref1 = fees.variable / precio` y `fijo1 = fees.fijo`. La
@@ -97,8 +98,10 @@ def precio_estrella(
     iva_divisor: Decimal,
     incluye_iva: bool,
     ref: Decimal,
+    *,
+    cobrado: Decimal,
 ) -> Decimal:
-    """`P*` por forma cerrada; denominador <= 0 -> `margen_imposible`."""
+    """`P*` con ingreso `I = P/d + E`; sin P* <= 0 (`margen_imposible`)."""
     for campo, valor in (
         ("costo", costo),
         ("fijo", fijo),
@@ -107,13 +110,16 @@ def precio_estrella(
         ("goal", goal),
         ("iva_divisor", iva_divisor),
         ("ref", ref),
+        ("cobrado", cobrado),
     ):
         exigir_decimal(valor, campo=campo)
     divisor = iva_divisor if incluye_iva else Decimal(1)
-    denominador = (Decimal(1) - isr_tasa - goal) / divisor - ref
-    if denominador <= 0:
+    margen = Decimal(1) - isr_tasa - goal
+    numerador = costo + fijo + envio - cobrado * margen
+    denominador = margen / divisor - ref
+    if numerador <= 0 or denominador <= 0:
         raise ErrorObjetivo("margen_imposible")
-    return (costo + fijo + envio) / denominador
+    return numerador / denominador
 
 
 def margen_a_precio(
@@ -125,8 +131,10 @@ def margen_a_precio(
     isr_tasa: Decimal,
     iva_divisor: Decimal,
     incluye_iva: bool,
+    *,
+    cobrado: Decimal,
 ) -> Decimal:
-    """`m(P) = contribucion / I` con la forma cerrada (`F = ref * P + fijo`)."""
+    """`m(P) = contribucion / I` con `I = P/d + E` y `F = ref * P + fijo`."""
     for campo, valor in (
         ("precio", precio),
         ("costo", costo),
@@ -135,10 +143,11 @@ def margen_a_precio(
         ("envio", envio),
         ("isr_tasa", isr_tasa),
         ("iva_divisor", iva_divisor),
+        ("cobrado", cobrado),
     ):
         exigir_decimal(valor, campo=campo)
     divisor = iva_divisor if incluye_iva else Decimal(1)
-    ingreso = precio / divisor
+    ingreso = precio / divisor + cobrado
     fees = ref * precio + fijo
     contribucion = ingreso - costo - fees - envio - isr_tasa * ingreso
     return contribucion / ingreso
@@ -188,10 +197,12 @@ def paso(
     moneda: str,
     tolerancia: Decimal,
     cotizaciones: tuple[Cotizacion, ...],
+    cobrado: Decimal,
     fee_variable_multiplicador: Decimal = Decimal("1"),
 ) -> PideCotizacion | ResultadoObjetivo:
     """Un paso de la maquina de cotizaciones (cero, una o dos ya hechas)."""
     exigir_decimal(tolerancia, campo="tolerancia")
+    exigir_decimal(cobrado, campo="cobrado")
     exigir_decimal(fee_variable_multiplicador, campo="fee_variable_multiplicador")
     if fee_variable_multiplicador < Decimal("1"):
         raise ValueError("fee_variable_multiplicador menor que 1")
@@ -201,38 +212,39 @@ def paso(
         motivo = _revisar_cotizacion(cot, moneda)
         if motivo is not None:
             return ResultadoObjetivo("no_evaluado", motivo, None, ref, fijo)
+
+    def estrella(fijo_: Decimal, ref_: Decimal) -> Decimal:
+        return precio_estrella(
+            costo, fijo_, envio, isr_tasa, goal, iva_divisor, incluye_iva, ref_, cobrado=cobrado
+        )
+
+    def margen(precio_: Decimal, ref_: Decimal, fijo_: Decimal) -> Decimal:
+        return margen_a_precio(
+            precio_, costo, ref_, fijo_, envio, isr_tasa, iva_divisor, incluye_iva, cobrado=cobrado
+        )
+
     if not cotizaciones:
         try:
-            estrella = precio_estrella(
-                costo, fijo, envio, isr_tasa, goal, iva_divisor, incluye_iva, ref
-            )
+            p = estrella(fijo, ref)
         except ErrorObjetivo as exc:
             return ResultadoObjetivo("goal_inalcanzable", exc.motivo, None, ref, fijo)
-        return PideCotizacion(Importe(techo_centavo(estrella), moneda), 1)
+        return PideCotizacion(Importe(techo_centavo(p), moneda), 1)
     primera = cotizaciones[0]
     assert primera.fees is not None
     ref1 = (primera.fees.variable.valor * fee_variable_multiplicador) / primera.precio.valor
     fijo1 = primera.fees.fijo.valor
-    m1 = margen_a_precio(
-        primera.precio.valor, costo, ref1, fijo1, envio, isr_tasa, iva_divisor, incluye_iva
-    )
-    if abs(m1 - goal) <= tolerancia:
+    if abs(margen(primera.precio.valor, ref1, fijo1) - goal) <= tolerancia:
         return ResultadoObjetivo("verificado", None, primera.precio, ref1, fijo1)
     if len(cotizaciones) == 1:
         try:
-            estrella = precio_estrella(
-                costo, fijo1, envio, isr_tasa, goal, iva_divisor, incluye_iva, ref1
-            )
+            p = estrella(fijo1, ref1)
         except ErrorObjetivo as exc:
             return ResultadoObjetivo("goal_inalcanzable", exc.motivo, None, ref1, fijo1)
-        return PideCotizacion(Importe(techo_centavo(estrella), moneda), 2)
+        return PideCotizacion(Importe(techo_centavo(p), moneda), 2)
     segunda = cotizaciones[1]
     assert segunda.fees is not None
     ref2 = (segunda.fees.variable.valor * fee_variable_multiplicador) / segunda.precio.valor
     fijo2 = segunda.fees.fijo.valor
-    m2 = margen_a_precio(
-        segunda.precio.valor, costo, ref2, fijo2, envio, isr_tasa, iva_divisor, incluye_iva
-    )
-    if abs(m2 - goal) <= tolerancia:
+    if abs(margen(segunda.precio.valor, ref2, fijo2) - goal) <= tolerancia:
         return ResultadoObjetivo("verificado", None, segunda.precio, ref2, fijo2)
     return ResultadoObjetivo("goal_inalcanzable", "fee_no_lineal", None, ref2, fijo2)

@@ -27,8 +27,6 @@ from app.precio.tipos import (
     Importe,
     MonedasMezcladas,
     MuestraEnvio,
-    TasaFx,
-    convertir,
 )
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -84,6 +82,7 @@ def _cuenta(
         fees=fees if fees is not None else _fees(),
         envio=envio if envio is not None else EnvioIncluido(importe=imp("0", moneda)),
         retencion=imp(retencion, moneda),
+        envio_cobrado=imp("0", moneda),
     )
 
 
@@ -109,18 +108,6 @@ def test_importe_con_monedas_distintas_revierta():
         a - b
     with pytest.raises(MonedasMezcladas):
         _ = a > b
-
-
-def test_convertir_es_la_unica_puerta_entre_monedas():
-    tasa = TasaFx(
-        base="MXN", quote="USD", tasa=Decimal("0.05"), fecha=date(2026, 10, 13), fuente="fx_resolve"
-    )
-    convertido = convertir(_mxn("100"), tasa)
-    assert convertido.en.moneda == "USD"
-    assert convertido.en.valor == Decimal("5")
-    assert convertido.original is not None and convertido.original.moneda == "MXN"
-    with pytest.raises(ValueError, match="no aplica"):
-        convertir(Importe(Decimal("100"), "USD"), tasa)
 
 
 # ---------------------------------------------------------------------------
@@ -245,8 +232,12 @@ def test_registro_de_universos_trae_las_cuatro_entradas():
     assert set(claves) == {"amazon_mx/fba", "amazon_mx/fbm", "amazon_us/fbm", "meli/meli"}
     assert claves["amazon_us/fbm"].moneda_venta == "USD"
     assert claves["amazon_us/fbm"].fx_max_dias == 3
+    assert claves["amazon_us/fbm"].cobra_envio is True
     assert claves["amazon_mx/fba"].envio == "politica"
     assert claves["meli/meli"].envio == "muestra"
+    assert not claves["amazon_mx/fba"].cobra_envio
+    assert not claves["amazon_mx/fbm"].cobra_envio
+    assert not claves["meli/meli"].cobra_envio
     assert universo_de("amazon_us", "fba") is None
 
 

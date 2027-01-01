@@ -311,3 +311,47 @@ def test_cargo_por_unidad_del_cupon_entra_por_pieza():
     )
     assert con_cargo.cargo == Decimal("15")
     assert con_cargo.ganancia_promo == sin_cargo.ganancia_promo - Decimal("15")
+
+
+def test_b8_envio_cobrado_neto_y_cupon_a_mano():
+    """El envio cobrado ya neto se resta de los fijos; el cupon cobra por pieza."""
+    # fijos = C 20 + L 30 + fee_fijo 0 - envio_cobrado neto 4.25 = 45.75.
+    # hoy = 100*(1-0.30) - 45.75 = 24.25; promo 90 con cargo 2: 63 - 45.75 - 2 = 15.25.
+    base = CuentaBase(
+        moneda="USD",
+        precio=Decimal("100"),
+        costo=Decimal("20"),
+        envio=Decimal("30"),
+        fee_fijo=Decimal("0"),
+        proporcional=Decimal("0.30"),
+        envio_cobrado=Decimal("4.25"),
+        observada_en=_observada(),
+    )
+    oferta = OfertaPromo(
+        plataforma="amazon_us",
+        fuente="amazon_listings",
+        promo_ref="COUPON",
+        clave_oferta="",
+        tipo=tipo_de("amazon_us", "COUPON"),
+        nombre=None,
+        inicio=None,
+        fin=None,
+        limite_aceptar=None,
+        externo="B0B8US",
+        listing_id=1,
+        estado="candidata",
+        moneda="USD",
+        precio_lista=Decimal("100"),
+        precio_promo=None,
+        rango=None,
+        descuento=None,
+        cargo_promocion=Decimal("2"),
+        financiamiento=Financiamiento("vendedor", None, None),
+        stock_requerido=None,
+        ref_plataforma=None,
+    )
+    res = evaluar(oferta, base, Decimal("90"), ahora=_ahora())
+    assert res.ganancia_hoy == Decimal("24.25")
+    assert res.ganancia_promo == Decimal("15.25")
+    assert res.cargo == Decimal("2")
+    assert res.venta_extra == Decimal("24.25") / Decimal("15.25") - 1

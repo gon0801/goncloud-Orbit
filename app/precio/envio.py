@@ -32,7 +32,7 @@ __all__ = [
     "resolver_envio",
 ]
 
-REGLA_VERSION = "f2.1"
+REGLA_VERSION = "b1.0"
 
 FuenteCargo = Literal[
     "labman_label", "shipping_label", "mfn_postage", "shipping_hb", "meli_envio", "otros"
@@ -60,12 +60,16 @@ class CargoEnvio:
 
 @dataclass(frozen=True)
 class OrdenMedida:
-    """Una orden con UN solo producto y su costo de envio."""
+    """Una orden con UN solo producto, su costo de envio y su envio cobrado.
+
+    `cobro` es None en los universos que no cobran envio (`cobra_envio`).
+    """
 
     orden: str
     product_id: int
     costo: Importe
     dia: date
+    cobro: Importe | None
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,8 @@ class Exclusiones:
     ordenes_multiproducto: int
     ordenes_sin_producto: int
     cargos_otros: int
+    ordenes_sin_tasa: int
+    ordenes_sin_desglose: int
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,7 @@ class MuestraNueva:
     mediana: Importe
     p90: Importe | None
     maximo: Importe
+    cobro: Importe | None
     regla_version: str
 
 
@@ -168,41 +175,21 @@ def _maximo(importes: Sequence[Importe]) -> Importe:
     return max(importes, key=lambda importe: importe.valor)
 
 
-def _medianas_por_producto(ordenes: Sequence[OrdenMedida]) -> dict[int, Importe]:
-    por_producto: dict[int, list[Importe]] = {}
-    for orden in ordenes:
-        por_producto.setdefault(orden.product_id, []).append(orden.costo)
-    return {pid: _mediana(costos) for pid, costos in por_producto.items()}
+def _serie(
+    ordenes: Sequence[OrdenMedida], valores: Sequence[Importe], *, por_producto: bool
+) -> list[Importe]:
+    """Serie de una magnitud por la escalera: pedidos, o medianas por producto."""
+    if not por_producto:
+        return list(valores)
+    agrupados: dict[int, list[Importe]] = {}
+    for orden, valor in zip(ordenes, valores, strict=True):
+        agrupados.setdefault(orden.product_id, []).append(valor)
+    return [_mediana(vs) for vs in agrupados.values()]
 
 
-def _construir_muestra(
-    product_id: int,
-    *,
-    plataforma: str,
-    canal: str,
-    origen: Literal["propio", "familia", "marketplace"],
-    valores: Sequence[Importe],
-    envios: int,
-    donantes: int | None,
-    familia_id: int | None,
-    ventana: tuple[date, date],
-) -> MuestraNueva:
-    mediana = _mediana(valores)
-    return MuestraNueva(
-        product_id=product_id,
-        plataforma=plataforma,
-        canal=canal,
-        origen=origen,
-        valor=mediana,
-        envios=envios,
-        donantes=donantes,
-        familia_id=familia_id,
-        ventana=ventana,
-        mediana=mediana,
-        p90=_p90(valores),
-        maximo=_maximo(valores),
-        regla_version=REGLA_VERSION,
-    )
+def _cuantizar(importe: Importe) -> Importe:
+    """La muestra se guarda en NUMERIC(14,4): cuantiza aqui y `_igual` coincide."""
+    return Importe(importe.valor.quantize(Decimal("0.0001")), importe.moneda)
 
 
 def resolver_envio(
@@ -218,48 +205,49 @@ def resolver_envio(
 ) -> MuestraNueva | None:
     """UNICA escalera de origen: propio -> familia -> marketplace -> None.
 
-    `propio` con al menos una orden (en US tambien: el dueno pidio no
-    esperar). `familia`: mediana de las MEDIANAS de los hermanos, con la
-    familia del producto. `marketplace`: mediana de medianas de todos los
-    productos del universo. None = no hay un solo envio medido: nunca una
+    La misma serie se calcula para el costo y para el envio cobrado: mediana
+    de los pedidos en `propio`, o mediana de las MEDIANAS por producto en
+    `familia` y `marketplace`. None = no hay un solo envio medido: nunca una
     constante.
     """
     if propias:
-        return _construir_muestra(
-            product_id,
-            plataforma=plataforma,
-            canal=canal,
-            origen="propio",
-            valores=[o.costo for o in propias],
-            envios=len(propias),
-            donantes=None,
-            familia_id=None,
-            ventana=ventana,
-        )
-    if hermanas and familia_id is not None:
-        medianas = list(_medianas_por_producto(hermanas).values())
-        return _construir_muestra(
-            product_id,
-            plataforma=plataforma,
-            canal=canal,
-            origen="familia",
-            valores=medianas,
-            envios=len(hermanas),
-            donantes=len(medianas),
-            familia_id=familia_id,
-            ventana=ventana,
-        )
-    if marketplace:
-        medianas = list(_medianas_por_producto(marketplace).values())
-        return _construir_muestra(
-            product_id,
-            plataforma=plataforma,
-            canal=canal,
-            origen="marketplace",
-            valores=medianas,
-            envios=len(marketplace),
-            donantes=len(medianas),
-            familia_id=None,
-            ventana=ventana,
-        )
-    return None
+        origen: Literal["propio", "familia", "marketplace"] = "propio"
+        ordenes = list(propias)
+        familia = None
+    elif hermanas and familia_id is not None:
+        origen = "familia"
+        ordenes = list(hermanas)
+        familia = familia_id
+    elif marketplace:
+        origen = "marketplace"
+        ordenes = list(marketplace)
+        familia = None
+    else:
+        return None
+    por_producto = origen != "propio"
+    donantes = len({o.product_id for o in ordenes}) if por_producto else None
+    costos = _serie(ordenes, [o.costo for o in ordenes], por_producto=por_producto)
+    presentes = [o.cobro for o in ordenes if o.cobro is not None]
+    if not presentes:
+        cobros = None
+    elif len(presentes) != len(ordenes):
+        raise ValueError("cobro ausente en parte de las ordenes")
+    else:
+        cobros = _serie(ordenes, presentes, por_producto=por_producto)
+    mediana = _cuantizar(_mediana(costos))
+    return MuestraNueva(
+        product_id=product_id,
+        plataforma=plataforma,
+        canal=canal,
+        origen=origen,
+        valor=mediana,
+        envios=len(ordenes),
+        donantes=donantes,
+        familia_id=familia,
+        ventana=ventana,
+        mediana=mediana,
+        p90=_cuantizar(_p90(costos)),
+        maximo=_cuantizar(_maximo(costos)),
+        cobro=None if cobros is None else _cuantizar(_mediana(cobros)),
+        regla_version=REGLA_VERSION,
+    )

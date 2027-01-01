@@ -318,6 +318,7 @@ def test_arreglos05_k_impuesto_separado_us_concilia_contra_spapi_finances_y_mx_m
         fees=Importe(f_eff_us, "USD"),
         envio=Importe(l_us, "USD"),
         isr=Importe(isr_us, "USD"),
+        envio_cobrado=Importe(Decimal("0"), "USD"),
     )
     esc_us = Escenario(
         componentes=comp_us,
@@ -398,6 +399,7 @@ def test_arreglos05_k_impuesto_separado_us_concilia_contra_spapi_finances_y_mx_m
         moneda="USD",
         tolerancia=Decimal("0.01"),
         cotizaciones=(cot1,),
+        cobrado=Decimal("0"),
         fee_variable_multiplicador=Decimal("1"),
     )
     assert hasattr(rebote, "intento") and rebote.intento == 2
@@ -434,9 +436,9 @@ def _sembrar_base_us(
     precio: str = "118.0000",
     ref_fee: str = "17.7000",
     costo_mxn: str = "561.5880",
-    envio_mxn: str = "336.9528",
+    envio_usd: str = "18.0000",
 ):
-    """Siembra producto, listing amazon_us/fbm, costo MXN, FX, muestra envio, oferta y fee USD."""
+    """Siembra listing amazon_us/fbm, costo MXN, FX, muestra envio USD, oferta y fee USD."""
     hoy = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
     ahora = conn.execute("SELECT now() AT TIME ZONE 'UTC'").fetchone()[0].replace(tzinfo=UTC)
     pid = conn.execute(
@@ -472,10 +474,12 @@ def _sembrar_base_us(
         "INSERT INTO precio_envio_muestra (product_id, platform, canal, ventana_desde,"
         " ventana_hasta, envios, percentil, valor, valor_currency, mediana,"
         " mediana_currency, p90, p90_currency, maximo, maximo_currency, origen,"
-        " familia_id, donantes, regla_version)"
-        " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', %s, 'MXN', %s,"
-        " 'MXN', %s, 'MXN', %s, 'MXN', 'propio', NULL, NULL, 'f2.1') RETURNING id",
-        (pid, hoy - timedelta(days=30), hoy, envio_mxn, envio_mxn, envio_mxn, envio_mxn),
+        " familia_id, donantes, regla_version, cobrado_n, cobrado_mediana,"
+        " cobrado_mediana_currency)"
+        " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', %s, 'USD', %s,"
+        " 'USD', %s, 'USD', %s, 'USD', 'propio', NULL, NULL, 'b1.0', 10, 0.0000,"
+        " 'USD') RETURNING id",
+        (pid, hoy - timedelta(days=30), hoy, envio_usd, envio_usd, envio_usd, envio_usd),
     ).fetchone()[0]
     fp = f"fp-k-us-{lid}"
     oid = conn.execute(
@@ -692,7 +696,7 @@ def test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte()
 
         # Listing 1: en banda (~38% S3 -> ~35.6% S4).
         _, lid1, oid1, fid1, _, hoy, ahora = _sembrar_base_us(
-            conn, precio="118.0000", ref_fee="17.7000", costo_mxn="561.5880", envio_mxn="336.9528"
+            conn, precio="118.0000", ref_fee="17.7000", costo_mxn="561.5880", envio_usd="18.0000"
         )
         esc1 = sembrar_escenario_desde_refs(
             conn,
@@ -742,9 +746,11 @@ def test_arreglos05_k_reancle_us_preserva_pstar_acota_piso_con_flag_y_revierte()
             "INSERT INTO precio_envio_muestra (product_id, platform, canal, ventana_desde,"
             " ventana_hasta, envios, percentil, valor, valor_currency, mediana,"
             " mediana_currency, p90, p90_currency, maximo, maximo_currency, origen,"
-            " familia_id, donantes, regla_version)"
-            " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', 293.8977, 'MXN',"
-            " 293.8977, 'MXN', 293.8977, 'MXN', 293.8977, 'MXN', 'propio', NULL, NULL, 'f2.1')",
+            " familia_id, donantes, regla_version, cobrado_n, cobrado_mediana,"
+            " cobrado_mediana_currency)"
+            " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', 15.7000, 'USD',"
+            " 15.7000, 'USD', 15.7000, 'USD', 15.7000, 'USD', 'propio', NULL, NULL,"
+            " 'b1.0', 10, 0.0000, 'USD')",
             (pid2, hoy - timedelta(days=30), hoy),
         )
         fp2 = f"fp-k-us-{lid2}"
@@ -961,9 +967,11 @@ def test_arreglos05_k_compuerta_no_traba_us_en_transicion_s3_a_s4():
                 "INSERT INTO precio_envio_muestra (product_id, platform, canal, ventana_desde,"
                 " ventana_hasta, envios, percentil, valor, valor_currency, mediana,"
                 " mediana_currency, p90, p90_currency, maximo, maximo_currency, origen,"
-                " familia_id, donantes, regla_version)"
-                " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', 336.9528, 'MXN',"
-                " 336.9528, 'MXN', 336.9528, 'MXN', 336.9528, 'MXN', 'propio', NULL, NULL, 'f2.1')"
+                " familia_id, donantes, regla_version, cobrado_n, cobrado_mediana,"
+                " cobrado_mediana_currency)"
+                " VALUES (%s, 'amazon_us', 'fbm', %s, %s, 10, 'mediana', 18.0000, 'USD',"
+                " 18.0000, 'USD', 18.0000, 'USD', 18.0000, 'USD', 'propio', NULL, NULL,"
+                " 'b1.0', 10, 0.0000, 'USD')"
                 " RETURNING id",
                 (pid, hoy - timedelta(days=30), hoy),
             ).fetchone()[0]

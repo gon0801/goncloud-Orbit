@@ -1386,17 +1386,8 @@ def _entrada_desde_canonical(canonical: dict) -> EntradaCalculo:
         motivos_entrada=tuple(entrada.get("motivos_entrada") or ()),
         logistica=Decimal(entrada["logistica"]) if entrada.get("logistica") else None,
         logistica_origen=entrada.get("logistica_origen"),
-        logistica_original=(
-            Decimal(entrada["logistica_original"]) if entrada.get("logistica_original") else None
-        ),
-        logistica_moneda_original=entrada.get("logistica_moneda_original"),
-        logistica_tasa=(
-            Decimal(entrada["logistica_tasa"]) if entrada.get("logistica_tasa") else None
-        ),
-        logistica_tasa_fecha=(
-            date.fromisoformat(entrada["logistica_tasa_fecha"])
-            if entrada.get("logistica_tasa_fecha")
-            else None
+        envio_cobrado=(
+            Decimal(entrada["envio_cobrado"]) if entrada.get("envio_cobrado") is not None else None
         ),
     )
 

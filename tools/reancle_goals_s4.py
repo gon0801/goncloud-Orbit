@@ -171,9 +171,18 @@ def calcular_goal_equivalente_s4(
         tasas_s4.isr_tasa,
         tasas_s4.iva_divisor,
         tasas_s4.precio_incluye_iva,
+        cobrado=Decimal("0"),
     )
     m_s4 = margen_a_precio(
-        p_actual, costo, ref_s4, fee_fijo, envio, tasa_ret_s4, Decimal("1"), False
+        p_actual,
+        costo,
+        ref_s4,
+        fee_fijo,
+        envio,
+        tasa_ret_s4,
+        Decimal("1"),
+        False,
+        cobrado=Decimal("0"),
     )
 
     if abs(goal_s3 - m_s3) <= Decimal("0.0005"):
@@ -190,15 +199,34 @@ def calcular_goal_equivalente_s4(
                 tasas_s4.iva_divisor,
                 tasas_s4.precio_incluye_iva,
                 ref_raw,
+                cobrado=Decimal("0"),
             )
         )
         goal_s4_exacto = margen_a_precio(
-            p_star_s3, costo, ref_s4, fee_fijo, envio, tasa_ret_s4, Decimal("1"), False
+            p_star_s3,
+            costo,
+            ref_s4,
+            fee_fijo,
+            envio,
+            tasa_ret_s4,
+            Decimal("1"),
+            False,
+            cobrado=Decimal("0"),
         )
         goal_s4 = goal_s4_exacto.quantize(_CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
 
     p_star_s4 = techo_centavo(
-        precio_estrella(costo, fee_fijo, envio, tasa_ret_s4, goal_s4, Decimal("1"), False, ref_s4)
+        precio_estrella(
+            costo,
+            fee_fijo,
+            envio,
+            tasa_ret_s4,
+            goal_s4,
+            Decimal("1"),
+            False,
+            ref_s4,
+            cobrado=Decimal("0"),
+        )
     )
     return (
         m_s3.quantize(_CUATRO_DECIMALES, rounding=ROUND_HALF_UP),
@@ -308,6 +336,7 @@ def construir_plan_reancle(
                     Decimal("1"),
                     False,
                     ref_s4,
+                    cobrado=Decimal("0"),
                 )
             )
             fuera = False
