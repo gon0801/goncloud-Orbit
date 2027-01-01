@@ -81,24 +81,41 @@ def _siembra(conn):
     )
     pedidos = {"O1": 40, "O2": 39}
     for orden, atras in pedidos.items():
-        conn.execute(
+        venta = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, order_id, product_id,"
             " quantity, amount, amount_currency, ingest_run_id)"
-            " VALUES ('amazon_mx', 'sale', %s, %s, %s, 1, %s, 'MXN', %s)",
+            " VALUES ('amazon_mx', 'sale', %s, %s, %s, 1, %s, 'MXN', %s) RETURNING id",
             (hoy - dt.timedelta(days=atras), orden, pid, Decimal("1000"), run),
+        ).fetchone()[0]
+        # VENTAS 01 A1/A2: la base de la venta y sus bloques viajan en el
+        # desglose; aqui base = venta para aislar la comision estimada.
+        conn.execute(
+            "INSERT INTO ledger_venta_desglose (ledger_event_id, articulo, envio_cobrado,"
+            " moneda, articulo_original, envio_cobrado_original, moneda_original,"
+            " ingest_run_id) VALUES (%s, %s, 0, 'MXN', %s, 0, 'MXN', %s)",
+            (venta, Decimal("1000"), Decimal("1000"), run),
         )
     cargos = [
         ("O1", "amazon|finance|fee|O1|SKU-D|Commission", Decimal("-150")),
         ("O1", "amazon|fee_estimate|referral_fee|O1", Decimal("-125")),
         ("O2", "amazon|fee_estimate|referral_fee|O2", Decimal("-100")),
     ]
+    ids_cargo = {}
     for orden, source_event_id, monto in cargos:
-        conn.execute(
+        ids_cargo[source_event_id] = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, order_id, amount,"
             " amount_currency, fee_type, source_event_id, ingest_run_id)"
-            " VALUES ('amazon_mx', 'fee', %s, %s, %s, 'MXN', 'referral_fee', %s, %s)",
+            " VALUES ('amazon_mx', 'fee', %s, %s, %s, 'MXN', 'referral_fee', %s, %s)"
+            " RETURNING id",
             (hoy - dt.timedelta(days=pedidos[orden]), orden, monto, source_event_id, run),
-        )
+        ).fetchone()[0]
+    # Contabilidad borro la provisional de O1 cuando llego la comision real:
+    # A1 la marca ausente y A2 quita el filtro especial de fee_estimate.
+    conn.execute(
+        "INSERT INTO ledger_presencia_evento (ledger_event_id, estado, ingest_run_id)"
+        " VALUES (%s, 'ausente', %s)",
+        (ids_cargo["amazon|fee_estimate|referral_fee|O1"], run),
+    )
     fid = conn.execute(
         "INSERT INTO familia (platform, nombre, slug) VALUES ('amazon_mx', %s, %s) RETURNING id",
         ("Familia D", "familia_d"),
@@ -196,18 +213,19 @@ def test_arreglos02_d_la_reversa_regresa_las_vistas():
         assert con_migracion["v_margen_producto"] == Decimal("-250"), con_migracion
 
         # La vuelta atras va en ORDEN INVERSO de aplicacion (rollback.sh):
-        # primero la reversa de la 0092 (TEMPORADA 01 I), que deja las cuatro
-        # vistas con el texto exacto que les dio 0086, y despues la reversa de
-        # 0086. Sin el paso previo la 0086 no aplica: su CREATE OR REPLACE no
-        # puede quitar las tres columnas que 0092 agrego al final
-        # ("cannot drop columns from view").
-        conn.execute(
-            (ROOT / "migrations" / "0092_reversa_temporada01_margen_vigente.sql").read_text(
-                encoding="utf-8"
-            )
-        )
-        reversa = ROOT / "migrations" / "0086_reversa_arreglos02_cargos.sql"
-        conn.execute(reversa.read_text(encoding="utf-8"))
+        # primero las reversas de 0118 (VENTAS 01 A2.1a) y 0117 (A1.1), que
+        # dejan las vistas de hoy leyendo ledger_event; luego la reversa de la
+        # 0092 (TEMPORADA 01 I), que deja las cuatro vistas con el texto exacto
+        # que les dio 0086, y despues la reversa de 0086. Sin esos pasos la
+        # cadena no aplica: las vistas nuevas dependen de v_margen_linea y
+        # v_ledger_vigente, y 0086 no puede quitar tres columnas de 0092.
+        for nombre in (
+            "0118_reversa_ventas_a2_cuenta.sql",
+            "0117_reversa_ventas_a1_ledger.sql",
+            "0092_reversa_temporada01_margen_vigente.sql",
+            "0086_reversa_arreglos02_cargos.sql",
+        ):
+            conn.execute((ROOT / "migrations" / nombre).read_text(encoding="utf-8"))
 
         assert conn.execute("SELECT to_regclass('public.v_ledger_cargo')").fetchone()[0] is None
         cargos = _cargos_con_orden(conn, pid, fid)

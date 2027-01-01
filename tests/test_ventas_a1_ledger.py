@@ -47,6 +47,22 @@ _skip_db = pytest.mark.skipif(
 
 IDA = MIGRATIONS_DIR / "0117_ventas_a1_ledger.sql"
 REVERSA = MIGRATIONS_DIR / "0117_reversa_ventas_a1_ledger.sql"
+IDA_A2 = MIGRATIONS_DIR / "0118_ventas_a2_cuenta.sql"
+REVERSA_A2 = MIGRATIONS_DIR / "0118_reversa_ventas_a2_cuenta.sql"
+
+
+def _reversa_a2(conn) -> None:
+    """La cadena canonica ya trae 0118: se revierte antes que la 0117, como
+    hace rollback.sh (orden inverso de aplicacion)."""
+    if REVERSA_A2.exists():
+        conn.execute(_sql(REVERSA_A2))
+
+
+def _ida_a2(conn) -> None:
+    if IDA_A2.exists():
+        conn.execute(_sql(IDA_A2))
+
+
 ROLES = ("app_read", "app_ingest", "app_decide", "app_admin")
 DIA = date(2026, 12, 1)
 _SIN_RELOJ = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?\+00")
@@ -192,8 +208,9 @@ def test_0117_cargo_positivo_sin_es_reversa_viola_y_con_es_reversa_entra():
 
 @_skip_db
 def test_0117_reversa_no_oculta_la_comision_provisional():
-    """La real que oculta a la provisional debe poder ocultarla de verdad: una
-    reversa del mismo kind y fee_type no cuenta como la comision real."""
+    """VENTAS 01 A2: v_ledger_cargo lee lo vigente (las ausencias las marca la
+    ingesta), incluye las reversas y ya no filtra fee_estimate: una provisional
+    solo desaparece si la fuente la borra, no por existir una real del pedido."""
     with db_desde_template("orbit_a1_provisional", autocommit=True) as (conn, _dsn):
         run = _run(conn)
         provisional = _evento(
@@ -217,7 +234,7 @@ def test_0117_reversa_no_oculta_la_comision_provisional():
         )
         cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
         assert provisional in cargos, "la provisional sigue sin la real"
-        assert reversa not in cargos, "v_ledger_cargo excluye las reversas"
+        assert reversa in cargos, "A2 incluye la reversa con su signo real"
 
         real = _evento(
             conn,
@@ -229,7 +246,7 @@ def test_0117_reversa_no_oculta_la_comision_provisional():
             source="amazon|finance|fee|a1-prov|SKU|Commission",
         )
         cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
-        assert provisional not in cargos, "con la real negativa la provisional desaparece"
+        assert provisional in cargos, "sin ausencia en la fuente la provisional sigue contando"
         assert real in cargos
 
 
@@ -459,7 +476,7 @@ def _foto_0116() -> dict:
         admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(nombre)))
         with psycopg.connect(dsn_de_db(base, nombre), autocommit=True) as conn:
             for ruta in migraciones_canonicas():
-                if ruta.name.startswith("0117_"):
+                if ruta.name.startswith(("0117_", "0118_")):
                     continue
                 conn.execute(ruta.read_text(encoding="utf-8"))
             assert not _sonda_da(conn), "la sonda de 0117 debe dar false antes de aplicarla"
@@ -478,6 +495,7 @@ def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
         assert _sonda_da(conn), "la sonda de 0117 debe dar true recien aplicada"
         foto_ida = _foto(conn)
 
+        _reversa_a2(conn)
         conn.execute(_sql(REVERSA))
         assert not _sonda_da(conn), "tras la reversa la sonda debe dar false"
         assert conn.execute(
@@ -489,6 +507,7 @@ def test_0117_ida_reversa_ida_en_base_vacia_deja_el_esquema_igual():
         assert _foto(conn) == foto_0116, "la reversa devuelve el esquema de la 0116"
 
         conn.execute(_sql(IDA))
+        _ida_a2(conn)
         assert _sonda_da(conn), "la ida vuelve a aplicar tras la reversa"
         assert _foto(conn) == foto_ida, "ida, reversa e ida dejan el esquema igual"
 
@@ -504,6 +523,7 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
         ).fetchall()
         foto_ida = _foto(conn)
 
+        _reversa_a2(conn)
         conn.execute(_sql(REVERSA))
         assert not _sonda_da(conn)
         assert conn.execute("SELECT id, kind, amount FROM ledger_event ORDER BY id").fetchall() == [
@@ -512,6 +532,7 @@ def test_0117_ida_reversa_ida_con_filas_conserva_los_eventos():
         ]
 
         conn.execute(_sql(IDA))
+        _ida_a2(conn)
         assert _sonda_da(conn)
         assert _foto(conn) == foto_ida, "el esquema queda igual tambien con filas"
         assert (
@@ -538,6 +559,7 @@ def test_0117_reversa_aborta_con_es_reversa_y_no_borra_eventos():
         )
         total = conn.execute("SELECT count(*) FROM ledger_event").fetchone()[0]
 
+        _reversa_a2(conn)
         with pytest.raises(psycopg.errors.RestrictViolation, match="es_reversa"):
             conn.execute(_sql(REVERSA))
 
