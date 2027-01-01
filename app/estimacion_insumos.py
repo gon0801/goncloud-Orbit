@@ -23,6 +23,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Json
 
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
 from app.estimacion_universo import universo_de
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
@@ -40,10 +41,6 @@ CANAL_POR_FULFILLMENT: dict[str, str] = {
 }
 
 FRESHNESS_LIMIT = timedelta(hours=6)
-
-_MAX_DECIMALES = Decimal("0.0001")
-_RUIDO_FLOAT = Decimal("0.00001")
-_MAX_PRECIO = Decimal(10) ** 10
 
 
 class InsumosError(Exception):
@@ -175,12 +172,11 @@ def normalizar_precio(precio: float | None) -> tuple[Decimal | None, str | None]
         return None, None
     if not math.isfinite(precio) or precio <= 0:
         return None, "precio no positivo (dato faltante)"
-    valor = Decimal(str(precio))
-    if abs(valor) >= _MAX_PRECIO:
+    cuantizado, motivo = dinero_de_real(precio)
+    if motivo == FUERA_DE_RANGO:
         return None, "precio fuera de rango NUMERIC(14,4)"
-    if abs(valor - valor.quantize(_MAX_DECIMALES)) >= _RUIDO_FLOAT:
+    if motivo is not None:
         return None, "precio con mas de 4 decimales (dato faltante)"
-    cuantizado = valor.quantize(_MAX_DECIMALES)
     if cuantizado <= 0:
         return None, "precio no positivo (dato faltante)"
     return cuantizado, None

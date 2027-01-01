@@ -56,6 +56,7 @@ from pathlib import Path
 import psycopg
 
 from app.db import connect
+from app.dinero import FUERA_DE_RANGO, dinero_de_real
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.redaction import install_scrub_filter, scrub
@@ -80,10 +81,6 @@ SOURCE = "bridge_listings"
 # tests/test_architecture.py::test_una_sola_fuente_de_moneda_por_plataforma.
 # Frontera respetada: el motor es puro y no importa de afuera; importar DEL
 # motor si esta permitido y es lo que ya hacen las superficies de lectura.
-
-_MAX_DECIMALES = Decimal("0.0001")  # money_amount = NUMERIC(14,4)
-_RUIDO_FLOAT = Decimal("0.00001")  # umbral ruido binario vs precision real
-_MAX_PRECIO = Decimal(10) ** 10  # 10 enteros + 4 decimales = 14 digitos
 
 
 class ListingsError(Exception):
@@ -194,15 +191,12 @@ def _precio_decimal(precio: float | None) -> tuple[Decimal | None, str | None]:
         return None, None
     if not math.isfinite(precio) or precio <= 0:
         return None, "precio no positivo (dato faltante)"
-    valor = Decimal(str(precio))
-    # Guarda de rango antes de quantize: un float muy grande (~1e25+) lanza
-    # InvalidOperation en quantize con la precision por defecto.
-    if abs(valor) >= _MAX_PRECIO:
+    cuantizado, motivo = dinero_de_real(precio)
+    if motivo == FUERA_DE_RANGO:
         return None, "precio fuera de rango NUMERIC(14,4)"
-    if abs(valor - valor.quantize(_MAX_DECIMALES)) >= _RUIDO_FLOAT:
+    if motivo is not None:
         return None, "precio con mas de 4 decimales (dato faltante)"
     # Un sub-centavo cuantiza a 0.0000 y violaria el CHECK listing_precio_positivo.
-    cuantizado = valor.quantize(_MAX_DECIMALES)
     if cuantizado <= 0:
         return None, "precio no positivo (dato faltante)"
     return cuantizado, None
@@ -326,9 +320,6 @@ def _fila_upsert(product_id: int, plan: PlanListing) -> tuple:
     )
 
 
-_formato_skip_reason = formato_skip_reason
-
-
 def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> ResultadoSync:
     """Corre la ingesta completa y sella su ingest_run (patron structure.sync).
 
@@ -413,7 +404,7 @@ def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> Resultad
                 with conn.cursor() as cur:
                     cur.executemany(_SQL_UPSERT_LISTING, mutaciones)
 
-            skip_reason = _formato_skip_reason(skips)
+            skip_reason = formato_skip_reason(skips)
             sellar_run(
                 conn,
                 run_id,
@@ -431,7 +422,7 @@ def sync_listings(conn: psycopg.Connection, ruta_sqlite: Path | str) -> Resultad
         ok=True,
         rows_written=insertadas + actualizadas,
         rows_skipped=sum(skips.values()),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=formato_skip_reason(skips),
         listings_insertadas=insertadas,
         listings_actualizadas=actualizadas,
         remapeos=remapeos,

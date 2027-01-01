@@ -72,6 +72,7 @@ from typing import NamedTuple
 import psycopg
 
 from app.db import connect
+from app.dinero import FUERA_DE_RANGO, MAS_DECIMALES, dinero_de_real
 from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, sellar_run
 from app.notifica import envia_aviso
 from app.redaction import install_scrub_filter, scrub
@@ -91,13 +92,6 @@ NOMBRE_SIN_ODOO = "[sin nombre en Odoo]"
 INCLUDES_TAX = False
 
 MONEDAS = ("MXN", "USD")
-_MAX_DECIMALES = Decimal("0.0001")  # money_amount = NUMERIC(14,4)
-# Umbral ruido-binario vs precision real: un REAL de SQLite con dinero de 2
-# decimales arrastra residuos <= 1e-13 (medido: 506/2708 filas); una precision
-# genuina de mas de 4 decimales empieza en 1e-5. Entre 1e-6 y 1e-5 no hay
-# datos reales: el umbral separa ruido de dato con un orden de magnitud de margen.
-_RUIDO_FLOAT = Decimal("0.00001")
-_MAX_COSTO = Decimal(10) ** 10  # 10 enteros + 4 decimales = 14 digitos
 
 
 class CostsError(Exception):
@@ -241,18 +235,6 @@ def _dia(texto: str | None) -> dt.date | None:
         return None
 
 
-def _costo_decimal(costo: float) -> Decimal:
-    """Decimal exacto del REAL de origen, cuantizado a 4 decimales.
-
-    Hallazgo de la corrida real (2026-08-29): 506 de 2,708 filas llegan como
-    554.1800000000001 — ruido binario del float de SQLite (residuo <= 1e-13,
-    dinero de 2 decimales de Odoo). El ruido se cuantiza; la precision
-    GENUINA de mas de 4 decimales (residuo >= 1e-5) la rechaza
-    _motivo_rechazo: guardarla exigiria redondear dinero en silencio.
-    """
-    return Decimal(str(costo)).quantize(_MAX_DECIMALES)
-
-
 def _motivo_rechazo(fila: FilaCosto) -> str | None:
     """Sellado 1 + regla 4: que hace que una FILA no se escriba, con motivo."""
     if not fila.sku or not fila.sku.strip():
@@ -265,12 +247,12 @@ def _motivo_rechazo(fila: FilaCosto) -> str | None:
         return "fecha de inicio ilegible (valid_from/created_at)"
     if fila.fin is not None and _dia(fila.fin) is None:
         return "fecha de cierre ilegible (valid_to)"
-    valor = Decimal(str(fila.costo))
-    if valor >= _MAX_COSTO:
+    costo, motivo = dinero_de_real(fila.costo)
+    if motivo == FUERA_DE_RANGO:
         return "costo fuera de rango NUMERIC(14,4)"
-    if abs(valor - valor.quantize(_MAX_DECIMALES)) >= _RUIDO_FLOAT:
+    if motivo == MAS_DECIMALES:
         return "costo con mas de 4 decimales"
-    if _costo_decimal(fila.costo) <= 0:
+    if costo is None or costo <= 0:
         # Un valor < 5e-5 cuantiza a 0.0000 y violaria el CHECK sku_cost_positivo.
         return "costo cero o nulo (dato faltante)"
     return None
@@ -339,9 +321,11 @@ def colapsar(
                 # clasificar con la serie completa (post-pase, abajo).
                 intradia.append(desde)
                 continue
+            costo, _ = dinero_de_real(fila.costo)
+            assert costo is not None  # _motivo_rechazo ya valido el monto
             tramo = Vigencia(
                 sku=sku,
-                costo=_costo_decimal(fila.costo),
+                costo=costo,
                 moneda=fila.moneda.strip().upper(),
                 desde=desde,
                 hasta=hasta,
@@ -411,10 +395,6 @@ _SQL_INSERTAR_VIGENCIA = (
     "INSERT INTO sku_cost (product_id, cost_amount, cost_currency, includes_tax,"
     " valid_from, valid_to, ingest_run_id) VALUES (%s, %s, %s, %s, %s, %s, %s)"
 )
-
-
-def _formato_skip_reason(skips: Counter) -> str | None:
-    return formato_skip_reason(skips)
 
 
 def recortar(serie: list[Vigencia], *, corte: dt.date) -> list[Vigencia]:
@@ -674,8 +654,8 @@ def sync_costos(
                     else:
                         detalle.append(f"{sku}: sin costo en el origen; su costo cerro ayer")
 
-            skip_reason = _formato_skip_reason(skips)
-            _sellar_run(
+            skip_reason = formato_skip_reason(skips)
+            sellar_run(
                 conn,
                 run_id,
                 ok=True,
@@ -695,7 +675,7 @@ def sync_costos(
         ok=True,
         rows_written=insertadas + cerradas,
         rows_skipped=sum(skips.values()),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=formato_skip_reason(skips),
         productos_nuevos=productos_nuevos,
         productos_actualizados=productos_actualizados,
         nombres_derivados=nombres_derivados,
@@ -709,25 +689,6 @@ def sync_costos(
         convergencias=convergencias,
         sin_costo_en_origen=sin_costo_en_origen,
         detalle=tuple(detalle),
-    )
-
-
-def _sellar_run(
-    conn: psycopg.Connection,
-    run_id: int,
-    *,
-    ok: bool,
-    rows_written: int,
-    rows_skipped: int,
-    skip_reason: str | None,
-) -> None:
-    sellar_run(
-        conn,
-        run_id,
-        ok=ok,
-        rows_written=rows_written,
-        rows_skipped=rows_skipped,
-        skip_reason=skip_reason,
     )
 
 
