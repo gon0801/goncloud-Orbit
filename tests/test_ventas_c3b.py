@@ -20,6 +20,7 @@ from test_schema import _postgres_obligatorio_ausente
 
 from app import api_dashboard as dash
 from app.main import app
+from app.redaction import REDACTED, register_secret
 from app.ui_metricas import _frase_tarjeta
 from tests.helpers.pg import db_desde_template
 
@@ -134,8 +135,11 @@ def test_pagina_con_consulta_fallida_es_html_500_y_api_json(monkeypatch, caplog)
         conn.commit()
         monkeypatch.setenv("ORBIT_DSN_READ", dsn)
 
+        secreto = "detalle-interno-secreto-c3b-9f3a"
+        register_secret(secreto)
+
         def _revienta(*_args, **_kwargs):
-            raise RuntimeError("detalle-interno-secreto")
+            raise RuntimeError(f"detalle interno {secreto}")
 
         monkeypatch.setattr(dash, "resumen_multicanal", _revienta)
         cliente = TestClient(app, raise_server_exceptions=False)
@@ -144,13 +148,43 @@ def test_pagina_con_consulta_fallida_es_html_500_y_api_json(monkeypatch, caplog)
         assert resp.status_code == 500
         assert resp.headers["content-type"].startswith("text/html")
         assert "No se pudieron leer los datos. Intenta de nuevo en un minuto." in resp.text
-        assert "detalle-interno-secreto" not in resp.text
+        assert secreto not in resp.text
         assert "Internal Server Error" not in resp.text
         assert resp.headers.get("content-security-policy") == "default-src 'self'"
-        assert "detalle-interno-secreto" in caplog.text
+        assert secreto not in caplog.text
+        assert REDACTED in caplog.text
+        assert "RuntimeError" in caplog.text
 
         api = cliente.get("/api/dashboard/resumen")
         assert api.status_code == 500
         assert api.headers["content-type"].startswith("application/json")
-        assert "detalle-interno-secreto" not in api.text
+        assert secreto not in api.text
         assert cliente.get("/health").json() == {"status": "ok"}
+
+
+def test_pagina_con_5xx_scrub_warning_y_html_sin_detalle(monkeypatch, caplog):
+    """El warning de los 5xx de app.main tambien pasa por SecretScrubFilter."""
+    from fastapi import HTTPException
+
+    from app.api import _conexion_lectura
+
+    secreto = "secreto-warning-5xx-c3b-7c1d"
+    register_secret(secreto)
+
+    def _falla(*_args, **_kwargs):
+        raise HTTPException(status_code=503, detail=f"sin conexion: {secreto}")
+
+    monkeypatch.setattr(dash, "resumen_ads", _falla)
+    app.dependency_overrides[_conexion_lectura] = lambda: None
+    try:
+        cliente = TestClient(app)
+        with caplog.at_level(logging.WARNING):
+            resp = cliente.get("/")
+    finally:
+        app.dependency_overrides.pop(_conexion_lectura, None)
+    assert resp.status_code == 503
+    assert resp.headers["content-type"].startswith("text/html")
+    assert "No se pudieron leer los datos. Intenta de nuevo en un minuto." in resp.text
+    assert secreto not in resp.text
+    assert secreto not in caplog.text
+    assert REDACTED in caplog.text
