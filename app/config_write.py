@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Literal
 
 import psycopg
@@ -21,7 +21,6 @@ from psycopg.types.json import Json
 from app import presupuesto_io
 from app.apply_cuota import KINDS_QUOTA, cap_desde_settings
 from app.config_rastro import antes
-from app.dashboard_resumen import CANALES_POR_DEFECTO as CANALES_RESUMEN_META
 from app.envios.estado import CLAVE_DIAS_CIERRE, dias_cierre_desde_settings
 from app.estimacion_universo import universo_de
 from app.meli_ads import campanas as campanas_meli
@@ -37,7 +36,6 @@ from app.precio.config import MODOS as MODOS_PRECIO
 from app.promos import modo_config as modo_promos
 
 ACTOR = "settings-ui"
-CLAVE_RESUMEN_ACOS = "resumen_acos_objetivo"
 
 ADVERTENCIA_RESPALDO = (
     "este valor NO gobierna mientras el target por margen este encendido;"
@@ -179,77 +177,6 @@ def _cap_entrante(platform: str, kind: str, cap) -> int:
     if valor is None:
         raise SettingsInvalido(f"cap {kind} llegó null: omite la cuota para conservar su valor")
     return valor
-
-
-def _decimal_acos_resumen(canal: str, crudo) -> Decimal | None:
-    """Valida el porcentaje opcional del Resumen (> 0 y <= 1000). None/"" limpia."""
-    if crudo is None or (isinstance(crudo, str) and crudo.strip() == ""):
-        return None
-    if isinstance(crudo, bool):
-        raise SettingsInvalido(f"resumen_acos_objetivo[{canal}] inválido: {crudo!r}")
-    try:
-        valor = Decimal(str(crudo).strip())
-    except (InvalidOperation, ValueError):
-        raise SettingsInvalido(
-            f"resumen_acos_objetivo[{canal}] debe ser número positivo: {crudo!r}"
-        ) from None
-    if not valor.is_finite() or valor <= 0 or valor > Decimal("1000"):
-        raise SettingsInvalido(f"resumen_acos_objetivo[{canal}] debe estar en (0, 1000]: {crudo!r}")
-    return valor
-
-
-def _valida_resumen_acos_objetivo(valor, *, ausente_ok: bool) -> None:
-    """Objeto canal -> porcentaje opcional del Resumen."""
-    if valor is None:
-        if ausente_ok:
-            return
-        raise SettingsInvalido(f"config sin {CLAVE_RESUMEN_ACOS}")
-    if not isinstance(valor, Mapping):
-        raise SettingsInvalido(
-            f"{CLAVE_RESUMEN_ACOS} debe ser objeto canal -> porcentaje: {valor!r}"
-        )
-    for canal, crudo in valor.items():
-        if canal not in CANALES_RESUMEN_META:
-            raise SettingsInvalido(f"{CLAVE_RESUMEN_ACOS}: canal fuera del catálogo: {canal!r}")
-        _decimal_acos_resumen(canal, crudo)
-
-
-def metas_resumen_desde_settings(settings: Mapping | None) -> dict[str, str | None]:
-    """Metas de ACoS del Resumen por canal (None = sin configurar)."""
-    crudo = settings.get(CLAVE_RESUMEN_ACOS) if isinstance(settings, Mapping) else None
-    mapa = crudo if isinstance(crudo, Mapping) else {}
-    salida: dict[str, str | None] = {}
-    for canal in CANALES_RESUMEN_META:
-        valor = mapa.get(canal)
-        if valor is None or (isinstance(valor, str) and not valor.strip()):
-            salida[canal] = None
-            continue
-        try:
-            dec = _decimal_acos_resumen(canal, valor)
-        except SettingsInvalido:
-            salida[canal] = None
-            continue
-        salida[canal] = None if dec is None else _texto(dec)
-    return salida
-
-
-def _aplica_resumen_acos_objetivo(
-    nuevo: dict, cambios: list[str], entrante: Mapping | None
-) -> None:
-    """Fusiona el ACoS objetivo del Resumen por canal; vacio/null quita la clave."""
-    if entrante is None:
-        return
-    _valida_resumen_acos_objetivo(entrante, ausente_ok=False)
-    vigente = nuevo.get(CLAVE_RESUMEN_ACOS)
-    fusionado = dict(vigente) if isinstance(vigente, Mapping) else {}
-    for canal, crudo in entrante.items():
-        dec = _decimal_acos_resumen(canal, crudo)
-        texto = None if dec is None else _texto(dec)
-        _fija(fusionado, cambios, f"acos objetivo resumen {canal}", canal, texto)
-    if fusionado:
-        nuevo[CLAVE_RESUMEN_ACOS] = fusionado
-    else:
-        nuevo.pop(CLAVE_RESUMEN_ACOS, None)
 
 
 def _aplica_producto_modo(
@@ -608,7 +535,6 @@ class EdicionConfig:
     motor_bid: str | None = None
     precio_modo_global: str | None = None
     precio_modo_universo: Mapping[str, str] | None = None
-    resumen_acos_objetivo: Mapping[str, Decimal | str | None] | None = None
     producto_modo: Mapping[str, str] | None = None
     limites_pausa: productos.LimitesPausa | None = None
     proteccion_venta: str | None = None
@@ -691,7 +617,6 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
         _aplica_motor_bid(nuevo, cambios, platform, e.motor_bid)
 
     _aplica_precio_modos(nuevo, cambios, e.precio_modo_global, e.precio_modo_universo)
-    _aplica_resumen_acos_objetivo(nuevo, cambios, e.resumen_acos_objetivo)
     _aplica_producto_modo(nuevo, cambios, platform, e.producto_modo, e.enciende_pausa)
     _aplica_limites_pausa(nuevo, cambios, platform, e.limites_pausa)
     _aplica_orbit07(nuevo, cambios, platform, e)
@@ -725,7 +650,6 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
     # (una corrupcion previa tambien rechaza, como motor_bid con bandas_v1).
     _valida_precio_global(nuevo.get("precio_modo_global"), ausente_ok=True)
     _valida_precio_universo(nuevo.get("precio_modo_universo"), ausente_ok=True)
-    _valida_resumen_acos_objetivo(nuevo.get(CLAVE_RESUMEN_ACOS), ausente_ok=True)
     _valida_resultante_ubicacion(nuevo, platform)
     return nuevo, cambios
 

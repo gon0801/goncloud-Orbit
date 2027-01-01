@@ -206,8 +206,6 @@ def _datos_settings() -> dict:
         "precio_modo_global": "shadow",
         "precio_modo_universo": {"amazon_us/fba": "shadow"},
         "precio_universos": ["amazon_us/fba"],
-        "resumen_acos_objetivo": {"amazon_us": "25"},
-        "resumen_canales": ["amazon_mx", "amazon_us", "meli"],
         "plataformas": [
             _plataforma_settings("amazon_us", "USD", "25.00", "goal_plataforma"),
             _plataforma_settings("amazon_mx", "MXN", "23.48", "margen_plataforma"),

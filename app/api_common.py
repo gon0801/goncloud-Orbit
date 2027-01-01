@@ -192,7 +192,6 @@ NOMBRE_CAMPO: dict[str, str] = {
     "bid_floor": "Puja mínima",
     "bid_ceiling": "Puja máxima",
     "harvest_default_bid": "Puja inicial de las búsquedas que pasan a exacta",
-    "resumen_acos_objetivo": "Meta de ACoS del Resumen",
     "nombre": "Nombre",
     "presupuesto": "Presupuesto diario",
 }
@@ -267,14 +266,16 @@ _SQL_TARGET_MARGEN_ULTIMO = """
 SELECT notes
   FROM optimizer_cycle
  WHERE platform = %s::platform AND motor = 'ads_optimizer' AND status = 'done'
+   AND resume_of IS NULL
  ORDER BY id DESC
  LIMIT 1
 """
 
 
 def target_margen_del_ciclo(conn, plataforma: str) -> Decimal | None:
-    """Aplicado del peldano `margen_plataforma` segun el ULTIMO ciclo done de
-    la plataforma. Fuente unica: `notes.target` del ciclo (Regla 2)."""
+    """Aplicado del peldano `margen_plataforma` segun el ULTIMO ciclo done
+    propio de la plataforma (una reanudacion no la borra). Fuente unica:
+    `notes.target` del ciclo (Regla 2)."""
     fila = conn.execute(_SQL_TARGET_MARGEN_ULTIMO, (plataforma,)).fetchone()
     notes = _parse_notes(fila[0]) if fila else None
     if notes is None:

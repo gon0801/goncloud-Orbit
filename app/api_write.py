@@ -26,7 +26,7 @@ from uuid import UUID
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Path as RutaPath
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app import (
     apply,
@@ -220,7 +220,10 @@ class CuerpoLimitesPausa(BaseModel):
 
 class CuerpoSettings(BaseModel):
     """Edicion de settings de UNA plataforma (DASHBOARD 01 3.1, E1-E6).
-    None = no tocar; `ads_optimizer_mode` no se acepta."""
+    None = no tocar; `ads_optimizer_mode` no se acepta. Un campo que ya no
+    existe (pestana vieja) da 422 en vez de ignorarse."""
+
+    model_config = ConfigDict(extra="forbid")
 
     base_config_version_id: int = Field(ge=1)
     target_manual_pct: Decimal | None = Field(default=None, gt=0)
@@ -233,7 +236,6 @@ class CuerpoSettings(BaseModel):
     motor_bid: Literal["niveles_v3", "apagado"] | None = None
     precio_modo_global: Literal["off", "shadow", "live"] | None = None
     precio_modo_universo: dict[str, str] | None = None
-    resumen_acos_objetivo: dict[str, Decimal | str | None] | None = None
     limites_pausa: CuerpoLimitesPausa | None = None
     # Objetos de temporada en tipo Any: temporada.valida revisa el tipo crudo.
     temporada: Any = None

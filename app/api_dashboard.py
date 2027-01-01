@@ -35,7 +35,7 @@ from app.api_precios import (  # noqa: F401 - reexport que usan /salud y pruebas
     validar_precio_aviso_dias,
 )
 from app.apply_cuota import KINDS_QUOTA
-from app.config_write import ADVERTENCIA_RESPALDO, clave_cap, metas_resumen_desde_settings
+from app.config_write import ADVERTENCIA_RESPALDO, clave_cap
 from app.dashboard_contribucion import contribucion_campanas as _contribucion_campanas
 from app.dashboard_cortes import (  # noqa: F401 - reexport contrato pruebas
     DIRECCION_POR_KIND,
@@ -255,7 +255,11 @@ def resumen_ads(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     salida = resumen_multicanal(conn, ventana=ventana, canales=canales, hoy=hoy, instante=instante)
-    salida["metas_acos"] = metas_resumen_desde_settings(_config_vigente_con_id(conn)[1])
+    salida["metas_acos"] = {
+        "amazon_mx": _dec_str(_target_margen_del_ciclo(conn, "amazon_mx")),
+        "amazon_us": _dec_str(_target_margen_del_ciclo(conn, "amazon_us")),
+        "meli": None,
+    }
     return salida
 
 
@@ -580,8 +584,6 @@ def settings(conn: ConexionLectura) -> dict:
             "amazon_us/fbm",
             "meli/meli",
         ],
-        "resumen_acos_objetivo": metas_resumen_desde_settings(settings_actual),
-        "resumen_canales": list(CANALES_RESUMEN_POR_DEFECTO),
         "plataformas": plataformas,
         "goals": [
             _goal_editable(

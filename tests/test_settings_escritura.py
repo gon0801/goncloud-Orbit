@@ -517,36 +517,47 @@ def test_endpoint_post_settings_sin_ack_con_margen_422(tmp_path, monkeypatch):
         assert n == 1
 
 
-def test_proxima_config_guarda_y_limpia_resumen_acos_objetivo():
-    """ACoS objetivo opcional del Resumen por canal: fusiona entradas,
-    limpia con None/vacio sin dejar NULL, y rechaza canal ajeno o <= 0."""
-    import app.config_write as config_write
+@_skip_db
+def test_c4_ajustes_sin_el_campo_viejo_guarda_y_con_el_campo_viejo_da_422(tmp_path, monkeypatch):
+    """C.2/C4: la pantalla ya no manda resumen_acos_objetivo; una pestana vieja
+    que lo manda recibe el 422 de siempre y no crea version. Una config vieja
+    que trae la clave se conserva y guardar Ajustes no falla por ella."""
+    with _db_con_rol_admin("orbit_c4_acos") as (conn, dsn_admin, _dsn_l):
+        id_viejo = conn.execute(
+            "INSERT INTO config_version (label, settings) VALUES (%s, %s) RETURNING id",
+            ("m", Json({CLAVE_TARGET: "20", "resumen_acos_objetivo": {"amazon_mx": "30"}})),
+        ).fetchone()[0]
+        _secrets_token(tmp_path, monkeypatch)
+        monkeypatch.setenv("ORBIT_DSN_ADMIN", dsn_admin)
+        cliente = TestClient(app)
 
-    actual = {CLAVE_TARGET: "20", "ads_optimizer_mode": "shadow"}
-    nuevo, cambios = config_write.proxima_config(
-        actual,
-        PLAT,
-        resumen_acos_objetivo={"amazon_mx": Decimal("18.5"), "meli": "15"},
-    )
-    assert nuevo["resumen_acos_objetivo"] == {"amazon_mx": "18.5", "meli": "15"}
-    assert config_write.metas_resumen_desde_settings(nuevo) == {
-        "amazon_mx": "18.5",
-        "amazon_us": None,
-        "meli": "15",
-    }
-    assert any("acos objetivo resumen amazon_mx" in c for c in cambios)
+        vieja = cliente.post(
+            f"/api/ads-optimizer/settings/{PLAT}",
+            json={
+                "base_config_version_id": id_viejo,
+                "resumen_acos_objetivo": {"amazon_mx": "30"},
+            },
+            headers={"x-orbit-token": TOKEN},
+        )
+        assert vieja.status_code == 422, vieja.text
+        assert vieja.json()["detail"] == (
+            "La pantalla mandó un dato que no se esperaba: recárgala y vuelve a intentar."
+        )
+        assert conn.execute("SELECT count(*) FROM config_version").fetchone()[0] == 1
 
-    limpio, _ = config_write.proxima_config(
-        nuevo,
-        PLAT,
-        resumen_acos_objetivo={"amazon_mx": None, "meli": ""},
-    )
-    assert "resumen_acos_objetivo" not in limpio
-
-    with pytest.raises(config_write.SettingsInvalido):
-        config_write.proxima_config(actual, PLAT, resumen_acos_objetivo={"shopify": "20"})
-    with pytest.raises(config_write.SettingsInvalido):
-        config_write.proxima_config(actual, PLAT, resumen_acos_objetivo={"meli": "0"})
+        nueva = cliente.post(
+            f"/api/ads-optimizer/settings/{PLAT}",
+            json={"base_config_version_id": id_viejo, "caps": {"bid": 7}},
+            headers={"x-orbit-token": TOKEN},
+        )
+        assert nueva.status_code == 200, nueva.text
+        assert conn.execute("SELECT count(*) FROM config_version").fetchone()[0] == 2
+        guardada = conn.execute(
+            "SELECT settings FROM config_version WHERE id = %s",
+            (nueva.json()["config_version_id"],),
+        ).fetchone()[0]
+        assert guardada["resumen_acos_objetivo"] == {"amazon_mx": "30"}
+        assert guardada[f"ads_apply_cap_{PLAT}_bid"] == "7"
 
 
 # ---------------------------------------------------------------------------

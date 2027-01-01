@@ -189,6 +189,8 @@ def _db_temporal(prefijo: str):
         conn.execute(SQL106)  # MELI ADS 01: tablas y vistas de la API
         conn.execute(SQL114)  # MELI FIXES 02 2.4: gasto unico de meli
         conn.execute(SQL115)
+        # C.2 (VENTAS 01): la meta del ciclo lee resume_of (0094) para ignorar reanudaciones.
+        conn.execute("ALTER TABLE optimizer_cycle ADD COLUMN resume_of BIGINT NULL")
         dsn_lectura = make_conninfo(dsn, dbname=db)
         yield conn, dsn_lectura
     finally:
