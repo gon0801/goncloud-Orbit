@@ -515,6 +515,50 @@ def test_b7_foto_calcula_conserva_p_y_respeta_banda(tmp_path, monkeypatch):
 
 
 @_skip_sin_pg
+def test_b7_reintento_de_foto_tras_sembrar_un_solo_modo_no_pisa(tmp_path, monkeypatch):
+    """Repetir --foto con metas vigentes de un modo aborta y deja la foto original."""
+    with db_desde_template("orbit_b4_refoto", autocommit=True) as (conn, dsn):
+        refs = _mundo(
+            conn,
+            [
+                {"sku": "SKU-B4-A", "ext": "B0B4US0001", "mode": "live"},
+                {"sku": "SKU-B4-B", "ext": "B0B4US0002", "mode": "shadow"},
+            ],
+        )
+        a, b = list(refs)
+        foto_dir = tmp_path / "foto"
+        assert _tool("--foto", "--dir", str(foto_dir), dsn=dsn).returncode == 0
+        ruta_foto = foto_dir / "foto_metas_us.json"
+        ruta_cerrar = foto_dir / "cerrar_us.csv"
+        foto_antes = ruta_foto.read_bytes()
+        cerrar_antes = ruta_cerrar.read_bytes()
+        _aplica_cierre(dsn, ruta_cerrar)
+        _corre_muestras(monkeypatch, dsn)
+        _corre_estimacion(conn, refs)
+        calc = _tool("--calcula", "--dir", str(foto_dir), dsn=dsn)
+        assert calc.returncode == 0, calc.stderr
+        _aplica_siembra(dsn, foto_dir / "sembrar_live.csv", "live")
+        vigentes = conn.execute(
+            "SELECT listing_id FROM v_precio_goal_vigente WHERE platform = 'amazon_us'"
+        ).fetchall()
+        assert [int(v[0]) for v in vigentes] == [a]
+        res = _tool("--foto", "--dir", str(foto_dir), dsn=dsn)
+        assert res.returncode == 2
+        assert "ya existe" in res.stderr
+        assert ruta_foto.read_bytes() == foto_antes
+        assert ruta_cerrar.read_bytes() == cerrar_antes
+        foto = json.loads(foto_antes.decode("utf-8"))
+        assert sorted(m["mode"] for m in foto["metas"]) == ["live", "shadow"]
+        assert {m["goal_pct"] for m in foto["metas"]} == {"30.00"}
+        _aplica_siembra(dsn, foto_dir / "sembrar_shadow.csv", "shadow")
+        vigentes = conn.execute(
+            "SELECT listing_id, mode::text FROM v_precio_goal_vigente"
+            " WHERE platform = 'amazon_us' ORDER BY listing_id"
+        ).fetchall()
+        assert [(int(v[0]), v[1]) for v in vigentes] == [(a, "live"), (b, "shadow")]
+
+
+@_skip_sin_pg
 def test_b7_falta_un_insumo_de_una_no_escribe_csv(tmp_path, monkeypatch):
     with db_desde_template("orbit_b4_falta", autocommit=True) as (conn, dsn):
         refs = _mundo(

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import os
 import sys
@@ -178,7 +179,27 @@ def _escribir_csv(ruta: Path, filas: list[tuple]) -> None:
             escritor.writerow(fila)
 
 
+def _csv_texto(filas: list[tuple]) -> str:
+    salida = io.StringIO()
+    escritor = csv.writer(salida, lineterminator="\n")
+    for fila in filas:
+        escritor.writerow(fila)
+    return salida.getvalue()
+
+
+def _escribir_exclusivo(ruta: Path, texto: str) -> None:
+    """Crea el archivo solo si no existe: una foto anterior nunca se pisa."""
+    try:
+        with ruta.open("x", encoding="utf-8", newline="") as archivo:
+            archivo.write(texto)
+    except FileExistsError as exc:
+        raise Abortar(f"{ruta.name} ya existe en {ruta.parent}: la foto no se pisa") from exc
+
+
 def _foto(conn, dir_path: Path) -> None:
+    for nombre in (FOTO, CERRAR):
+        if (dir_path / nombre).exists():
+            raise Abortar(f"{nombre} ya existe en {dir_path}: la foto no se pisa")
     filas = conn.execute(
         "SELECT listing_id, goal_id, margen_goal_pct, mode::text"
         " FROM v_precio_goal_vigente WHERE platform = %s ORDER BY listing_id, goal_id",
@@ -217,14 +238,21 @@ def _foto(conn, dir_path: Path) -> None:
             }
         )
     dir_path.mkdir(parents=True, exist_ok=True)
-    (dir_path / FOTO).write_text(
+    ruta_foto = dir_path / FOTO
+    _escribir_exclusivo(
+        ruta_foto,
         json.dumps({"version": 1, "metas": metas}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
     )
-    _escribir_csv(
-        dir_path / CERRAR,
-        [("listing_id", "platform")] + [(m["listing_id"], PLATAFORMA) for m in metas],
-    )
+    try:
+        _escribir_exclusivo(
+            dir_path / CERRAR,
+            _csv_texto(
+                [("listing_id", "platform")] + [(m["listing_id"], PLATAFORMA) for m in metas]
+            ),
+        )
+    except Abortar:
+        ruta_foto.unlink(missing_ok=True)
+        raise
     modos = Counter(m["mode"] for m in metas)
     pcts = [Decimal(m["goal_pct"]) for m in metas]
     print(
