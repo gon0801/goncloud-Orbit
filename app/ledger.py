@@ -52,6 +52,7 @@ from app.ingest_run import abrir_run, formato_skip_reason, sellar_fallo_seguro, 
 from app.ledger_atribucion import Atribuidor, AtribuidorAmazon, atribuidor_amazon
 from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion pura
     _BLOQUES_VENTA,
+    _DESGLOSE_NO_CUADRA,
     _MAX_AMOUNT,
     _MAX_DECIMALES,
     _PLATAFORMA_ORIGEN,
@@ -65,6 +66,7 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     LedgerError,
     _amount_decimal,
     _ausencias,
+    _desglose_del_libro,
     _desglose_negativo_en_payload,
     _dia,
     _grupos_de_copia,
@@ -252,7 +254,7 @@ def _leer_libro(conn: psycopg.Connection, run_id: int) -> list[EventoLibro]:
     filas = conn.execute(
         "SELECT e.id, e.platform::text, e.kind::text, e.source_event_id, e.order_id,"
         " e.es_reversa, e.kind = 'refund' AND e.amount < 0, v.id IS NULL,"
-        " e.ingest_run_id = %s"
+        " e.ingest_run_id = %s, e.amount, e.amount_currency::text, e.amount_original"
         " FROM ledger_event e LEFT JOIN v_ledger_vigente v ON v.id = e.id"
         " WHERE e.source_event_id IS NOT NULL",
         (run_id,),
@@ -391,7 +393,8 @@ def sync_ledger(
                 por_kind[ev.kind] += 1
                 reversas += ev.es_reversa
             libro = _leer_libro(conn, run_id)
-            mapa = {ev.clave: ev.id for ev in libro}
+            por_clave = {ev.clave: ev for ev in libro}
+            mapa = {clave: ev.id for clave, ev in por_clave.items()}
             ausentes, reaparecidas = _ausencias(origen, libro, ausencias_hasta)
             for eid in ausentes:
                 conn.execute(_SQL_PRESENCIA, (eid, "ausente", run_id))
@@ -400,11 +403,15 @@ def sync_ledger(
             for ev in eventos:
                 if ev.desglose is None:
                     continue
-                d = ev.desglose
+                en_libro = por_clave[(ev.platform, ev.kind, ev.source_event_id)]
+                d = _desglose_del_libro(ev, en_libro)
+                if d is None:
+                    skips[_DESGLOSE_NO_CUADRA] += 1
+                    continue
                 cur = conn.execute(
                     _SQL_DESGLOSE,
                     (
-                        mapa[(ev.platform, ev.kind, ev.source_event_id)],
+                        en_libro.id,
                         d.articulo,
                         d.envio_cobrado,
                         ev.amount_currency,
