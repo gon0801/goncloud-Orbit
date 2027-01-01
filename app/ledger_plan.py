@@ -45,6 +45,8 @@ _PLATAFORMAS_AMAZON = ("amazon_mx", "amazon_us")
 # Guarda de ausencias por plataforma (VENTAS 01, diseno 1).
 _AUSENCIAS_MIN = 50
 _AUSENCIAS_PCT = 1
+_DESGLOSE_NO_CUADRA = "desglose no cuadra con el libro"
+_MOTIVOS_DE_VENTA_ESCRITA = frozenset({"venta_sin_atribuir", _DESGLOSE_NO_CUADRA})
 
 
 class LedgerError(Exception):
@@ -129,6 +131,9 @@ class EventoLibro(NamedTuple):
     es_reembolso: bool
     ausente: bool
     de_esta_corrida: bool
+    amount: Decimal
+    amount_currency: str
+    amount_original: Decimal | None
 
     @property
     def clave(self) -> tuple[str, str, str]:
@@ -371,14 +376,13 @@ def _pedidos_con_reembolso(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
 ) -> frozenset[tuple[str, str | None]]:
     """(plataforma, pedido) con un refund negativo que el planificador acepta."""
-    pares: set[tuple[str, str | None]] = set()
-    for fila in filas:
-        if (fila.event_type or "").strip() != "refund" or _motivo_skip_basico(fila) is not None:
-            continue
-        monto, _motivo = dinero_de_real(fila.amount)
-        if monto is not None and monto < 0:
-            pares.add((fila.platform.strip(), _order_id_de(fila.order_id)))
-    return frozenset(pares)
+    return frozenset(
+        (fila.platform.strip(), _order_id_de(fila.order_id))
+        for fila in filas
+        if (fila.event_type or "").strip() == "refund"
+        and _motivo_skip_basico(fila) is None
+        and fila.amount < 0
+    )
 
 
 def _es_reversa(
@@ -555,9 +559,9 @@ def plan_eventos(
 
 
 def _rows_skipped(skips: Counter) -> int:
-    """Solo lo no escrito: `venta_sin_atribuir` va al skip_reason y a un
-    contador aparte, no a rows_skipped (REPRICING 02 0.a)."""
-    return sum(n for motivo, n in skips.items() if motivo != "venta_sin_atribuir")
+    """Solo lo no escrito: `venta_sin_atribuir` y el desglose omitido son de
+    ventas que si estan en el libro; van al skip_reason, no a rows_skipped."""
+    return sum(n for motivo, n in skips.items() if motivo not in _MOTIVOS_DE_VENTA_ESCRITA)
 
 
 def _instante_utc(texto: str | None) -> datetime | None:
@@ -606,6 +610,24 @@ def _marcas_sello(
                 f"fuente congelada {grupo}: ultimo dato {max_created_at.date().isoformat()}"
             )
     return marcas
+
+
+def _desglose_del_libro(ev: EventoLedger, libro: EventoLibro) -> DesgloseVenta | None:
+    """Base de la venta con el importe del libro, que no se edita.
+
+    Contabilidad recalcula el tipo de cambio de ventas de US ya ingeridas: la
+    proporcion de sus bloques sigue valiendo. None si cambio la venta misma.
+    """
+    if ev.amount_currency != libro.amount_currency:
+        return None
+    if libro.amount_original not in (None, ev.amount_original):
+        return None
+    return _desglose_de_venta(
+        ev.payload or {},
+        plataforma=ev.platform,
+        amount=libro.amount,
+        moneda=libro.amount_currency,
+    )
 
 
 def _ausencias(

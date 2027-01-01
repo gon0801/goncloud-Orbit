@@ -661,6 +661,71 @@ def test_desglose_llena_la_historia_de_una_venta_ya_ingerida(tmp_path):
         )
 
 
+def _bloques(articulo: str, impuesto: str, moneda: str) -> str:
+    return json.dumps(
+        {"ItemPrice": _bloque(articulo, moneda), "ItemTax": _bloque(impuesto, moneda)}
+    )
+
+
+_MX = {"dedupe_key": "v|h", "amount": 116.0, "raw_payload": _bloques("100", "16", "MXN")}
+_MX_OTRA = {**_MX, "amount": 232.0, "raw_payload": _bloques("200", "32", "MXN")}
+_US = {
+    "dedupe_key": "v|h",
+    "platform": "amazon_us",
+    "amount": 2000.0,
+    "raw_payload": _bloques("80", "20", "USD"),
+}
+_US_OTRO_CAMBIO = {**_US, "amount": 2040.0}
+_US_OTRA = {**_US, "amount": 4000.0, "raw_payload": _bloques("190", "10", "USD")}
+
+
+@_skip_db
+@pytest.mark.parametrize(
+    ("en_libro", "original", "copia", "articulo"),
+    [
+        pytest.param(_MX, None, _MX_OTRA, None, id="mx_cambia_la_venta"),
+        pytest.param(_US, 100, _US_OTRA, None, id="us_cambia_la_venta"),
+        pytest.param(_US, 100, _US_OTRO_CAMBIO, 1600, id="us_solo_cambia_el_tipo_de_cambio"),
+        pytest.param(_US, None, _US_OTRO_CAMBIO, 1600, id="us_sin_original_en_el_libro"),
+    ],
+)
+def test_desglose_de_venta_historica_sale_del_importe_del_libro(
+    tmp_path, en_libro, original, copia, articulo
+):
+    """El libro conserva su importe aunque la copia traiga otro. La base nunca
+    sale del importe de la copia, y la copia correcta la llena despues."""
+
+    def articulos(conn) -> list:
+        return [f[0] for f in conn.execute("SELECT articulo FROM ledger_venta_desglose")]
+
+    with db_desde_template("orbit_a1_ing_hist2", autocommit=True) as (conn, _dsn):
+        run = conn.execute(
+            "INSERT INTO ingest_run (source) VALUES ('manual') RETURNING id"
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO ledger_event (platform, kind, event_date, order_id, amount,"
+            " amount_currency, amount_original, amount_original_currency,"
+            " source_event_id, ingest_run_id)"
+            " VALUES (%s, 'sale', DATE '2026-12-01', '702-1', %s, 'MXN', %s, %s, 'v|h', %s)",
+            (
+                "amazon_us" if en_libro is _US else "amazon_mx",
+                en_libro["amount"],
+                original,
+                "USD" if original else None,
+                run,
+            ),
+        )
+        r1 = sync_ledger(conn, _snap(tmp_path / "1.db", [_sale(**copia)]))
+        assert articulos(conn) == ([] if articulo is None else [articulo])
+        assert ("1x desglose no cuadra con el libro" in (r1.skip_reason or "")) == (
+            articulo is None
+        )
+        assert r1.rows_skipped == 1  # solo el conflicto dedupe
+
+        sync_ledger(conn, _snap(tmp_path / "2.db", [_sale(**en_libro)]))
+        assert articulos(conn) == [1600 if en_libro is _US else 100]
+
+
 # ---------------------------------------------------------------------------
 # Fuente congelada: motivo en skip_reason sin tocar ok ni rows_skipped
 # ---------------------------------------------------------------------------
