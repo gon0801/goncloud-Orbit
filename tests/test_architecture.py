@@ -2897,10 +2897,9 @@ def _plataforma_fuera_de_la_tabla(ruta: Path) -> list[str]:
 def test_la_ingesta_de_estimacion_elige_carril_en_una_sola_tabla():
     """MELI FIXES 03 2.2: la plataforma se pregunta una vez, en `_TIPO_CARRIL`."""
     from app import estimacion_ingest
-    from app.estimacion_universo import plataformas_con_cotizador
 
     assert _plataforma_fuera_de_la_tabla(APP / "estimacion_ingest.py") == []
-    assert set(estimacion_ingest._TIPO_CARRIL) == set(plataformas_con_cotizador())
+    assert set(estimacion_ingest._TIPO_CARRIL) == {"amazon_mx", "amazon_us", "meli"}
 
 
 # ---------------------------------------------------------------------------

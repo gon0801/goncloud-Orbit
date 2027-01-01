@@ -119,10 +119,6 @@ class _ContextoSiembra:
     observed_at: datetime
 
     @property
-    def con_cotizador(self) -> bool | None:
-        return (self.uni.cotizador is not None) if self.uni is not None else None
-
-    @property
     def politica_version_id(self) -> int | None:
         return self.politica.politica_version_id if self.politica is not None else None
 
@@ -505,7 +501,7 @@ def _sellar_escenario(
         miembro_product_id=miembro_product_id,
         fee_variable=fee_var,
         fee_fijo=ctx.fee_fijo,
-        fee_cotizable=ctx.con_cotizador,
+        fee_cotizable=True,
     )
 
 

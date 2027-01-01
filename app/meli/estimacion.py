@@ -38,6 +38,7 @@ from app.estimacion_insumos import (
     construir_context_fingerprint,
     evaluar_frescura,
 )
+from app.estimacion_universo import universo_de
 from app.estimacion_venta import DetalleFee
 from app.meli.client import ClienteMeli, PlazoVencidoError, ReputacionError
 from app.redaction import install_scrub_filter
@@ -236,9 +237,6 @@ def resolver_oferta_meli(
     Obs con variantes fuera de los miembros activos ->
     `variantes_sin_mapear` (CR-2: el PUT las borraria).
     """
-    # Local: universo -> meli.estimacion; arriba seria ciclo.
-    from app.estimacion_universo import universo_de
-
     fila = conn.execute(_SQL_LISTING, (listing_id,)).fetchone()
     if fila is None or fila[1] != "meli":
         return ResultadoResolucionOferta(motivo="oferta_ausente", oferta=None)
@@ -325,11 +323,8 @@ class CotizadorMeli:
         *,
         ahora: Callable[[], datetime],
     ) -> ResultadoCotizacion:
-        # Local: universo -> meli.estimacion; arriba seria ciclo.
-        from app.estimacion_universo import universo_de
-
         universo = universo_de(oferta.platform, oferta.canal)
-        if universo is None or universo.cotizador is None or oferta.platform != "meli":
+        if universo is None or oferta.platform != "meli":
             return ResultadoCotizacion(
                 estado="error",
                 total_fees=None,

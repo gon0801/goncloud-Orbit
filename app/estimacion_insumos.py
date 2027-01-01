@@ -23,6 +23,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Json
 
+from app.estimacion_universo import universo_de
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 
 SOURCE_BRIDGE = "bridge_amazon_listing_prices"
@@ -210,9 +211,6 @@ def evaluar_frescura(fetched_at: datetime, now_utc: datetime) -> str:
 
 
 def _motivo_universo(platform: str, canal: str) -> str | None:
-    # Local: universo -> amazon -> fees -> insumos; arriba seria ciclo.
-    from app.estimacion_universo import universo_de
-
     if universo_de(platform, canal) is None:
         return "universo_no_soportado"
     return None

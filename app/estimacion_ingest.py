@@ -53,7 +53,6 @@ from app.estimacion_repository import (
     sembrar_escenario_desde_refs,
     sembrar_escenario_negativo_transicion,
 )
-from app.estimacion_universo import plataformas_con_cotizador
 from app.ingest_run import abrir_run, sellar_run
 from app.meli.client import ClienteMeli, MeliCredentials, ReputacionError
 from app.meli.estimacion import (
@@ -623,7 +622,7 @@ def ejecutar_ingesta(
         listings = conn.execute(
             "SELECT id, platform, external_id, seller_sku"
             " FROM listing WHERE platform = ANY(%s) ORDER BY id",
-            (list(plataformas_con_cotizador()),),
+            (list(_TIPO_CARRIL),),
         ).fetchall()
     habia_publicaciones = bool(listings)
 
