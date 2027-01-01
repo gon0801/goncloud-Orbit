@@ -153,7 +153,7 @@ def estado_de(item: dict) -> EstadoFila | None:
         return EstadoFila("sint", "Sin meta")
     if acos > target:
         diff = (acos - target).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        return EstadoFila("sobre", f"+{diff} pp sobre la meta")
+        return EstadoFila("sobre", f"+{diff} puntos sobre la meta")
     return EstadoFila("en", "En meta")
 
 

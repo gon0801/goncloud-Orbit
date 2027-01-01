@@ -219,7 +219,11 @@ def _delta_mini(
         pref = "▲ +" if delta > 0 else "▼ " if delta < 0 else ""
         return clase, f"{pref}{delta}{sufijo}"
     if previo_txt is not None:
-        if motivo and dias is not None and dias_con_dato is not None:
+        if (
+            motivo in ("cobertura_distinta", "cobertura_incompleta")
+            and dias is not None
+            and dias_con_dato is not None
+        ):
             return "flat", f"antes {previo_txt}, con {dias_con_dato} de {dias} días"
         if motivo:
             return "flat", f"antes {previo_txt} ({etiqueta_de(motivo, 'motivo_variacion')})"
@@ -257,7 +261,7 @@ def _frase_tarjeta(
         if acos is not None:
             return (
                 f"ACoS en {_fmt_pct(acos)} supera la meta configurada ({_fmt_pct(meta)}) "
-                f"por +{(acos - meta).quantize(Decimal('0.01'))} pp."
+                f"por +{(acos - meta).quantize(Decimal('0.01'))} puntos."
             )
         if (bloque.get("totals") or {}).get("sin_ventas"):
             return f"Sin ventas atribuidas frente a la meta de {_fmt_pct(meta)}."
@@ -268,7 +272,7 @@ def _frase_tarjeta(
     if rev_pct is not None and acos_pp is not None:
         if rev_pct > 0 and acos_pp < 0:
             return (
-                f"Las ventas subieron +{rev_pct}% y el ACoS bajó {acos_pp} pp "
+                f"Las ventas subieron +{rev_pct}% y el ACoS bajó {acos_pp} puntos "
                 "respecto al periodo anterior."
             )
         if rev_pct < 0:
@@ -283,12 +287,12 @@ def _frase_tarjeta(
             )
             signo = "+" if acos_pp > 0 else ""
             return (
-                f"Las ventas bajaron {rev_pct}% y el ACoS cambió "
-                f"{signo}{acos_pp} pp vs el periodo anterior.{extra}"
+                f"Las ventas bajaron {abs(rev_pct)} % y el ACoS cambió "
+                f"{signo}{acos_pp} puntos vs el periodo anterior.{extra}"
             )
         return (
             f"Las ventas subieron +{rev_pct}%, pero el ACoS subió "
-            f"+{acos_pp} pp respecto al periodo anterior."
+            f"+{acos_pp} puntos respecto al periodo anterior."
         )
     return (
         f"Cobertura del periodo: {cov.get('dias_con_dato', 0)}/{bloque.get('dias', 0)} "
@@ -334,15 +338,22 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
             etiqueta_de(motivo_acos, "motivo_variacion") if motivo_acos else "sin comparación"
         )
     elif acos_pp > 0:
-        acos_delta_clase, acos_delta_texto = "delta-up-bad", f"▲ +{acos_pp} pp"
+        acos_delta_clase, acos_delta_texto = "delta-up-bad", f"▲ +{acos_pp} puntos"
     elif acos_pp < 0:
-        acos_delta_clase, acos_delta_texto = "delta-down-good", f"▼ {acos_pp} pp"
+        acos_delta_clase, acos_delta_texto = "delta-down-good", f"▼ {acos_pp} puntos"
     else:
-        acos_delta_clase, acos_delta_texto = "delta-neutral", "0.00 pp"
+        acos_delta_clase, acos_delta_texto = "delta-neutral", "0.00 puntos"
 
     prev_rev = _dec(prev_totals.get("ad_revenue"))
-    dias_bloque = bloque.get("dias")
-    dias_con_dato = cov.get("dias_con_dato")
+    dias_bloque = comp.get("dias") or bloque.get("dias")
+    dias_actual = cov.get("dias_con_dato")
+    dias_previo = prev_totals.get("dias_con_dato")
+    if dias_actual is not None and dias_bloque and dias_actual < dias_bloque:
+        dias_con_dato = dias_actual
+    elif dias_previo is not None and dias_bloque and dias_previo < dias_bloque:
+        dias_con_dato = dias_previo
+    else:
+        dias_con_dato = dias_actual if dias_actual is not None else dias_previo
     v_clase, v_texto = _delta_mini(
         rev_pct,
         _fmt_dinero(prev_rev) if prev_rev is not None else None,
@@ -550,7 +561,7 @@ def _item_ultima_semana(nombre: str, bloque: Mapping) -> tuple[Decimal, dict] | 
     acos_txt = ""
     if prev7.get("acos") is not None and ult7.get("acos") is not None:
         signo_a = "+" if a_pp and a_pp > 0 else ""
-        pp_txt = f" ({signo_a}{a_pp} pp)" if a_pp is not None else ""
+        pp_txt = f" ({signo_a}{a_pp} puntos)" if a_pp is not None else ""
         verbo = "subiendo" if (a_pp or Decimal(0)) >= 0 else "bajando"
         acos_txt = f", {verbo} el ACoS de {prev7['acos']}% a {ult7['acos']}%{pp_txt}"
     evidencia = (

@@ -10,12 +10,14 @@ plans/dashboard-01.md). El bind real 127.0.0.1:<puerto> lo hace el servicio
 de deploy en 4.1, jamas 0.0.0.0.
 """
 
+import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import router as ads_optimizer_router
@@ -31,7 +33,10 @@ from app.api_reputacion import router as reputacion_router
 from app.api_temporada import router as temporada_router
 from app.api_write import router as ads_optimizer_write_router
 from app.api_write import router_familias, router_jev_bloqueo
+from app.ui import pagina_error
 from app.ui import router as dashboard_ui_router
+
+logger = logging.getLogger(__name__)
 
 
 class _HeadersDashboard(BaseHTTPMiddleware):
@@ -78,6 +83,33 @@ app.include_router(dashboard_ui_router)
 @app.exception_handler(RequestValidationError)
 async def _validacion_en_espanol(_request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": mensaje_validacion(exc.errors())})
+
+
+def _es_pagina(request: Request) -> bool:
+    """Las paginas HTML reciben pagina de error; API, salud y estaticos no."""
+    ruta = request.url.path
+    return not (
+        ruta == "/health"
+        or ruta.startswith(("/api/", "/static/", "/docs", "/redoc", "/openapi.json"))
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_en_paginas(request: Request, exc: StarletteHTTPException):
+    if _es_pagina(request) and exc.status_code >= 500:
+        logger.warning("pagina %s respondio %s: %s", request.url.path, exc.status_code, exc.detail)
+        return pagina_error(request, exc.status_code)
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers
+    )
+
+
+@app.exception_handler(Exception)
+async def _error_en_paginas(request: Request, exc: Exception):
+    logger.exception("fallo al atender %s: %s", request.url.path, exc)
+    if _es_pagina(request):
+        return pagina_error(request, 500)
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
 
 
 @app.get("/health")

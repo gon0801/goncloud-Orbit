@@ -62,7 +62,7 @@ _TEXTO_CATEGORIA: Mapping[str, str] = {
     "inmaduro": "Evidencia inmadura (menos de 10 días de maduración)",
     "stale": "Fuente desactualizada (evidencia fuera de frescura)",
     "sin_donante": "Sin campaña donante con subutilización sostenida",
-    "sin_receptora": "Sin campaña receptora topada y rentable",
+    "sin_receptora": "Ninguna campaña necesita más presupuesto hoy",
     "lote_abierto": "Existe un lote abierto pendiente de reconciliación",
     "cambio_manual": "Cambio manual o externo vigente sobre la campaña",
     "evidencia_ya_consumida": "La evidencia ya fue consumida por un lote previo",
