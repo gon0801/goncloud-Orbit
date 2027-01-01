@@ -146,6 +146,7 @@ def test_logistica_del_universo_resuelve_fx_propio_cuando_costo_no_tuvo_fx():
             cotizador="amazon",
             envio="muestra",
             fx_max_dias=7,
+            cobra_envio=True,
         )
         tasa = TasaFx(
             base="USD",

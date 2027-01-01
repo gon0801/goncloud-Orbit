@@ -84,13 +84,18 @@ def envio_a_logistica(envio: Envio) -> LogisticaResuelta:
 
 @dataclass(frozen=True)
 class Universo:
-    """Un `platform/canal`, con las constantes de su politica."""
+    """Un `platform/canal`, con las constantes de su politica.
+
+    `cobra_envio`: el envio que paga el cliente se guarda y se estima como
+    ingreso (`amazon_us/fbm`). Sin el, la muestra de cobro queda nula.
+    """
 
     plataforma: str
     canal: str
     moneda_venta: str
     envio: Literal["politica", "muestra"]
     fx_max_dias: int | None
+    cobra_envio: bool
     cotizador: Cotizador | None = None
 
     @property
@@ -105,6 +110,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="politica",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorAmazon,
     ),
     ("amazon_mx", "fbm"): Universo(
@@ -113,6 +119,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="muestra",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorAmazon,
     ),
     ("amazon_us", "fbm"): Universo(
@@ -121,6 +128,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="USD",
         envio="muestra",
         fx_max_dias=3,
+        cobra_envio=True,
         cotizador=CotizadorAmazon,
     ),
     ("meli", "meli"): Universo(
@@ -129,6 +137,7 @@ _REGISTRO: dict[tuple[str, str], Universo] = {
         moneda_venta="MXN",
         envio="muestra",
         fx_max_dias=None,
+        cobra_envio=False,
         cotizador=CotizadorMeli,
     ),
 }

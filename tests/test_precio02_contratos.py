@@ -245,8 +245,12 @@ def test_registro_de_universos_trae_las_cuatro_entradas():
     assert set(claves) == {"amazon_mx/fba", "amazon_mx/fbm", "amazon_us/fbm", "meli/meli"}
     assert claves["amazon_us/fbm"].moneda_venta == "USD"
     assert claves["amazon_us/fbm"].fx_max_dias == 3
+    assert claves["amazon_us/fbm"].cobra_envio is True
     assert claves["amazon_mx/fba"].envio == "politica"
     assert claves["meli/meli"].envio == "muestra"
+    assert not claves["amazon_mx/fba"].cobra_envio
+    assert not claves["amazon_mx/fbm"].cobra_envio
+    assert not claves["meli/meli"].cobra_envio
     assert universo_de("amazon_us", "fba") is None
 
 
