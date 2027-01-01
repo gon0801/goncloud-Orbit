@@ -188,7 +188,7 @@ def _fee(
 
 
 def _politica(
-    conn, *, universo: str, settings: dict, label: str, formula_version: str = "S3"
+    conn, *, universo: str, settings: dict, label: str, formula_version: str = "S4"
 ) -> int:
     return conn.execute(
         "INSERT INTO estimacion_politica_version"
@@ -200,12 +200,13 @@ def _politica(
 
 POLITICA_FBM_MX = {
     "universo": "amazon_mx/fbm",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1.16",
     "isr_tasa": "0.025",
     "logistica": "0",
     "logistica_semantica": "L sale de precio_envio_muestra, no de esta constante",
-    "retencion_iva_reconciliacion": "0.08",
+    "retencion_iva_tasa": "0.08",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": True,
     "fee_tax_amount_requiere_politica": True,
 }
@@ -303,7 +304,7 @@ def test_fbm_mx_disponible_con_origen_y_fees_partidos():
         assert (esc.fee_variable, esc.fee_fijo) == (Decimal("5.0000"), Decimal("0.0000"))
         assert esc.fee_cotizable is True
         assert esc.miembro_product_id == pid
-        assert esc.contribucion == Decimal("22.5000")
+        assert esc.contribucion == Decimal("30.5000")
         persistir_escenario(conn, esc)
         fila = conn.execute(
             "SELECT logistica_origen, envio_muestra_id, fee_variable, fee_fijo,"
@@ -494,7 +495,7 @@ def _fila_que_llega_al_check(
         + columnas
         + " canonical_input, context_fingerprint, source_event_id)"
         " VALUES (%s, 'amazon_mx', %s, %s, 'fbm', %s, %s,"
-        " 'disponible', 'S3', '[]'::jsonb, 22.5000, 22.5000,"
+        " 'disponible', 'S4', '[]'::jsonb, 22.5000, 22.5000,"
         " 'MXN', %s, %s, %s, %s, %s, %s," + valores + " '{}'::jsonb, %s, %s)",
         (lid, asin, sku, NOW, VALORACION, pol, oid, fid, costo_id, run_id, FETCH, huella, evento),
     )
@@ -612,7 +613,7 @@ def test_0055_rechaza_disponible_sin_origen():
             " canal, observed_at, valoracion_date, estado, formula_version,"
             " componentes, motivos, canonical_input, context_fingerprint,"
             " source_event_id) VALUES (%s, 'amazon_mx', 'B0F355001', 'SS-F3-55', 'fbm',"
-            " %s, %s, 'incompleta', 'S3', '[]'::jsonb,"
+            " %s, %s, 'incompleta', 'S4', '[]'::jsonb,"
             " '[\"envio_sin_historia\"]'::jsonb, '{}'::jsonb, 'huella-55-ok',"
             " 'evt-0055-ok')",
             (lid, NOW, VALORACION),

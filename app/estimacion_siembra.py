@@ -121,7 +121,7 @@ class _ContextoSiembra:
 
     @property
     def formula_version(self) -> str:
-        return self.politica.formula_version if self.politica is not None else "S3"
+        return self.politica.formula_version if self.politica is not None else "S4"
 
 
 @dataclass
@@ -716,7 +716,7 @@ def sembrar_negativo_desde_contexto(
     if motivo not in MOTIVOS_ESTIMACION:
         raise ValueError(f"motivo no soportado para transicion negativa: {motivo}")
     resultado = _resultado_vacio((motivo,))
-    formula_version = "S3"
+    formula_version = "S4"
     id_canonica = {
         "tipo": "ausencia_bridge",
         "listing_id": listing_id,

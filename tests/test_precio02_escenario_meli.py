@@ -87,12 +87,13 @@ def _db():
 
 POLITICA_MELI = {
     "universo": "meli/meli",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1.16",
     "isr_tasa": "0.025",
     "logistica": "0",
     "logistica_semantica": "L sale de precio_envio_muestra, no de esta constante",
-    "retencion_iva_reconciliacion": "0.08",
+    "retencion_iva_tasa": "0.08",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": True,
     "fee_tax_amount_requiere_politica": True,
 }
@@ -195,7 +196,7 @@ def _politica(conn) -> int:
     return conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"
-        " VALUES (%s, 'm3-test', 'meli/meli', 'S3', %s, '2026-01-01') RETURNING id",
+        " VALUES (%s, 'm3-test', 'meli/meli', 'S4', %s, '2026-01-01') RETURNING id",
         (FETCH, Json(POLITICA_MELI)),
     ).fetchone()[0]
 
@@ -288,14 +289,14 @@ def test_disponible_reproducible_a_mano():
             " FROM estimacion_escenario WHERE id = %s",
             (persistido,),
         ).fetchone()
-        # A mano: P=979.11, I=979.11/1.16=844.0603448, C=400, F=190.93,
-        # L=30, R=844.0603448x0.025=21.1015086.
-        # contrib=844.0603448-400-190.93-30-21.1015086=202.0288 (4dp).
-        # pct=202.0288362x100/844.0603448=23.9354.
+        # A mano (S4): P=979.11, base=P/1.16=844.0603448, C=400, F=190.93,
+        # L=30, ISR=844.0603448x0.025=21.1015086, RetIVA=844.0603448x0.08=67.5248276.
+        # contrib=979.11-400-190.93-30-21.1015086-67.5248276=269.5537 (4dp).
+        # pct=269.5536638x100/979.11=27.5305.
         assert fila[0] == "disponible"
         assert list(fila[1]) == []
-        assert fila[2] == Decimal("202.0288")
-        assert fila[3] == Decimal("23.9354")
+        assert fila[2] == Decimal("269.5537")
+        assert fila[3] == Decimal("27.5305")
         assert fila[4] == "MXN"
         assert fila[5] == Decimal("190.93")
         assert fila[6] == Decimal("0")
@@ -677,13 +678,13 @@ def test_tres_miembros_la_fila_es_del_que_manda():
             "SELECT sku_cost_id FROM estimacion_escenario WHERE id = %s", (persistido,)
         ).fetchone()[0]
         assert sku_cost == cc
-        assert fila[3] == Decimal("112.0288")
-        assert fila[4] == Decimal("13.2726")
+        assert fila[3] == Decimal("179.5537")
+        assert fila[4] == Decimal("18.3385")
         assert fila[5:7] == (mc, "propio")
         otros = {c["nombre"]: c for c in fila[7] if c["nombre"].startswith("miembro:")}
         assert set(otros) == {"miembro:SKU-M3-A", "miembro:SKU-M3-B"}
-        assert otros["miembro:SKU-M3-A"]["importe_normalizado"] == "202.0288"
-        assert otros["miembro:SKU-M3-B"]["importe_normalizado"] == "222.0288"
+        assert otros["miembro:SKU-M3-A"]["importe_normalizado"] == "269.5537"
+        assert otros["miembro:SKU-M3-B"]["importe_normalizado"] == "289.5537"
         assert all(c["pertenece_a_total"] is False for c in otros.values())
 
 
@@ -930,7 +931,7 @@ def test_ingesta_meli_punta_a_punta(tmp_path):
         assert res.fees_error == 0
         fila = conn.execute("SELECT estado, contribucion FROM estimacion_escenario").fetchone()
         assert fila[0] == "disponible"
-        assert fila[1] == Decimal("202.0288")
+        assert fila[1] == Decimal("269.5537")
         cliente.close()
 
 
@@ -1010,7 +1011,7 @@ def test_ingesta_meli_variante_sin_mapear_invalida_la_cuenta_previa(tmp_path):
             "SELECT formula_version, estado, motivos FROM estimacion_escenario"
             " ORDER BY observed_at DESC, id DESC LIMIT 1"
         ).fetchone()
-        assert ultima == ("S3", "incompleta", ["variantes_sin_mapear"])
+        assert ultima == ("S4", "incompleta", ["variantes_sin_mapear"])
         leida = leer_cuentas_para_promos(conn, [lid], as_of=despues)[lid]
         assert leida == SinCuenta(estado="incompleta", observada_en=despues)
         cliente.close()

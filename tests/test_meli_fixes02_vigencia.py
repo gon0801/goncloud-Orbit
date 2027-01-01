@@ -160,7 +160,7 @@ def _sembrar_amazon(conn: psycopg.Connection, costo_en: dt.datetime) -> int:
     conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"
-        " VALUES (%s, 'vigencia-mx', 'amazon_mx/fba', 'S3', %s, '2026-01-01')",
+        " VALUES (%s, 'vigencia-mx', 'amazon_mx/fba', 'S4', %s, '2026-01-01')",
         (costo_en - dt.timedelta(days=30), Json(POLITICA_FBA_MX_SELLADA)),
     )
     conn.execute(

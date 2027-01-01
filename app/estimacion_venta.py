@@ -1,4 +1,4 @@
-"""Calculador puro MARGEN ESTIMADO 01 A.4 — formula S3 sin IO.
+"""Calculador puro MARGEN ESTIMADO 01 A.4 — formula S4 sin IO.
 
 Entrada congelada + politica versionada -> contribucion, porcentaje, componentes,
 estado y motivos. Sin DB, HTTP ni imports del motor Ads.
@@ -93,7 +93,6 @@ class PoliticaCalculo:
 class ReglasPolitica:
     """Parametros fiscales/logisticos de `PoliticaCalculo` validados una sola vez."""
 
-    es_s4: bool
     precio_incluye_iva: bool
     iva_divisor: Decimal
     isr_tasa: Decimal
@@ -363,19 +362,12 @@ def _validar_fee_detalles(
     return None
 
 
-def multiplicador_referral_fee(politica: PoliticaCalculo | None) -> Decimal:
-    """Multiplicador fiscal de ReferralFee en la politica (`1` en S3 o sin ajuste)."""
-    if politica is None or politica.formula_version != "S4":
-        return Decimal("1")
-    return _decimal_setting(politica.settings, "referral_fee_iva_multiplicador")
-
-
 def fee_variable_efectivo(
     fee_variable: Decimal | None,
     politica: PoliticaCalculo | None,
 ) -> Decimal | None:
     """Escala la parte variable de la comision segun la politica vigente (fail-closed)."""
-    if fee_variable is None or politica is None or politica.formula_version != "S4":
+    if fee_variable is None or politica is None:
         return fee_variable
     try:
         mult = _decimal_setting(politica.settings, "referral_fee_iva_multiplicador")
@@ -401,7 +393,7 @@ def parsear_politica(
         return None, "politica_no_vigente"
     if universo_esperado is not None and politica.universo != universo_esperado:
         return None, "politica_invalida"
-    if politica.formula_version not in ("S3", "S4"):
+    if politica.formula_version != "S4":
         return None, "politica_invalida"
     settings = politica.settings
     precio_incluye_iva = settings.get("precio_incluye_iva")
@@ -409,7 +401,6 @@ def parsear_politica(
         return None, "politica_invalida"
     if settings.get("fee_tax_amount_requiere_politica") is not True:
         return None, "politica_invalida"
-    es_s4 = politica.formula_version == "S4"
     try:
         divisor = _decimal_setting(settings, "iva_divisor")
         if not divisor.is_finite() or divisor <= 0 or divisor >= _MAX_DINERO:
@@ -422,30 +413,20 @@ def parsear_politica(
         )
         validar_dinero(isr_tasa, campo="isr_tasa", positivo=False, permitir_cero=True)
         validar_dinero(logistica, campo="logistica", positivo=False, permitir_cero=True)
-        if not es_s4:
-            ret_iva = _validar_tasa_no_negativa(
-                _decimal_setting(settings, "retencion_iva_reconciliacion"),
-                campo="retencion_iva_reconciliacion",
-            )
-            validar_dinero(
-                ret_iva, campo="retencion_iva_reconciliacion", positivo=False, permitir_cero=True
-            )
-            mult_ref = Decimal("1")
-        else:
-            ret_iva = _validar_tasa_no_negativa(
-                _decimal_setting(settings, "retencion_iva_tasa"),
-                campo="retencion_iva_tasa",
-            )
-            validar_dinero(ret_iva, campo="retencion_iva_tasa", positivo=False, permitir_cero=True)
-            mult_ref = _decimal_setting(settings, "referral_fee_iva_multiplicador")
-            if not mult_ref.is_finite() or mult_ref < Decimal("1") or mult_ref >= _MAX_DINERO:
-                return None, "politica_invalida"
-            validar_dinero(
-                mult_ref,
-                campo="referral_fee_iva_multiplicador",
-                positivo=True,
-                permitir_cero=False,
-            )
+        ret_iva = _validar_tasa_no_negativa(
+            _decimal_setting(settings, "retencion_iva_tasa"),
+            campo="retencion_iva_tasa",
+        )
+        validar_dinero(ret_iva, campo="retencion_iva_tasa", positivo=False, permitir_cero=True)
+        mult_ref = _decimal_setting(settings, "referral_fee_iva_multiplicador")
+        if not mult_ref.is_finite() or mult_ref < Decimal("1") or mult_ref >= _MAX_DINERO:
+            return None, "politica_invalida"
+        validar_dinero(
+            mult_ref,
+            campo="referral_fee_iva_multiplicador",
+            positivo=True,
+            permitir_cero=False,
+        )
         if logistica == Decimal("0"):
             sem = settings.get("logistica_semantica")
             if not isinstance(sem, str) or not sem.strip():
@@ -454,7 +435,6 @@ def parsear_politica(
         return None, "politica_invalida"
     return (
         ReglasPolitica(
-            es_s4=es_s4,
             precio_incluye_iva=bool(precio_incluye_iva),
             iva_divisor=divisor,
             isr_tasa=isr_tasa,
@@ -586,12 +566,8 @@ def _normalizar_ingreso(
             moneda_normalizada=entrada.precio_moneda,
         )
     )
-    if reglas.precio_incluye_iva:
-        base_fiscal_exacta = precio / reglas.iva_divisor
-        ingreso_exacto = precio if reglas.es_s4 else base_fiscal_exacta
-    else:
-        base_fiscal_exacta = precio
-        ingreso_exacto = precio
+    base_fiscal_exacta = precio / reglas.iva_divisor if reglas.precio_incluye_iva else precio
+    ingreso_exacto = precio
     moneda_out = moneda_venta or entrada.precio_moneda
     envio_cobrado: Decimal | None = None
     if entrada.envio_cobrado is not None:
@@ -714,7 +690,7 @@ def calcular_contribucion(
     valoracion_date: date,
     universo_esperado: str | None = None,
 ) -> ResultadoCalculo:
-    """Formula S3 (neto de IVA) o S4 (caja real: P - C - F_eff - L - ISR - RetIVA)."""
+    """Formula S4 (caja real: P - C - F_eff - L - ISR - RetIVA)."""
     motivos: list[str] = list(entrada.motivos_entrada)
     componentes: list[ComponenteEconomico] = []
     exclusiones = EXCLUSIONES_FIJAS
@@ -758,7 +734,6 @@ def calcular_contribucion(
             exclusiones=exclusiones,
         )
 
-    es_s4 = reglas.es_s4
     moneda_venta = entrada.moneda_base or entrada.precio_moneda
     ingreso_exacto, ingreso, base_fiscal_exacta, moneda_venta = _normalizar_ingreso(
         entrada, reglas, moneda_venta, motivos, componentes
@@ -796,10 +771,10 @@ def calcular_contribucion(
         )
         componentes.append(
             ComponenteEconomico(
-                nombre="retencion_iva" if es_s4 else "retencion_iva_conciliacion",
+                nombre="retencion_iva",
                 importe_normalizado=ret_iva,
                 moneda_normalizada=moneda_venta,
-                pertenece_a_total=es_s4,
+                pertenece_a_total=True,
             )
         )
 
@@ -815,7 +790,7 @@ def calcular_contribucion(
             ingreso_normalizado=ingreso,
             logistica=logistica,
             isr=isr,
-            retencion_iva=ret_iva if es_s4 else None,
+            retencion_iva=ret_iva,
         )
 
     if logistica is None:
@@ -828,7 +803,7 @@ def calcular_contribucion(
         and moneda_venta
     )
 
-    ret_iva_resta = (ret_iva_exacto or Decimal("0")) if es_s4 else Decimal("0")
+    ret_iva_resta = ret_iva_exacto or Decimal("0")
     contrib_exacto = (
         ingreso_exacto
         - costo_exacto
@@ -851,5 +826,5 @@ def calcular_contribucion(
         ingreso_normalizado=ingreso,
         logistica=logistica,
         isr=isr,
-        retencion_iva=ret_iva if es_s4 else None,
+        retencion_iva=ret_iva,
     )
