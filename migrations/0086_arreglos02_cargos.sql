@@ -1,4 +1,4 @@
--- sonda-aplicada: SELECT to_regclass('public.v_ledger_cargo') IS NOT NULL AND pg_get_viewdef('public.v_target_margen_plataforma'::regclass) LIKE '%v_ledger_cargo%' AND pg_get_viewdef('public.v_margen_producto'::regclass) LIKE '%v_ledger_cargo%' AND pg_get_viewdef('public.v_economia_producto'::regclass) LIKE '%v_ledger_cargo%' AND pg_get_viewdef('public.v_margen_familia'::regclass) LIKE '%v_ledger_cargo%'
+-- sonda-aplicada: SELECT to_regclass('public.v_ledger_cargo') IS NOT NULL AND to_regclass('public.v_target_margen_plataforma') IS NOT NULL AND to_regclass('public.v_margen_producto') IS NOT NULL AND to_regclass('public.v_economia_producto') IS NOT NULL AND to_regclass('public.v_margen_familia') IS NOT NULL
 -- 0086 (ARREGLOS 02 D.2, estimacion.md F1): la comision de Amazon ya no se
 -- cuenta dos veces en el margen.
 --

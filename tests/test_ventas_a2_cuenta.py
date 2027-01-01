@@ -601,6 +601,8 @@ def _foto(conn) -> dict:
         "v_economia_producto",
         "v_margen_plataforma",
         "v_margen_linea",
+        "v_margen_producto_cuenta",
+        "v_margen_fresco_plataforma",
         "v_ledger_cargo",
         "v_ledger_vigente",
         "v_contribucion_cobertura",
@@ -682,13 +684,29 @@ def test_0118_ida_reversa_ida_deja_los_cambios_iguales():
         assert not _sonda_da(conn)
         base = _foto(conn)
         assert base["v_margen_linea"] is None
+        assert base["v_margen_producto_cuenta"] is None
+        assert base["v_margen_fresco_plataforma"] is None
         assert base["v_margen_plataforma"] is not None
+        assert (
+            conn.execute(
+                "SELECT to_regprocedure('public.margen_sobre_base_pct(numeric,numeric,numeric)')"
+            ).fetchone()[0]
+            is None
+        )
 
         conn.execute(_sql(IDA))
         assert _sonda_da(conn)
         ida = _foto(conn)
         assert ida["v_margen_linea"] is not None
+        assert ida["v_margen_producto_cuenta"] is not None
+        assert ida["v_margen_fresco_plataforma"] is not None
         assert ida["v_margen_plataforma"] is None
+        assert (
+            conn.execute(
+                "SELECT to_regprocedure('public.margen_sobre_base_pct(numeric,numeric,numeric)')"
+            ).fetchone()[0]
+            is not None
+        )
         # Mismos permisos y comentarios que hoy en las vistas que ya existian
         for vista in (
             "v_target_margen_plataforma",
@@ -708,15 +726,26 @@ def test_0118_ida_reversa_ida_deja_los_cambios_iguales():
             assert ida[vista][2] == base[vista][2], f"columnas cambiaron en {vista}"
         assert "v_ledger_vigente" in ida["v_ledger_cargo"][0]
         assert "fee_estimate" not in ida["v_ledger_cargo"][0]
-        assert "v_margen_linea" in ida["v_margen_producto"][0]
+        assert "v_margen_producto_cuenta" in ida["v_margen_producto"][0]
+        assert "v_ledger_cargo" in ida["v_margen_producto_cuenta"][0]
+        assert "margen_sobre_base_pct" in ida["v_margen_producto_cuenta"][0]
+        assert "margen_sobre_base_pct" in ida["v_target_margen_plataforma"][0]
+        assert "margen_sobre_base_pct" in ida["v_margen_familia"][0]
+        assert "v_margen_fresco_plataforma" in ida["v_margen_familia"][0]
+        assert "v_margen_producto" in ida["v_economia_producto"][0]
+        assert "v_margen_producto_cuenta" in ida["v_economia_producto"][0]
+        assert "ledger_event" not in ida["v_economia_producto"][0]
+        assert "v_ledger_cargo" not in ida["v_economia_producto"][0]
         for vista in (
             "v_contribucion_cobertura",
             "v_contribucion_entidad",
             "v_precio_venta_unidad",
             "v_tacos",
-            "v_economia_producto",
         ):
             assert "v_ledger_vigente" in ida[vista][0], vista
+            assert ida[vista][0].replace("v_ledger_vigente", "ledger_event") == base[vista][0], (
+                vista
+            )
         for rol in ROLES:
             assert (
                 conn.execute(
@@ -729,6 +758,12 @@ def test_0118_ida_reversa_ida_deja_los_cambios_iguales():
         assert not _sonda_da(conn)
         assert _foto(conn) == base, (
             "la reversa devuelve las definiciones, permisos y comentarios de hoy"
+        )
+        assert (
+            conn.execute(
+                "SELECT to_regprocedure('public.margen_sobre_base_pct(numeric,numeric,numeric)')"
+            ).fetchone()[0]
+            is None
         )
 
         conn.execute(_sql(IDA))
@@ -743,6 +778,8 @@ def test_0118_roles_leen_las_vistas_nuevas():
             try:
                 for vista in (
                     "v_margen_linea",
+                    "v_margen_producto_cuenta",
+                    "v_margen_fresco_plataforma",
                     "v_target_margen_plataforma",
                     "v_margen_producto",
                     "v_margen_familia",

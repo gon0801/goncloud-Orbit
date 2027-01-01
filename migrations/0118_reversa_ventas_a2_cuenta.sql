@@ -1,42 +1,869 @@
--- 0118 REVERSA (VENTAS 01 A2.1a): devuelve las vistas de hoy byte por byte
--- (pg_get_viewdef), permisos y comentarios incluidos. Sin BEGIN/COMMIT.
--- Los bloques van compactos a proposito: el contenido es el que depara
--- Postgres para cada vista de hoy.
+-- 0118 REVERSA (VENTAS 01 A2.1a): devuelve las vistas, permisos y
+-- comentarios de hoy. Formato normal en las vistas de margen.
+-- Sin BEGIN/COMMIT.
 CREATE OR REPLACE VIEW v_target_margen_plataforma AS
-WITH ventana AS ( SELECT (CURRENT_DATE - 105) AS desde, (CURRENT_DATE - 15) AS hasta ), ventas AS ( SELECT l.platform, l.event_date, l.amount, l.amount_currency, l.order_id, CASE WHEN ((c.id IS NOT NULL) AND (c.cost_currency = l.amount_currency)) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE NULL::numeric END AS cogs_linea, ((h.cost_amount)::numeric * (l.quantity)::numeric) AS cogs_vigente_linea FROM (((ledger_event l CROSS JOIN ventana v) LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) LEFT JOIN sku_cost h ON (((h.product_id = l.product_id) AND (h.cost_currency = l.amount_currency) AND (h.valid_from <= ((now() AT TIME ZONE 'UTC'::text))::date) AND ((h.valid_to IS NULL) OR (((now() AT TIME ZONE 'UTC'::text))::date < h.valid_to))))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), ordenes_cubiertas AS ( SELECT DISTINCT ventas.platform, ventas.order_id FROM ventas WHERE ((ventas.cogs_linea IS NOT NULL) AND (ventas.order_id IS NOT NULL)) ), ordenes_vigentes AS ( SELECT DISTINCT ventas.platform, ventas.order_id FROM ventas WHERE ((ventas.cogs_vigente_linea IS NOT NULL) AND (ventas.order_id IS NOT NULL)) ), cargos AS ( SELECT l.platform, l.amount, l.amount_currency, l.kind, l.fee_type, true AS con_orden FROM (v_ledger_cargo l JOIN ordenes_cubiertas o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) UNION ALL SELECT l.platform, l.amount, l.amount_currency, l.kind, l.fee_type, false FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), cargos_vigentes AS ( SELECT l.platform, l.amount, l.amount_currency, l.kind, l.fee_type, true AS con_orden FROM (v_ledger_cargo l JOIN ordenes_vigentes o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) UNION ALL SELECT l.platform, l.amount, l.amount_currency, l.kind, l.fee_type, false FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), cargos_ag_vigentes AS ( SELECT cargos_vigentes.platform, sum((cargos_vigentes.amount)::numeric) FILTER (WHERE cargos_vigentes.con_orden) AS monto_con_orden, count(DISTINCT cargos_vigentes.amount_currency) AS n_monedas_cargos, max((cargos_vigentes.amount_currency)::text) AS moneda_cargos, count(*) FILTER (WHERE (cargos_vigentes.fee_type IS NULL)) AS fees_sin_tipo FROM cargos_vigentes GROUP BY cargos_vigentes.platform ), cargos_ag AS ( SELECT cargos.platform, sum((cargos.amount)::numeric) FILTER (WHERE cargos.con_orden) AS monto_con_orden, sum((cargos.amount)::numeric) FILTER (WHERE (NOT cargos.con_orden)) AS monto_sin_orden, count(DISTINCT cargos.amount_currency) AS n_monedas_cargos, max((cargos.amount_currency)::text) AS moneda_cargos, count(*) FILTER (WHERE (cargos.fee_type IS NULL)) AS fees_sin_tipo FROM cargos GROUP BY cargos.platform ), ag AS ( SELECT v.platform, sum((v.amount)::numeric) AS venta_total, sum((v.amount)::numeric) FILTER (WHERE (v.cogs_linea IS NOT NULL)) AS venta_cubierta, sum(v.cogs_linea) AS cogs_conocido, sum((v.amount)::numeric) FILTER (WHERE (v.cogs_vigente_linea IS NOT NULL)) AS venta_cubierta_vigente, sum(v.cogs_vigente_linea) AS cogs_vigente, count(DISTINCT v.event_date) AS dias_con_venta, count(DISTINCT v.amount_currency) AS n_monedas, max(v.amount_currency) AS moneda_unica FROM ventas v GROUP BY v.platform ), fresco AS ( SELECT p.platform, i.ledger_fresco_at FROM (( SELECT DISTINCT ledger_event.platform FROM ledger_event) p CROSS JOIN ( SELECT max(ingest_run.started_at) AS ledger_fresco_at FROM ingest_run WHERE ((ingest_run.source = 'accounting_ledger_events'::text) AND ingest_run.ok)) i) ) SELECT a.platform, ( SELECT ventana.desde FROM ventana) AS ventana_desde, ( SELECT ventana.hasta FROM ventana) AS ventana_hasta, a.venta_total, a.venta_cubierta, COALESCE(cg.monto_con_orden, (0)::numeric) AS cargos_con_orden, COALESCE(cg.monto_sin_orden, (0)::numeric) AS cargos_sin_orden, COALESCE(a.cogs_conocido, (0)::numeric) AS cogs, CASE WHEN (a.venta_total > (0)::numeric) THEN (a.venta_cubierta / a.venta_total) ELSE NULL::numeric END AS cobertura, a.dias_con_venta, COALESCE(cg.fees_sin_tipo, (0)::bigint) AS fees_sin_tipo, CASE WHEN (a.n_monedas <> 1) THEN NULL::numeric WHEN (COALESCE(cg.n_monedas_cargos, (0)::bigint) > 1) THEN NULL::numeric WHEN ((cg.moneda_cargos IS NOT NULL) AND (cg.moneda_cargos <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN (COALESCE(cg.fees_sin_tipo, (0)::bigint) > 0) THEN NULL::numeric WHEN ((a.venta_cubierta IS NULL) OR (a.venta_cubierta <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (a.dias_con_venta < 60) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta + COALESCE(cg.monto_con_orden, (0)::numeric)) + (COALESCE(cg.monto_sin_orden, (0)::numeric) * (a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)))) - COALESCE(a.cogs_conocido, (0)::numeric))) / a.venta_cubierta) END AS margen_neto_pct, fr.ledger_fresco_at, CASE WHEN (a.n_monedas = 1) THEN a.moneda_unica ELSE NULL::currency END AS moneda, COALESCE(a.cogs_vigente, (0)::numeric) AS cogs_vigente, CASE WHEN (a.venta_total > (0)::numeric) THEN (a.venta_cubierta_vigente / a.venta_total) ELSE NULL::numeric END AS cobertura_vigente, CASE WHEN (a.n_monedas <> 1) THEN NULL::numeric WHEN (COALESCE(cgv.n_monedas_cargos, (0)::bigint) > 1) THEN NULL::numeric WHEN ((cgv.moneda_cargos IS NOT NULL) AND (cgv.moneda_cargos <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN (COALESCE(cgv.fees_sin_tipo, (0)::bigint) > 0) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente IS NULL) OR (a.venta_cubierta_vigente <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (a.dias_con_venta < 60) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta_vigente + COALESCE(cgv.monto_con_orden, (0)::numeric)) + (COALESCE(cg.monto_sin_orden, (0)::numeric) * (a.venta_cubierta_vigente / NULLIF(a.venta_total, (0)::numeric)))) - COALESCE(a.cogs_vigente, (0)::numeric))) / a.venta_cubierta_vigente) END AS margen_vigente_pct FROM (((ag a JOIN fresco fr USING (platform)) LEFT JOIN cargos_ag cg USING (platform)) LEFT JOIN cargos_ag_vigentes cgv USING (platform));;
+ WITH ventana AS (
+         SELECT CURRENT_DATE - 105 AS desde,
+            CURRENT_DATE - 15 AS hasta
+        ), ventas AS (
+         SELECT l.platform,
+            l.event_date,
+            l.amount,
+            l.amount_currency,
+            l.order_id,
+                CASE
+                    WHEN c.id IS NOT NULL AND c.cost_currency = l.amount_currency THEN c.cost_amount::numeric * l.quantity::numeric
+                    ELSE NULL::numeric
+                END AS cogs_linea,
+            h.cost_amount::numeric * l.quantity::numeric AS cogs_vigente_linea
+           FROM ledger_event l
+             CROSS JOIN ventana v
+             LEFT JOIN sku_cost c ON c.product_id = l.product_id AND l.event_date >= c.valid_from AND (c.valid_to IS NULL OR l.event_date < c.valid_to)
+             LEFT JOIN sku_cost h ON h.product_id = l.product_id AND h.cost_currency = l.amount_currency AND h.valid_from <= (now() AT TIME ZONE 'UTC'::text)::date AND (h.valid_to IS NULL OR (now() AT TIME ZONE 'UTC'::text)::date < h.valid_to)
+          WHERE l.kind = 'sale'::ledger_kind AND l.event_date >= v.desde AND l.event_date < v.hasta
+        ), ordenes_cubiertas AS (
+         SELECT DISTINCT ventas.platform,
+            ventas.order_id
+           FROM ventas
+          WHERE ventas.cogs_linea IS NOT NULL AND ventas.order_id IS NOT NULL
+        ), ordenes_vigentes AS (
+         SELECT DISTINCT ventas.platform,
+            ventas.order_id
+           FROM ventas
+          WHERE ventas.cogs_vigente_linea IS NOT NULL AND ventas.order_id IS NOT NULL
+        ), cargos AS (
+         SELECT l.platform,
+            l.amount,
+            l.amount_currency,
+            l.kind,
+            l.fee_type,
+            true AS con_orden
+           FROM v_ledger_cargo l
+             JOIN ordenes_cubiertas o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+        UNION ALL
+         SELECT l.platform,
+            l.amount,
+            l.amount_currency,
+            l.kind,
+            l.fee_type,
+            false
+           FROM v_ledger_cargo l
+             CROSS JOIN ventana v
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text AND l.order_id IS NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+        ), cargos_vigentes AS (
+         SELECT l.platform,
+            l.amount,
+            l.amount_currency,
+            l.kind,
+            l.fee_type,
+            true AS con_orden
+           FROM v_ledger_cargo l
+             JOIN ordenes_vigentes o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+        UNION ALL
+         SELECT l.platform,
+            l.amount,
+            l.amount_currency,
+            l.kind,
+            l.fee_type,
+            false
+           FROM v_ledger_cargo l
+             CROSS JOIN ventana v
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text AND l.order_id IS NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+        ), cargos_ag_vigentes AS (
+         SELECT cargos_vigentes.platform,
+            sum(cargos_vigentes.amount::numeric) FILTER (WHERE cargos_vigentes.con_orden) AS monto_con_orden,
+            count(DISTINCT cargos_vigentes.amount_currency) AS n_monedas_cargos,
+            max(cargos_vigentes.amount_currency::text) AS moneda_cargos,
+            count(*) FILTER (WHERE cargos_vigentes.fee_type IS NULL) AS fees_sin_tipo
+           FROM cargos_vigentes
+          GROUP BY cargos_vigentes.platform
+        ), cargos_ag AS (
+         SELECT cargos.platform,
+            sum(cargos.amount::numeric) FILTER (WHERE cargos.con_orden) AS monto_con_orden,
+            sum(cargos.amount::numeric) FILTER (WHERE NOT cargos.con_orden) AS monto_sin_orden,
+            count(DISTINCT cargos.amount_currency) AS n_monedas_cargos,
+            max(cargos.amount_currency::text) AS moneda_cargos,
+            count(*) FILTER (WHERE cargos.fee_type IS NULL) AS fees_sin_tipo
+           FROM cargos
+          GROUP BY cargos.platform
+        ), ag AS (
+         SELECT v.platform,
+            sum(v.amount::numeric) AS venta_total,
+            sum(v.amount::numeric) FILTER (WHERE v.cogs_linea IS NOT NULL) AS venta_cubierta,
+            sum(v.cogs_linea) AS cogs_conocido,
+            sum(v.amount::numeric) FILTER (WHERE v.cogs_vigente_linea IS NOT NULL) AS venta_cubierta_vigente,
+            sum(v.cogs_vigente_linea) AS cogs_vigente,
+            count(DISTINCT v.event_date) AS dias_con_venta,
+            count(DISTINCT v.amount_currency) AS n_monedas,
+            max(v.amount_currency) AS moneda_unica
+           FROM ventas v
+          GROUP BY v.platform
+        ), fresco AS (
+         SELECT p.platform,
+            i.ledger_fresco_at
+           FROM ( SELECT DISTINCT ledger_event.platform
+                   FROM ledger_event) p
+             CROSS JOIN ( SELECT max(ingest_run.started_at) AS ledger_fresco_at
+                   FROM ingest_run
+                  WHERE ingest_run.source = 'accounting_ledger_events'::text AND ingest_run.ok) i
+        )
+ SELECT a.platform,
+    ( SELECT ventana.desde
+           FROM ventana) AS ventana_desde,
+    ( SELECT ventana.hasta
+           FROM ventana) AS ventana_hasta,
+    a.venta_total,
+    a.venta_cubierta,
+    COALESCE(cg.monto_con_orden, 0::numeric) AS cargos_con_orden,
+    COALESCE(cg.monto_sin_orden, 0::numeric) AS cargos_sin_orden,
+    COALESCE(a.cogs_conocido, 0::numeric) AS cogs,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN a.venta_cubierta / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura,
+    a.dias_con_venta,
+    COALESCE(cg.fees_sin_tipo, 0::bigint) AS fees_sin_tipo,
+        CASE
+            WHEN a.n_monedas <> 1 THEN NULL::numeric
+            WHEN COALESCE(cg.n_monedas_cargos, 0::bigint) > 1 THEN NULL::numeric
+            WHEN cg.moneda_cargos IS NOT NULL AND cg.moneda_cargos <> a.moneda_unica::text THEN NULL::numeric
+            WHEN COALESCE(cg.fees_sin_tipo, 0::bigint) > 0 THEN NULL::numeric
+            WHEN a.venta_cubierta IS NULL OR a.venta_cubierta <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN a.dias_con_venta < 60 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta + COALESCE(cg.monto_con_orden, 0::numeric) + COALESCE(cg.monto_sin_orden, 0::numeric) * (a.venta_cubierta / NULLIF(a.venta_total, 0::numeric)) - COALESCE(a.cogs_conocido, 0::numeric)) / a.venta_cubierta
+        END AS margen_neto_pct,
+    fr.ledger_fresco_at,
+        CASE
+            WHEN a.n_monedas = 1 THEN a.moneda_unica
+            ELSE NULL::currency
+        END AS moneda,
+    COALESCE(a.cogs_vigente, 0::numeric) AS cogs_vigente,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN a.venta_cubierta_vigente / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura_vigente,
+        CASE
+            WHEN a.n_monedas <> 1 THEN NULL::numeric
+            WHEN COALESCE(cgv.n_monedas_cargos, 0::bigint) > 1 THEN NULL::numeric
+            WHEN cgv.moneda_cargos IS NOT NULL AND cgv.moneda_cargos <> a.moneda_unica::text THEN NULL::numeric
+            WHEN COALESCE(cgv.fees_sin_tipo, 0::bigint) > 0 THEN NULL::numeric
+            WHEN a.venta_cubierta_vigente IS NULL OR a.venta_cubierta_vigente <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta_vigente / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN a.dias_con_venta < 60 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta_vigente + COALESCE(cgv.monto_con_orden, 0::numeric) + COALESCE(cg.monto_sin_orden, 0::numeric) * (a.venta_cubierta_vigente / NULLIF(a.venta_total, 0::numeric)) - COALESCE(a.cogs_vigente, 0::numeric)) / a.venta_cubierta_vigente
+        END AS margen_vigente_pct
+   FROM ag a
+     JOIN fresco fr USING (platform)
+     LEFT JOIN cargos_ag cg USING (platform)
+     LEFT JOIN cargos_ag_vigentes cgv USING (platform);;
 
 CREATE OR REPLACE VIEW v_margen_producto AS
-WITH ventana AS ( SELECT '2026-02-20'::date AS desde, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS hasta ), ventas AS ( SELECT l.platform, l.product_id, l.event_date, l.order_id, l.amount, l.amount_currency, CASE WHEN ((c.id IS NOT NULL) AND (c.cost_currency = l.amount_currency)) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE NULL::numeric END AS cogs_linea, ((h.cost_amount)::numeric * (l.quantity)::numeric) AS cogs_vigente_linea FROM (((ledger_event l CROSS JOIN ventana v) LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) LEFT JOIN sku_cost h ON (((h.product_id = l.product_id) AND (h.cost_currency = l.amount_currency) AND (h.valid_from <= ((now() AT TIME ZONE 'UTC'::text))::date) AND ((h.valid_to IS NULL) OR (((now() AT TIME ZONE 'UTC'::text))::date < h.valid_to))))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.product_id IS NOT NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), orden_cubierta AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), orden_cubierta_vigente AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_vigente_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), cargos_orden AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), cargos_orden_vigente AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta_vigente o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), cargos_producto AS ( SELECT v.platform, v.product_id, sum(((co.monto * (v.amount)::numeric) / o.venta_orden)) AS cargos_con_orden, sum(co.fees_sin_tipo) AS fees_sin_tipo, GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos, max(o.n_monedas) AS n_monedas_orden, max(co.moneda) AS moneda_cargos FROM ((ventas v JOIN orden_cubierta o ON (((o.platform = v.platform) AND (o.order_id = v.order_id)))) JOIN cargos_orden co ON (((co.platform = v.platform) AND (co.order_id = v.order_id)))) WHERE (v.cogs_linea IS NOT NULL) GROUP BY v.platform, v.product_id ), cargos_producto_vigente AS ( SELECT v.platform, v.product_id, sum(((cov.monto * (v.amount)::numeric) / ov.venta_orden)) AS cargos_con_orden, sum(cov.fees_sin_tipo) AS fees_sin_tipo, GREATEST(max(cov.n_monedas), count(DISTINCT cov.moneda)) AS n_monedas_cargos, max(ov.n_monedas) AS n_monedas_orden, max(cov.moneda) AS moneda_cargos FROM ((ventas v JOIN orden_cubierta_vigente ov ON (((ov.platform = v.platform) AND (ov.order_id = v.order_id)))) JOIN cargos_orden_vigente cov ON (((cov.platform = v.platform) AND (cov.order_id = v.order_id)))) WHERE (v.cogs_vigente_linea IS NOT NULL) GROUP BY v.platform, v.product_id ), plataforma AS ( SELECT l.platform, sum((l.amount)::numeric) AS monto_sin_orden, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) GROUP BY l.platform ), venta_plataforma AS ( SELECT ventas.platform, sum((ventas.amount)::numeric) AS venta_total, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas GROUP BY ventas.platform ), ag AS ( SELECT ventas.platform, ventas.product_id, sum((ventas.amount)::numeric) AS venta_total, sum((ventas.amount)::numeric) FILTER (WHERE (ventas.cogs_linea IS NOT NULL)) AS venta_cubierta, sum(ventas.cogs_linea) AS cogs_conocido, sum((ventas.amount)::numeric) FILTER (WHERE (ventas.cogs_vigente_linea IS NOT NULL)) AS venta_cubierta_vigente, sum(ventas.cogs_vigente_linea) AS cogs_vigente, count(DISTINCT ventas.event_date) AS dias_con_venta, count(DISTINCT ventas.amount_currency) AS n_monedas, max(ventas.amount_currency) AS moneda_unica FROM ventas GROUP BY ventas.platform, ventas.product_id ), fresco AS ( SELECT max(ingest_run.started_at) AS ledger_fresco_at FROM ingest_run WHERE ((ingest_run.source = 'accounting_ledger_events'::text) AND ingest_run.ok) ) SELECT a.platform, a.product_id, ( SELECT ventana.desde FROM ventana) AS ventana_desde, ( SELECT ventana.hasta FROM ventana) AS ventana_hasta, a.venta_total, a.venta_cubierta, COALESCE(cp.cargos_con_orden, (0)::numeric) AS cargos_con_orden, ((COALESCE(p.monto_sin_orden, (0)::numeric) * COALESCE(a.venta_cubierta, (0)::numeric)) / NULLIF(vp.venta_total, (0)::numeric)) AS cargos_sin_orden, COALESCE(a.cogs_conocido, (0)::numeric) AS cogs, CASE WHEN (a.venta_total > (0)::numeric) THEN (COALESCE(a.venta_cubierta, (0)::numeric) / a.venta_total) ELSE NULL::numeric END AS cobertura, a.dias_con_venta, (COALESCE(cp.fees_sin_tipo, (0)::numeric) + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) AS fees_sin_tipo, CASE WHEN (a.n_monedas <> 1) THEN NULL::numeric WHEN ((COALESCE(cp.n_monedas_cargos, (0)::bigint) > 1) OR (COALESCE(p.n_monedas, (0)::bigint) > 1)) THEN NULL::numeric WHEN ((cp.moneda_cargos IS NOT NULL) AND (cp.moneda_cargos <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN ((p.moneda IS NOT NULL) AND (p.moneda <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN ((COALESCE(cp.fees_sin_tipo, (0)::numeric) + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) > (0)::numeric) THEN NULL::numeric WHEN ((a.venta_cubierta IS NULL) OR (a.venta_cubierta <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (a.dias_con_venta < 30) THEN NULL::numeric WHEN (COALESCE(cp.n_monedas_orden, (0)::bigint) > 1) THEN NULL::numeric WHEN (vp.n_monedas > 1) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta + COALESCE(cp.cargos_con_orden, (0)::numeric)) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs_conocido, (0)::numeric))) / a.venta_cubierta) END AS margen_neto_pct, fr.ledger_fresco_at, CASE WHEN (a.n_monedas = 1) THEN a.moneda_unica ELSE NULL::currency END AS moneda, COALESCE(a.cogs_vigente, (0)::numeric) AS cogs_vigente, CASE WHEN (a.venta_total > (0)::numeric) THEN (COALESCE(a.venta_cubierta_vigente, (0)::numeric) / a.venta_total) ELSE NULL::numeric END AS cobertura_vigente, CASE WHEN (a.n_monedas <> 1) THEN NULL::numeric WHEN ((COALESCE(cpv.n_monedas_cargos, (0)::bigint) > 1) OR (COALESCE(p.n_monedas, (0)::bigint) > 1)) THEN NULL::numeric WHEN ((cpv.moneda_cargos IS NOT NULL) AND (cpv.moneda_cargos <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN ((p.moneda IS NOT NULL) AND (p.moneda <> (a.moneda_unica)::text)) THEN NULL::numeric WHEN ((COALESCE(cpv.fees_sin_tipo, (0)::numeric) + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) > (0)::numeric) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente IS NULL) OR (a.venta_cubierta_vigente <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (a.dias_con_venta < 30) THEN NULL::numeric WHEN (COALESCE(cpv.n_monedas_orden, (0)::bigint) > 1) THEN NULL::numeric WHEN (vp.n_monedas > 1) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta_vigente + COALESCE(cpv.cargos_con_orden, (0)::numeric)) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta_vigente) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs_vigente, (0)::numeric))) / a.venta_cubierta_vigente) END AS margen_vigente_pct FROM (((((ag a JOIN venta_plataforma vp ON ((vp.platform = a.platform))) CROSS JOIN fresco fr) LEFT JOIN cargos_producto cp ON (((cp.platform = a.platform) AND (cp.product_id = a.product_id)))) LEFT JOIN cargos_producto_vigente cpv ON (((cpv.platform = a.platform) AND (cpv.product_id = a.product_id)))) LEFT JOIN plataforma p ON ((p.platform = a.platform)));;
+ WITH ventana AS (
+         SELECT '2026-02-20'::date AS desde,
+            (now() AT TIME ZONE 'UTC'::text)::date - 15 AS hasta
+        ), ventas AS (
+         SELECT l.platform,
+            l.product_id,
+            l.event_date,
+            l.order_id,
+            l.amount,
+            l.amount_currency,
+                CASE
+                    WHEN c.id IS NOT NULL AND c.cost_currency = l.amount_currency THEN c.cost_amount::numeric * l.quantity::numeric
+                    ELSE NULL::numeric
+                END AS cogs_linea,
+            h.cost_amount::numeric * l.quantity::numeric AS cogs_vigente_linea
+           FROM ledger_event l
+             CROSS JOIN ventana v
+             LEFT JOIN sku_cost c ON c.product_id = l.product_id AND l.event_date >= c.valid_from AND (c.valid_to IS NULL OR l.event_date < c.valid_to)
+             LEFT JOIN sku_cost h ON h.product_id = l.product_id AND h.cost_currency = l.amount_currency AND h.valid_from <= (now() AT TIME ZONE 'UTC'::text)::date AND (h.valid_to IS NULL OR (now() AT TIME ZONE 'UTC'::text)::date < h.valid_to)
+          WHERE l.kind = 'sale'::ledger_kind AND l.product_id IS NOT NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+        ), orden_cubierta AS (
+         SELECT ventas.platform,
+            ventas.order_id,
+            sum(ventas.amount::numeric) AS venta_orden,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          WHERE ventas.order_id IS NOT NULL AND ventas.cogs_linea IS NOT NULL
+          GROUP BY ventas.platform, ventas.order_id
+        ), orden_cubierta_vigente AS (
+         SELECT ventas.platform,
+            ventas.order_id,
+            sum(ventas.amount::numeric) AS venta_orden,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          WHERE ventas.order_id IS NOT NULL AND ventas.cogs_vigente_linea IS NOT NULL
+          GROUP BY ventas.platform, ventas.order_id
+        ), cargos_orden AS (
+         SELECT l.platform,
+            l.order_id,
+            sum(l.amount::numeric) AS monto,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo
+           FROM v_ledger_cargo l
+             JOIN orden_cubierta o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+          GROUP BY l.platform, l.order_id
+        ), cargos_orden_vigente AS (
+         SELECT l.platform,
+            l.order_id,
+            sum(l.amount::numeric) AS monto,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo
+           FROM v_ledger_cargo l
+             JOIN orden_cubierta_vigente o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+          GROUP BY l.platform, l.order_id
+        ), cargos_producto AS (
+         SELECT v.platform,
+            v.product_id,
+            sum(co.monto * v.amount::numeric / o.venta_orden) AS cargos_con_orden,
+            sum(co.fees_sin_tipo) AS fees_sin_tipo,
+            GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos,
+            max(o.n_monedas) AS n_monedas_orden,
+            max(co.moneda) AS moneda_cargos
+           FROM ventas v
+             JOIN orden_cubierta o ON o.platform = v.platform AND o.order_id = v.order_id
+             JOIN cargos_orden co ON co.platform = v.platform AND co.order_id = v.order_id
+          WHERE v.cogs_linea IS NOT NULL
+          GROUP BY v.platform, v.product_id
+        ), cargos_producto_vigente AS (
+         SELECT v.platform,
+            v.product_id,
+            sum(cov.monto * v.amount::numeric / ov.venta_orden) AS cargos_con_orden,
+            sum(cov.fees_sin_tipo) AS fees_sin_tipo,
+            GREATEST(max(cov.n_monedas), count(DISTINCT cov.moneda)) AS n_monedas_cargos,
+            max(ov.n_monedas) AS n_monedas_orden,
+            max(cov.moneda) AS moneda_cargos
+           FROM ventas v
+             JOIN orden_cubierta_vigente ov ON ov.platform = v.platform AND ov.order_id = v.order_id
+             JOIN cargos_orden_vigente cov ON cov.platform = v.platform AND cov.order_id = v.order_id
+          WHERE v.cogs_vigente_linea IS NOT NULL
+          GROUP BY v.platform, v.product_id
+        ), plataforma AS (
+         SELECT l.platform,
+            sum(l.amount::numeric) AS monto_sin_orden,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda
+           FROM v_ledger_cargo l
+             CROSS JOIN ventana v
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text AND l.order_id IS NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+          GROUP BY l.platform
+        ), venta_plataforma AS (
+         SELECT ventas.platform,
+            sum(ventas.amount::numeric) AS venta_total,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          GROUP BY ventas.platform
+        ), ag AS (
+         SELECT ventas.platform,
+            ventas.product_id,
+            sum(ventas.amount::numeric) AS venta_total,
+            sum(ventas.amount::numeric) FILTER (WHERE ventas.cogs_linea IS NOT NULL) AS venta_cubierta,
+            sum(ventas.cogs_linea) AS cogs_conocido,
+            sum(ventas.amount::numeric) FILTER (WHERE ventas.cogs_vigente_linea IS NOT NULL) AS venta_cubierta_vigente,
+            sum(ventas.cogs_vigente_linea) AS cogs_vigente,
+            count(DISTINCT ventas.event_date) AS dias_con_venta,
+            count(DISTINCT ventas.amount_currency) AS n_monedas,
+            max(ventas.amount_currency) AS moneda_unica
+           FROM ventas
+          GROUP BY ventas.platform, ventas.product_id
+        ), fresco AS (
+         SELECT max(ingest_run.started_at) AS ledger_fresco_at
+           FROM ingest_run
+          WHERE ingest_run.source = 'accounting_ledger_events'::text AND ingest_run.ok
+        )
+ SELECT a.platform,
+    a.product_id,
+    ( SELECT ventana.desde
+           FROM ventana) AS ventana_desde,
+    ( SELECT ventana.hasta
+           FROM ventana) AS ventana_hasta,
+    a.venta_total,
+    a.venta_cubierta,
+    COALESCE(cp.cargos_con_orden, 0::numeric) AS cargos_con_orden,
+    COALESCE(p.monto_sin_orden, 0::numeric) * COALESCE(a.venta_cubierta, 0::numeric) / NULLIF(vp.venta_total, 0::numeric) AS cargos_sin_orden,
+    COALESCE(a.cogs_conocido, 0::numeric) AS cogs,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN COALESCE(a.venta_cubierta, 0::numeric) / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura,
+    a.dias_con_venta,
+    COALESCE(cp.fees_sin_tipo, 0::numeric) + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric AS fees_sin_tipo,
+        CASE
+            WHEN a.n_monedas <> 1 THEN NULL::numeric
+            WHEN COALESCE(cp.n_monedas_cargos, 0::bigint) > 1 OR COALESCE(p.n_monedas, 0::bigint) > 1 THEN NULL::numeric
+            WHEN cp.moneda_cargos IS NOT NULL AND cp.moneda_cargos <> a.moneda_unica::text THEN NULL::numeric
+            WHEN p.moneda IS NOT NULL AND p.moneda <> a.moneda_unica::text THEN NULL::numeric
+            WHEN (COALESCE(cp.fees_sin_tipo, 0::numeric) + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric) > 0::numeric THEN NULL::numeric
+            WHEN a.venta_cubierta IS NULL OR a.venta_cubierta <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN a.dias_con_venta < 30 THEN NULL::numeric
+            WHEN COALESCE(cp.n_monedas_orden, 0::bigint) > 1 THEN NULL::numeric
+            WHEN vp.n_monedas > 1 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta + COALESCE(cp.cargos_con_orden, 0::numeric) + COALESCE(p.monto_sin_orden, 0::numeric) * a.venta_cubierta / NULLIF(vp.venta_total, 0::numeric) - COALESCE(a.cogs_conocido, 0::numeric)) / a.venta_cubierta
+        END AS margen_neto_pct,
+    fr.ledger_fresco_at,
+        CASE
+            WHEN a.n_monedas = 1 THEN a.moneda_unica
+            ELSE NULL::currency
+        END AS moneda,
+    COALESCE(a.cogs_vigente, 0::numeric) AS cogs_vigente,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN COALESCE(a.venta_cubierta_vigente, 0::numeric) / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura_vigente,
+        CASE
+            WHEN a.n_monedas <> 1 THEN NULL::numeric
+            WHEN COALESCE(cpv.n_monedas_cargos, 0::bigint) > 1 OR COALESCE(p.n_monedas, 0::bigint) > 1 THEN NULL::numeric
+            WHEN cpv.moneda_cargos IS NOT NULL AND cpv.moneda_cargos <> a.moneda_unica::text THEN NULL::numeric
+            WHEN p.moneda IS NOT NULL AND p.moneda <> a.moneda_unica::text THEN NULL::numeric
+            WHEN (COALESCE(cpv.fees_sin_tipo, 0::numeric) + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric) > 0::numeric THEN NULL::numeric
+            WHEN a.venta_cubierta_vigente IS NULL OR a.venta_cubierta_vigente <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta_vigente / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN a.dias_con_venta < 30 THEN NULL::numeric
+            WHEN COALESCE(cpv.n_monedas_orden, 0::bigint) > 1 THEN NULL::numeric
+            WHEN vp.n_monedas > 1 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta_vigente + COALESCE(cpv.cargos_con_orden, 0::numeric) + COALESCE(p.monto_sin_orden, 0::numeric) * a.venta_cubierta_vigente / NULLIF(vp.venta_total, 0::numeric) - COALESCE(a.cogs_vigente, 0::numeric)) / a.venta_cubierta_vigente
+        END AS margen_vigente_pct
+   FROM ag a
+     JOIN venta_plataforma vp ON vp.platform = a.platform
+     CROSS JOIN fresco fr
+     LEFT JOIN cargos_producto cp ON cp.platform = a.platform AND cp.product_id = a.product_id
+     LEFT JOIN cargos_producto_vigente cpv ON cpv.platform = a.platform AND cpv.product_id = a.product_id
+     LEFT JOIN plataforma p ON p.platform = a.platform;;
 
 CREATE OR REPLACE VIEW v_margen_familia AS
-WITH ventana AS ( SELECT '2026-02-20'::date AS desde, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS hasta ), ventas AS ( SELECT l.platform, l.product_id, l.event_date, l.order_id, l.amount, l.amount_currency, CASE WHEN ((c.id IS NOT NULL) AND (c.cost_currency = l.amount_currency)) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE NULL::numeric END AS cogs_linea, ((h.cost_amount)::numeric * (l.quantity)::numeric) AS cogs_vigente_linea FROM (((ledger_event l CROSS JOIN ventana v) LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) LEFT JOIN sku_cost h ON (((h.product_id = l.product_id) AND (h.cost_currency = l.amount_currency) AND (h.valid_from <= ((now() AT TIME ZONE 'UTC'::text))::date) AND ((h.valid_to IS NULL) OR (((now() AT TIME ZONE 'UTC'::text))::date < h.valid_to))))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.product_id IS NOT NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), orden_cubierta AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), orden_cubierta_vigente AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_vigente_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), cargos_orden AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), cargos_orden_vigente AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta_vigente o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), prod AS ( SELECT v.platform, v.product_id, sum((v.amount)::numeric) AS venta_total, sum((v.amount)::numeric) FILTER (WHERE (v.cogs_linea IS NOT NULL)) AS venta_cubierta, sum(v.cogs_linea) AS cogs, sum((v.amount)::numeric) FILTER (WHERE (v.cogs_vigente_linea IS NOT NULL)) AS venta_cubierta_vigente, sum(v.cogs_vigente_linea) AS cogs_vigente, COALESCE(sum(((co.monto * (v.amount)::numeric) / o.venta_orden)) FILTER (WHERE (v.cogs_linea IS NOT NULL)), (0)::numeric) AS cargos_con_orden, COALESCE(sum(((cov.monto * (v.amount)::numeric) / ov.venta_orden)) FILTER (WHERE (v.cogs_vigente_linea IS NOT NULL)), (0)::numeric) AS cargos_con_orden_vigente, COALESCE(sum(cov.fees_sin_tipo) FILTER (WHERE (v.cogs_vigente_linea IS NOT NULL)), (0)::numeric) AS fees_sin_tipo_vigente, max(ov.n_monedas) AS n_monedas_orden_vigente, COALESCE(sum(co.fees_sin_tipo), (0)::numeric) AS fees_sin_tipo, count(DISTINCT v.amount_currency) AS n_monedas_ventas, max(v.amount_currency) AS moneda_ventas, GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos, max(co.moneda) AS moneda_cargos, max(o.n_monedas) AS n_monedas_orden, CASE WHEN (count(DISTINCT v.amount_currency) <> 1) THEN NULL::currency WHEN (GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) > 1) THEN NULL::currency WHEN ((max(co.moneda) IS NOT NULL) AND (max(co.moneda) <> (max(v.amount_currency))::text)) THEN NULL::currency ELSE max(v.amount_currency) END AS moneda, CASE WHEN (count(DISTINCT v.amount_currency) <> 1) THEN NULL::currency WHEN (GREATEST(max(cov.n_monedas), count(DISTINCT cov.moneda)) > 1) THEN NULL::currency WHEN ((max(cov.moneda) IS NOT NULL) AND (max(cov.moneda) <> (max(v.amount_currency))::text)) THEN NULL::currency ELSE max(v.amount_currency) END AS moneda_vigente FROM ((((ventas v LEFT JOIN orden_cubierta o ON (((o.platform = v.platform) AND (o.order_id = v.order_id)))) LEFT JOIN cargos_orden co ON (((co.platform = v.platform) AND (co.order_id = v.order_id)))) LEFT JOIN orden_cubierta_vigente ov ON (((ov.platform = v.platform) AND (ov.order_id = v.order_id)))) LEFT JOIN cargos_orden_vigente cov ON (((cov.platform = v.platform) AND (cov.order_id = v.order_id)))) GROUP BY v.platform, v.product_id ), dias_prod AS ( SELECT ventas.platform, ventas.product_id, ventas.event_date FROM ventas GROUP BY ventas.platform, ventas.product_id, ventas.event_date ), ramas AS ( SELECT pf.familia_id, p_1.platform, p_1.product_id, p_1.venta_total, p_1.venta_cubierta, p_1.cogs, p_1.venta_cubierta_vigente, p_1.cogs_vigente, p_1.cargos_con_orden, p_1.cargos_con_orden_vigente, p_1.fees_sin_tipo_vigente, p_1.n_monedas_orden_vigente, p_1.fees_sin_tipo, p_1.n_monedas_ventas, p_1.moneda_ventas, p_1.n_monedas_cargos, p_1.moneda_cargos, p_1.n_monedas_orden, p_1.moneda, p_1.moneda_vigente FROM (prod p_1 JOIN producto_familia pf ON (((pf.platform = p_1.platform) AND (pf.product_id = p_1.product_id)))) UNION ALL SELECT f_1.padre_id AS familia_id, p_1.platform, p_1.product_id, p_1.venta_total, p_1.venta_cubierta, p_1.cogs, p_1.venta_cubierta_vigente, p_1.cogs_vigente, p_1.cargos_con_orden, p_1.cargos_con_orden_vigente, p_1.fees_sin_tipo_vigente, p_1.n_monedas_orden_vigente, p_1.fees_sin_tipo, p_1.n_monedas_ventas, p_1.moneda_ventas, p_1.n_monedas_cargos, p_1.moneda_cargos, p_1.n_monedas_orden, p_1.moneda, p_1.moneda_vigente FROM ((prod p_1 JOIN producto_familia pf ON (((pf.platform = p_1.platform) AND (pf.product_id = p_1.product_id)))) JOIN familia f_1 ON ((f_1.id = pf.familia_id))) WHERE (f_1.padre_id IS NOT NULL) ), ag AS ( SELECT r.familia_id, max(r.platform) AS platform, sum(r.venta_total) AS venta_total, sum(r.venta_cubierta) AS venta_cubierta, sum(r.cogs) AS cogs, sum(r.venta_cubierta_vigente) AS venta_cubierta_vigente, sum(r.cogs_vigente) AS cogs_vigente, sum(r.cargos_con_orden) AS cargos_con_orden, sum(r.cargos_con_orden_vigente) AS cargos_con_orden_vigente, sum(r.fees_sin_tipo) AS fees_sin_tipo, sum(r.fees_sin_tipo_vigente) AS fees_sin_tipo_vigente, count(DISTINCT r.moneda) AS n_monedas, count(*) FILTER (WHERE (r.moneda IS NULL)) AS sin_moneda, count(DISTINCT r.moneda_vigente) AS n_monedas_vigente, count(*) FILTER (WHERE (r.moneda_vigente IS NULL)) AS sin_moneda_vigente, max(r.moneda) AS moneda_max, max(r.n_monedas_orden) AS n_monedas_orden, max(r.n_monedas_orden_vigente) AS n_monedas_orden_vigente FROM ramas r GROUP BY r.familia_id ), dias_fam AS ( SELECT x.familia_id, count(DISTINCT ROW(d_1.platform, d_1.event_date)) AS dias_con_venta FROM (dias_prod d_1 JOIN ( SELECT producto_familia.platform, producto_familia.product_id, producto_familia.familia_id FROM producto_familia UNION ALL SELECT pf.platform, pf.product_id, f_1.padre_id FROM (producto_familia pf JOIN familia f_1 ON ((f_1.id = pf.familia_id))) WHERE (f_1.padre_id IS NOT NULL)) x ON (((x.platform = d_1.platform) AND (x.product_id = d_1.product_id)))) GROUP BY x.familia_id ), plataforma AS ( SELECT l.platform, sum((l.amount)::numeric) AS monto_sin_orden, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) GROUP BY l.platform ), venta_plataforma AS ( SELECT ventas.platform, sum((ventas.amount)::numeric) AS venta_total, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas GROUP BY ventas.platform ), fresco AS ( SELECT max(ingest_run.started_at) AS ledger_fresco_at FROM ingest_run WHERE ((ingest_run.source = 'accounting_ledger_events'::text) AND ingest_run.ok) ) SELECT a.platform, a.familia_id, f.padre_id, ( SELECT ventana.desde FROM ventana) AS ventana_desde, ( SELECT ventana.hasta FROM ventana) AS ventana_hasta, a.venta_total, a.venta_cubierta, a.cargos_con_orden, ((COALESCE(p.monto_sin_orden, (0)::numeric) * COALESCE(a.venta_cubierta, (0)::numeric)) / NULLIF(vp.venta_total, (0)::numeric)) AS cargos_sin_orden, COALESCE(a.cogs, (0)::numeric) AS cogs, CASE WHEN (a.venta_total > (0)::numeric) THEN (COALESCE(a.venta_cubierta, (0)::numeric) / a.venta_total) ELSE NULL::numeric END AS cobertura, d.dias_con_venta, (a.fees_sin_tipo + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) AS fees_sin_tipo, CASE WHEN ((a.n_monedas <> 1) OR (a.sin_moneda > 0)) THEN NULL::numeric WHEN ((a.fees_sin_tipo + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) > (0)::numeric) THEN NULL::numeric WHEN ((a.venta_cubierta IS NULL) OR (a.venta_cubierta <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (d.dias_con_venta < 30) THEN NULL::numeric WHEN (a.n_monedas_orden > 1) THEN NULL::numeric WHEN (COALESCE(p.n_monedas, (0)::bigint) > 1) THEN NULL::numeric WHEN ((p.moneda IS NOT NULL) AND (p.moneda <> (a.moneda_max)::text)) THEN NULL::numeric WHEN (vp.n_monedas > 1) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta + a.cargos_con_orden) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs, (0)::numeric))) / a.venta_cubierta) END AS margen_neto_pct, fr.ledger_fresco_at, CASE WHEN ((a.n_monedas = 1) AND (a.sin_moneda = 0)) THEN a.moneda_max ELSE NULL::currency END AS moneda, COALESCE(a.cogs_vigente, (0)::numeric) AS cogs_vigente, CASE WHEN (a.venta_total > (0)::numeric) THEN (COALESCE(a.venta_cubierta_vigente, (0)::numeric) / a.venta_total) ELSE NULL::numeric END AS cobertura_vigente, CASE WHEN ((a.n_monedas_vigente <> 1) OR (a.sin_moneda_vigente > 0)) THEN NULL::numeric WHEN ((a.fees_sin_tipo_vigente + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) > (0)::numeric) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente IS NULL) OR (a.venta_cubierta_vigente <= (0)::numeric)) THEN NULL::numeric WHEN ((a.venta_cubierta_vigente / NULLIF(a.venta_total, (0)::numeric)) < 0.95) THEN NULL::numeric WHEN (d.dias_con_venta < 30) THEN NULL::numeric WHEN (a.n_monedas_orden_vigente > 1) THEN NULL::numeric WHEN (COALESCE(p.n_monedas, (0)::bigint) > 1) THEN NULL::numeric WHEN ((p.moneda IS NOT NULL) AND (p.moneda <> (a.moneda_max)::text)) THEN NULL::numeric WHEN (vp.n_monedas > 1) THEN NULL::numeric ELSE ((100.0 * (((a.venta_cubierta_vigente + a.cargos_con_orden_vigente) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta_vigente) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs_vigente, (0)::numeric))) / a.venta_cubierta_vigente) END AS margen_vigente_pct FROM (((((ag a JOIN dias_fam d ON ((d.familia_id = a.familia_id))) JOIN familia f ON ((f.id = a.familia_id))) JOIN venta_plataforma vp ON ((vp.platform = a.platform))) CROSS JOIN fresco fr) LEFT JOIN plataforma p ON ((p.platform = a.platform)));;
+ WITH ventana AS (
+         SELECT '2026-02-20'::date AS desde,
+            (now() AT TIME ZONE 'UTC'::text)::date - 15 AS hasta
+        ), ventas AS (
+         SELECT l.platform,
+            l.product_id,
+            l.event_date,
+            l.order_id,
+            l.amount,
+            l.amount_currency,
+                CASE
+                    WHEN c.id IS NOT NULL AND c.cost_currency = l.amount_currency THEN c.cost_amount::numeric * l.quantity::numeric
+                    ELSE NULL::numeric
+                END AS cogs_linea,
+            h.cost_amount::numeric * l.quantity::numeric AS cogs_vigente_linea
+           FROM ledger_event l
+             CROSS JOIN ventana v
+             LEFT JOIN sku_cost c ON c.product_id = l.product_id AND l.event_date >= c.valid_from AND (c.valid_to IS NULL OR l.event_date < c.valid_to)
+             LEFT JOIN sku_cost h ON h.product_id = l.product_id AND h.cost_currency = l.amount_currency AND h.valid_from <= (now() AT TIME ZONE 'UTC'::text)::date AND (h.valid_to IS NULL OR (now() AT TIME ZONE 'UTC'::text)::date < h.valid_to)
+          WHERE l.kind = 'sale'::ledger_kind AND l.product_id IS NOT NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+        ), orden_cubierta AS (
+         SELECT ventas.platform,
+            ventas.order_id,
+            sum(ventas.amount::numeric) AS venta_orden,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          WHERE ventas.order_id IS NOT NULL AND ventas.cogs_linea IS NOT NULL
+          GROUP BY ventas.platform, ventas.order_id
+        ), orden_cubierta_vigente AS (
+         SELECT ventas.platform,
+            ventas.order_id,
+            sum(ventas.amount::numeric) AS venta_orden,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          WHERE ventas.order_id IS NOT NULL AND ventas.cogs_vigente_linea IS NOT NULL
+          GROUP BY ventas.platform, ventas.order_id
+        ), cargos_orden AS (
+         SELECT l.platform,
+            l.order_id,
+            sum(l.amount::numeric) AS monto,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo
+           FROM v_ledger_cargo l
+             JOIN orden_cubierta o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+          GROUP BY l.platform, l.order_id
+        ), cargos_orden_vigente AS (
+         SELECT l.platform,
+            l.order_id,
+            sum(l.amount::numeric) AS monto,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo
+           FROM v_ledger_cargo l
+             JOIN orden_cubierta_vigente o ON o.platform = l.platform AND o.order_id = l.order_id
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text
+          GROUP BY l.platform, l.order_id
+        ), prod AS (
+         SELECT v.platform,
+            v.product_id,
+            sum(v.amount::numeric) AS venta_total,
+            sum(v.amount::numeric) FILTER (WHERE v.cogs_linea IS NOT NULL) AS venta_cubierta,
+            sum(v.cogs_linea) AS cogs,
+            sum(v.amount::numeric) FILTER (WHERE v.cogs_vigente_linea IS NOT NULL) AS venta_cubierta_vigente,
+            sum(v.cogs_vigente_linea) AS cogs_vigente,
+            COALESCE(sum(co.monto * v.amount::numeric / o.venta_orden) FILTER (WHERE v.cogs_linea IS NOT NULL), 0::numeric) AS cargos_con_orden,
+            COALESCE(sum(cov.monto * v.amount::numeric / ov.venta_orden) FILTER (WHERE v.cogs_vigente_linea IS NOT NULL), 0::numeric) AS cargos_con_orden_vigente,
+            COALESCE(sum(cov.fees_sin_tipo) FILTER (WHERE v.cogs_vigente_linea IS NOT NULL), 0::numeric) AS fees_sin_tipo_vigente,
+            max(ov.n_monedas) AS n_monedas_orden_vigente,
+            COALESCE(sum(co.fees_sin_tipo), 0::numeric) AS fees_sin_tipo,
+            count(DISTINCT v.amount_currency) AS n_monedas_ventas,
+            max(v.amount_currency) AS moneda_ventas,
+            GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos,
+            max(co.moneda) AS moneda_cargos,
+            max(o.n_monedas) AS n_monedas_orden,
+                CASE
+                    WHEN count(DISTINCT v.amount_currency) <> 1 THEN NULL::currency
+                    WHEN GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) > 1 THEN NULL::currency
+                    WHEN max(co.moneda) IS NOT NULL AND max(co.moneda) <> max(v.amount_currency)::text THEN NULL::currency
+                    ELSE max(v.amount_currency)
+                END AS moneda,
+                CASE
+                    WHEN count(DISTINCT v.amount_currency) <> 1 THEN NULL::currency
+                    WHEN GREATEST(max(cov.n_monedas), count(DISTINCT cov.moneda)) > 1 THEN NULL::currency
+                    WHEN max(cov.moneda) IS NOT NULL AND max(cov.moneda) <> max(v.amount_currency)::text THEN NULL::currency
+                    ELSE max(v.amount_currency)
+                END AS moneda_vigente
+           FROM ventas v
+             LEFT JOIN orden_cubierta o ON o.platform = v.platform AND o.order_id = v.order_id
+             LEFT JOIN cargos_orden co ON co.platform = v.platform AND co.order_id = v.order_id
+             LEFT JOIN orden_cubierta_vigente ov ON ov.platform = v.platform AND ov.order_id = v.order_id
+             LEFT JOIN cargos_orden_vigente cov ON cov.platform = v.platform AND cov.order_id = v.order_id
+          GROUP BY v.platform, v.product_id
+        ), dias_prod AS (
+         SELECT ventas.platform,
+            ventas.product_id,
+            ventas.event_date
+           FROM ventas
+          GROUP BY ventas.platform, ventas.product_id, ventas.event_date
+        ), ramas AS (
+         SELECT pf.familia_id,
+            p_1.platform,
+            p_1.product_id,
+            p_1.venta_total,
+            p_1.venta_cubierta,
+            p_1.cogs,
+            p_1.venta_cubierta_vigente,
+            p_1.cogs_vigente,
+            p_1.cargos_con_orden,
+            p_1.cargos_con_orden_vigente,
+            p_1.fees_sin_tipo_vigente,
+            p_1.n_monedas_orden_vigente,
+            p_1.fees_sin_tipo,
+            p_1.n_monedas_ventas,
+            p_1.moneda_ventas,
+            p_1.n_monedas_cargos,
+            p_1.moneda_cargos,
+            p_1.n_monedas_orden,
+            p_1.moneda,
+            p_1.moneda_vigente
+           FROM prod p_1
+             JOIN producto_familia pf ON pf.platform = p_1.platform AND pf.product_id = p_1.product_id
+        UNION ALL
+         SELECT f_1.padre_id AS familia_id,
+            p_1.platform,
+            p_1.product_id,
+            p_1.venta_total,
+            p_1.venta_cubierta,
+            p_1.cogs,
+            p_1.venta_cubierta_vigente,
+            p_1.cogs_vigente,
+            p_1.cargos_con_orden,
+            p_1.cargos_con_orden_vigente,
+            p_1.fees_sin_tipo_vigente,
+            p_1.n_monedas_orden_vigente,
+            p_1.fees_sin_tipo,
+            p_1.n_monedas_ventas,
+            p_1.moneda_ventas,
+            p_1.n_monedas_cargos,
+            p_1.moneda_cargos,
+            p_1.n_monedas_orden,
+            p_1.moneda,
+            p_1.moneda_vigente
+           FROM prod p_1
+             JOIN producto_familia pf ON pf.platform = p_1.platform AND pf.product_id = p_1.product_id
+             JOIN familia f_1 ON f_1.id = pf.familia_id
+          WHERE f_1.padre_id IS NOT NULL
+        ), ag AS (
+         SELECT r.familia_id,
+            max(r.platform) AS platform,
+            sum(r.venta_total) AS venta_total,
+            sum(r.venta_cubierta) AS venta_cubierta,
+            sum(r.cogs) AS cogs,
+            sum(r.venta_cubierta_vigente) AS venta_cubierta_vigente,
+            sum(r.cogs_vigente) AS cogs_vigente,
+            sum(r.cargos_con_orden) AS cargos_con_orden,
+            sum(r.cargos_con_orden_vigente) AS cargos_con_orden_vigente,
+            sum(r.fees_sin_tipo) AS fees_sin_tipo,
+            sum(r.fees_sin_tipo_vigente) AS fees_sin_tipo_vigente,
+            count(DISTINCT r.moneda) AS n_monedas,
+            count(*) FILTER (WHERE r.moneda IS NULL) AS sin_moneda,
+            count(DISTINCT r.moneda_vigente) AS n_monedas_vigente,
+            count(*) FILTER (WHERE r.moneda_vigente IS NULL) AS sin_moneda_vigente,
+            max(r.moneda) AS moneda_max,
+            max(r.n_monedas_orden) AS n_monedas_orden,
+            max(r.n_monedas_orden_vigente) AS n_monedas_orden_vigente
+           FROM ramas r
+          GROUP BY r.familia_id
+        ), dias_fam AS (
+         SELECT x.familia_id,
+            count(DISTINCT ROW(d_1.platform, d_1.event_date)) AS dias_con_venta
+           FROM dias_prod d_1
+             JOIN ( SELECT producto_familia.platform,
+                    producto_familia.product_id,
+                    producto_familia.familia_id
+                   FROM producto_familia
+                UNION ALL
+                 SELECT pf.platform,
+                    pf.product_id,
+                    f_1.padre_id
+                   FROM producto_familia pf
+                     JOIN familia f_1 ON f_1.id = pf.familia_id
+                  WHERE f_1.padre_id IS NOT NULL) x ON x.platform = d_1.platform AND x.product_id = d_1.product_id
+          GROUP BY x.familia_id
+        ), plataforma AS (
+         SELECT l.platform,
+            sum(l.amount::numeric) AS monto_sin_orden,
+            count(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo,
+            count(DISTINCT l.amount_currency) AS n_monedas,
+            max(l.amount_currency::text) AS moneda
+           FROM v_ledger_cargo l
+             CROSS JOIN ventana v
+          WHERE (l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND COALESCE(l.fee_type, ''::text) <> 'ads'::text AND l.order_id IS NULL AND l.event_date >= v.desde AND l.event_date < v.hasta
+          GROUP BY l.platform
+        ), venta_plataforma AS (
+         SELECT ventas.platform,
+            sum(ventas.amount::numeric) AS venta_total,
+            count(DISTINCT ventas.amount_currency) AS n_monedas
+           FROM ventas
+          GROUP BY ventas.platform
+        ), fresco AS (
+         SELECT max(ingest_run.started_at) AS ledger_fresco_at
+           FROM ingest_run
+          WHERE ingest_run.source = 'accounting_ledger_events'::text AND ingest_run.ok
+        )
+ SELECT a.platform,
+    a.familia_id,
+    f.padre_id,
+    ( SELECT ventana.desde
+           FROM ventana) AS ventana_desde,
+    ( SELECT ventana.hasta
+           FROM ventana) AS ventana_hasta,
+    a.venta_total,
+    a.venta_cubierta,
+    a.cargos_con_orden,
+    COALESCE(p.monto_sin_orden, 0::numeric) * COALESCE(a.venta_cubierta, 0::numeric) / NULLIF(vp.venta_total, 0::numeric) AS cargos_sin_orden,
+    COALESCE(a.cogs, 0::numeric) AS cogs,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN COALESCE(a.venta_cubierta, 0::numeric) / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura,
+    d.dias_con_venta,
+    a.fees_sin_tipo + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric AS fees_sin_tipo,
+        CASE
+            WHEN a.n_monedas <> 1 OR a.sin_moneda > 0 THEN NULL::numeric
+            WHEN (a.fees_sin_tipo + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric) > 0::numeric THEN NULL::numeric
+            WHEN a.venta_cubierta IS NULL OR a.venta_cubierta <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN d.dias_con_venta < 30 THEN NULL::numeric
+            WHEN a.n_monedas_orden > 1 THEN NULL::numeric
+            WHEN COALESCE(p.n_monedas, 0::bigint) > 1 THEN NULL::numeric
+            WHEN p.moneda IS NOT NULL AND p.moneda <> a.moneda_max::text THEN NULL::numeric
+            WHEN vp.n_monedas > 1 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta + a.cargos_con_orden + COALESCE(p.monto_sin_orden, 0::numeric) * a.venta_cubierta / NULLIF(vp.venta_total, 0::numeric) - COALESCE(a.cogs, 0::numeric)) / a.venta_cubierta
+        END AS margen_neto_pct,
+    fr.ledger_fresco_at,
+        CASE
+            WHEN a.n_monedas = 1 AND a.sin_moneda = 0 THEN a.moneda_max
+            ELSE NULL::currency
+        END AS moneda,
+    COALESCE(a.cogs_vigente, 0::numeric) AS cogs_vigente,
+        CASE
+            WHEN a.venta_total > 0::numeric THEN COALESCE(a.venta_cubierta_vigente, 0::numeric) / a.venta_total
+            ELSE NULL::numeric
+        END AS cobertura_vigente,
+        CASE
+            WHEN a.n_monedas_vigente <> 1 OR a.sin_moneda_vigente > 0 THEN NULL::numeric
+            WHEN (a.fees_sin_tipo_vigente + COALESCE(p.fees_sin_tipo, 0::bigint)::numeric) > 0::numeric THEN NULL::numeric
+            WHEN a.venta_cubierta_vigente IS NULL OR a.venta_cubierta_vigente <= 0::numeric THEN NULL::numeric
+            WHEN (a.venta_cubierta_vigente / NULLIF(a.venta_total, 0::numeric)) < 0.95 THEN NULL::numeric
+            WHEN d.dias_con_venta < 30 THEN NULL::numeric
+            WHEN a.n_monedas_orden_vigente > 1 THEN NULL::numeric
+            WHEN COALESCE(p.n_monedas, 0::bigint) > 1 THEN NULL::numeric
+            WHEN p.moneda IS NOT NULL AND p.moneda <> a.moneda_max::text THEN NULL::numeric
+            WHEN vp.n_monedas > 1 THEN NULL::numeric
+            ELSE 100.0 * (a.venta_cubierta_vigente + a.cargos_con_orden_vigente + COALESCE(p.monto_sin_orden, 0::numeric) * a.venta_cubierta_vigente / NULLIF(vp.venta_total, 0::numeric) - COALESCE(a.cogs_vigente, 0::numeric)) / a.venta_cubierta_vigente
+        END AS margen_vigente_pct
+   FROM ag a
+     JOIN dias_fam d ON d.familia_id = a.familia_id
+     JOIN familia f ON f.id = a.familia_id
+     JOIN venta_plataforma vp ON vp.platform = a.platform
+     CROSS JOIN fresco fr
+     LEFT JOIN plataforma p ON p.platform = a.platform;;
 
+-- v_economia_producto de hoy (texto de 0086, que conserva su arbol exacto).
 CREATE OR REPLACE VIEW v_economia_producto AS
-WITH ventana AS ( SELECT '2026-02-20'::date AS desde, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS hasta ), ventas AS ( SELECT l.platform, l.product_id, l.event_date, l.order_id, l.amount, l.amount_currency, CASE WHEN ((c.id IS NOT NULL) AND (c.cost_currency = l.amount_currency)) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE NULL::numeric END AS cogs_linea FROM ((ledger_event l CROSS JOIN ventana v) LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.product_id IS NOT NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), orden_cubierta AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), cargos_orden AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), cargos_producto AS ( SELECT v.platform, v.product_id, sum(((co.monto * (v.amount)::numeric) / o.venta_orden)) AS cargos_con_orden, sum(co.fees_sin_tipo) AS fees_sin_tipo, GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos, max(o.n_monedas) AS n_monedas_orden, max(co.moneda) AS moneda_cargos FROM ((ventas v JOIN orden_cubierta o ON (((o.platform = v.platform) AND (o.order_id = v.order_id)))) JOIN cargos_orden co ON (((co.platform = v.platform) AND (co.order_id = v.order_id)))) WHERE (v.cogs_linea IS NOT NULL) GROUP BY v.platform, v.product_id ), plataforma AS ( SELECT l.platform, sum((l.amount)::numeric) AS monto_sin_orden, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) GROUP BY l.platform ), venta_plataforma AS ( SELECT ventas.platform, sum((ventas.amount)::numeric) AS venta_total, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas GROUP BY ventas.platform ), ag AS ( SELECT ventas.platform, ventas.product_id, sum((ventas.amount)::numeric) AS venta_total, sum((ventas.amount)::numeric) FILTER (WHERE (ventas.cogs_linea IS NOT NULL)) AS venta_cubierta, sum(ventas.cogs_linea) AS cogs_conocido, count(DISTINCT ventas.event_date) AS dias_con_venta, count(DISTINCT ventas.amount_currency) AS n_monedas, max(ventas.amount_currency) AS moneda_unica FROM ventas GROUP BY ventas.platform, ventas.product_id ), muestra AS ( SELECT a.platform, a.product_id, ((a.n_monedas = 1) AND (COALESCE(cp.n_monedas_cargos, (0)::bigint) <= 1) AND (COALESCE(p.n_monedas, (0)::bigint) <= 1) AND ((cp.moneda_cargos IS NULL) OR (cp.moneda_cargos = (a.moneda_unica)::text)) AND ((p.moneda IS NULL) OR (p.moneda = (a.moneda_unica)::text)) AND ((COALESCE(cp.fees_sin_tipo, (0)::numeric) + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) = (0)::numeric) AND (COALESCE(a.venta_cubierta, (0)::numeric) > (0)::numeric) AND ((a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)) >= 0.95) AND (COALESCE(cp.n_monedas_orden, (0)::bigint) <= 1) AND (vp.n_monedas <= 1)) AS integridad_ok, ((100.0 * (((a.venta_cubierta + COALESCE(cp.cargos_con_orden, (0)::numeric)) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs_conocido, (0)::numeric))) / a.venta_cubierta) AS margen_muestra_pct FROM (((ag a JOIN venta_plataforma vp ON ((vp.platform = a.platform))) LEFT JOIN cargos_producto cp ON (((cp.platform = a.platform) AND (cp.product_id = a.product_id)))) LEFT JOIN plataforma p ON ((p.platform = a.platform))) ) SELECT m.platform, m.product_id, m.ventana_desde, m.ventana_hasta, m.venta_total, m.venta_cubierta, m.cargos_con_orden, m.cargos_sin_orden, m.cogs, m.cobertura, m.dias_con_venta, m.fees_sin_tipo, m.margen_neto_pct, m.ledger_fresco_at, m.moneda, mu.integridad_ok, (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) AS muestra_limitada, CASE WHEN (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) THEN m.venta_total ELSE NULL::numeric END AS muestra_venta, CASE WHEN (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) THEN mu.margen_muestra_pct ELSE NULL::numeric END AS muestra_margen_neto_pct FROM (v_margen_producto m LEFT JOIN muestra mu ON (((mu.platform = m.platform) AND (mu.product_id = m.product_id))));;
+WITH ventana AS (
+    SELECT DATE '2026-02-20' AS desde, (now() AT TIME ZONE 'UTC')::date - 15 AS hasta
+),
+ventas AS (
+    SELECT l.platform, l.product_id, l.event_date, l.order_id,
+           l.amount, l.amount_currency,
+           CASE WHEN c.id IS NOT NULL AND c.cost_currency = l.amount_currency
+                THEN c.cost_amount * l.quantity END AS cogs_linea
+      FROM ledger_event l
+      CROSS JOIN ventana v
+      LEFT JOIN sku_cost c
+        ON c.product_id = l.product_id
+       AND l.event_date >= c.valid_from
+       AND (c.valid_to IS NULL OR l.event_date < c.valid_to)
+     WHERE l.kind = 'sale' AND l.product_id IS NOT NULL
+       AND l.event_date >= v.desde AND l.event_date < v.hasta
+),
+orden_cubierta AS (
+    SELECT platform, order_id, SUM(amount) AS venta_orden,
+           COUNT(DISTINCT amount_currency) AS n_monedas
+      FROM ventas
+     WHERE order_id IS NOT NULL AND cogs_linea IS NOT NULL
+     GROUP BY platform, order_id
+),
+cargos_orden AS (
+    SELECT l.platform, l.order_id,
+           SUM(l.amount) AS monto,
+           COUNT(DISTINCT l.amount_currency) AS n_monedas,
+           MAX(l.amount_currency::text) AS moneda,
+           COUNT(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo
+      FROM v_ledger_cargo l
+      JOIN orden_cubierta o ON o.platform = l.platform AND o.order_id = l.order_id
+     WHERE l.kind IN ('fee', 'refund', 'withholding')
+       AND COALESCE(l.fee_type, '') <> 'ads'
+     GROUP BY l.platform, l.order_id
+),
+cargos_producto AS (
+    SELECT v.platform, v.product_id,
+           SUM(co.monto * v.amount / o.venta_orden) AS cargos_con_orden,
+           SUM(co.fees_sin_tipo) AS fees_sin_tipo,
+           GREATEST(MAX(co.n_monedas), COUNT(DISTINCT co.moneda)) AS n_monedas_cargos,
+           MAX(o.n_monedas) AS n_monedas_orden,
+           MAX(co.moneda) AS moneda_cargos
+      FROM ventas v
+      JOIN orden_cubierta o ON o.platform = v.platform AND o.order_id = v.order_id
+      JOIN cargos_orden co ON co.platform = v.platform AND co.order_id = v.order_id
+     WHERE v.cogs_linea IS NOT NULL
+     GROUP BY v.platform, v.product_id
+),
+plataforma AS (
+    SELECT l.platform,
+           SUM(l.amount) AS monto_sin_orden,
+           COUNT(*) FILTER (WHERE l.fee_type IS NULL) AS fees_sin_tipo,
+           COUNT(DISTINCT l.amount_currency) AS n_monedas,
+           MAX(l.amount_currency::text) AS moneda
+      FROM v_ledger_cargo l
+      CROSS JOIN ventana v
+     WHERE l.kind IN ('fee', 'refund', 'withholding')
+       AND COALESCE(l.fee_type, '') <> 'ads'
+       AND l.order_id IS NULL
+       AND l.event_date >= v.desde AND l.event_date < v.hasta
+     GROUP BY l.platform
+),
+venta_plataforma AS (
+    SELECT platform, SUM(amount) AS venta_total,
+           COUNT(DISTINCT amount_currency) AS n_monedas
+      FROM ventas GROUP BY platform
+),
+ag AS (
+    SELECT platform, product_id,
+           SUM(amount) AS venta_total,
+           SUM(amount) FILTER (WHERE cogs_linea IS NOT NULL) AS venta_cubierta,
+           SUM(cogs_linea) AS cogs_conocido,
+           COUNT(DISTINCT event_date) AS dias_con_venta,
+           COUNT(DISTINCT amount_currency) AS n_monedas,
+           MAX(amount_currency) AS moneda_unica
+      FROM ventas
+     GROUP BY platform, product_id
+),
+muestra AS (
+    SELECT a.platform, a.product_id,
+           (a.n_monedas = 1
+            AND COALESCE(cp.n_monedas_cargos, 0) <= 1
+            AND COALESCE(p.n_monedas, 0) <= 1
+            AND (cp.moneda_cargos IS NULL OR cp.moneda_cargos = a.moneda_unica::text)
+            AND (p.moneda IS NULL OR p.moneda = a.moneda_unica::text)
+            AND COALESCE(cp.fees_sin_tipo, 0) + COALESCE(p.fees_sin_tipo, 0) = 0
+            AND COALESCE(a.venta_cubierta, 0) > 0
+            AND a.venta_cubierta / NULLIF(a.venta_total, 0) >= 0.95
+            AND COALESCE(cp.n_monedas_orden, 0) <= 1
+            AND vp.n_monedas <= 1) AS integridad_ok,
+           100.0 * (a.venta_cubierta
+                + COALESCE(cp.cargos_con_orden, 0)
+                + COALESCE(p.monto_sin_orden, 0) * a.venta_cubierta / NULLIF(vp.venta_total, 0)
+                - COALESCE(a.cogs_conocido, 0)) / a.venta_cubierta AS margen_muestra_pct
+      FROM ag a
+      JOIN venta_plataforma vp ON vp.platform = a.platform
+      LEFT JOIN cargos_producto cp ON cp.platform = a.platform AND cp.product_id = a.product_id
+      LEFT JOIN plataforma p ON p.platform = a.platform
+)
+SELECT m.platform,
+       m.product_id,
+       m.ventana_desde,
+       m.ventana_hasta,
+       m.venta_total,
+       m.venta_cubierta,
+       m.cargos_con_orden,
+       m.cargos_sin_orden,
+       m.cogs,
+       m.cobertura,
+       m.dias_con_venta,
+       m.fees_sin_tipo,
+       m.margen_neto_pct,
+       m.ledger_fresco_at,
+       m.moneda,
+       mu.integridad_ok,
+       mu.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29 AS muestra_limitada,
+       CASE WHEN mu.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN m.venta_total END AS muestra_venta,
+       CASE WHEN mu.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN mu.margen_muestra_pct END AS muestra_margen_neto_pct
+  FROM v_margen_producto m
+  LEFT JOIN muestra mu ON mu.platform = m.platform AND mu.product_id = m.product_id;
 
 CREATE OR REPLACE VIEW v_ledger_cargo AS
-SELECT id, platform, kind, event_date, observed_at, order_id, product_id, quantity, amount, amount_currency, item_price, item_tax, shipping_price, shipping_tax, fee_type, source_event_id, ingest_run_id FROM ledger_event l WHERE ((kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (NOT es_reversa) AND (NOT ((split_part(COALESCE(source_event_id, ''::text), '|'::text, 2) = 'fee_estimate'::text) AND (EXISTS ( SELECT 1 FROM ledger_event r WHERE ((r.platform = l.platform) AND (r.order_id = l.order_id) AND (r.kind = l.kind) AND (NOT (r.fee_type IS DISTINCT FROM l.fee_type)) AND (NOT r.es_reversa) AND (split_part(COALESCE(r.source_event_id, ''::text), '|'::text, 2) <> 'fee_estimate'::text)))))));;
+ SELECT id,
+    platform,
+    kind,
+    event_date,
+    observed_at,
+    order_id,
+    product_id,
+    quantity,
+    amount,
+    amount_currency,
+    item_price,
+    item_tax,
+    shipping_price,
+    shipping_tax,
+    fee_type,
+    source_event_id,
+    ingest_run_id
+   FROM ledger_event l
+  WHERE (kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND NOT es_reversa AND NOT (split_part(COALESCE(source_event_id, ''::text), '|'::text, 2) = 'fee_estimate'::text AND (EXISTS ( SELECT 1
+           FROM ledger_event r
+          WHERE r.platform = l.platform AND r.order_id = l.order_id AND r.kind = l.kind AND NOT r.fee_type IS DISTINCT FROM l.fee_type AND NOT r.es_reversa AND split_part(COALESCE(r.source_event_id, ''::text), '|'::text, 2) <> 'fee_estimate'::text)));;
 
-CREATE OR REPLACE VIEW v_contribucion_cobertura AS
-WITH ventana AS ( SELECT ((((now() AT TIME ZONE 'UTC'::text))::date - 15) - 89) AS d_from, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS d_to ), candidatos AS ( SELECT DISTINCT e.id AS ad_entity_id, e.platform, e.kind, e.parent_id AS ad_group_id FROM ((ad_entity e JOIN v_metric_mature m ON ((m.ad_entity_id = e.id))) CROSS JOIN ventana v) WHERE ((m.metric_date >= v.d_from) AND (m.metric_date <= v.d_to)) ), metricas AS ( SELECT e.id AS ad_entity_id, m.cost, m.ad_revenue, m.revenue_same_sku, m.metric_date FROM ((v_metric_mature m JOIN ad_entity e ON ((e.id = m.ad_entity_id))) CROSS JOIN ventana v) WHERE ((e.kind = ANY (ARRAY['keyword'::ad_entity_kind, 'product_target'::ad_entity_kind])) AND ((m.metric_date >= v.d_from) AND (m.metric_date <= v.d_to))) ), serie_flags AS ( SELECT metricas.ad_entity_id, (count(*) FILTER (WHERE (metricas.cost IS NULL)) > 0) AS sin_costo, (count(*) FILTER (WHERE ((metricas.ad_revenue IS NULL) OR (metricas.revenue_same_sku IS NULL))) > 0) AS sin_par_halo FROM metricas GROUP BY metricas.ad_entity_id ), vivos AS ( SELECT pa.parent_id AS ad_group_id, pa.platform, pa.id AS product_ad_id, pa.listing_id, l.product_id, l.listing_price, l.price_currency FROM ((ad_entity pa JOIN ad_entity_state st ON ((st.ad_entity_id = pa.id))) LEFT JOIN listing l ON ((l.id = pa.listing_id))) WHERE ((pa.kind = 'product_ad'::ad_entity_kind) AND (st.status = ANY (ARRAY['ENABLED'::text, 'PAUSED'::text]))) ), vivos_huecos AS ( SELECT v.ad_group_id, v.platform, count(*) AS n_vivos, count(*) FILTER (WHERE ((v.listing_id IS NULL) OR (v.product_id IS NULL) OR ((v.platform = 'amazon_us'::platform) AND ((v.listing_price IS NULL) OR (v.price_currency IS DISTINCT FROM 'USD'::currency))))) AS n_sin_catalogo FROM vivos v GROUP BY v.ad_group_id, v.platform ), precio_mx_prod AS ( SELECT l.product_id FROM (ledger_event l CROSS JOIN ventana v) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.platform = 'amazon_mx'::platform) AND (l.product_id IS NOT NULL) AND (l.item_price IS NOT NULL) AND ((l.event_date >= v.d_from) AND (l.event_date <= v.d_to))) GROUP BY l.product_id ), mx_sin_precio AS ( SELECT vv.ad_group_id, vv.platform FROM (vivos vv JOIN ledger_event l ON (((l.product_id = vv.product_id) AND (l.platform = vv.platform) AND (l.kind = 'sale'::ledger_kind) AND ((l.event_date >= ((((now() AT TIME ZONE 'UTC'::text))::date - 15) - 89)) AND (l.event_date <= (((now() AT TIME ZONE 'UTC'::text))::date - 15)))))) WHERE ((vv.platform = 'amazon_mx'::platform) AND (vv.product_id IS NOT NULL) AND (NOT (EXISTS ( SELECT 1 FROM precio_mx_prod p WHERE (p.product_id = vv.product_id))))) GROUP BY vv.ad_group_id, vv.platform ), sigma AS ( SELECT vv.ad_group_id, vv.platform, COALESCE(sum((l.amount)::numeric), (0)::numeric) AS sigma_ventas FROM (vivos vv LEFT JOIN ledger_event l ON (((l.product_id = vv.product_id) AND (l.platform = vv.platform) AND (l.kind = 'sale'::ledger_kind) AND ((l.event_date >= ((((now() AT TIME ZONE 'UTC'::text))::date - 15) - 89)) AND (l.event_date <= (((now() AT TIME ZONE 'UTC'::text))::date - 15)))))) GROUP BY vv.ad_group_id, vv.platform ), fx_dia AS ( SELECT d.metric_date, r.rate FROM (( SELECT DISTINCT metricas.metric_date FROM metricas) d CROSS JOIN LATERAL fx_resolve(d.metric_date, 'USD'::currency, 'MXN'::currency) r(rate, rate_date, source)) ), costo_fx_hueco AS ( SELECT DISTINCT m.ad_entity_id, bool_or((c_1.id IS NULL)) AS sin_costo_sku, bool_or(((c_1.id IS NOT NULL) AND (e.platform = 'amazon_us'::platform) AND (c_1.cost_currency = 'MXN'::currency) AND (fxd.rate IS NULL))) AS sin_fx FROM ((((metricas m JOIN ad_entity e ON ((e.id = m.ad_entity_id))) JOIN ( SELECT DISTINCT vivos.ad_group_id, vivos.platform, vivos.product_id FROM vivos) vv ON (((vv.ad_group_id = e.parent_id) AND (vv.platform = e.platform)))) LEFT JOIN sku_cost c_1 ON (((c_1.product_id = vv.product_id) AND (m.metric_date >= c_1.valid_from) AND ((c_1.valid_to IS NULL) OR (m.metric_date < c_1.valid_to))))) LEFT JOIN fx_dia fxd ON ((fxd.metric_date = m.metric_date))) GROUP BY m.ad_entity_id ) SELECT c.platform, c.ad_entity_id, c.kind, CASE WHEN (c.kind <> ALL (ARRAY['keyword'::ad_entity_kind, 'product_target'::ad_entity_kind])) THEN 'kind_fuera'::text WHEN (c.ad_group_id IS NULL) THEN 'sin_padre'::text WHEN (COALESCE(sf.sin_costo, false) OR COALESCE(sf.sin_par_halo, false)) THEN 'serie_incompleta'::text WHEN ((vh.ad_group_id IS NULL) OR (vh.n_vivos = 0) OR (vh.n_sin_catalogo > 0)) THEN 'catalogo_parcial'::text WHEN ((c.platform = 'amazon_mx'::platform) AND (mx.ad_group_id IS NOT NULL)) THEN 'sin_precio'::text WHEN (COALESCE(sg.sigma_ventas, (0)::numeric) = (0)::numeric) THEN 'sin_mezcla_ledger'::text WHEN COALESCE(cf.sin_costo_sku, false) THEN 'catalogo_parcial'::text WHEN COALESCE(cf.sin_fx, false) THEN 'sin_fx'::text ELSE 'catalogo_parcial'::text END AS motivo FROM ((((((candidatos c LEFT JOIN v_contribucion_entidad ok ON ((ok.ad_entity_id = c.ad_entity_id))) LEFT JOIN serie_flags sf ON ((sf.ad_entity_id = c.ad_entity_id))) LEFT JOIN vivos_huecos vh ON (((vh.ad_group_id = c.ad_group_id) AND (vh.platform = c.platform)))) LEFT JOIN mx_sin_precio mx ON (((mx.ad_group_id = c.ad_group_id) AND (mx.platform = c.platform)))) LEFT JOIN sigma sg ON (((sg.ad_group_id = c.ad_group_id) AND (sg.platform = c.platform)))) LEFT JOIN costo_fx_hueco cf ON ((cf.ad_entity_id = c.ad_entity_id))) WHERE (ok.ad_entity_id IS NULL);;
+-- Reversa del bloque DO: v_ledger_vigente -> ledger_event.
+DO $$
+DECLARE
+    v_vista text;
+    v_def text;
+    v_nueva text;
+BEGIN
+    FOREACH v_vista IN ARRAY ARRAY['v_contribucion_cobertura',
+                                   'v_contribucion_entidad',
+                                   'v_precio_venta_unidad', 'v_tacos']
+    LOOP
+        v_def := pg_get_viewdef(format('public.%I', v_vista)::regclass);
+        v_nueva := regexp_replace(v_def, '\mv_ledger_vigente\M', 'ledger_event', 'g');
+        IF v_nueva = v_def THEN
+            RAISE EXCEPTION '0118 reversa: % no menciona v_ledger_vigente', v_vista;
+        END IF;
+        EXECUTE format('CREATE OR REPLACE VIEW public.%I AS %s', v_vista, v_nueva);
+    END LOOP;
+END $$;
 
-CREATE OR REPLACE VIEW v_contribucion_entidad AS
-WITH ventana AS ( SELECT ((((now() AT TIME ZONE 'UTC'::text))::date - 15) - 89) AS d_from, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS d_to ), metricas AS ( SELECT e.id AS ad_entity_id, e.platform, e.kind, e.parent_id AS ad_group_id, m.metric_date, m.metric_currency, m.cost, m.ad_revenue, m.revenue_same_sku FROM ((v_metric_mature m JOIN ad_entity e ON ((e.id = m.ad_entity_id))) CROSS JOIN ventana v_1) WHERE ((e.kind = ANY (ARRAY['keyword'::ad_entity_kind, 'product_target'::ad_entity_kind])) AND (e.platform = ANY (ARRAY['amazon_mx'::platform, 'amazon_us'::platform])) AND ((m.metric_date >= v_1.d_from) AND (m.metric_date <= v_1.d_to))) ), serie AS ( SELECT metricas.ad_entity_id, metricas.platform, metricas.kind, metricas.ad_group_id, metricas.metric_currency, count(*) AS filas, count(*) FILTER (WHERE (metricas.cost IS NULL)) AS filas_sin_costo, count(*) FILTER (WHERE ((metricas.ad_revenue IS NULL) OR (metricas.revenue_same_sku IS NULL))) AS filas_sin_par_halo, sum((metricas.cost)::numeric) AS cost_sum, sum((metricas.ad_revenue)::numeric) AS ad_revenue_sum, sum((metricas.revenue_same_sku)::numeric) AS revenue_same_sku_sum FROM metricas GROUP BY metricas.ad_entity_id, metricas.platform, metricas.kind, metricas.ad_group_id, metricas.metric_currency ), serie_ok AS ( SELECT serie.ad_entity_id, serie.platform, serie.kind, serie.ad_group_id, serie.metric_currency, serie.filas, serie.filas_sin_costo, serie.filas_sin_par_halo, serie.cost_sum, serie.ad_revenue_sum, serie.revenue_same_sku_sum FROM serie WHERE ((serie.ad_group_id IS NOT NULL) AND (serie.filas_sin_costo = 0) AND (serie.filas_sin_par_halo = 0) AND (serie.filas > 0)) ), vivos AS ( SELECT pa.parent_id AS ad_group_id, pa.platform, pa.id AS product_ad_id, pa.listing_id, l.product_id, l.listing_price, l.price_currency FROM ((ad_entity pa JOIN ad_entity_state st ON ((st.ad_entity_id = pa.id))) LEFT JOIN listing l ON ((l.id = pa.listing_id))) WHERE ((pa.kind = 'product_ad'::ad_entity_kind) AND (st.status = ANY (ARRAY['ENABLED'::text, 'PAUSED'::text]))) ), vivos_cnt AS ( SELECT vivos.ad_group_id, vivos.platform, count(*) AS n_vivos FROM vivos GROUP BY vivos.ad_group_id, vivos.platform ), precio_mx AS ( SELECT l.platform, l.product_id, (sum((l.item_price)::numeric) / (sum(l.quantity))::numeric) AS price_i, sum((l.amount)::numeric) AS venta_ledger FROM (ledger_event l CROSS JOIN ventana v_1) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.product_id IS NOT NULL) AND (l.item_price IS NOT NULL) AND (l.quantity IS NOT NULL) AND (l.quantity > 0) AND ((l.event_date >= v_1.d_from) AND (l.event_date <= v_1.d_to)) AND (l.platform = 'amazon_mx'::platform)) GROUP BY l.platform, l.product_id ), precio_us AS ( SELECT v_1.platform, v_1.product_id, min((v_1.listing_price)::numeric) AS price_i, 'USD'::currency AS price_currency FROM vivos v_1 WHERE ((v_1.platform = 'amazon_us'::platform) AND (v_1.listing_price IS NOT NULL) AND (v_1.product_id IS NOT NULL) AND (v_1.price_currency = 'USD'::currency)) GROUP BY v_1.platform, v_1.product_id ), producto_multilisting AS ( SELECT v_1.platform, v_1.product_id FROM vivos v_1 WHERE ((v_1.platform = 'amazon_us'::platform) AND (v_1.listing_price IS NOT NULL) AND (v_1.product_id IS NOT NULL) AND (v_1.price_currency = 'USD'::currency)) GROUP BY v_1.platform, v_1.product_id HAVING (count(DISTINCT v_1.listing_price) > 1) ), catalogo_vivo AS ( SELECT DISTINCT vivos.ad_group_id, vivos.platform, vivos.product_id FROM vivos WHERE (vivos.product_id IS NOT NULL) ), ventas_peso AS ( SELECT vl.ad_group_id, vl.platform, vl.product_id, sum((vl.amount)::numeric) AS venta_ledger FROM ( SELECT cv.ad_group_id, cv.platform, cv.product_id, l.amount, l.amount_currency FROM ((catalogo_vivo cv JOIN ledger_event l ON (((l.product_id = cv.product_id) AND (l.platform = cv.platform)))) CROSS JOIN ventana v_1) WHERE ((l.kind = 'sale'::ledger_kind) AND ((l.event_date >= v_1.d_from) AND (l.event_date <= v_1.d_to)))) vl GROUP BY vl.ad_group_id, vl.platform, vl.product_id HAVING (count(DISTINCT vl.amount_currency) = 1) ), sigma AS ( SELECT ventas_peso.ad_group_id, ventas_peso.platform, sum(ventas_peso.venta_ledger) AS sigma_ventas FROM ventas_peso GROUP BY ventas_peso.ad_group_id, ventas_peso.platform ), pesos AS ( SELECT p.ad_group_id, p.platform, p.product_id, (p.venta_ledger / s_1.sigma_ventas) AS w_i FROM (ventas_peso p JOIN sigma s_1 ON (((s_1.ad_group_id = p.ad_group_id) AND (s_1.platform = p.platform)))) WHERE (s_1.sigma_ventas > (0)::numeric) ), grupo_multilisting AS ( SELECT DISTINCT p.ad_group_id, p.platform FROM (pesos p JOIN producto_multilisting pm ON (((pm.platform = p.platform) AND (pm.product_id = p.product_id)))) ), vivos_pesos AS ( SELECT v_1.ad_group_id, v_1.platform, v_1.product_ad_id, v_1.listing_id, v_1.product_id, p.w_i FROM (vivos v_1 LEFT JOIN pesos p ON (((p.ad_group_id = v_1.ad_group_id) AND (p.platform = v_1.platform) AND (p.product_id = v_1.product_id)))) ), dias_entidad AS ( SELECT DISTINCT metricas.ad_entity_id, metricas.ad_group_id, metricas.platform, metricas.metric_date, metricas.metric_currency FROM metricas ), fx_dia AS ( SELECT d.metric_date, r.rate, r.source FROM (( SELECT DISTINCT dias_entidad.metric_date FROM dias_entidad) d CROSS JOIN LATERAL fx_resolve(d.metric_date, 'USD'::currency, 'MXN'::currency) r(rate, rate_date, source)) ), costo_producto_dia AS ( SELECT pd.product_id, pd.metric_date, c_1.id AS sku_cost_id, c_1.cost_amount, c_1.cost_currency FROM (( SELECT DISTINCT vv.product_id, d.metric_date FROM (dias_entidad d JOIN vivos vv ON (((vv.ad_group_id = d.ad_group_id) AND (vv.platform = d.platform)))) WHERE (vv.product_id IS NOT NULL)) pd LEFT JOIN sku_cost c_1 ON (((c_1.product_id = pd.product_id) AND (pd.metric_date >= c_1.valid_from) AND ((c_1.valid_to IS NULL) OR (pd.metric_date < c_1.valid_to))))) ), vivo_dia AS ( SELECT d.ad_group_id, d.platform, d.metric_date, d.metric_currency, vp.product_ad_id, vp.product_id, vp.listing_id, vp.w_i, CASE WHEN (cpd.sku_cost_id IS NULL) THEN NULL::numeric WHEN (d.metric_currency = cpd.cost_currency) THEN (cpd.cost_amount)::numeric WHEN ((d.metric_currency = 'USD'::currency) AND (cpd.cost_currency = 'MXN'::currency) AND (fxd.rate IS NOT NULL)) THEN ((cpd.cost_amount)::numeric / fxd.rate) WHEN ((d.metric_currency = 'MXN'::currency) AND (cpd.cost_currency = 'USD'::currency) AND (fxd.rate IS NOT NULL)) THEN ((cpd.cost_amount)::numeric * fxd.rate) ELSE NULL::numeric END AS cost_i, CASE WHEN (d.metric_currency = cpd.cost_currency) THEN NULL::fx_source WHEN ((d.metric_currency = 'USD'::currency) AND (cpd.cost_currency = 'MXN'::currency)) THEN fxd.source WHEN ((d.metric_currency = 'MXN'::currency) AND (cpd.cost_currency = 'USD'::currency)) THEN fxd.source ELSE NULL::fx_source END AS fx_source_dia, CASE WHEN (cpd.sku_cost_id IS NULL) THEN true WHEN (d.metric_currency = cpd.cost_currency) THEN false WHEN ((d.metric_currency = 'USD'::currency) AND (cpd.cost_currency = 'MXN'::currency) AND (fxd.rate IS NULL)) THEN true WHEN ((d.metric_currency = 'MXN'::currency) AND (cpd.cost_currency = 'USD'::currency) AND (fxd.rate IS NULL)) THEN true WHEN ((d.metric_currency <> cpd.cost_currency) AND (NOT (((d.metric_currency = 'USD'::currency) AND (cpd.cost_currency = 'MXN'::currency)) OR ((d.metric_currency = 'MXN'::currency) AND (cpd.cost_currency = 'USD'::currency))))) THEN true ELSE false END AS sin_fx, CASE WHEN (d.platform = 'amazon_mx'::platform) THEN pm.price_i WHEN ((d.platform = 'amazon_us'::platform) AND (pu.price_currency = d.metric_currency)) THEN pu.price_i ELSE NULL::numeric END AS price_i FROM (((((( SELECT DISTINCT dias_entidad.ad_group_id, dias_entidad.platform, dias_entidad.metric_date, dias_entidad.metric_currency FROM dias_entidad) d JOIN vivos_pesos vp ON (((vp.ad_group_id = d.ad_group_id) AND (vp.platform = d.platform)))) LEFT JOIN costo_producto_dia cpd ON (((cpd.product_id = vp.product_id) AND (cpd.metric_date = d.metric_date)))) LEFT JOIN fx_dia fxd ON ((fxd.metric_date = d.metric_date))) LEFT JOIN precio_mx pm ON (((pm.platform = d.platform) AND (pm.product_id = vp.product_id)))) LEFT JOIN precio_us pu ON (((pu.platform = d.platform) AND (pu.product_id = vp.product_id)))) ), cobertura AS ( SELECT vd.ad_group_id, vd.platform, vd.metric_date, vd.metric_currency, count(*) AS n_vivos_dia, count(*) FILTER (WHERE ((vd.listing_id IS NOT NULL) AND (vd.product_id IS NOT NULL) AND (vd.cost_i IS NOT NULL) AND (NOT vd.sin_fx) AND (((vd.platform = 'amazon_us'::platform) AND (vd.price_i IS NOT NULL) AND (vd.price_i > (0)::numeric)) OR (vd.platform = 'amazon_mx'::platform)))) AS n_completos_base, count(*) FILTER (WHERE ((vd.w_i IS NOT NULL) AND ((vd.price_i IS NULL) OR (vd.price_i <= (0)::numeric)))) AS n_peso_sin_precio FROM vivo_dia vd GROUP BY vd.ad_group_id, vd.platform, vd.metric_date, vd.metric_currency ), cobertura_entidad AS ( SELECT dd.ad_entity_id, c_1.ad_group_id, c_1.platform, c_1.metric_date, c_1.n_vivos_dia, c_1.n_completos_base, c_1.n_peso_sin_precio FROM (cobertura c_1 JOIN dias_entidad dd ON (((dd.ad_group_id = c_1.ad_group_id) AND (dd.platform = c_1.platform) AND (dd.metric_date = c_1.metric_date) AND (dd.metric_currency = c_1.metric_currency)))) ), cobertura_ok AS ( SELECT s_1.ad_entity_id FROM (serie_ok s_1 JOIN vivos_cnt vc ON (((vc.ad_group_id = s_1.ad_group_id) AND (vc.platform = s_1.platform)))) WHERE ((vc.n_vivos > 0) AND (NOT (EXISTS ( SELECT 1 FROM cobertura_entidad c_1 WHERE ((c_1.ad_entity_id = s_1.ad_entity_id) AND ((c_1.n_completos_base < c_1.n_vivos_dia) OR (c_1.n_peso_sin_precio > 0) OR (c_1.n_vivos_dia <> vc.n_vivos))))))) ), con_mezcla AS ( SELECT s_1.ad_entity_id FROM (serie_ok s_1 JOIN sigma g ON (((g.ad_group_id = s_1.ad_group_id) AND (g.platform = s_1.platform)))) WHERE (g.sigma_ventas > (0)::numeric) ), ratio_dia_grupo AS ( SELECT c_1.ad_group_id, c_1.platform, c_1.metric_date, c_1.metric_currency, sum((c_1.w_i * (c_1.cost_i / c_1.price_i))) AS ratio_g, CASE WHEN bool_or((c_1.fx_source_dia = 'nearest_prior'::fx_source)) THEN 'nearest_prior'::fx_source WHEN bool_or((c_1.fx_source_dia = 'exact'::fx_source)) THEN 'exact'::fx_source ELSE NULL::fx_source END AS fx_source_dia, bool_or(c_1.sin_fx) AS sin_fx_dia, bool_or(((c_1.cost_i IS NULL) OR (c_1.price_i IS NULL) OR (c_1.price_i <= (0)::numeric))) AS hueco_ratio FROM ( SELECT DISTINCT vivo_dia.ad_group_id, vivo_dia.platform, vivo_dia.metric_date, vivo_dia.metric_currency, vivo_dia.product_id, vivo_dia.w_i, vivo_dia.cost_i, vivo_dia.price_i, vivo_dia.fx_source_dia, vivo_dia.sin_fx FROM vivo_dia) c_1 WHERE (c_1.w_i IS NOT NULL) GROUP BY c_1.ad_group_id, c_1.platform, c_1.metric_date, c_1.metric_currency ), ratio_dia AS ( SELECT dd.ad_entity_id, dd.metric_date, rg.ratio_g, rg.fx_source_dia, rg.sin_fx_dia, rg.hueco_ratio FROM ((((ratio_dia_grupo rg JOIN dias_entidad dd ON (((dd.ad_group_id = rg.ad_group_id) AND (dd.platform = rg.platform) AND (dd.metric_date = rg.metric_date) AND (dd.metric_currency = rg.metric_currency)))) JOIN serie_ok s_1 ON ((s_1.ad_entity_id = dd.ad_entity_id))) JOIN cobertura_ok ok ON ((ok.ad_entity_id = dd.ad_entity_id))) JOIN con_mezcla mx_1 ON ((mx_1.ad_entity_id = dd.ad_entity_id))) ), ratio_ok AS ( SELECT x.ad_entity_id FROM ( SELECT ratio_dia.ad_entity_id, count(*) AS dias, count(*) FILTER (WHERE (ratio_dia.sin_fx_dia OR ratio_dia.hueco_ratio OR (ratio_dia.ratio_g IS NULL))) AS dias_malos FROM ratio_dia GROUP BY ratio_dia.ad_entity_id) x WHERE ((x.dias > 0) AND (x.dias_malos = 0)) ), cogs_diario AS ( SELECT m.ad_entity_id, sum(((m.revenue_same_sku)::numeric * r.ratio_g)) AS cogs_sin_halo, sum(((m.ad_revenue)::numeric * r.ratio_g)) AS cogs_con_halo, bool_or((r.ratio_g > (1)::numeric)) AS rango_invertido, CASE WHEN bool_or((r.fx_source_dia = 'nearest_prior'::fx_source)) THEN 'nearest_prior'::fx_source WHEN bool_or((r.fx_source_dia = 'exact'::fx_source)) THEN 'exact'::fx_source ELSE NULL::fx_source END AS fx_source FROM ((metricas m JOIN ratio_dia r ON (((r.ad_entity_id = m.ad_entity_id) AND (r.metric_date = m.metric_date)))) JOIN ratio_ok ok ON ((ok.ad_entity_id = m.ad_entity_id))) GROUP BY m.ad_entity_id ) SELECT s.platform, s.ad_entity_id, s.kind, s.metric_currency, v.d_from AS metric_date_from, v.d_to AS metric_date_to, s.ad_revenue_sum, s.revenue_same_sku_sum, s.cost_sum, round(c.cogs_sin_halo, 4) AS cogs_sin_halo, round(c.cogs_con_halo, 4) AS cogs_con_halo, round(((s.revenue_same_sku_sum - s.cost_sum) - round(c.cogs_sin_halo, 4)), 4) AS contrib_sin_halo, round(((s.ad_revenue_sum - s.cost_sum) - round(c.cogs_con_halo, 4)), 4) AS contrib_con_halo, c.rango_invertido, c.fx_source, true AS no_decisoria, 'contribucion_pre_cargos · no decisoria'::text AS etiqueta, 'gasto_ads_metricas,cogs_proxy_d1'::text AS cargos_incluidos, 'fee,refund,withholding,fee_type_ads_ledger'::text AS cargos_excluidos, CASE WHEN (s.platform = 'amazon_mx'::platform) THEN ((v.d_to)::timestamp without time zone AT TIME ZONE 'UTC'::text) ELSE now() END AS precio_as_of, (gm.ad_group_id IS NOT NULL) AS precio_min_multilisting FROM ((((((serie_ok s JOIN cobertura_ok cob ON ((cob.ad_entity_id = s.ad_entity_id))) JOIN con_mezcla mx ON ((mx.ad_entity_id = s.ad_entity_id))) JOIN ratio_ok ro ON ((ro.ad_entity_id = s.ad_entity_id))) JOIN cogs_diario c ON ((c.ad_entity_id = s.ad_entity_id))) LEFT JOIN grupo_multilisting gm ON (((gm.ad_group_id = s.ad_group_id) AND (gm.platform = s.platform)))) CROSS JOIN ventana v) WHERE ((c.cogs_sin_halo IS NOT NULL) AND (c.cogs_con_halo IS NOT NULL));;
+DROP VIEW v_margen_producto_cuenta;
 
-CREATE OR REPLACE VIEW v_precio_venta_unidad AS
-SELECT e.platform, a.listing_id, a.variante_ext, e.product_id, e.event_date, e.quantity, e.amount, e.amount_currency, e.order_id, a.resuelto_por FROM (ledger_event e LEFT JOIN ledger_event_atribucion a ON ((a.ledger_event_id = e.id))) WHERE (e.kind = 'sale'::ledger_kind);;
-
-CREATE OR REPLACE VIEW v_tacos AS
-WITH gasto AS ( SELECT e.platform, (date_trunc('month'::text, (m.metric_date)::timestamp with time zone))::date AS mes, sum( CASE WHEN (m.metric_currency = 'MXN'::currency) THEN (m.cost)::numeric ELSE ((m.cost)::numeric * fx.rate) END) AS gasto_ads, count(*) FILTER (WHERE ((m.metric_currency <> 'MXN'::currency) AND (fx.rate IS NULL))) AS gasto_sin_tasa, count(*) FILTER (WHERE (m.cost IS NULL)) AS gasto_sin_costo FROM ((v_metric_mature m JOIN ad_entity e ON ((e.id = m.ad_entity_id))) LEFT JOIN LATERAL ( SELECT r.rate FROM fx_resolve(m.metric_date, m.metric_currency, 'MXN'::currency) r(rate, rate_date, source)) fx ON ((m.metric_currency <> 'MXN'::currency))) WHERE (e.kind = ANY (ARRAY['keyword'::ad_entity_kind, 'product_target'::ad_entity_kind])) GROUP BY e.platform, ((date_trunc('month'::text, (m.metric_date)::timestamp with time zone))::date) ), gasto_campaign AS ( SELECT e.platform, (date_trunc('month'::text, (m.metric_date)::timestamp with time zone))::date AS mes, sum( CASE WHEN (m.metric_currency = 'MXN'::currency) THEN (m.cost)::numeric ELSE ((m.cost)::numeric * fx.rate) END) AS gasto_campaign, count(*) FILTER (WHERE ((m.metric_currency <> 'MXN'::currency) AND (fx.rate IS NULL))) AS campaign_sin_tasa, count(*) FILTER (WHERE (m.cost IS NULL)) AS campaign_sin_costo FROM ((v_metric_mature m JOIN ad_entity e ON ((e.id = m.ad_entity_id))) LEFT JOIN LATERAL ( SELECT r.rate FROM fx_resolve(m.metric_date, m.metric_currency, 'MXN'::currency) r(rate, rate_date, source)) fx ON ((m.metric_currency <> 'MXN'::currency))) WHERE (e.kind = 'campaign'::ad_entity_kind) GROUP BY e.platform, ((date_trunc('month'::text, (m.metric_date)::timestamp with time zone))::date) ), venta AS ( SELECT l.platform, (date_trunc('month'::text, (l.event_date)::timestamp with time zone))::date AS mes, sum( CASE WHEN (l.amount_currency = 'MXN'::currency) THEN (l.amount)::numeric ELSE ((l.amount)::numeric * fx.rate) END) AS venta_total, count(*) FILTER (WHERE ((l.amount_currency <> 'MXN'::currency) AND (fx.rate IS NULL))) AS ventas_sin_tasa FROM (ledger_event l LEFT JOIN LATERAL ( SELECT r.rate FROM fx_resolve(l.event_date, l.amount_currency, 'MXN'::currency) r(rate, rate_date, source)) fx ON ((l.amount_currency <> 'MXN'::currency))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.event_date <= (((now() AT TIME ZONE 'UTC'::text))::date - 15))) GROUP BY l.platform, ((date_trunc('month'::text, (l.event_date)::timestamp with time zone))::date) ), base AS ( SELECT COALESCE(g.platform, v.platform, c.platform) AS platform, COALESCE(g.mes, v.mes, c.mes) AS mes, g.gasto_ads, v.venta_total, COALESCE(g.gasto_sin_tasa, (0)::bigint) AS gasto_sin_tasa, COALESCE(v.ventas_sin_tasa, (0)::bigint) AS ventas_sin_tasa, COALESCE(g.gasto_sin_costo, (0)::bigint) AS gasto_sin_costo, CASE WHEN ((c.gasto_campaign IS NULL) OR (g.gasto_ads IS NULL)) THEN NULL::numeric WHEN ((COALESCE(c.campaign_sin_tasa, (0)::bigint) > 0) OR (COALESCE(c.campaign_sin_costo, (0)::bigint) > 0) OR (COALESCE(g.gasto_sin_tasa, (0)::bigint) > 0) OR (COALESCE(g.gasto_sin_costo, (0)::bigint) > 0)) THEN NULL::numeric ELSE (c.gasto_campaign - g.gasto_ads) END AS gasto_campaign_sin_contraparte FROM ((gasto g FULL JOIN venta v ON (((v.platform = g.platform) AND (v.mes = g.mes)))) FULL JOIN gasto_campaign c ON (((c.platform = COALESCE(g.platform, v.platform)) AND (c.mes = COALESCE(g.mes, v.mes))))) ) SELECT platform, mes, gasto_ads, venta_total, gasto_sin_tasa AS filas_gasto_sin_tasa, ventas_sin_tasa AS filas_venta_sin_tasa, gasto_sin_costo AS filas_gasto_sin_costo, CASE WHEN ((gasto_ads IS NULL) OR (NULLIF(venta_total, (0)::numeric) IS NULL)) THEN NULL::numeric WHEN ((gasto_sin_tasa > 0) OR (ventas_sin_tasa > 0) OR (gasto_sin_costo > 0)) THEN NULL::numeric WHEN (gasto_campaign_sin_contraparte IS NULL) THEN NULL::numeric WHEN ((gasto_ads = (0)::numeric) AND (gasto_campaign_sin_contraparte <> (0)::numeric)) THEN NULL::numeric WHEN ((NULLIF(gasto_ads, (0)::numeric) IS NOT NULL) AND (abs((((100)::numeric * gasto_campaign_sin_contraparte) / gasto_ads)) > 1.00)) THEN NULL::numeric ELSE round((((100)::numeric * gasto_ads) / venta_total), 2) END AS tacos_pct, gasto_campaign_sin_contraparte, CASE WHEN (gasto_campaign_sin_contraparte IS NULL) THEN NULL::numeric WHEN (NULLIF(gasto_ads, (0)::numeric) IS NULL) THEN NULL::numeric ELSE round(abs((((100)::numeric * gasto_campaign_sin_contraparte) / gasto_ads)), 4) END AS residuo_pct FROM base b;;
-
-CREATE OR REPLACE VIEW v_economia_producto AS
-WITH ventana AS ( SELECT '2026-02-20'::date AS desde, (((now() AT TIME ZONE 'UTC'::text))::date - 15) AS hasta ), ventas AS ( SELECT l.platform, l.product_id, l.event_date, l.order_id, l.amount, l.amount_currency, CASE WHEN ((c.id IS NOT NULL) AND (c.cost_currency = l.amount_currency)) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE NULL::numeric END AS cogs_linea FROM ((ledger_event l CROSS JOIN ventana v) LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) WHERE ((l.kind = 'sale'::ledger_kind) AND (l.product_id IS NOT NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) ), orden_cubierta AS ( SELECT ventas.platform, ventas.order_id, sum((ventas.amount)::numeric) AS venta_orden, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas WHERE ((ventas.order_id IS NOT NULL) AND (ventas.cogs_linea IS NOT NULL)) GROUP BY ventas.platform, ventas.order_id ), cargos_orden AS ( SELECT l.platform, l.order_id, sum((l.amount)::numeric) AS monto, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo FROM (v_ledger_cargo l JOIN orden_cubierta o ON (((o.platform = l.platform) AND (o.order_id = l.order_id)))) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text)) GROUP BY l.platform, l.order_id ), cargos_producto AS ( SELECT v.platform, v.product_id, sum(((co.monto * (v.amount)::numeric) / o.venta_orden)) AS cargos_con_orden, sum(co.fees_sin_tipo) AS fees_sin_tipo, GREATEST(max(co.n_monedas), count(DISTINCT co.moneda)) AS n_monedas_cargos, max(o.n_monedas) AS n_monedas_orden, max(co.moneda) AS moneda_cargos FROM ((ventas v JOIN orden_cubierta o ON (((o.platform = v.platform) AND (o.order_id = v.order_id)))) JOIN cargos_orden co ON (((co.platform = v.platform) AND (co.order_id = v.order_id)))) WHERE (v.cogs_linea IS NOT NULL) GROUP BY v.platform, v.product_id ), plataforma AS ( SELECT l.platform, sum((l.amount)::numeric) AS monto_sin_orden, count(*) FILTER (WHERE (l.fee_type IS NULL)) AS fees_sin_tipo, count(DISTINCT l.amount_currency) AS n_monedas, max((l.amount_currency)::text) AS moneda FROM (v_ledger_cargo l CROSS JOIN ventana v) WHERE ((l.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AND (COALESCE(l.fee_type, ''::text) <> 'ads'::text) AND (l.order_id IS NULL) AND (l.event_date >= v.desde) AND (l.event_date < v.hasta)) GROUP BY l.platform ), venta_plataforma AS ( SELECT ventas.platform, sum((ventas.amount)::numeric) AS venta_total, count(DISTINCT ventas.amount_currency) AS n_monedas FROM ventas GROUP BY ventas.platform ), ag AS ( SELECT ventas.platform, ventas.product_id, sum((ventas.amount)::numeric) AS venta_total, sum((ventas.amount)::numeric) FILTER (WHERE (ventas.cogs_linea IS NOT NULL)) AS venta_cubierta, sum(ventas.cogs_linea) AS cogs_conocido, count(DISTINCT ventas.event_date) AS dias_con_venta, count(DISTINCT ventas.amount_currency) AS n_monedas, max(ventas.amount_currency) AS moneda_unica FROM ventas GROUP BY ventas.platform, ventas.product_id ), muestra AS ( SELECT a.platform, a.product_id, ((a.n_monedas = 1) AND (COALESCE(cp.n_monedas_cargos, (0)::bigint) <= 1) AND (COALESCE(p.n_monedas, (0)::bigint) <= 1) AND ((cp.moneda_cargos IS NULL) OR (cp.moneda_cargos = (a.moneda_unica)::text)) AND ((p.moneda IS NULL) OR (p.moneda = (a.moneda_unica)::text)) AND ((COALESCE(cp.fees_sin_tipo, (0)::numeric) + (COALESCE(p.fees_sin_tipo, (0)::bigint))::numeric) = (0)::numeric) AND (COALESCE(a.venta_cubierta, (0)::numeric) > (0)::numeric) AND ((a.venta_cubierta / NULLIF(a.venta_total, (0)::numeric)) >= 0.95) AND (COALESCE(cp.n_monedas_orden, (0)::bigint) <= 1) AND (vp.n_monedas <= 1)) AS integridad_ok, ((100.0 * (((a.venta_cubierta + COALESCE(cp.cargos_con_orden, (0)::numeric)) + ((COALESCE(p.monto_sin_orden, (0)::numeric) * a.venta_cubierta) / NULLIF(vp.venta_total, (0)::numeric))) - COALESCE(a.cogs_conocido, (0)::numeric))) / a.venta_cubierta) AS margen_muestra_pct FROM (((ag a JOIN venta_plataforma vp ON ((vp.platform = a.platform))) LEFT JOIN cargos_producto cp ON (((cp.platform = a.platform) AND (cp.product_id = a.product_id)))) LEFT JOIN plataforma p ON ((p.platform = a.platform))) ) SELECT m.platform, m.product_id, m.ventana_desde, m.ventana_hasta, m.venta_total, m.venta_cubierta, m.cargos_con_orden, m.cargos_sin_orden, m.cogs, m.cobertura, m.dias_con_venta, m.fees_sin_tipo, m.margen_neto_pct, m.ledger_fresco_at, m.moneda, mu.integridad_ok, (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) AS muestra_limitada, CASE WHEN (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) THEN m.venta_total ELSE NULL::numeric END AS muestra_venta, CASE WHEN (mu.integridad_ok AND ((m.dias_con_venta >= 1) AND (m.dias_con_venta <= 29))) THEN mu.margen_muestra_pct ELSE NULL::numeric END AS muestra_margen_neto_pct FROM (v_margen_producto m LEFT JOIN muestra mu ON (((mu.platform = m.platform) AND (mu.product_id = m.product_id))));;
+DROP VIEW v_margen_fresco_plataforma;
 
 DROP VIEW v_margen_linea;
 
-CREATE VIEW v_margen_plataforma AS
-WITH ventas AS ( SELECT l.platform, l.amount_currency, CASE WHEN (c.id IS NULL) THEN NULL::numeric WHEN (c.cost_currency = l.amount_currency) THEN ((c.cost_amount)::numeric * (l.quantity)::numeric) ELSE (((c.cost_amount)::numeric * (l.quantity)::numeric) * fx.rate) END AS cogs FROM ((ledger_event l LEFT JOIN sku_cost c ON (((c.product_id = l.product_id) AND (l.event_date >= c.valid_from) AND ((c.valid_to IS NULL) OR (l.event_date < c.valid_to))))) LEFT JOIN LATERAL ( SELECT r.rate FROM fx_resolve(l.event_date, c.cost_currency, l.amount_currency) r(rate, rate_date, source)) fx ON (((c.id IS NOT NULL) AND (c.cost_currency <> l.amount_currency)))) WHERE (l.kind = 'sale'::ledger_kind) ), cogs AS ( SELECT ventas.platform, ventas.amount_currency, count(*) AS ventas_totales, count(ventas.cogs) AS ventas_con_costo, sum(ventas.cogs) AS cogs_conocido FROM ventas GROUP BY ventas.platform, ventas.amount_currency ), venta AS ( SELECT ledger_event.platform, ledger_event.amount_currency, sum((ledger_event.amount)::numeric) AS venta FROM ledger_event WHERE (ledger_event.kind = 'sale'::ledger_kind) GROUP BY ledger_event.platform, ledger_event.amount_currency ), por_orden AS ( SELECT ledger_event.platform, ledger_event.amount_currency, sum((ledger_event.amount)::numeric) FILTER (WHERE (ledger_event.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind]))) AS cargos_con_orden FROM ledger_event WHERE (ledger_event.order_id IS NOT NULL) GROUP BY ledger_event.platform, ledger_event.amount_currency ), sin_orden AS ( SELECT ledger_event.platform, ledger_event.amount_currency, sum((ledger_event.amount)::numeric) AS cargos_sin_orden FROM ledger_event WHERE ((ledger_event.order_id IS NULL) AND (ledger_event.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind]))) GROUP BY ledger_event.platform, ledger_event.amount_currency ) SELECT COALESCE(v.platform, o.platform, s.platform, g.platform) AS platform, COALESCE(v.amount_currency, o.amount_currency, s.amount_currency, g.amount_currency) AS amount_currency, v.venta, o.cargos_con_orden, COALESCE(s.cargos_sin_orden, (0)::numeric) AS cargos_sin_orden, g.cogs_conocido, round(((100.0 * (g.ventas_con_costo)::numeric) / (NULLIF(g.ventas_totales, 0))::numeric), 2) AS cobertura_cogs_pct, CASE WHEN ((g.ventas_totales > 0) AND (g.ventas_con_costo = g.ventas_totales)) THEN (((COALESCE(v.venta, (0)::numeric) + COALESCE(o.cargos_con_orden, (0)::numeric)) + COALESCE(s.cargos_sin_orden, (0)::numeric)) - COALESCE(g.cogs_conocido, (0)::numeric)) ELSE NULL::numeric END AS margen_contribucion FROM (((venta v FULL JOIN por_orden o ON (((o.platform = v.platform) AND (o.amount_currency = v.amount_currency)))) FULL JOIN sin_orden s ON (((s.platform = COALESCE(v.platform, o.platform)) AND (s.amount_currency = COALESCE(v.amount_currency, o.amount_currency))))) FULL JOIN cogs g ON (((g.platform = COALESCE(v.platform, o.platform, s.platform)) AND (g.amount_currency = COALESCE(v.amount_currency, o.amount_currency, s.amount_currency)))));;
+DROP FUNCTION margen_sobre_base_pct(numeric, numeric, numeric);
 
-COMMENT ON VIEW v_margen_plataforma IS $c$Agrupa por (platform, amount_currency): la primera versión de esta vista agrupaba solo por plataforma y SUMaba MXN con USD — el bug de 18.66x reimplementado. venta es la VENTA TOTAL: todas las ventas, con o sin order_id, sin supuesto de atribución — la separación atribuible/no atribuible se aplica a los cargos (cargos_con_orden/cargos_sin_orden), no a la venta. INCLUYE COGS (costo vigente a event_date * quantity): sin costo no es margen de contribución, es facturación menos cargos. Pero el COGS solo entra con COBERTURA visible: cobertura_cogs_pct dice qué fracción de las ventas tiene costo conocido, y margen_contribucion es NULL salvo cobertura 100% — el error histórico es el 49% del COGS de MeLi en CERO disfrazado de dato (pasó tres auditorías como "limpio"): aquí el hueco no se disfraza de margen bueno, se declara. SIN dimensión temporal A PROPÓSITO: es historia completa; el análisis por período filtra event_date en la query contra ledger_event, no contra esta vista. Expone cargos_sin_orden siempre: el ISR (que llega sin order_id) nunca se descarta en silencio. OJO: cargos_sin_orden = 0 puede significar "no llegó" (el ISR no se ingirió), no "no hubo" — sin fuente externa la ausencia es indistinguible del cero. Lo atrapa external_reconciliation contra los settlement reports, no esta vista.$c$;
+CREATE VIEW v_margen_plataforma AS
+ WITH ventas AS (
+         SELECT l.platform,
+            l.amount_currency,
+                CASE
+                    WHEN c.id IS NULL THEN NULL::numeric
+                    WHEN c.cost_currency = l.amount_currency THEN c.cost_amount::numeric * l.quantity::numeric
+                    ELSE c.cost_amount::numeric * l.quantity::numeric * fx.rate
+                END AS cogs
+           FROM ledger_event l
+             LEFT JOIN sku_cost c ON c.product_id = l.product_id AND l.event_date >= c.valid_from AND (c.valid_to IS NULL OR l.event_date < c.valid_to)
+             LEFT JOIN LATERAL ( SELECT r.rate
+                   FROM fx_resolve(l.event_date, c.cost_currency, l.amount_currency) r(rate, rate_date, source)) fx ON c.id IS NOT NULL AND c.cost_currency <> l.amount_currency
+          WHERE l.kind = 'sale'::ledger_kind
+        ), cogs AS (
+         SELECT ventas.platform,
+            ventas.amount_currency,
+            count(*) AS ventas_totales,
+            count(ventas.cogs) AS ventas_con_costo,
+            sum(ventas.cogs) AS cogs_conocido
+           FROM ventas
+          GROUP BY ventas.platform, ventas.amount_currency
+        ), venta AS (
+         SELECT ledger_event.platform,
+            ledger_event.amount_currency,
+            sum(ledger_event.amount::numeric) AS venta
+           FROM ledger_event
+          WHERE ledger_event.kind = 'sale'::ledger_kind
+          GROUP BY ledger_event.platform, ledger_event.amount_currency
+        ), por_orden AS (
+         SELECT ledger_event.platform,
+            ledger_event.amount_currency,
+            sum(ledger_event.amount::numeric) FILTER (WHERE ledger_event.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind])) AS cargos_con_orden
+           FROM ledger_event
+          WHERE ledger_event.order_id IS NOT NULL
+          GROUP BY ledger_event.platform, ledger_event.amount_currency
+        ), sin_orden AS (
+         SELECT ledger_event.platform,
+            ledger_event.amount_currency,
+            sum(ledger_event.amount::numeric) AS cargos_sin_orden
+           FROM ledger_event
+          WHERE ledger_event.order_id IS NULL AND (ledger_event.kind = ANY (ARRAY['fee'::ledger_kind, 'refund'::ledger_kind, 'withholding'::ledger_kind]))
+          GROUP BY ledger_event.platform, ledger_event.amount_currency
+        )
+ SELECT COALESCE(v.platform, o.platform, s.platform, g.platform) AS platform,
+    COALESCE(v.amount_currency, o.amount_currency, s.amount_currency, g.amount_currency) AS amount_currency,
+    v.venta,
+    o.cargos_con_orden,
+    COALESCE(s.cargos_sin_orden, 0::numeric) AS cargos_sin_orden,
+    g.cogs_conocido,
+    round(100.0 * g.ventas_con_costo::numeric / NULLIF(g.ventas_totales, 0)::numeric, 2) AS cobertura_cogs_pct,
+        CASE
+            WHEN g.ventas_totales > 0 AND g.ventas_con_costo = g.ventas_totales THEN COALESCE(v.venta, 0::numeric) + COALESCE(o.cargos_con_orden, 0::numeric) + COALESCE(s.cargos_sin_orden, 0::numeric) - COALESCE(g.cogs_conocido, 0::numeric)
+            ELSE NULL::numeric
+        END AS margen_contribucion
+   FROM venta v
+     FULL JOIN por_orden o ON o.platform = v.platform AND o.amount_currency = v.amount_currency
+     FULL JOIN sin_orden s ON s.platform = COALESCE(v.platform, o.platform) AND s.amount_currency = COALESCE(v.amount_currency, o.amount_currency)
+     FULL JOIN cogs g ON g.platform = COALESCE(v.platform, o.platform, s.platform) AND g.amount_currency = COALESCE(v.amount_currency, o.amount_currency, s.amount_currency);;
+
+COMMENT ON VIEW v_margen_plataforma IS
+  'Agrupa por (platform, amount_currency): la primera versión de esta vista '
+  'agrupaba solo por plataforma y SUMaba MXN con USD — el bug de 18.66x '
+  'reimplementado. '
+  'venta es la VENTA TOTAL: todas las ventas, con o sin order_id, sin '
+  'supuesto de atribución — la separación atribuible/no atribuible se aplica '
+  'a los cargos (cargos_con_orden/cargos_sin_orden), no a la venta. '
+  'INCLUYE COGS (costo vigente a event_date * quantity): sin costo no es '
+  'margen de contribución, es facturación menos cargos. Pero el COGS solo '
+  'entra con COBERTURA visible: cobertura_cogs_pct dice qué fracción de las '
+  'ventas tiene costo conocido, y margen_contribucion es NULL salvo cobertura '
+  '100% — el error histórico es el 49% del COGS de MeLi en CERO disfrazado de '
+  'dato (pasó tres auditorías como "limpio"): aquí el hueco no se disfraza de '
+  'margen bueno, se declara. '
+  'SIN dimensión temporal A PROPÓSITO: es historia completa; el análisis por '
+  'período filtra event_date en la query contra ledger_event, no contra esta '
+  'vista. '
+  'Expone cargos_sin_orden siempre: el ISR (que llega sin order_id) nunca se '
+  'descarta en silencio. '
+  'OJO: cargos_sin_orden = 0 puede significar "no llegó" (el ISR no se '
+  'ingirió), no "no hubo" — sin fuente externa la ausencia es indistinguible '
+  'del cero. Lo atrapa external_reconciliation contra los settlement reports, '
+  'no esta vista.';
 
 GRANT SELECT ON v_margen_plataforma TO app_read, app_ingest, app_decide, app_admin;
