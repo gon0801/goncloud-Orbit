@@ -2203,9 +2203,17 @@ def cmd_drive_resumen(args: argparse.Namespace) -> None:
         "cost" in r and "ad_revenue" in r for r in series_mx
     )
 
-    checks["meli_sin_ventana_amazon"] = bool(meli_fila) and "cifras inmaduras" not in meli_fila
+    ventana_amazon = re.compile(
+        r"las cifras del .+? al .+? aún pueden cambiar, porque Amazon sigue sumando ventas"
+        r" y ajustando el gasto"
+    )
+    checks["meli_sin_ventana_amazon"] = (
+        bool(meli_fila)
+        and ventana_amazon.search(meli_fila) is None
+        and ventana_amazon.search(meli_nota) is None
+    )
     checks["meli_motivo_sin_madurez"] = "no dice cuándo maduran" in meli_nota
-    checks["amazon_tiene_ventana"] = "cifras inmaduras" in texto
+    checks["amazon_tiene_ventana"] = ventana_amazon.search(texto) is not None
 
     st7, html7 = _get_html(base, "/?canal=meli&periodo=7")
     (evidence / "05-canal-periodo.html").write_bytes(html7)
