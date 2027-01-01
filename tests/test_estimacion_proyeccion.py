@@ -138,6 +138,62 @@ def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     assert nulo["moneda"] is None
 
 
+def test_proyeccion_s5_en_us_el_pct_comparable_es_sobre_precio_del_articulo():
+    """D.2: junto al ACoS, US muestra la ganancia sobre el precio del articulo.
+
+    Caso de `test_estimacion_b2` (S4, US con envio cobrado): precio 100, envio
+    5, ganancia 24.25. El guardado trae 23.0952 (% del ingreso normalizado,
+    que es el que usa el motor de precios); la proyeccion de Fabrica publica
+    24.2500 (% del componente precio_bruto).
+    """
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    margen = _margen(
+        formula_version="S4",
+        moneda="USD",
+        contribucion=Decimal("24.2500"),
+        contribucion_pct=Decimal("23.0952"),
+        componentes=[
+            {"nombre": "precio_bruto", "importe_normalizado": "100.0000"},
+            {"nombre": "ingreso_normalizado", "importe_normalizado": "105.0000"},
+            {"nombre": "envio_cobrado", "importe_normalizado": "5.0000"},
+        ],
+    )
+    sobre = proyeccion_s5(margen)
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion"] == "24.2500"
+    assert sobre["contribucion_pct"] == "24.2500"
+    assert margen.contribucion_pct == Decimal("23.0952")
+
+
+def test_proyeccion_s5_sin_envio_cobrado_conserva_el_pct_guardado():
+    """En MX el ingreso normalizado es el precio: el pct no se mueve."""
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    margen = _margen(
+        formula_version="S4",
+        contribucion=Decimal("42.5000"),
+        contribucion_pct=Decimal("36.6379"),
+        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "116.0000"}],
+    )
+    sobre = proyeccion_s5(margen)
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion_pct"] == "36.6379"
+
+
+def test_proyeccion_s5_sin_precio_positivo_deja_el_pct_guardado():
+    from app.estimacion_proyeccion import proyeccion_s5
+
+    sin_componente = _margen(formula_version="S4", componentes=[])
+    assert proyeccion_s5(sin_componente)["contribucion_pct"] == "36.6379"
+
+    precio_cero = _margen(
+        formula_version="S4",
+        componentes=[{"nombre": "precio_bruto", "importe_normalizado": "0.0000"}],
+    )
+    assert proyeccion_s5(precio_cero)["contribucion_pct"] == "36.6379"
+
+
 def test_proyeccion_s5_no_disponible_fuerza_principales_null():
     from app.estimacion_proyeccion import proyeccion_s5
 
@@ -402,3 +458,34 @@ def test_adjuntar_as_of_temprano_no_usa_filas_futuras():
         tarde = adjuntar_estimaciones(conn, [lid], as_of=futuro + timedelta(minutes=1))
         assert tarde[lid]["motivos"] == ["futuro"]
         assert tarde[lid]["snapshot_id"] != id_temprano
+
+
+@_skip_db
+def test_adjuntar_estimaciones_us_con_envio_cobrado_publica_pct_sobre_precio():
+    """El caso B2 por la funcion real de Fabrica: precio 100, envio 5, ganancia 24.25.
+
+    El escenario guardado repite 23.0952 (% de 105, ingreso normalizado); el
+    sobre de Fabrica publica 24.2500 (% de 100) para poder compararlo con el ACoS.
+    """
+    from test_estimacion_b2 import _sembrar_b4_us, _sembrar_escenario
+    from test_precio02_escenario_fbm import NOW, _db
+
+    from app.estimacion_proyeccion import adjuntar_estimaciones
+    from app.estimacion_repository import persistir_escenario
+
+    with _db() as conn:
+        _pid, lid, oid, fid = _sembrar_b4_us(conn)
+        esc = _sembrar_escenario(conn, lid=lid, oid=oid, fid=fid)
+        assert esc.estado == "disponible"
+        assert esc.contribucion_pct == Decimal("23.0952")
+        persistir_escenario(conn, esc)
+        guardado = conn.execute(
+            "SELECT contribucion_pct FROM estimacion_escenario WHERE listing_id = %s",
+            (lid,),
+        ).fetchone()[0]
+        sobre = adjuntar_estimaciones(conn, [lid], as_of=NOW)[lid]
+    assert guardado == Decimal("23.0952")
+    assert sobre["estado"] == "disponible"
+    assert sobre["base_porcentaje"] == "precio_bruto"
+    assert sobre["contribucion"] == "24.2500"
+    assert sobre["contribucion_pct"] == "24.2500"

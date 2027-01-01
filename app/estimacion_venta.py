@@ -303,6 +303,11 @@ def _cuantizar_frontera(valor: Decimal) -> Decimal:
     return valor.quantize(_MAX_DECIMALES)
 
 
+def porcentaje_sobre(valor: Decimal, base: Decimal) -> Decimal:
+    """`valor` como por ciento de `base`, a la precision de frontera."""
+    return _cuantizar_frontera(valor * Decimal("100") / base)
+
+
 def _validar_tasa_no_negativa(valor: Decimal, *, campo: str) -> Decimal:
     if not valor.is_finite():
         raise ValueError(f"{campo} no finito")
@@ -813,7 +818,7 @@ def calcular_contribucion(
         - ret_iva_resta
     )
     contrib = _cuantizar_frontera(contrib_exacto)
-    pct = _cuantizar_frontera(contrib_exacto * Decimal("100") / ingreso_exacto)
+    pct = porcentaje_sobre(contrib_exacto, ingreso_exacto)
 
     return ResultadoCalculo(
         estado="disponible",
