@@ -1,16 +1,8 @@
-"""De un numero crudo al dinero exacto de la columna (regla 4).
+"""Numero crudo (REAL de SQLite, texto o Decimal) -> dinero exacto de la columna.
 
-Una sola regla para las ingestas (costos, listings, tipos de cambio), el plan
-del libro y los insumos de la estimacion. `dinero_de_real(valor, decimales=4)`
-responde el `Decimal` cuantizado o el motivo por el que el numero no es dinero
-usable. El signo y el cero los decide cada llamador.
-
-El umbral separa el ruido binario de un float (residuo menor que
-10**-(decimales+1)) de una precision genuina: un REAL de SQLite con dinero de
-2 decimales arrastra residuos <= 1e-13 (medido: 506 de 2,708 filas en la
-ingesta de costos) y una precision genuina de mas de 4 decimales empieza en
-1e-5. Entre 1e-6 y 1e-5 no hay datos reales: el umbral queda a un orden de
-magnitud de cada lado.
+El umbral 10**-(decimales+1) separa el ruido binario de un REAL de SQLite
+(residuo <= 1e-13) de una precision genuina, que empieza en 1e-5 para 4
+decimales.
 """
 
 from __future__ import annotations

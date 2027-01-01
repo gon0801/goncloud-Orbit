@@ -197,7 +197,7 @@ def _precio_decimal(precio: float | None) -> tuple[Decimal | None, str | None]:
     if motivo is not None:
         return None, "precio con mas de 4 decimales (dato faltante)"
     # Un sub-centavo cuantiza a 0.0000 y violaria el CHECK listing_precio_positivo.
-    if cuantizado is not None and cuantizado <= 0:
+    if cuantizado <= 0:
         return None, "precio no positivo (dato faltante)"
     return cuantizado, None
 

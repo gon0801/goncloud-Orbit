@@ -176,7 +176,7 @@ def normalizar_precio(precio: float | None) -> tuple[Decimal | None, str | None]
         return None, "precio fuera de rango NUMERIC(14,4)"
     if motivo is not None:
         return None, "precio con mas de 4 decimales (dato faltante)"
-    if cuantizado is not None and cuantizado <= 0:
+    if cuantizado <= 0:
         return None, "precio no positivo (dato faltante)"
     return cuantizado, None
 

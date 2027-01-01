@@ -92,7 +92,6 @@ NOMBRE_SIN_ODOO = "[sin nombre en Odoo]"
 INCLUDES_TAX = False
 
 MONEDAS = ("MXN", "USD")
-_MAX_DECIMALES = Decimal("0.0001")  # money_amount = NUMERIC(14,4)
 
 
 class CostsError(Exception):
@@ -236,18 +235,6 @@ def _dia(texto: str | None) -> dt.date | None:
         return None
 
 
-def _costo_decimal(costo: float) -> Decimal:
-    """Decimal exacto del REAL de origen, cuantizado a 4 decimales.
-
-    Hallazgo de la corrida real (2026-08-29): 506 de 2,708 filas llegan como
-    554.1800000000001 — ruido binario del float de SQLite (residuo <= 1e-13,
-    dinero de 2 decimales de Odoo). El ruido se cuantiza; la precision
-    GENUINA de mas de 4 decimales (residuo >= 1e-5) la rechaza
-    _motivo_rechazo: guardarla exigiria redondear dinero en silencio.
-    """
-    return Decimal(str(costo)).quantize(_MAX_DECIMALES)
-
-
 def _motivo_rechazo(fila: FilaCosto) -> str | None:
     """Sellado 1 + regla 4: que hace que una FILA no se escriba, con motivo."""
     if not fila.sku or not fila.sku.strip():
@@ -334,9 +321,11 @@ def colapsar(
                 # clasificar con la serie completa (post-pase, abajo).
                 intradia.append(desde)
                 continue
+            costo, _ = dinero_de_real(fila.costo)
+            assert costo is not None  # _motivo_rechazo ya valido el monto
             tramo = Vigencia(
                 sku=sku,
-                costo=_costo_decimal(fila.costo),
+                costo=costo,
                 moneda=fila.moneda.strip().upper(),
                 desde=desde,
                 hasta=hasta,

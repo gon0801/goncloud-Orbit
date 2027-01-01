@@ -36,8 +36,6 @@ _PLATAFORMA_ORIGEN = {
 
 MONEDAS = ("MXN", "USD")
 _MAX_DECIMALES = Decimal("0.0001")
-# La reexporta app/ledger.py (`noqa: F401`), que otra tarea del encargo tiene en su alcance.
-_RUIDO_FLOAT = Decimal("0.00001")
 _MAX_AMOUNT = Decimal(10) ** 10
 
 _FUENTES_REVERSA = frozenset({"refund", "fee_reversal", "audit_backfill_jun10"})
@@ -312,11 +310,6 @@ def _desglose_de_venta(
     )
 
 
-def _amount_decimal(amount: float) -> Decimal | None:
-    monto, _ = dinero_de_real(amount)
-    return monto
-
-
 def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
     plataforma = (fila.platform or "").strip()
     if plataforma not in _PLATAFORMA_ORIGEN:
@@ -415,7 +408,7 @@ def mapear_destino(
     kind_fee = _lookup_kind(fila.event_type, fila.fee_category)
     assert kind_fee is not None
     kind, fee_type = kind_fee
-    amount = _amount_decimal(fila.amount)
+    amount, _ = dinero_de_real(fila.amount)
     assert amount is not None
     payload = _parse_payload(fila.raw_payload)
     # D4: signo TAL CUAL; lo que viola el CHECK no se escribe ni se voltea.
@@ -503,7 +496,7 @@ def plan_eventos(
         kind_fee = _lookup_kind(fila.event_type, fila.fee_category)
         assert kind_fee is not None
         kind, _ = kind_fee
-        amount = _amount_decimal(fila.amount)
+        amount, _ = dinero_de_real(fila.amount)
         assert amount is not None
         es_reversa = _es_reversa(
             fila, kind, amount, _parse_payload(fila.raw_payload), con_reembolso

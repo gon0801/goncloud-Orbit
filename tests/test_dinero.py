@@ -139,7 +139,7 @@ def nuevo_costs(valor):
     motivo = costs._motivo_rechazo(fila)
     if motivo is not None:
         return None, motivo
-    return costs._costo_decimal(valor), None
+    return dinero_de_real(valor)[0], None
 
 
 def nuevo_fx(valor):
@@ -271,8 +271,9 @@ def test_ledger_payload_conserva_la_regla_vieja(valor):
 
 @pytest.mark.parametrize("valor", VALORES)
 def test_ledger_amount_conserva_la_regla_vieja(valor):
+    """La regla vieja del amount del libro es hoy `dinero_de_real` sin regla de signo."""
     estado_v, viejo = _corre(viejo_ledger_amount, valor)
-    nuevo = ledger_plan._amount_decimal(valor)
+    nuevo = dinero_de_real(valor)[0]
     if estado_v == "excepcion":
         # Declarado: caracteres/booleanos/None revientan en la copia vieja; el
         # llamador real ya filtro el tipo antes, y aqui ahora sale None.

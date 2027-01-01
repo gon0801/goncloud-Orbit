@@ -155,7 +155,7 @@ def _motivo_skip(fila: FilaOrigenFx) -> str | None:
         return "rate fuera de rango NUMERIC(18,8)"
     if motivo is not None:
         return "rate con mas de 8 decimales"
-    if cuantizado is not None and cuantizado <= 0:
+    if cuantizado <= 0:
         return "rate no positivo o nulo (dato faltante)"
     return None
 
