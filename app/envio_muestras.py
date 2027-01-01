@@ -60,7 +60,7 @@ _SQL_CARGOS = (
 _SQL_VENTAS = (
     "SELECT order_id, product_id FROM ledger_event"
     " WHERE platform = %s AND kind = 'sale' AND event_date BETWEEN %s AND %s"
-    " AND order_id IS NOT NULL AND NOT es_reversa"
+    " AND order_id IS NOT NULL"
 )
 # MeLi cuenta el escenario por miembro activo (v_precio_unidad_miembro): sin
 # su muestra, la publicacion con variantes sale `envio_sin_historia`.

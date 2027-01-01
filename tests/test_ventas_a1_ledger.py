@@ -190,6 +190,49 @@ def test_0117_cargo_positivo_sin_es_reversa_viola_y_con_es_reversa_entra():
         assert idos == {reversa: True, negativo: False, cero: False}
 
 
+@_skip_db
+def test_0117_reversa_no_oculta_la_comision_provisional():
+    """La real que oculta a la provisional debe poder ocultarla de verdad: una
+    reversa del mismo kind y fee_type no cuenta como la comision real."""
+    with db_desde_template("orbit_a1_provisional", autocommit=True) as (conn, _dsn):
+        run = _run(conn)
+        provisional = _evento(
+            conn,
+            run,
+            kind="fee",
+            amount="-100",
+            fee_type="Commission",
+            order_id="a1-prov",
+            source="amazon|fee_estimate|referral_fee|a1-prov",
+        )
+        reversa = _evento(
+            conn,
+            run,
+            kind="fee",
+            amount="40",
+            fee_type="Commission",
+            order_id="a1-prov",
+            source="amazon|finance|fee|a1-prov|SKU|Commission|reversa",
+            reversa=True,
+        )
+        cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
+        assert provisional in cargos, "la provisional sigue sin la real"
+        assert reversa not in cargos, "v_ledger_cargo excluye las reversas"
+
+        real = _evento(
+            conn,
+            run,
+            kind="fee",
+            amount="-100",
+            fee_type="Commission",
+            order_id="a1-prov",
+            source="amazon|finance|fee|a1-prov|SKU|Commission",
+        )
+        cargos = {fila[0] for fila in conn.execute("SELECT id FROM v_ledger_cargo").fetchall()}
+        assert provisional not in cargos, "con la real negativa la provisional desaparece"
+        assert real in cargos
+
+
 # ---------------------------------------------------------------------------
 # 1. v_ledger_vigente
 # ---------------------------------------------------------------------------

@@ -172,6 +172,7 @@ SELECT l.id, l.platform, l.kind, l.event_date, l.observed_at, l.order_id,
                 AND r.order_id = l.order_id
                 AND r.kind = l.kind
                 AND r.fee_type IS NOT DISTINCT FROM l.fee_type
+                AND NOT r.es_reversa
                 AND split_part(coalesce(r.source_event_id, ''), '|', 2) <> 'fee_estimate'));
 
 COMMENT ON VIEW v_ledger_cargo IS
