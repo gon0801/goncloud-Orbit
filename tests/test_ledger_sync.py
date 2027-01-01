@@ -342,7 +342,7 @@ def test_arreglos03_di_venta_de_us_guarda_su_importe_en_dolares():
 
 
 def test_refund_positivo_no_se_voltea_ni_se_inserta():
-    """D4: refund+ viola CHECK; skip contado, jamas abs/negacion."""
+    """D4 + VENTAS 01 A1.2: refund+ sin identificar se rechaza; jamas abs/negacion."""
     fila = _fila(
         event_type="refund",
         fee_category="refund",
@@ -353,7 +353,7 @@ def test_refund_positivo_no_se_voltea_ni_se_inserta():
     assert mapear_destino(fila) is None
     eventos, skips, _ = plan_eventos([fila], listings={}, productos={})
     assert eventos == []
-    assert skips["viola ledger_convencion_signos"] == 1
+    assert skips["positivo no identificado"] == 1
 
 
 def test_event_type_desconocido_no_se_escribe():
@@ -378,7 +378,7 @@ def test_meli_entra_y_amazon_renombra_a_mx():
 
 
 def test_fee_positivo_no_se_voltea_ni_se_inserta():
-    """D4: jamás abs/negacion; viola ledger_convencion_signos → skip contado."""
+    """D4 + VENTAS 01 A1.2: fee+ sin identificar → positivo no identificado."""
     fila = _fila(
         event_type="fee",
         fee_category="referral_fee",
@@ -389,7 +389,7 @@ def test_fee_positivo_no_se_voltea_ni_se_inserta():
     assert mapear_destino(fila) is None
     eventos, skips, _ = plan_eventos([fila], listings={}, productos={})
     assert eventos == []
-    assert skips["viola ledger_convencion_signos"] == 1
+    assert skips["positivo no identificado"] == 1
 
 
 def test_sale_cero_o_negativa_viola_signos():
@@ -817,7 +817,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
         assert r1.por_kind == {"sale": 2, "withholding": 1, "fee": 3}
         assert r1.rango_min is not None and r1.rango_max is not None
         assert r1.rango_min <= r1.rango_max
-        assert "viola ledger_convencion_signos" in (r1.skip_reason or "")
+        assert "positivo no identificado" in (r1.skip_reason or "")
         assert "plataforma meli excluida" not in (r1.skip_reason or "")
         assert (r1.ventas_meli_sin_sku, r1.ventas_meli_sin_producto) == (0, 1)
 
