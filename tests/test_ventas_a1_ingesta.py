@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -659,6 +659,51 @@ def test_desglose_llena_la_historia_de_una_venta_ya_ingerida(tmp_path):
             Decimal("0.0000"),
             "MXN",
         )
+
+
+# ---------------------------------------------------------------------------
+# Fuente congelada: motivo en skip_reason sin tocar ok ni rows_skipped
+# ---------------------------------------------------------------------------
+
+
+@_skip_db
+def test_fuente_congelada_deja_el_motivo_en_skip_reason(tmp_path):
+    ahora = datetime.now(UTC)
+    viejo = ahora - timedelta(days=10)
+    with db_desde_template("orbit_a1_ing_congelada", autocommit=True) as (conn, _dsn):
+        snap = _snap(
+            tmp_path / "c.db",
+            [
+                _sale(dedupe_key="v|1", created_at=viejo.strftime("%Y-%m-%d %H:%M:%S")),
+                _sale(
+                    platform="meli",
+                    dedupe_key="m|1",
+                    raw_payload="{}",
+                    created_at=ahora.strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+                ),
+            ],
+        )
+        r = sync_ledger(conn, snap)
+        assert r.ok is True and r.rows_skipped == 0
+        assert f"fuente congelada amazon: ultimo dato {viejo.date()}" in (r.skip_reason or "")
+        assert "fuente congelada meli" not in (r.skip_reason or "")
+
+
+@_skip_db
+def test_grupo_sin_created_at_legible_dice_sin_fecha(tmp_path):
+    ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    with db_desde_template("orbit_a1_ing_sinfecha", autocommit=True) as (conn, _dsn):
+        snap = _snap(
+            tmp_path / "s.db",
+            [
+                _sale(dedupe_key="v|1", created_at=ahora),
+                _sale(platform="meli", dedupe_key="m|1", raw_payload="{}", created_at=None),
+            ],
+        )
+        r = sync_ledger(conn, snap)
+        assert r.ok is True
+        assert "fuente congelada amazon" not in (r.skip_reason or "")
+        assert "fuente congelada meli: sin fecha" in (r.skip_reason or "")
 
 
 # ---------------------------------------------------------------------------

@@ -10,9 +10,11 @@ import json
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, NamedTuple
+
+from app.optimizer.goals import MARGEN_RANCIO_DIAS
 
 from app.dinero import FUERA_DE_RANGO, dinero_de_real
 
@@ -114,6 +116,24 @@ class EventoLedger:
     es_reversa: bool = False
     desglose: DesgloseVenta | None = None
     listing_id: int | None = None
+
+
+class EventoLibro(NamedTuple):
+    """Lo que el libro ya sabe de un evento para decidir si sigue contando."""
+
+    id: int
+    platform: str
+    kind: str
+    source_event_id: str
+    order_id: str | None
+    es_reversa: bool
+    es_reembolso: bool
+    ausente: bool
+    de_esta_corrida: bool
+
+    @property
+    def clave(self) -> tuple[str, str, str]:
+        return self.platform, self.kind, self.source_event_id
 
 
 def _dia(texto: str | None) -> date | None:
@@ -350,22 +370,15 @@ def _order_id_de(valor: Any) -> str | None:
 
 def _pedidos_con_reembolso(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
-) -> frozenset[tuple[str, str]]:
-    """(plataforma, pedido) con un refund negativo en esta copia de la fuente."""
-    pares: set[tuple[str, str]] = set()
-    for fila in filas:
-        if (fila.event_type or "").strip() != "refund":
-            continue
-        plataforma = (fila.platform or "").strip()
-        orden = _order_id_de(fila.order_id)
-        if not plataforma or orden is None:
-            continue
-        if isinstance(fila.amount, bool) or not isinstance(fila.amount, (int, float)):
-            continue
-        if not math.isfinite(fila.amount) or fila.amount >= 0:
-            continue
-        pares.add((plataforma, orden))
-    return frozenset(pares)
+) -> frozenset[tuple[str, str | None]]:
+    """(plataforma, pedido) con un refund negativo que el planificador acepta."""
+    return frozenset(
+        (fila.platform.strip(), _order_id_de(fila.order_id))
+        for fila in filas
+        if (fila.event_type or "").strip() == "refund"
+        and _motivo_skip_basico(fila) is None
+        and _amount_decimal(fila.amount) < 0
+    )
 
 
 def _es_reversa(
@@ -373,18 +386,16 @@ def _es_reversa(
     kind: str,
     amount: Decimal,
     payload: dict[str, Any],
-    con_reembolso: frozenset[tuple[str, str]],
+    con_reembolso: frozenset[tuple[str, str | None]],
 ) -> bool:
-    """Cargo positivo con fuente de reversa y un refund negativo del pedido en la copia."""
+    """Cargo positivo con fuente de reversa y un refund valido del pedido en la copia."""
     if kind == "sale" or amount <= 0:
         return False
     fuente = payload.get("source")
     if not isinstance(fuente, str) or fuente not in _FUENTES_REVERSA:
         return False
     orden = _order_id_de(fila.order_id)
-    if orden is None:
-        return False
-    return ((fila.platform or "").strip(), orden) in con_reembolso
+    return orden is not None and (fila.platform.strip(), orden) in con_reembolso
 
 
 def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
@@ -579,17 +590,39 @@ def _grupos_de_copia(
     return copia
 
 
+def _marcas_sello(
+    copias: list[tuple[str, int, datetime | None]], ausencias_hasta: int | None
+) -> list[str]:
+    """Marcas del skip_reason: ausencias_hasta y fuente congelada por grupo."""
+    marcas = []
+    if ausencias_hasta is not None:
+        marcas.append(f"ausencias_hasta={ausencias_hasta}")
+    hoy = datetime.now(UTC).date()
+    for grupo, _filas, max_created_at in copias:
+        if max_created_at is None:
+            marcas.append(f"fuente congelada {grupo}: sin fecha")
+        elif max_created_at.date() < hoy - timedelta(days=MARGEN_RANCIO_DIAS):
+            marcas.append(
+                f"fuente congelada {grupo}: ultimo dato {max_created_at.date().isoformat()}"
+            )
+    return marcas
+
+
 def _ausencias(
     origen: tuple[FilaOrigenLedger, ...],
-    mapa: dict[tuple[str, str, str], int],
-    estado: dict[int, str],
+    libro: list[EventoLibro],
     ausencias_hasta: int | None,
 ) -> tuple[list[int], list[int]]:
     """Guarda de la copia y eventos a marcar ausente o reaparecido.
 
+    La copia solo dice que llaves siguen viniendo; que es cada evento lo dice
+    el libro. Un evento cuenta si su llave viene y, si es reversa, si tambien
+    viene la de un reembolso negativo del libro para su pedido.
+
     Falla entera (LedgerError) si la copia no trae filas, si una plataforma
     con eventos vivos trae cero filas o si las ausencias nuevas por plataforma
     pasan de max(50, 1 % de sus vivos), salvo ausencias_hasta en esta corrida.
+    Lo insertado en esta corrida no sube ese limite.
     """
     if not origen:
         raise LedgerError("copia vacia: ledger_events sin filas")
@@ -604,16 +637,25 @@ def _ausencias(
         dedupe = "" if fila.dedupe_key is None else str(fila.dedupe_key).strip()
         if kind is not None and dedupe:
             llaves.add((plataforma, kind[0], dedupe))
+    con_reembolso = {
+        (ev.platform, ev.order_id) for ev in libro if ev.es_reembolso and ev.clave in llaves
+    }
     vivos: Counter = Counter()
-    ausentes: list[int] = []
     nuevas: Counter = Counter()
-    for clave, eid in mapa.items():
-        if estado.get(eid) == "ausente":
+    ausentes: list[int] = []
+    reaparecidas: list[int] = []
+    for ev in libro:
+        cuenta = ev.clave in llaves and (
+            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
+        )
+        if ev.ausente:
+            if cuenta:
+                reaparecidas.append(ev.id)
             continue
-        vivos[clave[0]] += 1
-        if clave not in llaves:
-            ausentes.append(eid)
-            nuevas[clave[0]] += 1
+        vivos[ev.platform] += not ev.de_esta_corrida
+        if not cuenta:
+            ausentes.append(ev.id)
+            nuevas[ev.platform] += 1
     for plataforma, n in vivos.items():
         if not filas[plataforma]:
             raise LedgerError(f"copia sin filas para la plataforma {plataforma}")
@@ -626,7 +668,4 @@ def _ausencias(
             raise LedgerError(
                 f"ausencias nuevas en {plataforma}: {nuevas[plataforma]} > limite {limite}"
             )
-    reaparecidas = [
-        eid for clave, eid in mapa.items() if estado.get(eid) == "ausente" and clave in llaves
-    ]
     return ausentes, reaparecidas
