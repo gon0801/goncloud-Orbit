@@ -512,6 +512,69 @@ def test_ausencias_usan_todas_las_llaves_de_la_copia_y_su_kind(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# El rol real de la ingesta: app_ingest (ORBIT_DSN_INGEST), no superusuario
+# ---------------------------------------------------------------------------
+
+
+@_skip_db
+def test_sync_ledger_completo_con_set_role_app_ingest(tmp_path):
+    """sync_ledger entero como app_ingest sobre la cadena completa: primera
+    corrida con venta, comision, reversa y desglose; despues ausencia y
+    reaparicion de la comision."""
+    with db_desde_template("orbit_a1_ing_rol", autocommit=True) as (conn, _dsn):
+        pid = conn.execute(
+            "INSERT INTO product (odoo_sku, name) VALUES ('SKU-A1', 'Producto A1') RETURNING id"
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO listing (product_id, platform, external_id, seller_sku)"
+            " VALUES (%s, 'amazon_mx', 'B0TESTASIN1', 'SKU-A1')",
+            (pid,),
+        )
+        venta = json.dumps(
+            {
+                "ASIN": "B0TESTASIN1",
+                "ItemPrice": _bloque("100.00"),
+                "ItemTax": _bloque("16.00"),
+                "QuantityShipped": 1,
+            }
+        )
+        dia1 = [
+            _sale(dedupe_key="v|1", raw_payload=venta),
+            _fee(dedupe_key="f|1", amount=-20.0),
+            _fee(dedupe_key="r|1", event_type="refund", fee_category="refund", amount=-40.0),
+            _fee(dedupe_key="f|rev", amount=12.0, raw_payload=json.dumps({"source": "refund"})),
+        ]
+        sin_comision = [fila for fila in dia1 if fila.get("dedupe_key") != "f|1"]
+
+        conn.execute("SET ROLE app_ingest")
+        try:
+            assert conn.execute("SELECT current_user").fetchone() == ("app_ingest",)
+            r1 = sync_ledger(conn, _snap(tmp_path / "d1.db", dia1))
+            r2 = sync_ledger(conn, _snap(tmp_path / "d2.db", sin_comision))
+            r3 = sync_ledger(conn, _snap(tmp_path / "d3.db", dia1))
+        finally:
+            conn.execute("RESET ROLE")
+
+        assert r1.ok and r1.rows_written == 4
+        assert (r1.reversas, r1.desgloses, r1.ausentes_nuevas, r1.reaparecidas) == (1, 1, 0, 0)
+        assert r2.ok and r2.rows_written == 0
+        assert (r2.ausentes_nuevas, r2.reaparecidas) == (1, 0)
+        assert r3.ok and r3.rows_written == 0
+        assert (r3.ausentes_nuevas, r3.reaparecidas) == (0, 1)
+
+        assert _n(conn, "ledger_event") == 4
+        assert _n(conn, "ledger_venta_desglose") == 1
+        assert _n(conn, "ledger_event_atribucion") == 1
+        assert _n(conn, "ledger_presencia_evento") == 2
+        assert _vigentes(conn) == {"v|1", "f|1", "r|1", "f|rev"}
+        reversas = conn.execute(
+            "SELECT source_event_id FROM ledger_event WHERE es_reversa"
+        ).fetchall()
+        assert [fila[0] for fila in reversas] == ["f|rev"]
+        assert _n(conn, "ledger_copia") == 6
+
+
+# ---------------------------------------------------------------------------
 # ledger_copia y desglose
 # ---------------------------------------------------------------------------
 
