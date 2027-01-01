@@ -21,7 +21,6 @@ from app.ads import archivar
 from app.ads.client import AdsApiError
 from app.ads.config import AdsConfigError
 from app.apply_estados import EstadoCambio, transicion_desde_error, transicion_desde_status
-from app.dashboard_resumen import hoy_resumen
 from app.dia_cerrado import dia_local
 from app.redaction import scrub
 from app.retiro_anuncios_base import (
@@ -141,7 +140,7 @@ def planea_retiro(
         raise ValueError(f"motivo de retiro fuera de vocabulario: {motivo!r}")
     vendieron: tuple[int, ...] = ()
     if motivo == "sin_pedidos":
-        hoy = hoy or hoy_resumen(dt.datetime.now(dt.UTC))
+        hoy = hoy or dia_local(plataforma, dt.datetime.now(dt.UTC))
         libro = pp.ultimo_libro(conn)
         if libro is None or dia_local(plataforma, libro) < hoy - dt.timedelta(
             days=DIAS_LIBRO_AL_DIA
