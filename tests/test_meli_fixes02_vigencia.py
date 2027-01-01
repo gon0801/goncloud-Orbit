@@ -593,7 +593,8 @@ def _cadena_de_hace(conn, edad: dt.timedelta) -> int:
     politica = conn.execute(
         "INSERT INTO estimacion_politica_version (created_at, label, universo,"
         " formula_version, settings, valid_from)"
-        " VALUES (%s, 'test-goals', 'amazon_mx/fba', 'vtest', '{}', '2026-09-01') RETURNING id",
+        " VALUES (%s, 'test-goals', 'amazon_mx/fba', 'S4',"
+        " '{\"referral_fee_iva_multiplicador\": \"1\"}', '2026-09-01') RETURNING id",
         (marca - dt.timedelta(days=30),),
     ).fetchone()[0]
     _escenario(

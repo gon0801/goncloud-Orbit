@@ -141,7 +141,7 @@ def test_sembrar_amazon_preserva_orden_motivos_costo_antes_de_fee(monkeypatch):
     ]
 
 
-def test_parsear_politica_s3_y_s4():
+def test_parsear_politica_s4():
     pol_s4 = PoliticaCalculo(
         politica_version_id=10,
         label="mx-s4",
@@ -164,12 +164,15 @@ def test_parsear_politica_s3_y_s4():
     reglas, motivo = parsear_politica(pol_s4, date(2026, 6, 1), universo_esperado="amazon_mx/fba")
     assert motivo is None
     assert reglas is not None
-    assert reglas.es_s4 is True
     assert reglas.iva_divisor == Decimal("1.16")
     assert reglas.isr_tasa == Decimal("0.025")
     assert reglas.ret_iva_tasa == Decimal("0.08")
     assert reglas.mult_ref == Decimal("1.16")
     assert reglas.logistica_base == Decimal("0")
+
+    # D.3: una politica que no sea S4 da politica_invalida.
+    pol_s3 = PoliticaCalculo(**{**pol_s4.__dict__, "formula_version": "S3"})
+    assert parsear_politica(pol_s3, date(2026, 6, 1)) == (None, "politica_invalida")
 
     # Multiplicador < 1 es invalido
     pol_mala = PoliticaCalculo(
