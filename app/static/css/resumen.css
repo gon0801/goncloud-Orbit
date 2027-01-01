@@ -498,7 +498,6 @@ table.tabla-canales {
 
 /* Lista de canales en celular: mismo dato, sin tabla ancha. */
 .canales-lista { display: none; }
-.canales-sin-meta { display: none; }
 
 details.canales-notas {
   margin-top: 12px;
@@ -836,12 +835,6 @@ details.detail-box[open] > summary {
     line-height: 1.35;
     color: var(--o-warn-tx);
     margin: 2px 0 0;
-  }
-  .canales-sin-meta {
-    display: block;
-    font-size: 12px;
-    line-height: 1.35;
-    margin: 10px 0 0;
   }
   details.canales-notas > summary {
     min-height: 44px;

@@ -175,7 +175,7 @@ def test_seis_recuadros_de_cifra_por_canal_con_su_data():
     assert html.count('aria-pressed="true"') == len(contexto["contrato"]["canales"])
     assert 'class="cifra-tile sel"' in html
     assert "Meta 25.00 %" in html
-    assert "Meta sin configurar" in html
+    assert "Sin meta" in html
 
 
 def test_totales_grandes_de_moneda_ya_no_se_repiten():
@@ -185,7 +185,7 @@ def test_totales_grandes_de_moneda_ya_no_se_repiten():
     assert html.count('class="curr-code">Totales USD') == 0
 
 
-def test_tabla_de_canales_una_fila_por_canal_con_estado_y_configurar():
+def test_tabla_de_canales_una_fila_por_canal_con_estado_y_meta():
     contexto = _ctx_con_canales()
     html = ui.templates.env.get_template("resumen.html").render(**contexto)
     assert html.count("data-canal-fila=") == len(contexto["contrato"]["canales"])
@@ -193,8 +193,8 @@ def test_tabla_de_canales_una_fila_por_canal_con_estado_y_configurar():
     assert 'data-canal-fila="meli"' in html
     assert 'class="status-pill status-good"' in html
     assert "Bien" in html
-    assert "sin configurar" in html
-    assert 'href="/settings"' in html
+    assert "Sin meta" in html
+    assert "Meta 25.00 %" in html
     assert "ACoS en 25.00 % cumple la meta configurada (25.00 %)" in html
 
 
@@ -428,14 +428,15 @@ def test_sin_dias_con_gasto_sin_venta_no_hay_renglon():
     assert "con gasto y sin ventas" not in lista
 
 
-def test_un_solo_aviso_cuando_ningun_canal_tiene_meta():
+def test_cada_canal_sin_meta_dice_sin_meta():
     contexto = _ctx_con_canales()
     contexto["contrato"]["metas_acos"] = {}
     html = ui.templates.env.get_template("resumen.html").render(**contexto)
-    assert html.count("Ningún canal tiene meta de ACoS.") == 1
-    assert 'href="/settings">Configurar metas</a>' in html
     lista = _lista_canales(html)
-    assert "Sin meta" not in lista
+    assert lista.count('<span class="canal-meta">Sin meta</span>') == len(
+        contexto["contrato"]["canales"]
+    )
+    assert "Ningún canal tiene meta de ACoS." not in html
 
 
 def test_canal_sin_meta_lo_dice_cuando_otros_si_tienen():

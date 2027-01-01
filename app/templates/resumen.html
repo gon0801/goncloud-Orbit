@@ -41,7 +41,7 @@
   <span class="cifra-tile-val{% if valor_txt | length > 12 %} larga{% endif %}">{{ valor_txt }}</span>
   {% if delta_texto %}<span class="v-delta {{ delta_clase }}">{{ delta_texto }}</span>{% endif %}
   {% if clave == 'acos' %}
-  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% else %}Meta sin configurar{% endif %}</span>
+  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}</span>
   {% endif %}
 </button>
 {%- endmacro %}
@@ -238,7 +238,7 @@
           <td class="num">{{ cifra(bloque.totals.cost, 'dinero') }}<span class="v-delta flat">{{ t.gasto_delta_texto }}</span></td>
           <td class="num">{{ cifra(bloque.totals.acos, 'acos') }}<span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span></td>
           <td class="num">
-            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}sin configurar<br><a href="/settings">Configurar</a>{% endif %}
+            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}
           </td>
           <td class="num">{{ cifra(bloque.totals.roas, 'roas') }}</td>
         </tr>
@@ -274,7 +274,7 @@
             <span class="canal-cifra-lab">ACoS</span>
             <span class="canal-cifra-val">{{ cifra(bloque.totals.acos, 'acos') }}</span>
             <span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span>
-            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}</span>{% elif vista.hay_meta_acos %}<span class="canal-meta">Sin meta</span>{% endif %}
+            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}</span>{% else %}<span class="canal-meta">Sin meta</span>{% endif %}
           </div>
         </div>
         {% if t.dias_gasto_sin_venta %}
@@ -285,10 +285,6 @@
       <li class="mutado">El contrato no trae canales.</li>
       {% endfor %}
     </ul>
-    {% if contrato.canales and not vista.hay_meta_acos %}
-    <p class="canales-sin-meta mutado">Ningún canal tiene meta de ACoS. <a href="/settings">Configurar metas</a></p>
-    {% endif %}
-
     <details class="canales-notas">
       <summary>Cómo se calculan estas cifras</summary>
       {% if vista.comparison_ventana and vista.comparison_ventana.observado_hasta %}

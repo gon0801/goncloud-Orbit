@@ -273,6 +273,8 @@ def _db_dinero(prefijo: str):
         conn.execute(SQL61)
         conn.execute(SQL62)
         conn.execute(SQL67)
+        # C.2 (VENTAS 01): la meta del ciclo lee resume_of (0094) para ignorar reanudaciones.
+        conn.execute("ALTER TABLE optimizer_cycle ADD COLUMN resume_of BIGINT NULL")
         yield conn
     finally:
         if conn is not None:

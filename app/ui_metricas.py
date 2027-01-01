@@ -611,12 +611,10 @@ def _que_revisar(canales: Mapping[str, Mapping]) -> list[dict]:
     return seleccionados
 
 
-def vista_resumen(contrato: Mapping, metas_override: Mapping | None = None) -> dict:
+def vista_resumen(contrato: Mapping) -> dict:
     """Datos derivados de presentacion para resumen.html (sin SQL ni inventos)."""
     canales = contrato.get("canales") or {}
     metas = dict(contrato.get("metas_acos") or {})
-    if isinstance(metas_override, Mapping):
-        metas.update(metas_override)
     tarjetas = {
         nombre: _tarjeta_canal(nombre, bloque, metas.get(nombre))
         for nombre, bloque in canales.items()
@@ -633,5 +631,4 @@ def vista_resumen(contrato: Mapping, metas_override: Mapping | None = None) -> d
         "tarjetas": tarjetas,
         "que_revisar": _que_revisar(canales),
         "comparison_ventana": primer_comp,
-        "hay_meta_acos": any(_dec(metas.get(nombre)) is not None for nombre in canales),
     }
