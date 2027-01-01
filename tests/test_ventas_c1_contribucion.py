@@ -79,12 +79,12 @@ def _producto(conn, run, sku, platform, asin, precio, moneda_precio, costo=None,
 
 
 def _venta(conn, run, platform, pid, dia, amount, item_price, source):
-    conn.execute(
+    return conn.execute(
         "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity,"
         " amount, amount_currency, item_price, source_event_id, ingest_run_id)"
-        " VALUES (%s, 'sale', %s, %s, 1, %s, 'MXN', %s, %s, %s)",
+        " VALUES (%s, 'sale', %s, %s, 1, %s, 'MXN', %s, %s, %s) RETURNING id",
         (platform, dia, pid, amount, item_price, source, run),
-    )
+    ).fetchone()[0]
 
 
 def _metrica(conn, run, entidad, dia, cost, ad_revenue, revenue_same_sku, moneda="MXN"):
@@ -155,7 +155,7 @@ def test_c1_costo_empieza_a_media_ventana_publica_cifra_a_mano():
 
 def _dos_productos_mx(conn, run, prefijo, monto_a, monto_b, costo_a, desde):
     """Grupo MX con producto A cubierto y producto B sin costo. Los importes
-    del libro fijan los pesos wA y wB sobre el total."""
+    del libro son la venta de cada producto."""
     d_from, d_to = _ventana()
     dia = d_to - dt.timedelta(days=5)
     pid_a, lid_a = _producto(
@@ -176,7 +176,7 @@ def _dos_productos_mx(conn, run, prefijo, monto_a, monto_b, costo_a, desde):
 
 
 def test_c2_cobertura_94_9_por_ciento_sin_cifra():
-    """wA = 949/1000 = 0.949 < 0.95: sin cifra y con motivo."""
+    """Venta cubierta 949/1000 = 94.9 % < 95 %: sin cifra y con motivo."""
     with db_desde_template("orbit_c1_949", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
         d_from, _d_to = _ventana()
@@ -195,8 +195,8 @@ def test_c2_cobertura_94_9_por_ciento_sin_cifra():
 
 
 def test_c2_cobertura_95_por_ciento_con_cifra_razon_sobre_peso_cubierto():
-    """wA = 950/1000 = 0.95: publica. La razon costo/precio se calcula sobre
-    el peso cubierto (0.95), no sobre el total: ratio = 40/100 = 0.4.
+    """Venta cubierta 950/1000 = 95 %: publica. La razon costo/precio se
+    calcula sobre la venta cubierta (no sobre el total): ratio = 40/100 = 0.4.
     cogs_sin = 60*0.4 = 24; cogs_con = 100*0.4 = 40;
     contrib_sin = 60-10-24 = 26; contrib_con = 100-10-40 = 50."""
     with db_desde_template("orbit_c1_950", autocommit=True) as (conn, _dsn):
@@ -216,39 +216,42 @@ def test_c2_cobertura_95_por_ciento_con_cifra_razon_sobre_peso_cubierto():
         assert fila[3] == Decimal("50.0000")
 
 
+def _seis_cubiertos_y_uno_sin_costo(conn, run, prefijo, venta_sin_costo):
+    """Seis productos con costo de 95 MXN de venta y uno sin costo."""
+    d_from, d_to = _ventana()
+    dia = d_to - dt.timedelta(days=5)
+    cam = _entidad(conn, "amazon_mx", "campaign", f"C-{prefijo}")
+    ag = _entidad(conn, "amazon_mx", "ad_group", f"AG-{prefijo}", cam)
+    kw = _entidad(conn, "amazon_mx", "keyword", f"KW-{prefijo}", ag)
+    for i in range(6):
+        pid, lid = _producto(
+            conn,
+            run,
+            f"SKU-{prefijo}-{i}",
+            "amazon_mx",
+            f"ASIN-{prefijo}-{i}",
+            250,
+            "MXN",
+            40,
+            d_from - dt.timedelta(days=1),
+        )
+        _entidad(conn, "amazon_mx", "product_ad", f"PA-{prefijo}-{i}", ag, listing_id=lid)
+        _venta(conn, run, "amazon_mx", pid, dia, 95, 100, f"S-{prefijo}-{i}")
+    pid_sin, lid_sin = _producto(
+        conn, run, f"SKU-{prefijo}-SIN", "amazon_mx", f"ASIN-{prefijo}-SIN", 250, "MXN"
+    )
+    _entidad(conn, "amazon_mx", "product_ad", f"PA-{prefijo}-SIN", ag, listing_id=lid_sin)
+    _venta(conn, run, "amazon_mx", pid_sin, dia, venta_sin_costo, 100, f"S-{prefijo}-SIN")
+    _metrica(conn, run, kw, dia, 10, 100, 60)
+    return kw
+
+
 def test_c2_cobertura_95_por_ciento_sin_redondeo_de_pesos():
-    """Seis productos cubiertos de 95 y uno sin costo de 30: 570/600 = 95 %.
-    Las sumas de pesos redondeadas dan 0.94999999999999999998 y perderian la
-    cifra; el umbral debe comparar los importes de venta sin normalizar."""
+    """Seis productos cubiertos de 95 y uno sin costo de 30: 570/600 = 95 %."""
     with db_desde_template("orbit_c1_95seis", autocommit=True) as (conn, _dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        d_from, d_to = _ventana()
-        dia = d_to - dt.timedelta(days=5)
         run = _run(conn)
-        cam = _entidad(conn, "amazon_mx", "campaign", "C-95SEIS")
-        ag = _entidad(conn, "amazon_mx", "ad_group", "AG-95SEIS", cam)
-        kw = _entidad(conn, "amazon_mx", "keyword", "KW-95SEIS", ag)
-        for i in range(6):
-            pid, lid = _producto(
-                conn,
-                run,
-                f"SKU-95-{i}",
-                "amazon_mx",
-                f"ASIN-95-{i}",
-                250,
-                "MXN",
-                40,
-                d_from - dt.timedelta(days=1),
-            )
-            _entidad(conn, "amazon_mx", "product_ad", f"PA-95-{i}", ag, listing_id=lid)
-            _venta(conn, run, "amazon_mx", pid, dia, 95, 100, f"S-95-{i}")
-        pid_sin, lid_sin = _producto(
-            conn, run, "SKU-95-SIN", "amazon_mx", "ASIN-95-SIN", 250, "MXN"
-        )
-        _entidad(conn, "amazon_mx", "product_ad", "PA-95-SIN", ag, listing_id=lid_sin)
-        _venta(conn, run, "amazon_mx", pid_sin, dia, 30, 100, "S-95-SIN")
-        _metrica(conn, run, kw, dia, 10, 100, 60)
-
+        kw = _seis_cubiertos_y_uno_sin_costo(conn, run, "95SEIS", 30)
         fila = conn.execute(
             "SELECT cogs_sin_halo, cogs_con_halo, contrib_sin_halo, contrib_con_halo"
             " FROM v_contribucion_entidad WHERE ad_entity_id = %s",
@@ -259,6 +262,25 @@ def test_c2_cobertura_95_por_ciento_sin_redondeo_de_pesos():
         assert fila[1] == Decimal("40.0000")
         assert fila[2] == Decimal("26.0000")
         assert fila[3] == Decimal("50.0000")
+
+
+def test_c2_cobertura_justo_debajo_de_95_no_publica():
+    """Seis productos cubiertos de 95 y uno sin costo de 30.01:
+    570/600.01 = 94.998 % < 95 %: sin cifra y motivo catalogo_parcial."""
+    with db_desde_template("orbit_c1_95justo", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        run = _run(conn)
+        kw = _seis_cubiertos_y_uno_sin_costo(conn, run, "95JUSTO", 30.01)
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_entidad WHERE ad_entity_id = %s", (kw,)
+            ).fetchone()
+            is None
+        )
+        motivo = conn.execute(
+            "SELECT motivo FROM v_contribucion_cobertura WHERE ad_entity_id = %s", (kw,)
+        ).fetchone()
+        assert motivo is not None and motivo[0] == "catalogo_parcial"
 
 
 def test_c2_producto_sin_ventas_no_bloquea():
@@ -288,14 +310,14 @@ def test_c2_producto_sin_ventas_no_bloquea():
         _entidad(conn, "amazon_mx", "product_ad", "PA-SV-B", ag, listing_id=lid_b)
         _venta(conn, run, "amazon_mx", pid_a, dia, 100, 100, "S-SV-A")
         _metrica(conn, run, kw, dia, 10, 100, 60)
-        # B no tiene ventas y no entra en la base: el peso total es solo el de A.
+        # B no tiene ventas y no entra en la base: la venta total es solo la de A.
         base = conn.execute(
             "SELECT peso_total, cobertura_ok FROM v_contribucion_base"
             " WHERE ad_group_id = %s AND metric_date = %s",
             (ag, dia),
         ).fetchone()
         assert base is not None
-        assert base[0] == Decimal("1")
+        assert base[0] == Decimal("100")
         assert base[1] is True
         fila = conn.execute(
             "SELECT cogs_sin_halo, cogs_con_halo, contrib_sin_halo, contrib_con_halo"
@@ -338,6 +360,45 @@ def test_c2_grupo_sin_peso_da_sin_mezcla_ledger():
             ).fetchone()
             is None
         )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM v_contribucion_entidad WHERE ad_entity_id = %s", (kw,)
+            ).fetchone()
+            is None
+        )
+        motivo = conn.execute(
+            "SELECT motivo FROM v_contribucion_cobertura WHERE ad_entity_id = %s", (kw,)
+        ).fetchone()
+        assert motivo is not None and motivo[0] == "sin_mezcla_ledger"
+
+
+def test_c2_venta_vigente_cero_da_sin_mezcla_ledger():
+    """Si la unica venta quedo ausente del libro, la venta vigente es cero:
+    el grupo no tiene peso y sigue saliendo sin_mezcla_ledger."""
+    with db_desde_template("orbit_c1_ventacero", autocommit=True) as (conn, _dsn):
+        conn.execute("SET TIME ZONE 'UTC'")
+        d_from, d_to = _ventana()
+        dia = d_to - dt.timedelta(days=5)
+        run = _run(conn)
+        pid, lid = _producto(
+            conn,
+            run,
+            "SKU-VCERO",
+            "amazon_mx",
+            "ASIN-VCERO",
+            250,
+            "MXN",
+            40,
+            d_from - dt.timedelta(days=1),
+        )
+        _cam, _ag, kw = _grupo(conn, "amazon_mx", "VCERO", lid)
+        evento = _venta(conn, run, "amazon_mx", pid, dia, 100, 100, "S-VCERO")
+        conn.execute(
+            "INSERT INTO ledger_presencia_evento (ledger_event_id, estado, ingest_run_id)"
+            " VALUES (%s, 'ausente', %s)",
+            (evento, run),
+        )
+        _metrica(conn, run, kw, dia, 10, 100, 60)
         assert (
             conn.execute(
                 "SELECT 1 FROM v_contribucion_entidad WHERE ad_entity_id = %s", (kw,)
