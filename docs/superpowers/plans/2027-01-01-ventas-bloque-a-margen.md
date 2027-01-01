@@ -116,14 +116,17 @@ CREATE TABLE ledger_venta_desglose (
 
 ### 5. Cuenta y fracción entran juntas
 
-La cuenta vive en vistas y la fracción en `config_version`, las dos en la misma base. **Una sola migración, en una sola transacción**, recrea las vistas e inserta la configuración nueva. `desplegar.sh` ya envuelve cada migración en una transacción, y la 0091 es precedente de insertar configuración desde ahí.
+La cuenta vive en vistas y la fracción en `config_version`, las dos en la misma base. **Una sola migración, en una sola transacción**, recrea las vistas y, en el despliegue, inserta la configuración nueva. `desplegar.sh` ya envuelve cada migración en una transacción, y la 0091 es precedente de insertar configuración desde ahí.
 
-Dentro de esa transacción, en este orden:
-1. Toma el candado `pg_advisory_xact_lock(hashtext('config_version'))`, el mismo de `guarda_config`, para no pisar una edición desde la pantalla.
-2. Aborta si las fracciones vigentes no son 0.5 y 0.8.
-3. Recrea las vistas con sus permisos y comentarios.
-4. Lee las vistas nuevas y calcula las metas. **Aborta todo** si falta un margen, si MX queda fuera de 30 a 33 o si US queda fuera de 37 a 39 con su fracción.
-5. Inserta la configuración vigente completa con `ads_target_fraccion_margen_amazon_us` en 0.60 y la etiqueta del cambio.
+La 0118 también corre sobre una base nueva, como la plantilla vacía de `tests/helpers/pg.py` y `verify/Launch.md`, que no tiene ventas ni fracciones. Por eso elige una de dos rutas al abrir la transacción:
+
+- **Inicialización en vacío** (no hay filas en `ledger_event` y la configuración vigente no trae `ads_target_fraccion_margen_amazon_mx` ni `ads_target_fraccion_margen_amazon_us`): recrea las vistas con sus permisos y comentarios, sin exigir fracciones previas ni márgenes, y no toca `config_version`. Las pruebas y la carga normal ponen después los datos y la configuración, como hoy; no hay cuenta ni fracción previa que proteger.
+- **Despliegue** (cualquier otra base), en este orden:
+  1. Toma el candado `pg_advisory_xact_lock(hashtext('config_version'))`, el mismo de `guarda_config`, para no pisar una edición desde la pantalla.
+  2. Aborta si las fracciones vigentes no son 0.5 y 0.8.
+  3. Recrea las vistas con sus permisos y comentarios.
+  4. Lee las vistas nuevas y calcula las metas. **Aborta todo** si falta un margen, si MX queda fuera de 30 a 33 o si US queda fuera de 37 a 39 con su fracción.
+  5. Inserta la configuración vigente completa con `ads_target_fraccion_margen_amazon_us` en 0.60 y la etiqueta del cambio.
 
 | Momento de una caída | Qué lee el siguiente ciclo |
 |---|---|
@@ -133,7 +136,7 @@ Dentro de esa transacción, en este orden:
 
 La fracción se calcula con los datos del día. Si US queda fuera de 38 ± 1 solo por datos nuevos, se ajusta a dos decimales entre 0.55 y 0.65. Si hace falta salir de ahí, o MX cae fuera de su rango, hay un error y no se despliega.
 
-**Reversa.** Una transacción que devuelve las vistas anteriores e inserta otra configuración con 0.8. `rollback.sh` la corre sola. Las tablas de los pasos 1 a 3 se quedan: sin las vistas nuevas no cambian ningún margen. Si la fracción vigente ya no es la que puso este bloque, la reversa aborta en lugar de pisar una decisión de David.
+**Reversa.** Una transacción que devuelve las vistas anteriores e inserta otra configuración con 0.8. `rollback.sh` la corre sola. Las tablas de los pasos 1 a 3 se quedan: sin las vistas nuevas no cambian ningún margen. Si la fracción vigente ya no es la que puso este bloque, la reversa aborta en lugar de pisar una decisión de David. En una base nueva, donde la 0118 tomó la ruta de inicialización, la reversa solo devuelve las vistas.
 
 ### 6. Frescura del dato, no de la lectura
 
@@ -180,7 +183,7 @@ Cada una se entrega con su salida en rojo antes y verde después. Las de punta a
 - **P6.** US en dólares con importe en pesos, promoción, envío con descuento, moneda mezclada y total cero.
 - **P7.** Cuenta a mano de un pedido de dos productos, con envío cobrado: margen de plataforma, producto y familia. Motor y Fábrica dan el mismo número para el mismo producto. MeLi solo cambia por las reversas.
 - **P8.** Un ciclo real de prueba en MX y en US con la cuenta nueva: meta, equilibrio y decisiones esperadas.
-- **P9.** La migración aborta entera con fracción vigente distinta, con cobertura de base de 90 % y con meta fuera de rango: vistas y configuración quedan como estaban.
+- **P9.** La migración aborta entera con fracción vigente distinta, con cobertura de base de 90 % y con meta fuera de rango: vistas y configuración quedan como estaban. En una base nueva (sin `ledger_event` y sin fracciones en la configuración vigente) la 0118 instala las vistas sin exigir fracciones ni márgenes y deja `config_version` como estaba; la plantilla de pruebas se crea y su reversa devuelve las vistas de hoy.
 - **P10.** Ida, reversa e ida otra vez en una copia del esquema de producción: definición de vistas, permisos y configuración iguales byte por byte.
 - **P11.** La comparación de abajo con fecha 2027-02-08.
 
