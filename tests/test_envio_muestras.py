@@ -619,3 +619,31 @@ def test_b1_repetir_no_escribe_y_cambiar_solo_el_cobro_si(monkeypatch, capsys):
         assert filas[0][4] == filas[1][4] == Decimal("20.0000")
         assert filas[0][20] == Decimal("4.0000")
         assert filas[1][20] == Decimal("7.0000")
+
+
+@_skip_sin_pg
+def test_b1_mediana_de_5_decimales_repetir_no_escribe(monkeypatch, capsys):
+    # Dos pedidos con promedio de 5 decimales: costo (10.0000, 10.0001) ->
+    # 10.00005; cobro (2.0000, 2.0001) -> 2.00005. La base guarda 4
+    # decimales: la muestra se cuantiza al armarla y la segunda corrida no
+    # inserta otra fila.
+    hoy = datetime.now(UTC).date()
+    dia = hoy - timedelta(days=5)
+    with _db() as conn:
+        _config(conn)
+        pid, _lid = _producto_us(conn, "SKU-B1-5DEC")
+        run = _run(conn)
+        _fx(conn, dia, "1")
+        for orden, monto, cobro in (
+            ("b1-dec-1", "-10.0000", "2.0000"),
+            ("b1-dec-2", "-10.0001", "2.0001"),
+        ):
+            evento = _venta_us(conn, run, orden=orden, producto=pid, dia=dia)
+            _desglose(conn, evento, run, cobro=cobro)
+            _cargo_us(conn, run, orden=orden, fuente="mfn_postage", monto=monto, dia=dia)
+        _corre_main(monkeypatch, capsys, conn, "amazon_us", "fbm")
+        _corre_main(monkeypatch, capsys, conn, "amazon_us", "fbm")
+        filas = _muestras(conn, pid)
+        assert len(filas) == 1
+        assert filas[0][4] == Decimal("10.0000")
+        assert filas[0][20] == Decimal("2.0000")

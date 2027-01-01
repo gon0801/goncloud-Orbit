@@ -187,36 +187,9 @@ def _serie(
     return [_mediana(vs) for vs in agrupados.values()]
 
 
-def _construir_muestra(
-    product_id: int,
-    *,
-    plataforma: str,
-    canal: str,
-    origen: Literal["propio", "familia", "marketplace"],
-    valores: Sequence[Importe],
-    cobros: Sequence[Importe] | None,
-    envios: int,
-    donantes: int | None,
-    familia_id: int | None,
-    ventana: tuple[date, date],
-) -> MuestraNueva:
-    mediana = _mediana(valores)
-    return MuestraNueva(
-        product_id=product_id,
-        plataforma=plataforma,
-        canal=canal,
-        origen=origen,
-        valor=mediana,
-        envios=envios,
-        donantes=donantes,
-        familia_id=familia_id,
-        ventana=ventana,
-        mediana=mediana,
-        p90=_p90(valores),
-        maximo=_maximo(valores),
-        cobro=None if cobros is None else _mediana(cobros),
-        regla_version=REGLA_VERSION,
-    )
+def _cuantizar(importe: Importe) -> Importe:
+    """La muestra se guarda en NUMERIC(14,4): cuantiza aqui y `_igual` coincide."""
+    return Importe(importe.valor.quantize(Decimal("0.0001")), importe.moneda)
 
 
 def resolver_envio(
@@ -261,15 +234,20 @@ def resolver_envio(
         raise ValueError("cobro ausente en parte de las ordenes")
     else:
         cobros = _serie(ordenes, presentes, por_producto=por_producto)
-    return _construir_muestra(
-        product_id,
+    mediana = _cuantizar(_mediana(costos))
+    return MuestraNueva(
+        product_id=product_id,
         plataforma=plataforma,
         canal=canal,
         origen=origen,
-        valores=costos,
-        cobros=cobros,
+        valor=mediana,
         envios=len(ordenes),
         donantes=donantes,
         familia_id=familia,
         ventana=ventana,
+        mediana=mediana,
+        p90=_cuantizar(_p90(costos)),
+        maximo=_cuantizar(_maximo(costos)),
+        cobro=None if cobros is None else _cuantizar(_mediana(cobros)),
+        regla_version=REGLA_VERSION,
     )

@@ -185,10 +185,7 @@ def _medidas(
             if not cobros or any(c is None for c in cobros):
                 sin_desglose += 1
                 continue
-            total = Decimal(0)
-            for c in cobros:
-                assert c is not None
-                total += c
+            total = sum((c for c in cobros if c is not None), Decimal(0))
             cobro = Importe(total, universo.moneda_venta)
         medidas[orden] = OrdenMedida(
             orden=orden,
@@ -200,11 +197,16 @@ def _medidas(
     return medidas, Exclusiones(multiproducto, sin_producto, otros, sin_tasa, sin_desglose)
 
 
+def _cobro(muestra: MuestraNueva) -> tuple[int | None, Decimal | None, str | None]:
+    """Columnas `cobrado_n`, `cobrado_mediana` y su moneda; una tupla para los dos."""
+    if muestra.cobro is None:
+        return (None, None, None)
+    return (muestra.envios, muestra.cobro.valor, muestra.cobro.moneda)
+
+
 def _igual(ultima: tuple, muestra: MuestraNueva) -> bool:
     p90 = None if muestra.p90 is None else muestra.p90.valor
     p90_moneda = None if muestra.p90 is None else muestra.p90.moneda
-    cobro = None if muestra.cobro is None else muestra.cobro.valor
-    cobro_moneda = None if muestra.cobro is None else muestra.cobro.moneda
     return ultima == (
         muestra.origen,
         muestra.valor.valor,
@@ -221,9 +223,7 @@ def _igual(ultima: tuple, muestra: MuestraNueva) -> bool:
         muestra.maximo.valor,
         muestra.maximo.moneda,
         muestra.regla_version,
-        None if muestra.cobro is None else muestra.envios,
-        cobro,
-        cobro_moneda,
+        *_cobro(muestra),
     )
 
 
@@ -301,9 +301,7 @@ def refrescar_muestras(
                     excl.ordenes_multiproducto,
                     excl.ordenes_sin_producto,
                     excl.cargos_otros,
-                    None if muestra.cobro is None else muestra.envios,
-                    None if muestra.cobro is None else muestra.cobro.valor,
-                    None if muestra.cobro is None else muestra.cobro.moneda,
+                    *_cobro(muestra),
                 ),
             )
     return excl

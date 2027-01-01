@@ -302,6 +302,23 @@ def test_escalera_familia_y_marketplace_dan_mediana_de_medianas_de_cobro():
     assert mercado.cobro == Importe(Decimal("6"), "MXN")
 
 
+def test_mediana_de_5_decimales_se_cuantiza_al_armar_la_muestra():
+    muestra = resolver_envio(
+        7,
+        propias=[_orden(7, "10.0000", cobro="2.0000"), _orden(7, "10.0001", cobro="2.0001")],
+        hermanas=[],
+        familia_id=None,
+        marketplace=[],
+        plataforma="amazon_us",
+        canal="fbm",
+        ventana=VENTANA,
+    )
+    assert muestra is not None
+    assert muestra.valor == Importe(Decimal("10.0000"), "MXN")
+    assert muestra.mediana == Importe(Decimal("10.0000"), "MXN")
+    assert muestra.cobro == Importe(Decimal("2.0000"), "MXN")
+
+
 def test_escalera_sin_cobro_en_ningun_pedido_deja_cobro_nulo():
     muestra = resolver_envio(
         7,
