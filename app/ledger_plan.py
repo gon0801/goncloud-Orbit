@@ -374,9 +374,14 @@ def _order_id_de(valor: Any) -> str | None:
 
 def _pedidos_con_reembolso(
     filas: list[FilaOrigenLedger] | tuple[FilaOrigenLedger, ...],
-) -> frozenset[tuple[str, str]]:
-    """(plataforma, pedido) con un refund negativo en esta copia de la fuente."""
-    pares: set[tuple[str, str]] = set()
+) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str]]]:
+    """Pares (plataforma, pedido) con refund: (valido, con_llave).
+
+    valido: refund negativo que pasa _motivo_skip_basico (identifica la reversa
+    que entra); con_llave: la fila refund trae su dedupe_key (permanencia).
+    """
+    validos: set[tuple[str, str]] = set()
+    con_llave: set[tuple[str, str]] = set()
     for fila in filas:
         if (fila.event_type or "").strip() != "refund":
             continue
@@ -384,31 +389,46 @@ def _pedidos_con_reembolso(
         orden = _order_id_de(fila.order_id)
         if not plataforma or orden is None:
             continue
+        if fila.dedupe_key is not None and str(fila.dedupe_key).strip():
+            con_llave.add((plataforma, orden))
         if isinstance(fila.amount, bool) or not isinstance(fila.amount, (int, float)):
             continue
         if not math.isfinite(fila.amount) or fila.amount >= 0:
             continue
-        pares.add((plataforma, orden))
-    return frozenset(pares)
+        if _motivo_skip_basico(fila) is None:
+            validos.add((plataforma, orden))
+    return frozenset(validos), frozenset(con_llave)
+
+
+def _pareja_abono(
+    fila: FilaOrigenLedger, kind: str, payload: dict[str, Any]
+) -> tuple[str, str] | None:
+    """(plataforma, pedido) si la fila es un cargo positivo con fuente de reversa."""
+    if kind == "sale":
+        return None
+    monto = fila.amount
+    if isinstance(monto, bool) or not isinstance(monto, (int, float)):
+        return None
+    if not math.isfinite(monto) or monto <= 0:
+        return None
+    fuente = payload.get("source")
+    if not isinstance(fuente, str) or fuente not in _FUENTES_REVERSA:
+        return None
+    orden = _order_id_de(fila.order_id)
+    if orden is None:
+        return None
+    return ((fila.platform or "").strip(), orden)
 
 
 def _es_reversa(
     fila: FilaOrigenLedger,
     kind: str,
-    amount: Decimal,
     payload: dict[str, Any],
     con_reembolso: frozenset[tuple[str, str]],
 ) -> bool:
-    """Cargo positivo con fuente de reversa y un refund negativo del pedido en la copia."""
-    if kind == "sale" or amount <= 0:
-        return False
-    fuente = payload.get("source")
-    if not isinstance(fuente, str) or fuente not in _FUENTES_REVERSA:
-        return False
-    orden = _order_id_de(fila.order_id)
-    if orden is None:
-        return False
-    return ((fila.platform or "").strip(), orden) in con_reembolso
+    """Cargo positivo con fuente de reversa y un refund valido del pedido en la copia."""
+    pareja = _pareja_abono(fila, kind, payload)
+    return pareja is not None and pareja in con_reembolso
 
 
 def _motivo_signo(kind: str, amount: Decimal, es_reversa: bool) -> str | None:
@@ -513,7 +533,7 @@ def plan_eventos(
     eventos: list[EventoLedger] = []
     skips: Counter = Counter()
     huecos: Counter = Counter()
-    con_reembolso = _pedidos_con_reembolso(filas)
+    validos, _ = _pedidos_con_reembolso(filas)
     for fila in filas:
         motivo = _motivo_skip_basico(fila)
         if motivo is not None:
@@ -525,9 +545,7 @@ def plan_eventos(
         kind, _ = kind_fee
         amount = _amount_decimal(fila.amount)
         assert amount is not None
-        es_reversa = _es_reversa(
-            fila, kind, amount, _parse_payload(fila.raw_payload), con_reembolso
-        )
+        es_reversa = _es_reversa(fila, kind, _parse_payload(fila.raw_payload), validos)
         motivo_signo = _motivo_signo(kind, amount, es_reversa)
         if motivo_signo is not None:
             skips[motivo_signo] += 1
@@ -614,6 +632,7 @@ def _ausencias(
     """
     if not origen:
         raise LedgerError("copia vacia: ledger_events sin filas")
+    _, con_llave = _pedidos_con_reembolso(origen)
     llaves: set[tuple[str, str, str]] = set()
     filas: Counter = Counter()
     for fila in origen:
@@ -623,7 +642,10 @@ def _ausencias(
         filas[plataforma] += 1
         kind = _lookup_kind(fila.event_type, fila.fee_category)
         dedupe = "" if fila.dedupe_key is None else str(fila.dedupe_key).strip()
-        if kind is not None and dedupe:
+        if kind is None or not dedupe:
+            continue
+        pareja = _pareja_abono(fila, kind[0], _parse_payload(fila.raw_payload))
+        if pareja is None or pareja in con_llave:
             llaves.add((plataforma, kind[0], dedupe))
     vivos: Counter = Counter()
     ausentes: list[int] = []
