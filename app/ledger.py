@@ -17,8 +17,9 @@ Decisiones selladas (plans/orbit-06.md, "Decisiones de la 0.6"):
    (jamas voltear un fee+).
 5. product_id: ASIN→listing (Amazon), SKU→product.odoo_sku o meli_sku_alias (MeLi);
    cogs_at_sale NO se ingiere.
-6. source_event_id=dedupe_key; order_id ''→NULL; ISR sin orden ENTRA;
-   ON CONFLICT DO NOTHING en los tres indices de dedupe.
+6. Orden_id ''→NULL; ISR sin orden ENTRA. Llave unica: todas las filas traen
+   dedupe_key (source_event_id); una fila sin ella se rechaza ('sin
+   dedupe_key'). ON CONFLICT DO NOTHING sobre el indice de source_event_id.
 7. event_date timestamp→DATE; no fusionar dedupe_keys distintos.
 8. Desglose fiscal del raw_payload si CurrencyCode coincide; moneda = la
    del amount (amazon_us puede ser MXN). El desglose fiscal de US sigue
@@ -60,9 +61,12 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     MONEDAS,
     EventoLedger,
     FilaOrigenLedger,
+    LedgerError,
     _amount_decimal,
+    _ausencias,
     _desglose_negativo_en_payload,
     _dia,
+    _grupos_de_copia,
     _importe_de_bloque,
     _lookup_kind,
     _money_from_payload,
@@ -93,10 +97,6 @@ _ATRIBUIDORES: dict[str, Atribuidor] = {
 }
 
 
-class LedgerError(Exception):
-    """Error de la ingesta del ledger (snapshot inexistente o ilegible)."""
-
-
 @dataclass(frozen=True)
 class ResultadoSync:
     """Outcome contable de la corrida (espejo de la ingest_run sellada)."""
@@ -119,6 +119,11 @@ class ResultadoSync:
     reatribuidas: int = 0
     rango_min: date | None = None
     rango_max: date | None = None
+    ausentes_nuevas: int = 0
+    reaparecidas: int = 0
+    reversas: int = 0
+    desgloses: int = 0
+    limite_ausencias: int | None = None
 
 
 def leer_origen(ruta: Path | str) -> tuple[FilaOrigenLedger, ...]:
@@ -126,33 +131,37 @@ def leer_origen(ruta: Path | str) -> tuple[FilaOrigenLedger, ...]:
     ruta = Path(ruta)
     if not ruta.is_file():
         raise LedgerError(f"snapshot inexistente: {ruta}")
-    con = sqlite3.connect(f"file:{ruta.as_posix()}?mode=ro", uri=True)
     try:
-        return tuple(
-            FilaOrigenLedger(
-                platform=fila[0] or "",
-                order_id=fila[1],
-                event_type=fila[2] or "",
-                fee_category=fila[3],
-                sku=fila[4],
-                quantity=fila[5],
-                amount=fila[6],
-                currency=fila[7],
-                event_date=fila[8],
-                cogs_at_sale=fila[9],
-                raw_payload=fila[10],
-                dedupe_key=fila[11],
+        con = sqlite3.connect(f"file:{ruta.as_posix()}?mode=ro", uri=True)
+        try:
+            return tuple(
+                FilaOrigenLedger(
+                    platform=fila[0] or "",
+                    order_id=fila[1],
+                    event_type=fila[2] or "",
+                    fee_category=fila[3],
+                    sku=fila[4],
+                    quantity=fila[5],
+                    amount=fila[6],
+                    currency=fila[7],
+                    event_date=fila[8],
+                    cogs_at_sale=fila[9],
+                    raw_payload=fila[10],
+                    dedupe_key=fila[11],
+                    created_at=fila[12],
+                )
+                for fila in con.execute(
+                    "SELECT platform, order_id, event_type, fee_category, sku,"
+                    " quantity, amount, currency, event_date, cogs_at_sale,"
+                    " raw_payload, dedupe_key, created_at"
+                    " FROM ledger_events"
+                    " ORDER BY id"
+                )
             )
-            for fila in con.execute(
-                "SELECT platform, order_id, event_type, fee_category, sku,"
-                " quantity, amount, currency, event_date, cogs_at_sale,"
-                " raw_payload, dedupe_key"
-                " FROM ledger_events"
-                " ORDER BY id"
-            )
-        )
-    finally:
-        con.close()
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        raise LedgerError(f"snapshot ilegible: {exc}") from exc
 
 
 _formato_skip_reason = formato_skip_reason
@@ -161,42 +170,35 @@ _COLS = (
     "platform, kind, event_date, order_id, product_id, quantity,"
     " amount, amount_currency, item_price, item_tax, shipping_price,"
     " shipping_tax, fee_type, source_event_id, amount_original,"
-    " amount_original_currency, fx_fecha, ingest_run_id"
+    " amount_original_currency, fx_fecha, ingest_run_id, es_reversa"
 )
 _VALS = ", ".join(["%s"] * len(_COLS.split(",")))
 
-# Tres indices parciales: el ON CONFLICT debe coincidir con el predicado.
+# Indice parcial de la llave unica: el ON CONFLICT debe coincidir con el predicado.
 _SQL_INSERT_SOURCE = f"""
 INSERT INTO ledger_event ({_COLS})
 VALUES ({_VALS})
 ON CONFLICT (platform, kind, source_event_id)
  WHERE source_event_id IS NOT NULL
  DO NOTHING
+RETURNING id
 """
 
-_SQL_INSERT_SIN_ORDEN = f"""
-INSERT INTO ledger_event ({_COLS})
-VALUES ({_VALS})
-ON CONFLICT (platform, kind, fee_type, event_date, amount, amount_currency)
- WHERE source_event_id IS NULL AND order_id IS NULL
- DO NOTHING
+_SQL_PRESENCIA = (
+    "INSERT INTO ledger_presencia_evento (ledger_event_id, estado, ingest_run_id)"
+    " VALUES (%s, %s, %s)"
+)
+_SQL_DESGLOSE = """
+INSERT INTO ledger_venta_desglose
+    (ledger_event_id, articulo, envio_cobrado, moneda, articulo_original,
+     envio_cobrado_original, moneda_original, ingest_run_id)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (ledger_event_id) DO NOTHING
 """
-
-_SQL_INSERT_CON_ORDEN = f"""
-INSERT INTO ledger_event ({_COLS})
-VALUES ({_VALS})
-ON CONFLICT (platform, kind, order_id, fee_type, event_date, amount, amount_currency)
- WHERE source_event_id IS NULL AND order_id IS NOT NULL
- DO NOTHING
-"""
-
-
-def _sql_insert_para(ev: EventoLedger) -> str:
-    if ev.source_event_id is not None:
-        return _SQL_INSERT_SOURCE
-    if ev.order_id is None:
-        return _SQL_INSERT_SIN_ORDEN
-    return _SQL_INSERT_CON_ORDEN
+_SQL_COPIA = (
+    "INSERT INTO ledger_copia (ingest_run_id, grupo, filas_leidas, max_created_at)"
+    " VALUES (%s, %s, %s, %s)"
+)
 
 
 def _params(ev: EventoLedger, run_id: int) -> tuple:
@@ -219,6 +221,7 @@ def _params(ev: EventoLedger, run_id: int) -> tuple:
         ev.amount_original_currency,
         ev.fx_fecha,
         run_id,
+        ev.es_reversa,
     )
 
 
@@ -242,41 +245,25 @@ UPDATE ledger_event
 """
 
 
-def _id_de_evento(conn: psycopg.Connection, ev: EventoLedger) -> int | None:
-    """Id del evento en ledger_event por su llave de dedupe, insertado ahora
-    o en una corrida anterior (None si el indice parcial todavia no lo vio)."""
-    if ev.source_event_id is not None:
-        fila = conn.execute(
-            "SELECT id FROM ledger_event"
-            " WHERE platform = %s AND kind = %s AND source_event_id = %s",
-            (ev.platform, ev.kind, ev.source_event_id),
-        ).fetchone()
-    elif ev.order_id is None:
-        fila = conn.execute(
-            "SELECT id FROM ledger_event"
-            " WHERE platform = %s AND kind = %s AND fee_type IS NOT DISTINCT FROM %s"
-            " AND event_date = %s AND amount = %s AND amount_currency = %s"
-            " AND source_event_id IS NULL AND order_id IS NULL",
-            (ev.platform, ev.kind, ev.fee_type, ev.event_date, ev.amount, ev.amount_currency),
-        ).fetchone()
-    else:
-        fila = conn.execute(
-            "SELECT id FROM ledger_event"
-            " WHERE platform = %s AND kind = %s AND order_id = %s"
-            " AND fee_type IS NOT DISTINCT FROM %s AND event_date = %s"
-            " AND amount = %s AND amount_currency = %s"
-            " AND source_event_id IS NULL",
-            (
-                ev.platform,
-                ev.kind,
-                ev.order_id,
-                ev.fee_type,
-                ev.event_date,
-                ev.amount,
-                ev.amount_currency,
-            ),
-        ).fetchone()
-    return None if fila is None else fila[0]
+def _mapa_eventos(conn: psycopg.Connection) -> dict[tuple[str, str, str], int]:
+    """(plataforma, kind, source_event_id) -> id de ledger_event."""
+    return {
+        (plataforma, kind, source): eid
+        for eid, plataforma, kind, source in conn.execute(
+            "SELECT id, platform::text, kind::text, source_event_id FROM ledger_event"
+            " WHERE source_event_id IS NOT NULL"
+        )
+    }
+
+
+def _estado_presencia(conn: psycopg.Connection) -> dict[int, str]:
+    """Ultimo estado de presencia (mayor id) por ledger_event_id."""
+    return dict(
+        conn.execute(
+            "SELECT DISTINCT ON (ledger_event_id) ledger_event_id, estado::text"
+            " FROM ledger_presencia_evento ORDER BY ledger_event_id, id DESC"
+        ).fetchall()
+    )
 
 
 def _atribuir_ventas(
@@ -285,6 +272,7 @@ def _atribuir_ventas(
     *,
     run_id: int,
     atribuidores: Mapping[str, Atribuidor],
+    mapa: Mapping[tuple[str, str, str], int],
 ) -> Counter:
     """Atribuye toda venta del plan, tambien la ya ingerida: la primera
     corrida con atribuidor llena la historia. Devuelve el contador de las
@@ -304,7 +292,7 @@ def _atribuir_ventas(
         if atribucion is None:
             sin_atribuir["venta_sin_atribuir"] += 1
             continue
-        eid = _id_de_evento(conn, ev)
+        eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
         if eid is None:
             sin_atribuir["venta_sin_atribuir"] += 1
             continue
@@ -327,6 +315,7 @@ def _reatribuir_ventas(
     ventas: list[EventoLedger],
     *,
     run_id: int,
+    mapa: Mapping[tuple[str, str, str], int],
 ) -> int:
     """Corrige el product_id de ventas de Amazon ya ingeridas cuando el mapa
     ASIN -> listing cambio desde la primera ingesta. El trigger
@@ -346,7 +335,7 @@ def _reatribuir_ventas(
             or ev.product_id is None
         ):
             continue
-        eid = _id_de_evento(conn, ev)
+        eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
         if eid is None:
             continue
         cur = conn.execute(_SQL_REATRIBUIR, (ev.product_id, eid, ev.product_id))
@@ -359,14 +348,15 @@ def sync_ledger(
     ruta_sqlite: Path | str,
     *,
     atribuidores: Mapping[str, Atribuidor] | None = None,
+    ausencias_hasta: int | None = None,
 ) -> ResultadoSync:
     """Corre la ingesta completa y sella su ingest_run.
 
     Patron costs/listings: abrir run en txn propia, trabajo en otra, sello
-    al final. Sin SELECT antes de la primera transaccion (bug corridas 35/36).
+    al final. El snapshot se lee dentro de la corrida abierta: una copia
+    ilegible sella ok=false con su motivo. Sin SELECT antes de la primera
+    transaccion (bug corridas 35/36).
     """
-    origen = leer_origen(ruta_sqlite)
-
     with conn.transaction():
         run_id = abrir_run(conn, SOURCE)
 
@@ -375,16 +365,18 @@ def sync_ledger(
     eventos: list[EventoLedger] = []
     skips: Counter = Counter()
     huecos: Counter = Counter()
-    if atribuidores is None:
-        atr_amz = AtribuidorAmazon(conn)
-        despacho: Mapping[str, Atribuidor] = {
-            "amazon_mx": atr_amz,
-            "amazon_us": atr_amz,
-            "meli": AtribuidorMeli(conn),
-        }
-    else:
-        despacho = atribuidores
+    reversas = desgloses = 0
     try:
+        origen = leer_origen(ruta_sqlite)
+        if atribuidores is None:
+            atr_amz = AtribuidorAmazon(conn)
+            despacho: Mapping[str, Atribuidor] = {
+                "amazon_mx": atr_amz,
+                "amazon_us": atr_amz,
+                "meli": AtribuidorMeli(conn),
+            }
+        else:
+            despacho = atribuidores
         with conn.transaction():
             listings = {
                 (plataforma, external_id): product_id
@@ -396,13 +388,41 @@ def sync_ledger(
             # `ON CONFLICT`, asi que un alias nuevo no reescribe historia.
             productos = mapa_sku_producto(conn)
             eventos, skips, huecos = plan_eventos(origen, listings=listings, productos=productos)
+            mapa = _mapa_eventos(conn)
+            estado = _estado_presencia(conn)
+            ausentes, reaparecidas = _ausencias(origen, mapa, estado, ausencias_hasta)
             for ev in eventos:
-                cur = conn.execute(_sql_insert_para(ev), _params(ev, run_id))
-                if cur.rowcount and cur.rowcount > 0:
-                    insertadas += 1
-                    por_kind[ev.kind] += 1
-                else:
+                fila = conn.execute(_SQL_INSERT_SOURCE, _params(ev, run_id)).fetchone()
+                clave = (ev.platform, ev.kind, ev.source_event_id)
+                if fila is None:
                     skips["conflicto dedupe"] += 1
+                    continue
+                mapa[clave] = fila[0]
+                insertadas += 1
+                por_kind[ev.kind] += 1
+                reversas += ev.es_reversa
+            for eid in ausentes:
+                conn.execute(_SQL_PRESENCIA, (eid, "ausente", run_id))
+            for eid in reaparecidas:
+                conn.execute(_SQL_PRESENCIA, (eid, "presente", run_id))
+            for ev in eventos:
+                if ev.desglose is None:
+                    continue
+                d = ev.desglose
+                cur = conn.execute(
+                    _SQL_DESGLOSE,
+                    (
+                        mapa[(ev.platform, ev.kind, ev.source_event_id)],
+                        d.articulo,
+                        d.envio_cobrado,
+                        ev.amount_currency,
+                        d.articulo_original,
+                        d.envio_cobrado_original,
+                        d.moneda_original,
+                        run_id,
+                    ),
+                )
+                desgloses += cur.rowcount or 0
             ventas = [ev for ev in eventos if ev.kind == "sale"]
             tiene_tabla_atrib = atribuidores is not None or (
                 conn.execute("SELECT to_regclass('public.ledger_event_atribucion')").fetchone()[0]
@@ -415,11 +435,17 @@ def sync_ledger(
                         ventas,
                         run_id=run_id,
                         atribuidores=despacho,
+                        mapa=mapa,
                     )
                 )
-            reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id)
+            reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa)
+            for grupo, filas_leidas, max_created_at in _grupos_de_copia(origen):
+                conn.execute(_SQL_COPIA, (run_id, grupo, filas_leidas, max_created_at))
 
             skip_reason = _formato_skip_reason(skips)
+            if ausencias_hasta is not None:
+                marca = f"ausencias_hasta={ausencias_hasta}"
+                skip_reason = f"{skip_reason}; {marca}" if skip_reason else marca
             sellar_run(
                 conn,
                 run_id,
@@ -438,7 +464,7 @@ def sync_ledger(
         ok=True,
         rows_written=insertadas,
         rows_skipped=_rows_skipped(skips),
-        skip_reason=_formato_skip_reason(skips),
+        skip_reason=skip_reason,
         filas_origen=len(origen),
         eventos_finales=len(eventos),
         por_kind=dict(por_kind),
@@ -452,6 +478,11 @@ def sync_ledger(
         reatribuidas=reatribuidas,
         rango_min=min(fechas) if fechas else None,
         rango_max=max(fechas) if fechas else None,
+        ausentes_nuevas=len(ausentes),
+        reaparecidas=len(reaparecidas),
+        reversas=reversas,
+        desgloses=desgloses,
+        limite_ausencias=ausencias_hasta,
     )
 
 
@@ -469,7 +500,16 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="ruta del snapshot (producido con la API .backup(); ver runbook)",
     )
+    parser.add_argument(
+        "--ausencias-hasta",
+        type=int,
+        default=None,
+        help="limite de ausencias nuevas por plataforma solo en esta corrida (entero positivo)",
+    )
     args = parser.parse_args(argv)
+    if args.ausencias_hasta is not None and args.ausencias_hasta <= 0:
+        print("--ausencias-hasta debe ser un entero positivo", file=sys.stderr)
+        return 2
 
     dsn = os.environ.get("ORBIT_DSN_INGEST")
     if not dsn:
@@ -479,16 +519,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     ruta = Path(args.sqlite)
-    if not ruta.is_file():
-        print(
-            f"el snapshot no existe: {ruta} (runbook: docs/DEPLOY.md, ingesta del ledger)",
-            file=sys.stderr,
-        )
-        return 2
     try:
         conn = connect(dsn)
         try:
-            resultado = sync_ledger(conn, ruta)
+            resultado = sync_ledger(conn, ruta, ausencias_hasta=args.ausencias_hasta)
         finally:
             conn.close()
     except Exception as exc:
@@ -510,6 +544,11 @@ def main(argv: list[str] | None = None) -> int:
         f" por_kind={resultado.por_kind}"
     )
     print(f"ventana: rango_min={resultado.rango_min} rango_max={resultado.rango_max}")
+    print(
+        f"ausencias: ausentes_nuevas={resultado.ausentes_nuevas}"
+        f" reaparecidas={resultado.reaparecidas} ausencias_hasta={resultado.limite_ausencias}"
+        f" reversas={resultado.reversas} desgloses={resultado.desgloses}"
+    )
     print(
         f"cobertura_producto: venta_sin_ASIN={resultado.ventas_sin_asin}"
         f" sin_listing={resultado.sin_listing_para_asin}"

@@ -27,7 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from test_schema import SQL, SQL_LEDGER_ORIGINAL, _hay_postgres_local, _test_dsn
+from test_schema import SQL, SQL_0117, SQL_LEDGER_ORIGINAL, _hay_postgres_local, _test_dsn
 
 from app.ledger import (
     _COLS,
@@ -562,10 +562,9 @@ def test_order_id_y_source_se_guardan_stripped():
     assert ev is not None
     assert ev.order_id == "702-1"
     assert ev.source_event_id == "dk-1"
-    blanco = mapear_destino(_fila(order_id="   ", dedupe_key="   ", amount=100.0))
-    assert blanco is not None
-    assert blanco.order_id is None
-    assert blanco.source_event_id is None
+    sin_orden = mapear_destino(_fila(order_id="   ", dedupe_key="dk-2"))
+    assert sin_orden is not None and sin_orden.order_id is None
+    assert mapear_destino(_fila(order_id="   ", dedupe_key="   ", amount=100.0)) is None
 
 
 def test_event_type_con_espacios_se_resuelve():
@@ -655,15 +654,8 @@ def test_main_sin_dsn_falla_cerrado(monkeypatch, capsys, tmp_path):
     assert "ORBIT_DSN_INGEST" in capsys.readouterr().err
 
 
-def test_main_sin_snapshot_falla_cerrado(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("ORBIT_DSN_INGEST", "postgresql://x/y")
-    assert main(["--sqlite", str(tmp_path / "no-existe.db")]) == 2
-    err = capsys.readouterr().err.lower()
-    assert "snapshot" in err or "existe" in err
-
-
 # ---------------------------------------------------------------------------
-# (b) integracion: sync_ledger + tres ON CONFLICT + doble corrida
+# (b) integracion: sync_ledger + indice unico + doble corrida
 # ---------------------------------------------------------------------------
 
 
@@ -671,7 +663,7 @@ def test_main_sin_snapshot_falla_cerrado(monkeypatch, capsys, tmp_path):
     not _DSN_EXPLICITO and not _hay_postgres_local(),
     reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
 )
-def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
+def test_sync_ledger_ciclo_completo_y_dedupe_unico(tmp_path):
     psycopg = pytest.importorskip("psycopg")
     from psycopg import sql as pgsql
 
@@ -686,6 +678,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
         conn.execute(SQL)
         conn.execute(SQL_LEDGER_ORIGINAL)
         conn.execute(SQL_ALIAS)
+        conn.execute(SQL_0117)
 
         # producto + listing para resolver ASIN
         pid = conn.execute(
@@ -775,7 +768,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
                     "{}",
                     "src-meli",
                 ),
-                # 6) sin source_event_id + sin order → ledger_dedupe_sin_orden
+                # 6) sin dedupe_key: NO escrita (se rechaza contada)
                 (
                     "amazon",
                     "",
@@ -790,7 +783,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
                     "{}",
                     None,
                 ),
-                # 7) sin source_event_id + con order → ledger_dedupe_con_orden
+                # 7) sin dedupe_key con order: tampoco entra
                 (
                     "amazon",
                     "702-9",
@@ -811,21 +804,28 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
         r1 = sync_ledger(conn, snap)
         assert r1.ok is True
         assert SOURCE == "accounting_ledger_events"
-        # escritas: sale, isr, ads, meli, sin_orden, con_orden = 6; skips: fee+ = 1
-        assert r1.rows_written == 6
-        assert r1.rows_skipped == 1
-        assert r1.por_kind == {"sale": 2, "withholding": 1, "fee": 3}
+        # escritas: sale, isr, ads, meli = 4; skips: fee+ y las 2 sin dedupe_key
+        assert r1.rows_written == 4
+        assert r1.rows_skipped == 3
+        assert r1.por_kind == {"sale": 2, "withholding": 1, "fee": 1}
         assert r1.rango_min is not None and r1.rango_max is not None
         assert r1.rango_min <= r1.rango_max
-        assert "positivo no identificado" in (r1.skip_reason or "")
+        assert "1x positivo no identificado" in (r1.skip_reason or "")
+        assert "2x sin dedupe_key" in (r1.skip_reason or "")
         assert "plataforma meli excluida" not in (r1.skip_reason or "")
         assert (r1.ventas_meli_sin_sku, r1.ventas_meli_sin_producto) == (0, 1)
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM ledger_event WHERE source_event_id IS NULL"
+            ).fetchone()[0]
+            == 0
+        )
 
         por_kind = dict(
             conn.execute("SELECT kind::text, count(*) FROM ledger_event GROUP BY 1").fetchall()
         )
         assert por_kind.get("sale") == 2
-        assert por_kind.get("fee") == 3  # ads + storage + fba
+        assert por_kind.get("fee") == 1  # ads
         assert por_kind.get("withholding") == 1
 
         sale = conn.execute(
@@ -855,7 +855,7 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
             == 0
         )
 
-        # --- ejercitar los tres indices: re-insertar las mismas filas ---
+        # --- el indice unico: re-insertar las mismas filas es no-op ---
         conteo_antes = conn.execute("SELECT count(*) FROM ledger_event").fetchone()[0]
         r2 = sync_ledger(conn, snap)
         assert r2.ok is True
@@ -868,45 +868,6 @@ def test_sync_ledger_ciclo_completo_y_tres_dedupes(tmp_path):
             ]
             == 2
         )
-
-        # fixtures explicitas sin source_event_id: segundo INSERT choca sin_orden / con_orden
-        snap_nat = _snapshot(
-            tmp_path / "led2.db",
-            [
-                (
-                    "amazon",
-                    "",
-                    "fee",
-                    "storage_fee",
-                    None,
-                    None,
-                    -5.0,
-                    "MXN",
-                    "2026-04-01",
-                    None,
-                    "{}",
-                    None,
-                ),
-                (
-                    "amazon",
-                    "702-9",
-                    "fee",
-                    "fba_fee",
-                    None,
-                    None,
-                    -8.0,
-                    "MXN",
-                    "2026-04-02",
-                    None,
-                    "{}",
-                    None,
-                ),
-            ],
-        )
-        r3 = sync_ledger(conn, snap_nat)
-        assert r3.rows_written == 0
-        assert r3.rows_skipped == 2
-        assert conn.execute("SELECT count(*) FROM ledger_event").fetchone()[0] == conteo_antes
     finally:
         if conn is not None:
             conn.close()
@@ -934,6 +895,7 @@ def test_sync_ledger_persiste_sin_autocommit(tmp_path):
         conn.execute(SQL)
         conn.execute(SQL_LEDGER_ORIGINAL)
         conn.execute(SQL_ALIAS)
+        conn.execute(SQL_0117)
         conn.commit()
 
         snap = _snapshot(

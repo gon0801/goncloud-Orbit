@@ -10,7 +10,7 @@ import json
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -40,6 +40,13 @@ _MAX_AMOUNT = Decimal(10) ** 10
 _FUENTES_REVERSA = frozenset({"refund", "fee_reversal", "audit_backfill_jun10"})
 _TOLERANCIA_CUADRE = Decimal("0.01")
 _PLATAFORMAS_AMAZON = ("amazon_mx", "amazon_us")
+# Guarda de ausencias por plataforma (VENTAS 01, diseno 1).
+_AUSENCIAS_MIN = 50
+_AUSENCIAS_PCT = 1
+
+
+class LedgerError(Exception):
+    """Error de la copia o de la ingesta del ledger (no se escribe nada)."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,7 @@ class FilaOrigenLedger:
     cogs_at_sale: float | None
     raw_payload: str | None
     dedupe_key: str | None
+    created_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +103,7 @@ class EventoLedger:
     shipping_price: Decimal | None
     shipping_tax: Decimal | None
     fee_type: str | None
-    source_event_id: str | None
+    source_event_id: str
     amount_original: Decimal | None
     amount_original_currency: str | None
     fx_fecha: date | None
@@ -352,6 +360,8 @@ def _motivo_skip_basico(fila: FilaOrigenLedger) -> str | None:
         if abs(valor) >= _MAX_AMOUNT:
             return "amount fuera de rango NUMERIC(14,4)"
         return "amount con mas de 4 decimales"
+    if fila.dedupe_key is None or not str(fila.dedupe_key).strip():
+        return "sin dedupe_key"
     return None
 
 
@@ -438,10 +448,7 @@ def mapear_destino(
     moneda = fila.currency.strip().upper()
     order_id = _order_id_de(fila.order_id)
 
-    if fila.dedupe_key is None or str(fila.dedupe_key).strip() == "":
-        source_event_id = None
-    else:
-        source_event_id = str(fila.dedupe_key).strip()
+    source_event_id = str(fila.dedupe_key).strip()
 
     quantity = fila.quantity
     if quantity is None and kind == "sale":
@@ -561,3 +568,86 @@ def _rows_skipped(skips: Counter) -> int:
     """Solo lo no escrito: `venta_sin_atribuir` va al skip_reason y a un
     contador aparte, no a rows_skipped (REPRICING 02 0.a)."""
     return sum(n for motivo, n in skips.items() if motivo != "venta_sin_atribuir")
+
+
+def _instante_utc(texto: str | None) -> datetime | None:
+    """created_at de la fuente: TEXT en UTC, con espacio o ISO con +00:00."""
+    if not isinstance(texto, str) or not texto.strip():
+        return None
+    try:
+        instante = datetime.fromisoformat(texto.strip())
+    except ValueError:
+        return None
+    return instante.astimezone(UTC) if instante.tzinfo else instante.replace(tzinfo=UTC)
+
+
+def _grupos_de_copia(
+    origen: tuple[FilaOrigenLedger, ...],
+) -> list[tuple[str, int, datetime | None]]:
+    """(grupo, filas leidas, mayor created_at): amazon sin publicidad, meli todo."""
+    grupos: dict[str, list[FilaOrigenLedger]] = {"amazon": [], "meli": []}
+    for fila in origen:
+        plataforma = (fila.platform or "").strip()
+        ads = (fila.event_type or "").strip() == "fee" and fila.fee_category == "ads"
+        if plataforma in ("amazon", "amazon_us") and not ads:
+            grupos["amazon"].append(fila)
+        elif plataforma == "meli":
+            grupos["meli"].append(fila)
+    copia = []
+    for grupo, filas in grupos.items():
+        instantes = [t for t in map(_instante_utc, (f.created_at for f in filas)) if t]
+        copia.append((grupo, len(filas), max(instantes) if instantes else None))
+    return copia
+
+
+def _ausencias(
+    origen: tuple[FilaOrigenLedger, ...],
+    mapa: dict[tuple[str, str, str], int],
+    estado: dict[int, str],
+    ausencias_hasta: int | None,
+) -> tuple[list[int], list[int]]:
+    """Guarda de la copia y eventos a marcar ausente o reaparecido.
+
+    Falla entera (LedgerError) si la copia no trae filas, si una plataforma
+    con eventos vivos trae cero filas o si las ausencias nuevas por plataforma
+    pasan de max(50, 1 % de sus vivos), salvo ausencias_hasta en esta corrida.
+    """
+    if not origen:
+        raise LedgerError("copia vacia: ledger_events sin filas")
+    llaves: set[tuple[str, str, str]] = set()
+    filas: Counter = Counter()
+    for fila in origen:
+        plataforma = _PLATAFORMA_ORIGEN.get((fila.platform or "").strip())
+        if plataforma is None:
+            continue
+        filas[plataforma] += 1
+        kind = _lookup_kind(fila.event_type, fila.fee_category)
+        dedupe = "" if fila.dedupe_key is None else str(fila.dedupe_key).strip()
+        if kind is not None and dedupe:
+            llaves.add((plataforma, kind[0], dedupe))
+    vivos: Counter = Counter()
+    ausentes: list[int] = []
+    nuevas: Counter = Counter()
+    for clave, eid in mapa.items():
+        if estado.get(eid) == "ausente":
+            continue
+        vivos[clave[0]] += 1
+        if clave not in llaves:
+            ausentes.append(eid)
+            nuevas[clave[0]] += 1
+    for plataforma, n in vivos.items():
+        if not filas[plataforma]:
+            raise LedgerError(f"copia sin filas para la plataforma {plataforma}")
+        limite = (
+            ausencias_hasta
+            if ausencias_hasta is not None
+            else max(_AUSENCIAS_MIN, n * _AUSENCIAS_PCT // 100)
+        )
+        if nuevas[plataforma] > limite:
+            raise LedgerError(
+                f"ausencias nuevas en {plataforma}: {nuevas[plataforma]} > limite {limite}"
+            )
+    reaparecidas = [
+        eid for clave, eid in mapa.items() if estado.get(eid) == "ausente" and clave in llaves
+    ]
+    return ausentes, reaparecidas
