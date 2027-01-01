@@ -187,19 +187,23 @@ def _csv_texto(filas: list[tuple]) -> str:
     return salida.getvalue()
 
 
+def _foto_existente(dir_path: Path, nombre: str) -> str:
+    return f"ya hay una foto en {dir_path} ({nombre}); no se toco: use otro --dir"
+
+
 def _escribir_exclusivo(ruta: Path, texto: str) -> None:
     """Crea el archivo solo si no existe: una foto anterior nunca se pisa."""
     try:
         with ruta.open("x", encoding="utf-8", newline="") as archivo:
             archivo.write(texto)
     except FileExistsError as exc:
-        raise Abortar(f"{ruta.name} ya existe en {ruta.parent}: la foto no se pisa") from exc
+        raise Abortar(_foto_existente(ruta.parent, ruta.name)) from exc
 
 
 def _foto(conn, dir_path: Path) -> None:
     for nombre in (FOTO, CERRAR):
         if (dir_path / nombre).exists():
-            raise Abortar(f"{nombre} ya existe en {dir_path}: la foto no se pisa")
+            raise Abortar(_foto_existente(dir_path, nombre))
     filas = conn.execute(
         "SELECT listing_id, goal_id, margen_goal_pct, mode::text"
         " FROM v_precio_goal_vigente WHERE platform = %s ORDER BY listing_id, goal_id",

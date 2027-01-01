@@ -544,7 +544,9 @@ def test_b7_reintento_de_foto_tras_sembrar_un_solo_modo_no_pisa(tmp_path, monkey
         assert [int(v[0]) for v in vigentes] == [a]
         res = _tool("--foto", "--dir", str(foto_dir), dsn=dsn)
         assert res.returncode == 2
-        assert "ya existe" in res.stderr
+        assert "ya hay una foto" in res.stderr
+        assert "no se toco" in res.stderr
+        assert "otro --dir" in res.stderr
         assert ruta_foto.read_bytes() == foto_antes
         assert ruta_cerrar.read_bytes() == cerrar_antes
         foto = json.loads(foto_antes.decode("utf-8"))
