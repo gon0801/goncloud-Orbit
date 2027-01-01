@@ -60,6 +60,7 @@ from app.ledger_plan import (  # noqa: F401 - re-export estable de planificacion
     MAPA_KIND,
     MONEDAS,
     EventoLedger,
+    EventoLibro,
     FilaOrigenLedger,
     LedgerError,
     _amount_decimal,
@@ -246,25 +247,17 @@ UPDATE ledger_event
 """
 
 
-def _mapa_eventos(conn: psycopg.Connection) -> dict[tuple[str, str, str], int]:
-    """(plataforma, kind, source_event_id) -> id de ledger_event."""
-    return {
-        (plataforma, kind, source): eid
-        for eid, plataforma, kind, source in conn.execute(
-            "SELECT id, platform::text, kind::text, source_event_id FROM ledger_event"
-            " WHERE source_event_id IS NOT NULL"
-        )
-    }
-
-
-def _estado_presencia(conn: psycopg.Connection) -> dict[int, str]:
-    """Ultimo estado de presencia (mayor id) por ledger_event_id."""
-    return dict(
-        conn.execute(
-            "SELECT DISTINCT ON (ledger_event_id) ledger_event_id, estado::text"
-            " FROM ledger_presencia_evento ORDER BY ledger_event_id, id DESC"
-        ).fetchall()
+def _leer_libro(conn: psycopg.Connection, run_id: int) -> list[EventoLibro]:
+    """Los eventos con llave y si hoy cuentan en v_ledger_vigente."""
+    filas = conn.execute(
+        "SELECT e.id, e.platform::text, e.kind::text, e.source_event_id, e.order_id,"
+        " e.es_reversa, e.kind = 'refund' AND e.amount < 0, v.id IS NULL,"
+        " e.ingest_run_id = %s"
+        " FROM ledger_event e LEFT JOIN v_ledger_vigente v ON v.id = e.id"
+        " WHERE e.source_event_id IS NOT NULL",
+        (run_id,),
     )
+    return [EventoLibro(*fila) for fila in filas]
 
 
 def _atribuir_ventas(
@@ -389,19 +382,17 @@ def sync_ledger(
             # `ON CONFLICT`, asi que un alias nuevo no reescribe historia.
             productos = mapa_sku_producto(conn)
             eventos, skips, huecos = plan_eventos(origen, listings=listings, productos=productos)
-            mapa = _mapa_eventos(conn)
-            estado = _estado_presencia(conn)
-            ausentes, reaparecidas = _ausencias(origen, mapa, estado, ausencias_hasta)
             for ev in eventos:
                 fila = conn.execute(_SQL_INSERT_SOURCE, _params(ev, run_id)).fetchone()
-                clave = (ev.platform, ev.kind, ev.source_event_id)
                 if fila is None:
                     skips["conflicto dedupe"] += 1
                     continue
-                mapa[clave] = fila[0]
                 insertadas += 1
                 por_kind[ev.kind] += 1
                 reversas += ev.es_reversa
+            libro = _leer_libro(conn, run_id)
+            mapa = {ev.clave: ev.id for ev in libro}
+            ausentes, reaparecidas = _ausencias(origen, libro, ausencias_hasta)
             for eid in ausentes:
                 conn.execute(_SQL_PRESENCIA, (eid, "ausente", run_id))
             for eid in reaparecidas:
