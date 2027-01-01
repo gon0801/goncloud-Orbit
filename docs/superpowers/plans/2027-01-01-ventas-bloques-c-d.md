@@ -135,9 +135,10 @@ Estas pantallas no llaman a plataformas: no hay 429 ni 401 que tratar.
 
 ## D.2 Una sola regla de vigencia del margen estimado (punto 14)
 
-- Fábrica (`estimacion_proyeccion.adjuntar_estimaciones`) y `leer_cuenta` leen `leer_margenes_vigentes`. `leer_escenarios` y su regla de mismo día y 6 horas se borran de las pantallas.
-- **Cuidado con el motor de precios.** Hoy exige datos del mismo día y oferta de menos de 6 horas antes de decidir. Esa exigencia es una protección de dinero y se conserva tal cual: queda en la compuerta del motor de precios, no en el lector. Una prueba fija que con una cuenta de 20 horas Fábrica muestra el margen y el motor de precios no decide.
-- **El fallo de la última cotización también detiene al motor.** `leer_margenes_vigentes` salta el aviso `fee_no_disponible` y recupera la cuenta anterior; hoy `leer_cuenta` devuelve ese motivo y la unidad sale sin evaluar. Si la cuenta anterior es del mismo día y la oferta tiene menos de 6 horas, pasaría la compuerta y el motor decidiría donde hoy se detiene. La compuerta del motor de precios exige que el último escenario sea `disponible`, no solo que el efectivo pase el mismo día y las 6 horas. La recuperación del anterior queda para pantalla.
+- Fábrica (`estimacion_proyeccion.adjuntar_estimaciones`) lee `leer_margenes_vigentes`, como `/precios` y promociones. Es la única pantalla que usaba la otra regla.
+- **El motor de precios no cambia.** `leer_cuenta` conserva completa su exigencia: decide solo con la **última** cuenta de la publicación, que debe estar disponible, ser del mismo día y traer una oferta de menos de 6 horas. Si la última cotización falló con 429 o timeout (`fee_no_disponible`), devuelve ese motivo y la publicación no se decide, aunque la cuenta anterior siga fresca. Recuperar la cuenta anterior es solo para pantallas.
+- `leer_escenarios` queda con un solo llamador. Se reduce a lo que `leer_cuenta` necesita, una publicación, y se borra el manejo por lote.
+- Prueba de las dos mitades con los mismos datos: cuenta disponible, después un aviso `fee_no_disponible` del mismo día y oferta de menos de 6 horas. Fábrica muestra el margen; por `app.cli precio`, la decisión es `no_evaluado` con ese motivo. Parte del caso `test_fallo_pasajero_al_cotizar_conserva_el_margen`. Otra: con una cuenta de 20 horas, Fábrica la muestra y el motor no decide.
 - Cambio esperado: Fábrica deja de quedarse sin margen de 00:45 a 12:45 UTC.
 - En US, el porcentaje de la estimación es sobre artículo más envío (Bloque B). Donde Fábrica lo muestre junto a un ACoS, usa ganancia entre precio del artículo.
 
@@ -161,19 +162,18 @@ Estas pantallas no llaman a plataformas: no hay 429 ni 401 que tratar.
 - **Dinero.** Propiedad sobre `dinero_de_real` contra las seis reglas viejas, con medios centavos, negativos, notación científica, infinitos, no números y límites de la columna.
 - **Pantallas.** El HTML de las 24 pantallas, antes y después con la misma base, es igual byte por byte salvo Fábrica.
 - **D.1** por la entrada real de la ingesta: producto con dos publicaciones, venta mal asignada que se corrige con auditoría, segunda corrida sin escrituras.
-- **D.2.** Una cuenta de 20 horas: Fábrica muestra el margen y el motor de precios no decide. `tests/test_meli_fixes02_vigencia.py::test_fallo_pasajero_al_cotizar_conserva_el_margen` se amplía hasta la entrada del motor (`app/precio/corrida.py::correr`): la pantalla sigue mostrando el margen recuperado y el motor no evalúa la unidad, con el motivo `fee_no_disponible`.
 
 ## Líneas de D
 
 | Tarea | Neto de la app |
 |---|---|
 | D.1 | −150 |
-| D.2 | −60 |
+| D.2 | −45 |
 | D.3 | −300 |
 | D.4 | −170 |
-| **Total** | **−680** |
+| **Total** | **−665** |
 
-Con A (+30), B (+35) y C (−15), el encargo termina cerca de **−630** líneas de aplicación.
+Con A (+30), B (+35) y C (−15), el encargo termina cerca de **−615** líneas de aplicación.
 
 ---
 
