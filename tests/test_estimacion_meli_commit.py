@@ -50,12 +50,13 @@ _CONTADOR = itertools.count()
 
 POLITICA_MELI = {
     "universo": "meli/meli",
-    "formula_version": "S3",
+    "formula_version": "S4",
     "iva_divisor": "1.16",
     "isr_tasa": "0.025",
     "logistica": "0",
     "logistica_semantica": "L sale de precio_envio_muestra, no de esta constante",
-    "retencion_iva_reconciliacion": "0.08",
+    "retencion_iva_tasa": "0.08",
+    "referral_fee_iva_multiplicador": "1",
     "precio_incluye_iva": True,
     "fee_tax_amount_requiere_politica": True,
 }
@@ -153,7 +154,7 @@ def _semilla(conn) -> int:
     conn.execute(
         "INSERT INTO estimacion_politica_version"
         " (created_at, label, universo, formula_version, settings, valid_from)"
-        " VALUES (%s, 'commit-test', 'meli/meli', 'S3', %s, '2026-01-01')",
+        " VALUES (%s, 'commit-test', 'meli/meli', 'S4', %s, '2026-01-01')",
         (FETCH, Json(POLITICA_MELI)),
     )
     return lid

@@ -212,7 +212,7 @@ class _CuentaQueries:
 def _sembrar_politica_mx(conn) -> None:
     conn.execute(
         "INSERT INTO estimacion_politica_version (created_at, label, universo, formula_version,"
-        " settings, valid_from) VALUES (%s, 'd2-mx', 'amazon_mx/fba', 'S3', %s, '2026-01-01')",
+        " settings, valid_from) VALUES (%s, 'd2-mx', 'amazon_mx/fba', 'S4', %s, '2026-01-01')",
         (_ahora(), Json(POLITICA_FBA_MX_SELLADA)),
     )
     conn.commit()

@@ -6,7 +6,7 @@ de `leer_cuenta` (la fila trae la del miembro que manda, M.3), historia
 con estados/stock/visitas de la publicacion, cotizacion por
 `CotizadorMeli`, vivo por GET y escritura por `MeliWriteClient`.
 
-Todo lo que la plataforma aporta vive aqui: SQL MeLi, `partir_fees_meli`
+Todo lo que la plataforma aporta vive aqui: SQL MeLi, `partir_fees`
 para los fees, `_disponibilidad_meli`, `_detalle_fee_meli` (los nodos
 MeLi no traen tax/included). Lo compartido (cambios, historial, ventas,
 oferta-para-cotizar, tipos `Lectura`/`MetaGoal`) vive en `app/precio/` y
@@ -24,9 +24,8 @@ from decimal import Decimal
 import psycopg
 
 from app.estimacion_reader import leer_cuenta
-from app.estimacion_venta import DetalleFee
+from app.estimacion_venta import DetalleFee, partir_fees
 from app.meli.client import ReputacionError
-from app.meli.estimacion import partir_fees_meli
 from app.precio import puerto
 from app.precio.cambios import PublicacionSinSku
 from app.precio.config import ConfigPrecio
@@ -191,7 +190,7 @@ def _cotizacion_de_arbol_meli(
             estimada_en=None,
             error_code="fee_error:fee_no_concilia",
         )
-    partido = partir_fees_meli(detalles, total)
+    partido = partir_fees(detalles, total, tipo="SaleFee")
     if isinstance(partido, str):
         return puerto.Cotizacion(precio=precio, fees=None, estimada_en=None, error_code=partido)
     variable, fijo = partido
@@ -446,7 +445,7 @@ class MercadoMeli:
         if isinstance(cuenta, str):
             return lectura_error(cuenta, f"escenario no disponible: {cuenta}")
         fees_escenario: Fees | str
-        partido = partir_fees_meli(cuenta.fee_detalles, cuenta.componentes.fees.valor)
+        partido = partir_fees(cuenta.fee_detalles, cuenta.componentes.fees.valor, tipo="SaleFee")
         if isinstance(partido, str):
             fees_escenario = partido
         else:

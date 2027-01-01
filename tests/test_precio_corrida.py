@@ -282,6 +282,12 @@ def _componentes(*, costo="60") -> list:
             "moneda_normalizada": "MXN",
             "pertenece_a_total": True,
         },
+        {
+            "nombre": "retencion_iva",
+            "importe_normalizado": "0",
+            "moneda_normalizada": "MXN",
+            "pertenece_a_total": True,
+        },
     ]
 
 
@@ -289,8 +295,8 @@ def _politica(conn) -> int:
     return conn.execute(
         "INSERT INTO estimacion_politica_version (label, universo, formula_version,"
         " settings, valid_from)"
-        " VALUES ('test-a5', 'amazon_mx/fba', 'vtest', %s, '2026-09-01') RETURNING id",
-        (Json({}),),
+        " VALUES ('test-a5', 'amazon_mx/fba', 'S4', %s, '2026-09-01') RETURNING id",
+        (Json({"referral_fee_iva_multiplicador": "1"}),),
     ).fetchone()[0]
 
 
@@ -359,7 +365,7 @@ def _escenario(
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
         " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
         " fee_variable, fee_fijo, logistica_origen, fee_cotizable)"
-        " VALUES (%s, %s, %s, %s, 'fba', %s, %s, %s, 'vtest', %s, %s, %s, %s,"
+        " VALUES (%s, %s, %s, %s, 'fba', %s, %s, %s, 'S4', %s, %s, %s, %s,"
         " %s, " + moneda_sql + ", %s, %s, %s, %s, %s, %s, %s,"
         " %s, %s, %s, %s, %s, %s) RETURNING id",
         (

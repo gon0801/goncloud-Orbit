@@ -28,8 +28,8 @@ from app.estimacion_fees import (
     MutationNotAllowedError,
     ProductFeesClient,
     ResultadoCotizacion,
+    construir_fee_canonical_input,
     construir_fee_outcome_canonical,
-    construir_fee_source_event_id,
     construir_request_body,
     construir_ruta_fees,
     cotizar_oferta,
@@ -125,7 +125,7 @@ def _oferta_resuelta(
         fetched_at=FETCH,
         canonical_input=canon,
         context_fingerprint=construir_context_fingerprint("fba", precio, "MXN", FETCH),
-        source_event_id=construir_source_event_id(canon),
+        source_event_id=construir_source_event_id("bridge-oferta", canon),
     )
 
 
@@ -765,9 +765,11 @@ def test_lwa_no_consume_presupuesto_fees():
 def test_fee_source_event_id_determinista_por_outcome():
     oferta = _oferta_resuelta()
     parsed = parsear_respuesta_fees(_respuesta_exito(oferta), oferta, observed_at=NOW)
-    canon = construir_fee_outcome_canonical(oferta, parsed, attempted_at=NOW)
-    e1 = construir_fee_source_event_id(canon)
-    e2 = construir_fee_source_event_id(canon)
+    canon = construir_fee_outcome_canonical(
+        construir_fee_canonical_input(oferta), parsed, attempted_at=NOW
+    )
+    e1 = construir_source_event_id("pf-fee", canon)
+    e2 = construir_source_event_id("pf-fee", canon)
     assert e1 == e2
     assert e1.startswith("pf-fee:")
 
@@ -780,11 +782,17 @@ def test_fee_source_event_id_cambia_con_time_of_fees():
         oferta,
         observed_at=NOW,
     )
-    c1 = construir_fee_source_event_id(
-        construir_fee_outcome_canonical(oferta, p1, attempted_at=NOW)
+    c1 = construir_source_event_id(
+        "pf-fee",
+        construir_fee_outcome_canonical(
+            construir_fee_canonical_input(oferta), p1, attempted_at=NOW
+        ),
     )
-    c2 = construir_fee_source_event_id(
-        construir_fee_outcome_canonical(oferta, p2, attempted_at=NOW)
+    c2 = construir_source_event_id(
+        "pf-fee",
+        construir_fee_outcome_canonical(
+            construir_fee_canonical_input(oferta), p2, attempted_at=NOW
+        ),
     )
     assert c1 != c2
 
@@ -963,8 +971,10 @@ def test_persistir_fee_idempotente_por_outcome():
         oid = _sembrar_oferta(conn, lid, oferta)
         conn.commit()
         parsed = parsear_respuesta_fees(_respuesta_exito(oferta), oferta, observed_at=NOW)
-        canon = construir_fee_outcome_canonical(oferta, parsed, attempted_at=NOW)
-        evento = construir_fee_source_event_id(canon)
+        canon = construir_fee_outcome_canonical(
+            construir_fee_canonical_input(oferta), parsed, attempted_at=NOW
+        )
+        evento = construir_source_event_id("pf-fee", canon)
         r1 = persistir_fee_observation(
             conn,
             oferta_observation_id=oid,
@@ -1014,14 +1024,16 @@ def test_persistir_nueva_cotizacion_mismo_request_otro_time():
             observed_at=NOW,
         )
         for parsed in (p1, p2):
-            canon = construir_fee_outcome_canonical(oferta, parsed, attempted_at=NOW)
+            canon = construir_fee_outcome_canonical(
+                construir_fee_canonical_input(oferta), parsed, attempted_at=NOW
+            )
             persistir_fee_observation(
                 conn,
                 oferta_observation_id=oid,
                 oferta=oferta,
                 resultado=parsed,
                 observed_at=NOW,
-                source_event_id=construir_fee_source_event_id(canon),
+                source_event_id=construir_source_event_id("pf-fee", canon),
                 canonical_input=canon,
             )
         conn.commit()
@@ -1053,14 +1065,16 @@ def test_persistir_error_intento_distinto_mismo_codigo():
             fetched_at=oferta.fetched_at,
         )
         for observed in (NOW, NOW + timedelta(minutes=1)):
-            canon = construir_fee_outcome_canonical(oferta, err, attempted_at=observed)
+            canon = construir_fee_outcome_canonical(
+                construir_fee_canonical_input(oferta), err, attempted_at=observed
+            )
             persistir_fee_observation(
                 conn,
                 oferta_observation_id=oid,
                 oferta=oferta,
                 resultado=err,
                 observed_at=observed,
-                source_event_id=construir_fee_source_event_id(canon),
+                source_event_id=construir_source_event_id("pf-fee", canon),
                 canonical_input=canon,
             )
         conn.commit()

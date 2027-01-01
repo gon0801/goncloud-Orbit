@@ -586,7 +586,7 @@ def test_insumos_fallo_interno_no_tumba_lote(monkeypatch):
     def _boom(*args, **kwargs):
         raise RuntimeError("partido roto")
 
-    monkeypatch.setattr(pm, "partir_fees_meli", _boom)
+    monkeypatch.setattr(pm, "partir_fees", _boom)
     m3 = _m3()
     with _db() as conn:
         pa = m3._producto(conn, "SKU-M4-A")
@@ -614,7 +614,7 @@ def test_insumos_error_db_relevanta(monkeypatch):
     def _boom_db(*args, **kwargs):
         raise psycopg.Error("conexion muerta")
 
-    monkeypatch.setattr(pm, "partir_fees_meli", _boom_db)
+    monkeypatch.setattr(pm, "partir_fees", _boom_db)
     m3 = _m3()
     with _db() as conn:
         pa = m3._producto(conn, "SKU-M4-A")

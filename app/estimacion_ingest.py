@@ -30,8 +30,8 @@ from app.db import connect
 from app.estimacion_fees import (
     ProductFeesClient,
     ResultadoCotizacion,
+    construir_fee_canonical_input,
     construir_fee_outcome_canonical,
-    construir_fee_source_event_id,
     cotizar_oferta,
     persistir_fee_observation,
 )
@@ -42,6 +42,7 @@ from app.estimacion_insumos import (
     OfertaResuelta,
     ResultadoResolucionOferta,
     construir_huella_snapshot_listing,
+    construir_source_event_id,
     leer_ofertas_bridge,
     mapear_plataforma,
     parse_fetched_at_utc,
@@ -53,14 +54,11 @@ from app.estimacion_repository import (
     sembrar_escenario_desde_refs,
     sembrar_escenario_negativo_transicion,
 )
-from app.estimacion_universo import plataformas_con_cotizador
 from app.ingest_run import abrir_run, sellar_run
 from app.meli.client import ClienteMeli, MeliCredentials, ReputacionError
 from app.meli.estimacion import (
     CotizadorMeli,
     construir_fee_canonical_input_meli,
-    construir_fee_outcome_canonical_meli,
-    construir_fee_source_event_id_meli,
     construir_huella_meli,
     resolver_oferta_meli,
 )
@@ -416,8 +414,10 @@ class _CarrilAmazon:
 
     @staticmethod
     def evento_fee(oferta, cotizacion, attempted_at):
-        canonica = construir_fee_outcome_canonical(oferta, cotizacion, attempted_at=attempted_at)
-        return canonica, construir_fee_source_event_id(canonica)
+        canonica = construir_fee_outcome_canonical(
+            construir_fee_canonical_input(oferta), cotizacion, attempted_at=attempted_at
+        )
+        return canonica, construir_source_event_id("pf-fee", canonica)
 
     def cerrar(self) -> None:
         if self._propio and self._client is not None:
@@ -463,13 +463,10 @@ class _CarrilMeli:
 
     @staticmethod
     def evento_fee(oferta, cotizacion, attempted_at):
-        canonica = construir_fee_outcome_canonical_meli(
-            oferta,
-            cotizacion,
-            attempted_at=attempted_at,
-            canonica_entrada=construir_fee_canonical_input_meli(oferta),
+        canonica = construir_fee_outcome_canonical(
+            construir_fee_canonical_input_meli(oferta), cotizacion, attempted_at=attempted_at
         )
-        return canonica, construir_fee_source_event_id_meli(canonica)
+        return canonica, construir_source_event_id("meli-fee", canonica)
 
 
 # Unico lugar que asocia plataforma y carril.
@@ -623,7 +620,7 @@ def ejecutar_ingesta(
         listings = conn.execute(
             "SELECT id, platform, external_id, seller_sku"
             " FROM listing WHERE platform = ANY(%s) ORDER BY id",
-            (list(plataformas_con_cotizador()),),
+            (list(_TIPO_CARRIL),),
         ).fetchall()
     habia_publicaciones = bool(listings)
 

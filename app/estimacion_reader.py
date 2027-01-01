@@ -201,6 +201,8 @@ def leer_cuenta(
         return None
     if esc.estado != "disponible":
         return esc.motivos[0] if esc.motivos else "estimacion_motivo_desconocido"
+    if esc.formula_version != "S4":
+        return None
 
     fila = conn.execute(_SQL_CUENTA_DETALLE, (esc.id,)).fetchone()
     if fila is None:
@@ -262,7 +264,6 @@ def leer_cuenta(
         raise ValueError(f"fee {fee_id} del escenario {esc.id} ausente")
 
     partes = _componentes_por_nombre(esc.componentes)
-    es_s4 = esc.formula_version == "S4"
     try:
         bruto = partes["precio_bruto"]
         ingreso_c = partes["ingreso_normalizado"]
@@ -285,31 +286,26 @@ def leer_cuenta(
             envio_cobrado_c = partes["envio_cobrado"]
             envio_cobrado = Decimal(str(envio_cobrado_c.get("importe_normalizado")))
             monedas.add(envio_cobrado_c.get("moneda_normalizada"))
-        if es_s4:
-            ret_iva_c = partes["retencion_iva"]
-            monedas.add(ret_iva_c.get("moneda_normalizada"))
-            if esc.politica_settings is None:
-                raise ValueError(f"escenario S4 {esc.id} sin settings de politica")
-            mult_raw = esc.politica_settings.get("referral_fee_iva_multiplicador")
-            if mult_raw is None:
-                raise ValueError(f"escenario S4 {esc.id} sin referral_fee_iva_multiplicador")
-            mult_ref = Decimal(str(mult_raw))
-            if not mult_ref.is_finite() or mult_ref < Decimal("1"):
-                raise ValueError(
-                    f"escenario S4 {esc.id} con referral_fee_iva_multiplicador invalido: {mult_ref}"
-                )
-            fee_efectivo = (
-                fee_c.get("importe_normalizado")
-                if fee_c is not None and fee_c.get("importe_normalizado") is not None
-                else fee_total
+        ret_iva_c = partes["retencion_iva"]
+        monedas.add(ret_iva_c.get("moneda_normalizada"))
+        if esc.politica_settings is None:
+            raise ValueError(f"escenario S4 {esc.id} sin settings de politica")
+        mult_raw = esc.politica_settings.get("referral_fee_iva_multiplicador")
+        if mult_raw is None:
+            raise ValueError(f"escenario S4 {esc.id} sin referral_fee_iva_multiplicador")
+        mult_ref = Decimal(str(mult_raw))
+        if not mult_ref.is_finite() or mult_ref < Decimal("1"):
+            raise ValueError(
+                f"escenario S4 {esc.id} con referral_fee_iva_multiplicador invalido: {mult_ref}"
             )
-            retenciones_total = Decimal(str(isr_c.get("importe_normalizado"))) + Decimal(
-                str(ret_iva_c.get("importe_normalizado"))
-            )
-        else:
-            mult_ref = Decimal("1")
-            fee_efectivo = fee_total
-            retenciones_total = isr_c.get("importe_normalizado")
+        fee_efectivo = (
+            fee_c.get("importe_normalizado")
+            if fee_c is not None and fee_c.get("importe_normalizado") is not None
+            else fee_total
+        )
+        retenciones_total = Decimal(str(isr_c.get("importe_normalizado"))) + Decimal(
+            str(ret_iva_c.get("importe_normalizado"))
+        )
         if len(monedas) != 1:
             raise ValueError(
                 f"escenario {esc.id} con monedas divergentes: {sorted(map(str, monedas))}"
@@ -712,8 +708,8 @@ def leer_cuentas_para_promos(
 ) -> dict[int, CuentaBase | SinCuenta]:
     """La cuenta vigente por publicacion, en la forma de la seccion 6.2.
 
-    No filtra por formula: en Amazon una transicion negativa escribe S3 y la
-    cuenta tambien sirve. Devuelve la fila cruda (estado, `observed_at` y
+    Solo las filas S4 se calculan; una fila vieja de otra formula queda como
+    historia y da `SinCuenta`. Devuelve la fila cruda (estado, `observed_at` y
     montos) y NUNCA un motivo: los motivos de `sin_datos` son de
     `app/promos/evaluacion.py`, y este modulo no toca el candado de
     `MOTIVOS_ESTIMACION` (`tests/test_precio02_contratos.py`).
@@ -726,7 +722,7 @@ def leer_cuentas_para_promos(
     margenes = leer_margenes_vigentes(conn, listing_ids, as_of=as_of, max_edad=max_edad)
     for listing_id, margen in margenes.items():
         estado, observada = margen.estado, margen.observada_en
-        if margen.situacion != "vigente":
+        if margen.situacion != "vigente" or margen.formula_version != "S4":
             cuentas[listing_id] = SinCuenta(
                 estado=estado, observada_en=observada, vencida=margen.situacion == "vencido"
             )
@@ -742,8 +738,6 @@ def leer_cuentas_para_promos(
         envio = _importe_componente(partes, "logistica")
         isr = _importe_componente(partes, "isr")
         retencion_iva = _importe_componente(partes, "retencion_iva")
-        if retencion_iva is None:
-            retencion_iva = _importe_componente(partes, "retencion_iva_conciliacion")
         if (
             precio is None
             or precio <= 0

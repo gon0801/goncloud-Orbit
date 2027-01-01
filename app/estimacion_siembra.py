@@ -7,8 +7,6 @@ acceso SQL puro de `app.estimacion_repository`.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -17,8 +15,7 @@ from typing import Any
 
 import psycopg
 
-from app.estimacion_amazon import partir_fees
-from app.estimacion_insumos import resolver_costo, resolver_fx
+from app.estimacion_insumos import construir_source_event_id, resolver_costo, resolver_fx
 from app.estimacion_universo import (
     LogisticaResuelta,
     Universo,
@@ -37,8 +34,8 @@ from app.estimacion_venta import (
     detalle_fee_a_json,
     detalles_fee_desde_json,
     fee_variable_efectivo,
+    partir_fees,
 )
-from app.meli.estimacion import partir_fees_meli
 
 _SQL_MIEMBROS_UNIDAD = (
     "SELECT seller_sku, product_id FROM v_precio_unidad_miembro"
@@ -119,16 +116,12 @@ class _ContextoSiembra:
     observed_at: datetime
 
     @property
-    def con_cotizador(self) -> bool | None:
-        return (self.uni.cotizador is not None) if self.uni is not None else None
-
-    @property
     def politica_version_id(self) -> int | None:
         return self.politica.politica_version_id if self.politica is not None else None
 
     @property
     def formula_version(self) -> str:
-        return self.politica.formula_version if self.politica is not None else "S3"
+        return self.politica.formula_version if self.politica is not None else "S4"
 
 
 @dataclass
@@ -189,12 +182,6 @@ def _componentes_a_json(resultado: ResultadoCalculo) -> list[dict[str, Any]]:
             item["fuente"] = c.fuente
         out.append(item)
     return out
-
-
-def _construir_source_event_id(canonical: dict[str, Any]) -> str:
-    payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"escenario:{digest}"
 
 
 # Rechazos del producto: invalidan el margen. Cualquier otro fallo al cotizar
@@ -307,10 +294,8 @@ def _fees_de_observacion(
     variable: Decimal | None = None
     fijo: Decimal | None = None
     if total is not None:
-        partir = (
-            partir_fees_meli if (fee_raw and fee_raw.get("platform") == "meli") else partir_fees
-        )
-        partido = partir(detalles, total)
+        tipo = "SaleFee" if (fee_raw and fee_raw.get("platform") == "meli") else "ReferralFee"
+        partido = partir_fees(detalles, total, tipo=tipo)
         if isinstance(partido, str):
             motivos_fee.append(partido)
         else:
@@ -499,13 +484,13 @@ def _sellar_escenario(
         exclusiones=resultado.exclusiones,
         canonical_input={**id_canonica, "observed_at": ctx.observed_at.isoformat()},
         context_fingerprint=oferta["context_fingerprint"],
-        source_event_id=_construir_source_event_id(id_canonica),
+        source_event_id=construir_source_event_id("escenario", id_canonica),
         envio_muestra_id=resuelta.muestra_id if resuelta is not None else None,
         logistica_origen=resuelta.origen if resuelta is not None else None,
         miembro_product_id=miembro_product_id,
         fee_variable=fee_var,
         fee_fijo=ctx.fee_fijo,
-        fee_cotizable=ctx.con_cotizador,
+        fee_cotizable=True,
     )
 
 
@@ -731,7 +716,7 @@ def sembrar_negativo_desde_contexto(
     if motivo not in MOTIVOS_ESTIMACION:
         raise ValueError(f"motivo no soportado para transicion negativa: {motivo}")
     resultado = _resultado_vacio((motivo,))
-    formula_version = "S3"
+    formula_version = "S4"
     id_canonica = {
         "tipo": "ausencia_bridge",
         "listing_id": listing_id,
@@ -778,5 +763,5 @@ def sembrar_negativo_desde_contexto(
         exclusiones=resultado.exclusiones,
         canonical_input=canonical,
         context_fingerprint=contexto["context_fingerprint"],
-        source_event_id=_construir_source_event_id(id_canonica),
+        source_event_id=construir_source_event_id("escenario", id_canonica),
     )

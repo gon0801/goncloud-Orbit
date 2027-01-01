@@ -3193,7 +3193,7 @@ def _g3_escenario(
         " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
         " logistica_origen, envio_muestra_id, miembro_product_id,"
         " fee_variable, fee_fijo, fee_cotizable)"
-        " VALUES (%s, 'amazon_mx', %s, %s, 'fba', %s, %s, %s, 'vtest', %s, %s, %s, %s,"
+        " VALUES (%s, 'amazon_mx', %s, %s, 'fba', %s, %s, %s, 'S4', %s, %s, %s, %s,"
         " %s, 'MXN', %s, %s, 'disponible', %s, %s, %s, %s,"
         " 'ctx-g3', %s, %s, %s, (SELECT product_id FROM listing WHERE id = %s),"
         " 12, 3, true) RETURNING id",

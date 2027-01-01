@@ -502,7 +502,7 @@ def test_un_solo_refresh_con_dos_modulos_en_mismo_proceso(tmp_path, monkeypatch)
         fetched_at=fetched,
         canonical_input=canon,
         context_fingerprint=construir_context_fingerprint("fba", precio, "MXN", fetched),
-        source_event_id=construir_source_event_id(canon),
+        source_event_id=construir_source_event_id("bridge-oferta", canon),
     )
     ident = oferta.source_event_id
     fees = ProductFeesClient(
@@ -687,7 +687,7 @@ def test_fees_403_invalida_token_y_fotos_refresca():
         fetched_at=fetched,
         canonical_input=canon,
         context_fingerprint=construir_context_fingerprint("fba", precio, "MXN", fetched),
-        source_event_id=construir_source_event_id(canon),
+        source_event_id=construir_source_event_id("bridge-oferta", canon),
     )
     fees = ProductFeesClient(
         credentials=dict(creds),
