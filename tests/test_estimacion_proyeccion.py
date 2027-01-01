@@ -64,21 +64,29 @@ AS_OF = datetime(2026, 9, 8, 18, 0, tzinfo=UTC)
 _skip_db = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres")
 
 
-def _escenario(**overrides):
-    from app.estimacion_repository import EscenarioLeido
+def _margen(**overrides):
+    from app.estimacion_reader import MargenVigente
 
     datos = dict(
-        id=10,
         listing_id=1,
-        canal="fba",
-        valoracion_date=date(2026, 9, 8),
-        observed_at=datetime(2026, 9, 8, 12, 0, tzinfo=UTC),
+        escenario_id=10,
+        situacion="vigente",
+        observada_en=datetime(2026, 9, 8, 12, 0, tzinfo=UTC),
         estado="disponible",
         motivos=(),
+        formula_version="S3",
         contribucion=Decimal("42.5000"),
         contribucion_pct=Decimal("36.6379"),
         moneda="MXN",
+        canal="fba",
+        logistica_origen=None,
         componentes=[],
+        fee_variable=None,
+        fee_fijo=None,
+        fee_observation_id=None,
+        oferta_observation_id=None,
+        valoracion_date=date(2026, 9, 8),
+        politica_version_id=3,
         exclusiones=("ads",),
         canonical_input={
             "resultado": {
@@ -87,12 +95,10 @@ def _escenario(**overrides):
                 "contribucion_pct": "36.6379",
             }
         },
-        context_fingerprint="fp",
-        politica_version_id=3,
-        formula_version="S3",
+        procedencia=None,
     )
     datos.update(overrides)
-    return EscenarioLeido(**datos)
+    return MargenVigente(**datos)
 
 
 def test_proyeccion_s5_stub_escenario_ausente():
@@ -107,7 +113,7 @@ def test_proyeccion_s5_stub_escenario_ausente():
 def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     from app.estimacion_proyeccion import proyeccion_s5
 
-    sobre = proyeccion_s5(_escenario())
+    sobre = proyeccion_s5(_margen())
     assert sobre["contribucion"] == "42.5000"
     assert sobre["contribucion_pct"] == "36.6379"
     assert isinstance(sobre["contribucion"], str)
@@ -118,7 +124,8 @@ def test_proyeccion_s5_decimal_como_cadena_y_null_se_queda_null():
     assert sobre["detalle"] is None
 
     nulo = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="incompleta",
             contribucion=None,
             contribucion_pct=None,
@@ -135,7 +142,8 @@ def test_proyeccion_s5_no_disponible_fuerza_principales_null():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="desactualizada",
             motivos=("oferta_desactualizada",),
             contribucion=Decimal("42.5000"),
@@ -164,7 +172,8 @@ def test_proyeccion_s5_detalle_omitido_si_no_hay_numero_congelado():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
+            situacion="invalidado",
             estado="incompleta",
             contribucion=None,
             contribucion_pct=None,
@@ -188,8 +197,8 @@ def test_proyeccion_s5_no_inventa_procedencia_sin_refs():
 
     observado = datetime(2026, 9, 8, 18, 0, tzinfo=UTC)
     sobre = proyeccion_s5(
-        _escenario(
-            observed_at=observado,
+        _margen(
+            observada_en=observado,
             canonical_input={
                 "entrada": {
                     "costo_validated_at": "2026-09-08T08:15:02+00:00",
@@ -276,7 +285,7 @@ def test_proyeccion_s5_mapea_procedencia_desde_refs_reales():
         politica_label="fixture-fba-mx",
     )
     sobre = proyeccion_s5(
-        _escenario(
+        _margen(
             procedencia=refs,
             componentes=[
                 {"nombre": "precio_bruto", "pertenece_a_total": True},
@@ -309,7 +318,7 @@ def test_proyeccion_s5_fuente_null_sin_refs():
     from app.estimacion_proyeccion import proyeccion_s5
 
     sobre = proyeccion_s5(
-        _escenario(componentes=[{"nombre": "precio_bruto", "pertenece_a_total": True}])
+        _margen(componentes=[{"nombre": "precio_bruto", "pertenece_a_total": True}])
     )
     assert sobre["componentes"][0]["fuente"] is None
 
@@ -328,25 +337,25 @@ def test_adjuntar_estimaciones_stub_si_reader_omite(monkeypatch):
 
     def fake_leer(conn, listing_ids, *, as_of):
         llamadas.append((list(listing_ids), as_of))
-        return []
+        return {}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     mapa = adjuntar_estimaciones(object(), [7, 8], as_of=AS_OF)
     assert llamadas == [([7, 8], AS_OF)]
     assert mapa[7] == STUB
     assert mapa[8] == STUB
 
 
-def test_adjuntar_estimaciones_una_sola_llamada_a_leer_escenarios(monkeypatch):
+def test_adjuntar_estimaciones_una_sola_llamada_a_leer_margenes_vigentes(monkeypatch):
     from app.estimacion_proyeccion import adjuntar_estimaciones
 
     llamadas = []
 
     def fake_leer(conn, listing_ids, *, as_of):
         llamadas.append(list(listing_ids))
-        return [_escenario(id=11, listing_id=listing_ids[0])]
+        return {listing_ids[0]: _margen(escenario_id=11, listing_id=listing_ids[0])}
 
-    monkeypatch.setattr("app.estimacion_proyeccion.leer_escenarios", fake_leer)
+    monkeypatch.setattr("app.estimacion_proyeccion.leer_margenes_vigentes", fake_leer)
     mapa = adjuntar_estimaciones(object(), [11, 12], as_of=AS_OF)
     assert llamadas == [[11, 12]]
     assert mapa[11]["snapshot_id"] == 11

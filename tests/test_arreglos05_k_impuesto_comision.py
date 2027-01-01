@@ -28,7 +28,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app.estimacion_insumos import SOURCE_COSTOS
 from app.estimacion_proyeccion import proyeccion_s5
-from app.estimacion_reader import leer_cuenta, leer_escenarios
+from app.estimacion_reader import leer_cuenta, leer_margenes_vigentes
 from app.estimacion_repository import (
     persistir_escenario,
     resolver_politica_aplicable,
@@ -618,8 +618,8 @@ def test_arreglos05_k_migracion_0100_ida_reversa_y_escenario_us_s4_en_pg16():
         persistir_escenario(conn, esc)
 
         # Reader + proyeccion S5 coherentes con precios.
-        leidos = leer_escenarios(conn, [lid], as_of=ahora)
-        sobre = proyeccion_s5(leidos[0])
+        margen = leer_margenes_vigentes(conn, [lid], as_of=ahora)[lid]
+        sobre = proyeccion_s5(margen)
         assert sobre["escenario"]["version_formula"] == "S4"
         assert sobre["base_porcentaje"] == "precio_bruto"
 

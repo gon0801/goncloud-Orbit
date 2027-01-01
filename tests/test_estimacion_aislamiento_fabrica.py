@@ -14,8 +14,8 @@ import pytest
 from test_api_fabrica import (
     HEADERS,
     _crear,
-    _escenario_leido,
     _listing_mx,
+    _margen,
     _motor_simulado,
     _preview,
     _solicitud_v2,
@@ -53,14 +53,15 @@ def _caminos_comerciales() -> list[Path]:
 
 
 def _sobre_disponible() -> dict:
-    return proyeccion_s5(_escenario_leido(1))
+    return proyeccion_s5(_margen(1))
 
 
 def _sobre_incompleta() -> dict:
     return proyeccion_s5(
-        _escenario_leido(
+        _margen(
             1,
-            id=100,
+            escenario_id=100,
+            situacion="invalidado",
             estado="incompleta",
             motivos=("precio_ausente",),
             contribucion=None,

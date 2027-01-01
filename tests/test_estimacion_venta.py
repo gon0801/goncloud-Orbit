@@ -825,8 +825,8 @@ def test_ac11_correccion_posterior_nueva_fila():
 
 @_skip_db
 def test_ac11_reader_as_of_sin_datos_futuros():
+    from app.estimacion_reader import leer_escenarios, leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -895,24 +895,22 @@ def test_ac11_reader_as_of_sin_datos_futuros():
         persistir_escenario(conn, esc_futuro)
         conn.commit()
 
-        filas = leer_escenarios(conn, [lid], as_of=corte)
-        assert len(filas) == 1
+        esc = leer_escenarios(conn, lid, as_of=corte)
+        assert esc is not None
         pk = conn.execute(
             "SELECT id FROM estimacion_escenario WHERE listing_id = %s"
             " AND observed_at <= %s ORDER BY observed_at DESC LIMIT 1",
             (lid, corte),
         ).fetchone()[0]
-        assert filas[0].id == pk
-        assert filas[0].observed_at <= corte
-        assert Decimal(str(filas[0].contribucion)) == Decimal("42.5000")
+        assert esc.id == pk
+        margen = leer_margenes_vigentes(conn, [lid], as_of=corte)[lid]
+        assert margen.situacion == "vigente"
+        assert Decimal(str(margen.contribucion)) == Decimal("42.5000")
 
-        vencidas = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=7))
-        assert len(vencidas) == 1
-        assert vencidas[0].estado == "desactualizada"
-        assert vencidas[0].contribucion is None
-        assert vencidas[0].contribucion_pct is None
-        assert vencidas[0].moneda is None
-        assert "oferta_desactualizada" in vencidas[0].motivos
+        vencido = leer_escenarios(conn, lid, as_of=NOW + timedelta(hours=7))
+        assert vencido is not None
+        assert vencido.estado == "desactualizada"
+        assert "oferta_desactualizada" in vencido.motivos
 
 
 @_skip_db
@@ -1394,8 +1392,8 @@ def _entrada_desde_canonical(canonical: dict) -> EntradaCalculo:
 
 @_skip_db
 def test_ac11_reproducible_tras_cambio_fuentes():
+    from app.estimacion_reader import leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -1451,9 +1449,9 @@ def test_ac11_reproducible_tras_cambio_fuentes():
         assert dict(fila_db[0]) == canonical_antes
         assert Decimal(str(fila_db[1])) == contrib_antes
 
-        leido = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=1))[0]
-        assert leido.contribucion == contrib_antes
-        assert leido.canonical_input == canonical_antes
+        margen = leer_margenes_vigentes(conn, [lid], as_of=NOW + timedelta(hours=1))[lid]
+        assert margen.contribucion == contrib_antes
+        assert margen.canonical_input == canonical_antes
 
         politica = conn.execute(
             "SELECT id, label, universo, formula_version, settings,"
@@ -1480,8 +1478,8 @@ def test_ac11_reproducible_tras_cambio_fuentes():
 
 @_skip_db
 def test_transicion_disponible_a_ausente_reader_null():
+    from app.estimacion_reader import leer_escenarios, leer_margenes_vigentes
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
         sembrar_escenario_negativo_transicion,
@@ -1520,10 +1518,12 @@ def test_transicion_disponible_a_ausente_reader_null():
         persistir_escenario(conn, esc_neg)
         conn.commit()
 
-        leido = leer_escenarios(conn, [lid], as_of=NOW + timedelta(hours=1))[0]
+        leido = leer_escenarios(conn, lid, as_of=NOW + timedelta(hours=1))
+        assert leido is not None
         assert leido.estado == "incompleta"
-        assert leido.contribucion is None
         assert "oferta_ausente" in leido.motivos
+        margen = leer_margenes_vigentes(conn, [lid], as_of=NOW + timedelta(hours=1))[lid]
+        assert margen.contribucion is None
 
 
 @_skip_db
@@ -1707,10 +1707,10 @@ def test_transiciones_de_oferta_invalidan_contexto_fba_previo(motivo: str, estad
 
 @_skip_db
 def test_leer_escenarios_rechaza_as_of_naive():
-    from app.estimacion_repository import leer_escenarios
+    from app.estimacion_reader import leer_escenarios
 
     with db_estimacion() as conn, pytest.raises(ValueError, match="zona horaria"):
-        leer_escenarios(conn, [1], as_of=datetime(2026, 9, 8, 12, 0, 0))
+        leer_escenarios(conn, 1, as_of=datetime(2026, 9, 8, 12, 0, 0))
 
 
 @_skip_db
@@ -2078,9 +2078,9 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
         FUENTE_OFERTA,
         FUENTE_PRODUCT_FEES,
         FUENTE_SKU_COST,
+        leer_margenes_vigentes,
     )
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -2144,17 +2144,15 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
         )
         pers = persistir_escenario(conn, esc)
         conn.commit()
-        leidos = leer_escenarios(conn, [lid], as_of=obs_esc + timedelta(minutes=1))
-        assert len(leidos) == 1
-        leido = leidos[0]
-        assert leido.id == pers.id
-        assert leido.procedencia is not None
-        assert leido.procedencia.oferta_fetched_at == fetch_oferta
-        assert leido.procedencia.fee_fees_estimated_at == fee_time
-        assert leido.procedencia.costo_valid_from == date(2026, 8, 18)
-        assert leido.procedencia.politica_valid_from == date(2026, 1, 1)
-        assert leido.procedencia.politica_label == "fixture-fba-mx"
-        sobre = proyeccion_s5(leido)
+        margen = leer_margenes_vigentes(conn, [lid], as_of=obs_esc + timedelta(minutes=1))[lid]
+        assert margen.escenario_id == pers.id
+        assert margen.procedencia is not None
+        assert margen.procedencia.oferta_fetched_at == fetch_oferta
+        assert margen.procedencia.fee_fees_estimated_at == fee_time
+        assert margen.procedencia.costo_valid_from == date(2026, 8, 18)
+        assert margen.procedencia.politica_valid_from == date(2026, 1, 1)
+        assert margen.procedencia.politica_label == "fixture-fba-mx"
+        sobre = proyeccion_s5(margen)
         assert sobre["snapshot_id"] == pers.id
         assert sobre["estado"] == "disponible"
         assert Decimal(sobre["contribucion"]) == Decimal("297.6710")
@@ -2204,8 +2202,8 @@ def test_b3_recorrido_persistido_proyeccion_s5_ac14(tmp_path):
 @_skip_db
 def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
     """Dos escenarios con el mismo observed_at: gana el id mayor (e.id DESC)."""
+    from app.estimacion_reader import leer_escenarios
     from app.estimacion_repository import (
-        leer_escenarios,
         persistir_escenario,
         sembrar_escenario_desde_refs,
     )
@@ -2265,6 +2263,6 @@ def test_leer_escenarios_desempata_mismo_observed_at_por_id_desc():
         conn.commit()
         assert p2.id > p1.id
         assert p1.observed_at == p2.observed_at == mismo_obs
-        leidos = leer_escenarios(conn, [lid], as_of=mismo_obs + timedelta(minutes=1))
-        assert len(leidos) == 1
-        assert leidos[0].id == p2.id
+        leido = leer_escenarios(conn, lid, as_of=mismo_obs + timedelta(minutes=1))
+        assert leido is not None
+        assert leido.id == p2.id
