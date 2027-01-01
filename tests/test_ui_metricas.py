@@ -288,3 +288,13 @@ def test_los_totales_de_la_serie_salen_de_los_totales_del_resumen():
             "dinero_alineado",
         ):
             assert nuevo[clave] == viejo[clave], (clave, filas)
+
+
+def test_la_tarjeta_ya_no_lleva_las_rutas_del_spark():
+    """D.4: `_spark_paths` y las claves que ninguna plantilla leia desaparecen."""
+    from app.ui_metricas import _tarjeta_canal
+
+    assert not hasattr(ui_metricas, "_spark_paths")
+    bloque = {"moneda": "MXN", "dias": 7, "totals": {}, "comparison": {}, "series": []}
+    tarjeta = _tarjeta_canal("amazon_mx", bloque, None)
+    assert not ({"color_spark", "spark_linea", "spark_area"} & set(tarjeta))
