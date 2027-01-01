@@ -1,6 +1,8 @@
--- 0118 REVERSA (VENTAS 01 A2.1a): devuelve vistas, permisos, comentarios y
--- configuracion (US 0.60 -> 0.8). Formato normal en las vistas de margen.
--- Reversa: aborta si la fraccion de US ya no es la que puso este bloque.
+-- 0118 REVERSA (VENTAS 01 A2.1a + A2.1b): en una transaccion toma el candado
+-- de config_version, aborta si la fraccion vigente de US ya no es 0.60,
+-- devuelve vistas, permisos y comentarios de hoy e inserta la configuracion
+-- con US 0.8 y su etiqueta. Con ledger_event sin filas solo devuelve vistas.
+-- Formato normal en las vistas de margen.
 DO $$
 DECLARE
     v_us text;

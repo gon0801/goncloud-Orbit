@@ -33,20 +33,43 @@ def _run(conn, *, source: str = "ventas_a2", ok: bool | None = False) -> int:
     ).fetchone()[0]
 
 
-def _fresco(conn, momento: dt.datetime = MOMENTO) -> int:
-    """Corrida ok del libro y su copia por grupo contable, misma marca de tiempo."""
+def marca_ledger_fresco(
+    conn,
+    *,
+    momento: dt.datetime | None = None,
+    copia_max: dt.datetime | None = None,
+) -> int:
+    """Corrida ok del libro y su copia por grupo contable. `momento` sella la
+    corrida (por omision now()) y `copia_max` el max_created_at de la copia
+    (por omision `momento`). La frescura del margen sale de ledger_copia
+    (0118); en bases con la cadena anterior a 0117 basta la corrida ok."""
+    if momento is None:
+        momento = conn.execute("SELECT now()").fetchone()[0]
+    copia_max = copia_max if copia_max is not None else momento
     run = conn.execute(
         "INSERT INTO ingest_run (source, started_at, finished_at, ok)"
         " VALUES ('accounting_ledger_events', %s, %s, true) RETURNING id",
         (momento, momento),
     ).fetchone()[0]
-    for grupo in ("amazon", "meli"):
-        conn.execute(
-            "INSERT INTO ledger_copia (ingest_run_id, grupo, filas_leidas, max_created_at)"
-            " VALUES (%s, %s, 10, %s)",
-            (run, grupo, momento),
-        )
+    if conn.execute("SELECT to_regclass('public.ledger_copia')").fetchone()[0] is not None:
+        for grupo in ("amazon", "meli"):
+            conn.execute(
+                "INSERT INTO ledger_copia (ingest_run_id, grupo, filas_leidas, max_created_at)"
+                " VALUES (%s, %s, 10, %s)",
+                (run, grupo, copia_max),
+            )
     return run
+
+
+def envejece_ledger(conn, *, dias: int = 10) -> int:
+    """Corrida ok con la copia envejecida `dias`: la vista publica ledger_rancio."""
+    viejo = conn.execute("SELECT now() - make_interval(days => %s)", (dias,)).fetchone()[0]
+    return marca_ledger_fresco(conn, copia_max=viejo)
+
+
+def _fresco(conn, momento: dt.datetime = MOMENTO) -> int:
+    """Corrida ok del libro y su copia por grupo contable, misma marca de tiempo."""
+    return marca_ledger_fresco(conn, momento=momento)
 
 
 def _producto(conn, sku: str, *, costos=()):
@@ -89,6 +112,19 @@ def _venta(
             run,
         ),
     ).fetchone()[0]
+
+
+def completa_desglose(conn, evento: int, *, articulo: str | None = None, envio: str = "0") -> None:
+    """Desglose de una venta ya insertada; por omision articulo = amount
+    (base = venta) y envio 0, la misma cuenta que la prueba ya suponia."""
+    conn.execute(
+        "INSERT INTO ledger_venta_desglose (ledger_event_id, articulo, envio_cobrado,"
+        " moneda, articulo_original, envio_cobrado_original, moneda_original, ingest_run_id)"
+        " SELECT id, COALESCE(%s::money_amount, amount), %s::money_amount, amount_currency,"
+        " COALESCE(%s::money_amount, amount), %s::money_amount, amount_currency, ingest_run_id"
+        " FROM ledger_event WHERE id = %s",
+        (articulo, envio, articulo, envio, evento),
+    )
 
 
 def _desglose(

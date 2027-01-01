@@ -39,7 +39,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import socket
 import threading
 from contextlib import contextmanager
 from decimal import Decimal
@@ -49,7 +48,7 @@ import pglast
 import psycopg
 import pytest
 from psycopg.types.json import Json
-from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
+from test_schema import _postgres_obligatorio_ausente
 
 from app import cycle as ciclo
 from app import cycle_grupos, cycle_hoja, cycle_serializacion, cycle_target
@@ -58,6 +57,7 @@ from app.optimizer import bid as bid_mod
 from app.optimizer import cortes
 from app.optimizer import windows as w
 from app.optimizer.caso import CasoHoja
+from tests.helpers.pg import db_desde_template
 
 # BIDS 01 (1.2): la DB de prueba ES la de produccion — el ciclo lee
 # v_entidad_inerte en TX2, asi que el fixture la aplica igual que SQL3.
@@ -226,81 +226,15 @@ def _rango(inicio: dt.date, fin: dt.date) -> list[dt.date]:
 
 @contextmanager
 def _db_temporal(prefijo: str):
-    """DB temporal con la migracion entera; yields (conn, conectar_extra)."""
-    from psycopg import sql as pgsql
-
-    dsn = _test_dsn()
-    db = f"{prefijo}_{socket.gethostname().lower()}_{os.getpid()}"
-    admin = psycopg.connect(dsn, autocommit=True)
-    conn = None
-
-    def conectar_extra():
-        """Conexion adicional a la MISMA DB temporal (threads del test)."""
-        return psycopg.connect(dsn, dbname=db, autocommit=True)
-
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        conn = psycopg.connect(dsn, dbname=db, autocommit=True)
+    """DB temporal canonica (template completo); yields (conn, conectar_extra)."""
+    with db_desde_template(prefijo, autocommit=True) as (conn, dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        conn.execute(SQL)  # 0001: roles, esquema sellado, grants
-        # ORBIT 04 2.4: la fase de apply del ciclo escribe en apply_queue/
-        # apply_attempt (0002) — sin esta migracion el encolado revienta.
-        conn.execute(SQL2)
-        # ORBIT 05 preflight 1.2: la DB de prueba ES la de produccion —
-        # ads_optimizer_goal sin DEFAULT en piso/techo (0003).
-        conn.execute(SQL3)
-        # BIDS 01 (1.2): la guarda entidad_inerte lee v_entidad_inerte en
-        # TX2 — sin esta migracion TODO ciclo revienta con UndefinedTable.
-        conn.execute(SQL13)
-        # A5: kind 'product_ad' para el mapeo campana -> familia.
-        conn.execute(SQL4)
-        # ORBIT 06 (2.3): el peldano margen_plataforma lee su vista en TX2.
-        conn.execute(SQL15)
-        conn.execute(SQL16)
-        # ADS PROTECCION C.5: resuelve_profile_id lee ads_report_result
-        # (perfil por plataforma para el readback mismo campaignId/profile).
-        conn.execute(SQL40)
-        conn.execute(SQL77)
-        conn.execute(SQL42)
-        # ADS D.1/D.1b: decision_sin_aplicar (0044) + CHECK nombrado con
-        # choque_clave (0045) — la cadena del ciclo es la de produccion.
-        conn.execute(SQL44)
-        conn.execute(SQL45)
-        # ADS C.2a: target_acos_ciclo (0046) — la TX3 escribe el freeze.
-        conn.execute(SQL46)
-        # A7: harvest_destino cruza 0018 y la mapa A5 cruza 0047 en TX2.
-        conn.execute(SQL18)
-        conn.execute(SQL47)
-        # A5: el peldano familiar lee v_margen_familia en TX2.
-        conn.execute(SQL48)
-        # ARREGLOS 02 D + TEMPORADA 01 I: el margen lee v_ledger_cargo y
-        # publica el margen vigente (costo de hoy), que el ciclo gobierna.
-        conn.execute(SQL86)
-        conn.execute(SQL92)
-        # BIDS 02 M.3: v_hoja_activa + v_cambio_bid para niveles_v3.
-        conn.execute(SQL60)
-        # ORBIT 07 M1: proteccion de venta reciente (tabla + CHECK).
-        conn.execute(SQL81)
-        # TEMPORADA 01 B: episodia de temporada y CHECK con bid_cambiado_fuera.
-        conn.execute(SQL61)
-        conn.execute(SQL62)
-        conn.execute(SQL67)
-        conn.execute(SQL93)
-        conn.execute(SQL94)  # 0094 (ARREGLOS 05 A): sello de TX3 y origen del ejecutor
-        conn.execute(SQL95)  # 0095 (ARREGLOS 05 B): evidencia previa del ledger
-        conn.execute(SQL96)  # 0096 (ARREGLOS 05 B): historial del regreso del dueno
-        # ARREGLOS 01 J: acta de listado por plataforma (la guarda la lee).
-        conn.execute(SQL51)
-        conn.execute(SQL99)  # 0099: motivo tope_ciclo del CHECK
-        conn.execute(SQL105)  # 0105 (P03): pausa economica v2 + espera reciente
+
+        def conectar_extra():
+            """Conexion adicional a la MISMA DB temporal (threads del test)."""
+            return psycopg.connect(dsn, autocommit=True)
+
         yield conn, conectar_extra
-    finally:
-        if conn is not None:
-            conn.close()
-        admin.execute(
-            pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-        )
-        admin.close()
 
 
 # ---------------------------------------------------------------------------
@@ -3052,12 +2986,12 @@ def _siembra_ledger_feliz(conn, hoy: dt.date) -> None:
     """Ledger feliz relativo a hoy (vista 0015): 70 ventas x100 con costo 50
     + 7 fees x-100 + 1 fee ads: margen 40, cobertura 1, dias 70."""
     # Frescura de v_target_margen_plataforma: sale de la corrida de ingesta
-    # del ledger (cross-review grok H5), no de max(observed_at) — una venta
-    # nueva blanqueaba la guarda `ledger_rancio`. La siembra la sella.
-    conn.execute(
-        "INSERT INTO ingest_run (source, finished_at, ok) VALUES"
-        " ('accounting_ledger_events', now(), true)"
-    )
+    # del ledger y su copia por grupo (cross-review grok H5), no de
+    # max(observed_at) — una venta nueva blanqueaba la guarda `ledger_rancio`.
+    # La siembra la sella.
+    from tests.helpers.ventas_a2 import completa_desglose, marca_ledger_fresco
+
+    marca_ledger_fresco(conn)
     run = _run(conn)
     prod = conn.execute(
         "INSERT INTO product (odoo_sku, name) VALUES ('PM1', 'PM1') RETURNING id"
@@ -3068,12 +3002,13 @@ def _siembra_ledger_feliz(conn, hoy: dt.date) -> None:
         (prod, hoy - dt.timedelta(days=200)),
     )
     for i in range(70):
-        conn.execute(
+        evento = conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, product_id, quantity,"
             " amount, amount_currency, ingest_run_id)"
-            " VALUES ('amazon_us', 'sale', %s, %s, 1, 100, 'MXN', %s)",
+            " VALUES ('amazon_us', 'sale', %s, %s, 1, 100, 'MXN', %s) RETURNING id",
             (hoy - dt.timedelta(days=100 - i), prod, run),
-        )
+        ).fetchone()[0]
+        completa_desglose(conn, evento)
     for i in range(7):
         conn.execute(
             "INSERT INTO ledger_event (platform, kind, event_date, amount,"

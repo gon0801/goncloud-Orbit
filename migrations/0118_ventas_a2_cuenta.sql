@@ -1,5 +1,6 @@
 -- sonda-aplicada: SELECT to_regclass('public.v_margen_linea') IS NOT NULL AND to_regclass('public.v_margen_producto_cuenta') IS NOT NULL AND to_regclass('public.v_margen_fresco_plataforma') IS NOT NULL AND to_regprocedure('public.margen_sobre_base_pct(numeric,numeric,numeric)') IS NOT NULL AND to_regclass('public.v_margen_plataforma') IS NULL AND has_function_privilege('app_read', 'public.margen_sobre_base_pct(numeric,numeric,numeric)', 'EXECUTE')
--- 0118 (VENTAS 01 A2.1a): una sola cuenta de margen por linea de venta.
+-- 0118 (VENTAS 01 A2.1a + A2.1b): una sola cuenta de margen por linea y la
+-- fraccion de US en la misma transaccion.
 --
 -- 1. v_margen_linea: una fila por linea de venta vigente (v_ledger_vigente),
 --    sin ventana. base = articulo del desglose en Amazon, venta en MeLi, NULL
@@ -22,7 +23,15 @@
 -- 7. v_margen_plataforma se borra: sin lectores en app/ ni tools/.
 -- 8. v_contribucion_cobertura, v_contribucion_entidad, v_precio_venta_unidad
 --    y v_tacos solo cambian ledger_event por v_ledger_vigente (bloque DO).
--- 9. config_version no se toca aqui (A2.1b).
+-- 9. En la misma transaccion, en este orden: (1) candado
+--    pg_advisory_xact_lock(hashtext('config_version')); (2) aborta si las
+--    fracciones vigentes no son 0.5 (MX) y 0.8 (US); (3) recrea las vistas;
+--    (4) lee las vistas nuevas y calcula las metas (aborta si falta un margen,
+--    si MX sale de 30 a 33 o si US sale de 37 a 39 con fraccion 0.60); (5)
+--    inserta la configuracion vigente completa con
+--    ads_target_fraccion_margen_amazon_us = 0.60 y su etiqueta; ninguna otra
+--    clave cambia. Con ledger_event sin filas (base nueva) solo instala las
+--    vistas: no exige fracciones ni margenes y no inserta configuracion.
 --
 -- Sin BEGIN/COMMIT (docs/DEPLOY.md, Cabecera de sonda). No re-runnable.
 -- Reversa: 0118_reversa_ventas_a2_cuenta.sql.
@@ -420,7 +429,9 @@ SELECT a.platform,
     CASE
         WHEN a.n_monedas <> 1 THEN NULL::numeric
         WHEN COALESCE(a.max_monedas_v, 0) > 1 THEN NULL::numeric
-        WHEN COALESCE(ov.fees_sin_tipo, 0) > 0 THEN NULL::numeric
+        WHEN COALESCE(cs.n_monedas, 0) > 1 THEN NULL::numeric
+        WHEN cs.moneda IS NOT NULL AND cs.moneda <> a.moneda_unica::text THEN NULL::numeric
+        WHEN (COALESCE(ov.fees_sin_tipo, 0) + COALESCE(cs.fees_sin_tipo, 0)) > 0 THEN NULL::numeric
         WHEN a.dias_con_venta < 60 THEN NULL::numeric
         ELSE margen_sobre_base_pct(
             a.venta_cubierta_vigente + COALESCE(a.monto_con_orden_vigente, 0::numeric)
@@ -467,7 +478,7 @@ WITH ventana AS (
            c.moneda_familia, c.moneda_familia_vigente,
            c.n_monedas_orden, c.n_monedas_orden_vigente,
            c.p_fees_sin_tipo, c.p_n_monedas, c.p_moneda,
-           c.monto_sin_orden, c.vp_venta_total
+           c.monto_sin_orden, c.vp_venta_total, c.vp_n_monedas
       FROM v_margen_producto_cuenta c
       JOIN producto_familia pf
         ON pf.platform = c.platform AND pf.product_id = c.product_id
@@ -480,7 +491,7 @@ WITH ventana AS (
            c.moneda_familia, c.moneda_familia_vigente,
            c.n_monedas_orden, c.n_monedas_orden_vigente,
            c.p_fees_sin_tipo, c.p_n_monedas, c.p_moneda,
-           c.monto_sin_orden, c.vp_venta_total
+           c.monto_sin_orden, c.vp_venta_total, c.vp_n_monedas
       FROM v_margen_producto_cuenta c
       JOIN producto_familia pf
         ON pf.platform = c.platform AND pf.product_id = c.product_id
@@ -510,7 +521,8 @@ WITH ventana AS (
            max(r.p_n_monedas) AS p_n_monedas,
            max(r.p_moneda) AS p_moneda,
            max(r.monto_sin_orden) AS monto_sin_orden,
-           max(r.vp_venta_total) AS vp_venta_total
+           max(r.vp_venta_total) AS vp_venta_total,
+           max(r.vp_n_monedas) AS vp_n_monedas
       FROM ramas r GROUP BY r.familia_id
 ), dias_fam AS (
     SELECT x.familia_id,
@@ -557,6 +569,7 @@ SELECT c.platform,
         WHEN c.n_monedas_orden > 1 THEN NULL::numeric
         WHEN COALESCE(c.p_n_monedas, 0::bigint) > 1 THEN NULL::numeric
         WHEN c.p_moneda IS NOT NULL AND c.p_moneda <> c.moneda_max::text THEN NULL::numeric
+        WHEN c.vp_n_monedas > 1 THEN NULL::numeric
         WHEN d.dias_con_venta < 30 THEN NULL::numeric
         ELSE margen_sobre_base_pct(
             c.venta_cubierta + c.cargos_con_orden
@@ -577,6 +590,7 @@ SELECT c.platform,
         WHEN c.n_monedas_orden_vigente > 1 THEN NULL::numeric
         WHEN COALESCE(c.p_n_monedas, 0::bigint) > 1 THEN NULL::numeric
         WHEN c.p_moneda IS NOT NULL AND c.p_moneda <> c.moneda_max::text THEN NULL::numeric
+        WHEN c.vp_n_monedas > 1 THEN NULL::numeric
         WHEN d.dias_con_venta < 30 THEN NULL::numeric
         ELSE margen_sobre_base_pct(
             c.venta_cubierta_vigente + c.cargos_con_orden_vigente

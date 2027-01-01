@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import uuid
 from contextlib import contextmanager
 from contextlib import nullcontext as _nullcontext
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import httpx
 import psycopg
@@ -30,26 +28,9 @@ from test_schema import _postgres_obligatorio_ausente
 from app import api_dashboard as dash
 from app import notifica, precio_avisos
 from app.main import app
+from tests.helpers.pg import db_con_migraciones, db_desde_template
 
 RAIZ = Path(__file__).resolve().parents[1]
-
-ORDEN59 = (
-    "0001_initial.sql",
-    "0020_ads_producto_metrica.sql",
-    "0002_apply.sql",
-    "0028_estimacion_venta.sql",
-    "0032_spapi_pricing.sql",
-    "0035_spapi_listings_inventario.sql",
-    "0039_precio.sql",
-    "0047_familias.sql",
-    "0053_precio02_canal_meli.sql",
-    "0054_precio02_base.sql",
-    "0058_precio02_decision_exige.sql",
-    # ARREGLOS 01 J: /salud lee el acta de listado por plataforma (0051).
-    "0051_ads_acta_listado.sql",
-    # PROMOCIONES 01 P1: las columnas de precio de lista de MeLi (0108).
-    "0108_promociones01_lista.sql",
-)
 
 _skip_sin_pg = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -66,56 +47,21 @@ ERROR_BODY = "Traceback RuntimeError: boom s3cr3t-r3 en patch_spapi ack={...}"
 _MSG_SIN_MOTOR = "el motor de precios todavía no está instalado en esta base"
 
 
-def _dsn_base() -> str:
-    return os.environ.get("ORBIT_TEST_DSN", "postgresql://orbit:orbit@localhost:5432/postgres")
-
-
-def _dsn_de_db(dsn_base: str, db: str) -> str:
-    partes = urlsplit(dsn_base)
-    return urlunsplit((partes.scheme, partes.netloc, "/" + db, partes.query, partes.fragment))
-
-
 @contextmanager
 def _db_nueva(*, omit=()):
-    """UNICO helper de BD temporal (B11): nombre con uuid corto (PG corta a
-    63 bytes y el hostname completo perdia pid y contador); `DROP` solo si
-    el `CREATE` salio bien; `omit` lista que migracion saltar (la sin-0039
-    omite `0039_precio.sql`). Entrega `(conn, dsn)` en autocommit."""
-    from psycopg import sql as pgsql
-
-    dsn = _dsn_base()
-    db = f"pp_{uuid.uuid4().hex[:8]}"
-    omitidas = set(omit)
-    if "0039_precio.sql" in omitidas:
-        omitidas |= {
-            "0047_familias.sql",
-            "0053_precio02_canal_meli.sql",
-            "0054_precio02_base.sql",
-            "0058_precio02_decision_exige.sql",
-            # PROMOCIONES 01 P1: la 0108 altera una tabla de la cadena 0054.
-            "0108_promociones01_lista.sql",
-        }
-    admin = psycopg.connect(dsn, autocommit=True)
-    creada = False
-    conn = None
-    try:
-        admin.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(db)))
-        creada = True
-        conn = psycopg.connect(_dsn_de_db(dsn, db), autocommit=True)
+    """UNICO helper de BD temporal (B11): `omit` con 0039 arma la base con las
+    migraciones canonicas hasta 0038 (sin motor de precios); el resto usa el
+    template canonico. Entrega `(conn, dsn)` en autocommit."""
+    if "0039_precio.sql" in omit:
+        with db_con_migraciones("pp", limite=38, extra=("0051_ads_acta_listado.sql",)) as (
+            conn,
+            dsn,
+        ):
+            yield conn, dsn
+        return
+    with db_desde_template("pp", autocommit=True) as (conn, dsn):
         conn.execute("SET TIME ZONE 'UTC'")
-        for nombre in ORDEN59:
-            if nombre in omitidas:
-                continue
-            conn.execute((RAIZ / "migrations" / nombre).read_text(encoding="utf-8"))
-        yield conn, _dsn_de_db(dsn, db)
-    finally:
-        if conn is not None:
-            conn.close()
-        if creada:
-            admin.execute(
-                pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(db))
-            )
-        admin.close()
+        yield conn, dsn
 
 
 @contextmanager
@@ -3171,17 +3117,25 @@ def _g3_muestra_familia(conn, producto):
 
 def _g3_tacos(conn, run_id):
     """Gasto 100 / venta 1000 MXN en el dia de corte (hoy - 15, maduro):
-    `v_tacos` del mes del corte da tacos_pct 10.00."""
-    kw = conn.execute(
-        "INSERT INTO ad_entity (platform, kind, external_id, match_type, keyword_text)"
-        " VALUES ('amazon_mx', 'keyword', 'kw-g3', 'EXACT', 'tacos g3') RETURNING id"
+    `v_tacos` del mes del corte da tacos_pct 10.00. La campana lleva el mismo
+    gasto que su hoja (v_tacos 0012 exige la contraparte sin residuo)."""
+    camp = conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id)"
+        " VALUES ('amazon_mx', 'campaign', 'camp-g3') RETURNING id"
     ).fetchone()[0]
-    conn.execute(
-        "INSERT INTO ads_metric_observation (ad_entity_id, metric_date, observed_at,"
-        " metric_currency, cost, ingest_run_id)"
-        " VALUES (%s, ((now() AT TIME ZONE 'UTC')::date - 15), now(), 'MXN', 100, %s)",
-        (kw, run_id),
-    )
+    kw = conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id, parent_id, match_type,"
+        " keyword_text)"
+        " VALUES ('amazon_mx', 'keyword', 'kw-g3', %s, 'EXACT', 'tacos g3') RETURNING id",
+        (camp,),
+    ).fetchone()[0]
+    for entidad in (camp, kw):
+        conn.execute(
+            "INSERT INTO ads_metric_observation (ad_entity_id, metric_date, observed_at,"
+            " metric_currency, cost, ingest_run_id)"
+            " VALUES (%s, ((now() AT TIME ZONE 'UTC')::date - 15), now(), 'MXN', 100, %s)",
+            (entidad, run_id),
+        )
     conn.execute(
         "INSERT INTO ledger_event (platform, kind, event_date, amount, amount_currency,"
         " ingest_run_id)"
@@ -3237,10 +3191,12 @@ def _g3_escenario(
         " oferta_observation_id, fee_observation_id, sku_cost_id, costo_validation_run_id,"
         " costo_validated_at, moneda, contribucion, contribucion_pct, estado, motivos,"
         " componentes, exclusiones, canonical_input, context_fingerprint, source_event_id,"
-        " logistica_origen, envio_muestra_id, miembro_product_id)"
+        " logistica_origen, envio_muestra_id, miembro_product_id,"
+        " fee_variable, fee_fijo, fee_cotizable)"
         " VALUES (%s, 'amazon_mx', %s, %s, 'fba', %s, %s, %s, 'vtest', %s, %s, %s, %s,"
         " %s, 'MXN', %s, %s, 'disponible', %s, %s, %s, %s,"
-        " 'ctx-g3', %s, %s, %s, (SELECT product_id FROM listing WHERE id = %s)) RETURNING id",
+        " 'ctx-g3', %s, %s, %s, (SELECT product_id FROM listing WHERE id = %s),"
+        " 12, 3, true) RETURNING id",
         (
             listing,
             sku,

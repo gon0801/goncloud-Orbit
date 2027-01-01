@@ -33,12 +33,6 @@ import pytest
 from fastapi.testclient import TestClient
 from formato_js import con_formato, sin_registro
 from test_api_dashboard import (
-    SQL02,
-    SQL13,
-    SQL14,
-    SQL17,
-    SQL42,
-    SQL_JEV,
     _campana,
     _ciclo,
     _config_version,
@@ -1418,9 +1412,6 @@ def test_ui_inertes_200_con_clasificacion_y_escape(monkeypatch):
     endpoint -> vista): 200 con la clasificacion y el keyword_text con
     <script> escapado en el HTML servido."""
     with _db_temporal("orbit_ui_inertes") as (conn, dsn):
-        conn.execute(SQL13)
-        conn.execute(SQL17)
-        conn.execute(SQL14)
         run = _run(conn)
         camp = _campana(conn, "amazon_us", "8201", name="Campana B")
         ag = _grupo(conn, "amazon_us", "8202", camp)
@@ -1687,7 +1678,6 @@ def test_ui_menu_movil_agrupado():
 def test_ui_propuestas_alias_mismo_contenido_que_cortes(monkeypatch):
     """D1: /propuestas es alias de /cortes: 200 ambas y mismo contenido."""
     with _db_temporal("orbit_ui_propuestas") as (conn, dsn):
-        conn.execute(SQL02)
         _siembra_ui(conn)
         ciclo = _ciclo(conn, platform="amazon_us")
         config = _config_version(conn, {"ads_optimizer_mode": "shadow"})
@@ -1866,7 +1856,6 @@ def test_ui_salud_muestra_avisos_propuesta_pendientes_y_fallo(monkeypatch):
     from test_api_dashboard import _propuesta_campana
 
     with _db_temporal("orbit_ui_salud_av") as (conn, dsn):
-        conn.execute(SQL42)
         camp = _campana(conn, "amazon_us", "9001", name="A1U")
         _propuesta_campana(conn, camp)
         notas = _json.dumps({"telegram": {"aviso_propuesta": "fallo: canal caido"}})
@@ -2061,8 +2050,6 @@ def test_ui_gasto_sin_venta_200_con_secciones_y_escape(monkeypatch):
     from test_api_dashboard import _campana, _grupo, _lote_s5, _roster_s5, _senal_s5
 
     with _db_temporal("orbit_ui_gasto") as (conn, dsn):
-        conn.execute(SQL02)
-        conn.execute(SQL_JEV)
         grupo = _grupo(conn, "amazon_mx", "9501", _campana(conn, "amazon_mx", "9500"))
         lote = _lote_s5(conn)
         _senal_s5(conn, "amazon_mx", grupo, PAYLOAD_XSS, lote, _roster_s5(conn, "amazon_mx", grupo))
