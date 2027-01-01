@@ -243,19 +243,15 @@ def test_c2_producto_sin_ventas_no_bloquea():
         _entidad(conn, "amazon_mx", "product_ad", "PA-SV-B", ag, listing_id=lid_b)
         _venta(conn, run, "amazon_mx", pid_a, dia, 100, 100, "S-SV-A")
         _metrica(conn, run, kw, dia, 10, 100, 60)
-        # La base solo lleva productos con peso: B (sin ventas) no aparece.
-        assert (
-            conn.execute(
-                "SELECT 1 FROM v_contribucion_base WHERE product_id = %s", (pid_a,)
-            ).fetchone()
-            is not None
-        )
-        assert (
-            conn.execute(
-                "SELECT 1 FROM v_contribucion_base WHERE product_id = %s", (pid_b,)
-            ).fetchone()
-            is None
-        )
+        # B no tiene ventas y no entra en la base: el peso total es solo el de A.
+        base = conn.execute(
+            "SELECT peso_total, cobertura_ok FROM v_contribucion_base"
+            " WHERE ad_group_id = %s AND metric_date = %s",
+            (ag, dia),
+        ).fetchone()
+        assert base is not None
+        assert base[0] == Decimal("1")
+        assert base[1] is True
         fila = conn.execute(
             "SELECT cogs_sin_halo, cogs_con_halo, contrib_sin_halo, contrib_con_halo"
             " FROM v_contribucion_entidad WHERE ad_entity_id = %s",

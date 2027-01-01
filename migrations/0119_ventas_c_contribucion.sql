@@ -1,24 +1,24 @@
--- sonda-aplicada: SELECT coalesce(to_regclass('public.v_contribucion_base') IS NOT NULL AND to_regclass('public.v_contribucion_entidad') IS NOT NULL AND to_regclass('public.v_contribucion_cobertura') IS NOT NULL AND coalesce(pg_get_viewdef(to_regclass('public.v_contribucion_entidad'), true) LIKE '%v_contribucion_base%', false) AND coalesce(pg_get_viewdef(to_regclass('public.v_contribucion_cobertura'), true) LIKE '%v_contribucion_base%', false) AND coalesce(has_table_privilege('app_read', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_ingest', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_decide', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_admin', to_regclass('public.v_contribucion_base'), 'SELECT'), false), false)
+-- sonda-aplicada: SELECT coalesce(to_regclass('public.v_contribucion_base') IS NOT NULL AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.v_contribucion_base') AND attname = 'cobertura_ok' AND NOT attisdropped) AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.v_contribucion_base') AND attname = 'ratio_g' AND NOT attisdropped) AND to_regclass('public.v_contribucion_entidad') IS NOT NULL AND to_regclass('public.v_contribucion_cobertura') IS NOT NULL AND coalesce(pg_get_viewdef(to_regclass('public.v_contribucion_entidad'), true) LIKE '%v_contribucion_base%', false) AND coalesce(pg_get_viewdef(to_regclass('public.v_contribucion_cobertura'), true) LIKE '%v_contribucion_base%', false) AND coalesce(has_table_privilege('app_read', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_ingest', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_decide', to_regclass('public.v_contribucion_base'), 'SELECT'), false) AND coalesce(has_table_privilege('app_admin', to_regclass('public.v_contribucion_base'), 'SELECT'), false), false)
 -- 0119 (VENTAS 01 C.1): contribucion con costo vigente hoy y cobertura por monto.
 --
--- 1. v_contribucion_base: una fila por (grupo, moneda de reporte, producto)
---    CON peso (JOIN a pesos, no LEFT JOIN). Lleva w_i, precio, costo vigente
---    hoy (importe y moneda) y la marca multilisting. Los productos sin ventas
---    en la ventana no entran: no cuentan en cobertura ni en la razon.
+-- 1. v_contribucion_base: una fila por (grupo, dia, moneda) con lo comun a
+--    entidad y cobertura: peso total, peso cubierto, peso sin precio, peso sin
+--    costo, peso sin tipo de cambio, razon costo/precio, fuente del fx del
+--    dia, si el dia cubre el 95 % y la marca multilisting del grupo.
+--    Solo entran productos CON peso (JOIN a pesos, no LEFT JOIN): los demas
+--    no cuentan ni en la cobertura ni en la razon.
 -- 2. Peso, precio y costo son constantes por (grupo, producto) en la ventana;
 --    solo cambia la tasa por dia. Se resuelve primero (grupo, producto), se
 --    agrega por moneda de costo y se cruza con los dias al final.
--- 3. Cobertura, razon y costo de ventas salen del mismo agregado por (grupo,
---    dia, moneda), MATERIALIZED una vez por vista y unido una sola vez a
---    metricas por igualdad.
--- 4. Costo: el vigente hoy del producto, misma condicion que
---    v_margen_linea.costo_vigente. El tipo de cambio es el de cada dia.
--- 5. Cobertura por monto: productos con precio, costo y tipo de cambio que
+-- 3. Costo: el vigente hoy del producto, la misma condicion que usa
+--    v_margen_linea para costo_vigente. El tipo de cambio es el de cada dia.
+-- 4. Cobertura por monto: productos con precio, costo y tipo de cambio que
 --    suman al menos 95 % del peso de venta del grupo ese dia. La razon
---    costo/precio se calcula sobre ese peso cubierto.
--- 6. v_contribucion_entidad conserva nombres, orden, tipos y permisos de sus
---    columnas; v_contribucion_cobertura da el motivo con la misma regla y la
---    misma vista base. Un grupo sin peso da sin_mezcla_ledger.
+--    costo/precio se calcula sobre ese peso cubierto. Una sola definicion del
+--    0.95, en la vista base.
+-- 5. v_contribucion_entidad y v_contribucion_cobertura solo unen la vista base
+--    a metricas por igualdad. Conservan nombres, orden, tipos y permisos de
+--    sus columnas; la cobertura da el motivo con la misma regla.
 --
 -- Sin BEGIN/COMMIT (docs/DEPLOY.md, Cabecera de sonda). No re-runnable.
 -- Reversa: 0119_reversa_ventas_c_contribucion.sql.
@@ -58,9 +58,13 @@ metricas AS (
        AND e.platform IN ('amazon_mx'::platform, 'amazon_us'::platform)
        AND m.metric_date BETWEEN v.d_from AND v.d_to
 ),
+dias AS (
+    SELECT DISTINCT platform, ad_group_id, metric_date, metric_currency
+      FROM metricas
+),
 grupos_moneda AS (
     SELECT DISTINCT platform, ad_group_id, metric_currency
-      FROM metricas
+      FROM dias
 ),
 vivos AS (
     SELECT pa.parent_id AS ad_group_id,
@@ -163,93 +167,59 @@ costo_vigente AS (
       FROM sku_cost c
      WHERE c.valid_from <= (now() AT TIME ZONE 'UTC')::date
        AND (c.valid_to IS NULL OR (now() AT TIME ZONE 'UTC')::date < c.valid_to)
-)
-SELECT g.platform,
-       g.ad_group_id,
-       g.metric_currency,
-       p.product_id,
-       p.w_i,
-       CASE
-           WHEN g.platform = 'amazon_mx'::platform THEN pm.price_i
-           WHEN g.platform = 'amazon_us'::platform
-                AND g.metric_currency = 'USD'::currency THEN pu.price_i
-           ELSE NULL::numeric
-       END AS price_i,
-       co.cost_amount,
-       co.cost_currency,
-       (pm2.product_id IS NOT NULL) AS multilisting
-  FROM grupos_moneda g
-  JOIN pesos p
-    ON p.platform = g.platform
-   AND p.ad_group_id = g.ad_group_id
-  LEFT JOIN precio_mx pm
-    ON pm.platform = g.platform
-   AND pm.product_id = p.product_id
-  LEFT JOIN precio_us pu
-    ON pu.platform = g.platform
-   AND pu.product_id = p.product_id
-  LEFT JOIN costo_vigente co
-    ON co.product_id = p.product_id
-  LEFT JOIN producto_multilisting pm2
-    ON pm2.platform = g.platform
-   AND pm2.product_id = p.product_id;
-
-COMMENT ON VIEW v_contribucion_base IS
-  'VENTAS 01 C.1 (0119): base comun de v_contribucion_entidad y '
-  'v_contribucion_cobertura. Una fila por (grupo, moneda de reporte, producto) '
-  'CON peso (JOIN a pesos): los productos sin ventas en la ventana no entran '
-  'ni en la cobertura ni en la razon. w_i = peso de venta en la ventana; '
-  'price_i = precio MX del ledger o MIN listing_price USD; cost_amount y '
-  'cost_currency = costo vigente hoy del producto (misma condicion que '
-  'v_margen_linea.costo_vigente); multilisting = producto US con mas de un '
-  'listing a precio distinto. Peso, precio y costo son constantes por '
-  '(grupo, producto); solo la tasa de cambio varia por dia.';
-
-GRANT SELECT ON v_contribucion_base TO app_read, app_ingest, app_decide, app_admin;
-
-CREATE OR REPLACE VIEW v_contribucion_entidad AS
-WITH
-ventana AS (
-    SELECT ((now() AT TIME ZONE 'UTC')::date - 15 - 89) AS d_from,
-           ((now() AT TIME ZONE 'UTC')::date - 15)      AS d_to
-),
-metricas AS (
-    SELECT e.id              AS ad_entity_id,
-           e.platform,
-           e.kind,
-           e.parent_id       AS ad_group_id,
-           m.metric_date,
-           m.metric_currency,
-           m.cost,
-           m.ad_revenue,
-           m.revenue_same_sku
-      FROM v_metric_mature m
-      JOIN ad_entity e ON e.id = m.ad_entity_id
-      CROSS JOIN ventana v
-     WHERE e.kind IN ('keyword', 'product_target')
-       AND e.platform IN ('amazon_mx'::platform, 'amazon_us'::platform)
-       AND m.metric_date BETWEEN v.d_from AND v.d_to
-),
-base AS MATERIALIZED (
-    SELECT b.platform, b.ad_group_id, b.metric_currency, b.w_i, b.price_i,
-           b.cost_amount, b.cost_currency, b.multilisting,
-           (b.price_i IS NOT NULL AND b.price_i > 0) AS precio_ok,
-           CASE
-               WHEN b.price_i IS NOT NULL AND b.price_i > 0
-                    AND b.cost_amount IS NOT NULL
-                   THEN b.w_i * (b.cost_amount::numeric / b.price_i)
-               ELSE NULL::numeric
-           END AS termino
-      FROM v_contribucion_base b
-),
-dias AS (
-    SELECT DISTINCT platform, ad_group_id, metric_date, metric_currency
-      FROM metricas
 ),
 fx_dia AS (
     SELECT d.metric_date, r.rate, r.source
       FROM (SELECT DISTINCT metric_date FROM dias) d
       CROSS JOIN LATERAL fx_resolve(d.metric_date, 'USD'::currency, 'MXN'::currency) r
+),
+-- (grupo, moneda de reporte, producto) con peso: lo que no cambia por dia.
+por_producto AS (
+    SELECT g.platform,
+           g.ad_group_id,
+           g.metric_currency,
+           p.product_id,
+           p.w_i,
+           CASE
+               WHEN g.platform = 'amazon_mx'::platform THEN pm.price_i
+               WHEN g.platform = 'amazon_us'::platform
+                    AND g.metric_currency = 'USD'::currency THEN pu.price_i
+               ELSE NULL::numeric
+           END AS price_i,
+           co.cost_amount,
+           co.cost_currency,
+           (pm2.product_id IS NOT NULL) AS multilisting
+      FROM grupos_moneda g
+      JOIN pesos p
+        ON p.platform = g.platform
+       AND p.ad_group_id = g.ad_group_id
+      LEFT JOIN precio_mx pm
+        ON pm.platform = g.platform
+       AND pm.product_id = p.product_id
+      LEFT JOIN precio_us pu
+        ON pu.platform = g.platform
+       AND pu.product_id = p.product_id
+      LEFT JOIN costo_vigente co
+        ON co.product_id = p.product_id
+      LEFT JOIN producto_multilisting pm2
+        ON pm2.platform = g.platform
+       AND pm2.product_id = p.product_id
+),
+por_producto_ok AS (
+    SELECT platform,
+           ad_group_id,
+           metric_currency,
+           w_i,
+           (price_i IS NOT NULL AND price_i > 0) AS precio_ok,
+           cost_amount,
+           cost_currency,
+           multilisting,
+           CASE
+               WHEN price_i IS NOT NULL AND price_i > 0 AND cost_amount IS NOT NULL
+                   THEN w_i * (cost_amount::numeric / price_i)
+               ELSE NULL::numeric
+           END AS termino
+      FROM por_producto
 ),
 resumen_grupo AS (
     SELECT platform,
@@ -258,7 +228,7 @@ resumen_grupo AS (
            SUM(w_i) AS peso_total,
            SUM(w_i) FILTER (WHERE NOT precio_ok) AS peso_sin_precio,
            SUM(w_i) FILTER (WHERE precio_ok AND cost_amount IS NULL) AS peso_sin_costo
-      FROM base
+      FROM por_producto_ok
      GROUP BY 1, 2, 3
 ),
 por_moneda_costo AS (
@@ -269,7 +239,7 @@ por_moneda_costo AS (
            SUM(w_i) AS peso_cubrible,
            SUM(termino) AS numerador,
            SUM(w_i) FILTER (WHERE multilisting) AS peso_multilisting
-      FROM base
+      FROM por_producto_ok
      WHERE precio_ok AND cost_amount IS NOT NULL
      GROUP BY 1, 2, 3, 4
 ),
@@ -355,20 +325,64 @@ grupo_multi AS (
     SELECT platform, ad_group_id, BOOL_OR(multilisting_dia) AS multilisting
       FROM dia_base
      GROUP BY 1, 2
+)
+SELECT d.platform,
+       d.ad_group_id,
+       d.metric_date,
+       d.metric_currency,
+       d.peso_total,
+       d.peso_cubierto,
+       d.peso_sin_precio,
+       d.peso_sin_costo,
+       d.peso_sin_fx,
+       d.ratio_g,
+       d.fx_source_dia,
+       d.cobertura_ok,
+       COALESCE(gm.multilisting, false) AS multilisting
+  FROM dia_base d
+  LEFT JOIN grupo_multi gm
+    ON gm.platform = d.platform
+   AND gm.ad_group_id = d.ad_group_id;
+
+COMMENT ON VIEW v_contribucion_base IS
+  'VENTAS 01 C.1 (0119): lo comun de v_contribucion_entidad y '
+  'v_contribucion_cobertura, a grano (grupo, dia, moneda). Solo cuentan '
+  'productos CON peso (JOIN a pesos, no LEFT JOIN): los demas no cuentan en '
+  'cobertura ni en la razon. Costo vigente hoy del producto (misma condicion '
+  'que v_margen_linea.costo_vigente) convertido con la tasa de cada dia. '
+  'peso_total, peso_cubierto, peso_sin_precio, peso_sin_costo y peso_sin_fx '
+  'son sumas de peso; ratio_g = razon costo/precio sobre el peso cubierto; '
+  'fx_source_dia = fuente peor de la tasa usada; cobertura_ok = el dia cubre '
+  'al menos 95 % del peso (unica definicion del umbral); multilisting = el '
+  'grupo tiene un producto US multilisting con peso cubierto en algun dia.';
+
+GRANT SELECT ON v_contribucion_base TO app_read, app_ingest, app_decide, app_admin;
+
+CREATE OR REPLACE VIEW v_contribucion_entidad AS
+WITH
+ventana AS (
+    SELECT ((now() AT TIME ZONE 'UTC')::date - 15 - 89) AS d_from,
+           ((now() AT TIME ZONE 'UTC')::date - 15)      AS d_to
 ),
-dia AS MATERIALIZED (
-    SELECT d.platform,
-           d.ad_group_id,
-           d.metric_date,
-           d.metric_currency,
-           d.ratio_g,
-           d.fx_source_dia,
-           d.cobertura_ok,
-           COALESCE(gm.multilisting, false) AS multilisting
-      FROM dia_base d
-      LEFT JOIN grupo_multi gm
-        ON gm.platform = d.platform
-       AND gm.ad_group_id = d.ad_group_id
+base AS MATERIALIZED (
+    SELECT * FROM v_contribucion_base
+),
+metricas AS (
+    SELECT e.id              AS ad_entity_id,
+           e.platform,
+           e.kind,
+           e.parent_id       AS ad_group_id,
+           m.metric_date,
+           m.metric_currency,
+           m.cost,
+           m.ad_revenue,
+           m.revenue_same_sku
+      FROM v_metric_mature m
+      JOIN ad_entity e ON e.id = m.ad_entity_id
+      CROSS JOIN ventana v
+     WHERE e.kind IN ('keyword', 'product_target')
+       AND e.platform IN ('amazon_mx'::platform, 'amazon_us'::platform)
+       AND m.metric_date BETWEEN v.d_from AND v.d_to
 ),
 ent AS (
     SELECT m.ad_entity_id,
@@ -398,7 +412,7 @@ ent AS (
            END AS fx_source,
            BOOL_OR(b.multilisting) AS precio_min_multilisting
       FROM metricas m
-      JOIN dia b
+      JOIN base b
         ON b.platform = m.platform
        AND b.ad_group_id = m.ad_group_id
        AND b.metric_date = m.metric_date
@@ -495,154 +509,12 @@ serie_flags AS (
      GROUP BY 1
 ),
 base AS MATERIALIZED (
-    SELECT b.platform, b.ad_group_id, b.metric_currency, b.w_i, b.price_i,
-           b.cost_amount, b.cost_currency, b.multilisting,
-           (b.price_i IS NOT NULL AND b.price_i > 0) AS precio_ok,
-           CASE
-               WHEN b.price_i IS NOT NULL AND b.price_i > 0
-                    AND b.cost_amount IS NOT NULL
-                   THEN b.w_i * (b.cost_amount::numeric / b.price_i)
-               ELSE NULL::numeric
-           END AS termino
-      FROM v_contribucion_base b
-),
-dias AS (
-    SELECT DISTINCT platform, ad_group_id, metric_date, metric_currency
-      FROM metricas
-),
-fx_dia AS (
-    SELECT d.metric_date, r.rate, r.source
-      FROM (SELECT DISTINCT metric_date FROM dias) d
-      CROSS JOIN LATERAL fx_resolve(d.metric_date, 'USD'::currency, 'MXN'::currency) r
-),
-resumen_grupo AS (
-    SELECT platform,
-           ad_group_id,
-           metric_currency,
-           SUM(w_i) AS peso_total,
-           SUM(w_i) FILTER (WHERE NOT precio_ok) AS peso_sin_precio,
-           SUM(w_i) FILTER (WHERE precio_ok AND cost_amount IS NULL) AS peso_sin_costo
-      FROM base
-     GROUP BY 1, 2, 3
-),
-por_moneda_costo AS (
-    SELECT platform,
-           ad_group_id,
-           metric_currency,
-           cost_currency,
-           SUM(w_i) AS peso_cubrible,
-           SUM(termino) AS numerador,
-           SUM(w_i) FILTER (WHERE multilisting) AS peso_multilisting
-      FROM base
-     WHERE precio_ok AND cost_amount IS NOT NULL
-     GROUP BY 1, 2, 3, 4
-),
-dia_crudo AS (
-    SELECT d.platform,
-           d.ad_group_id,
-           d.metric_date,
-           d.metric_currency,
-           rg.peso_total,
-           rg.peso_sin_precio,
-           rg.peso_sin_costo,
-           COALESCE(SUM(mc.peso_cubrible) FILTER (
-               WHERE mc.cost_currency = d.metric_currency OR fxd.rate IS NOT NULL
-           ), 0) AS peso_cubierto,
-           COALESCE(SUM(mc.peso_cubrible) FILTER (
-               WHERE mc.cost_currency <> d.metric_currency AND fxd.rate IS NULL
-           ), 0) AS peso_sin_fx,
-           SUM(
-               CASE
-                   WHEN mc.cost_currency = d.metric_currency THEN mc.numerador
-                   WHEN fxd.rate IS NOT NULL
-                        AND d.metric_currency = 'USD'::currency
-                        AND mc.cost_currency = 'MXN'::currency
-                       THEN mc.numerador / fxd.rate
-                   WHEN fxd.rate IS NOT NULL
-                        AND d.metric_currency = 'MXN'::currency
-                        AND mc.cost_currency = 'USD'::currency
-                       THEN mc.numerador * fxd.rate
-               END
-           ) AS numerador_cubierto,
-           BOOL_OR(
-               mc.cost_currency <> d.metric_currency
-               AND fxd.rate IS NOT NULL
-               AND fxd.source = 'nearest_prior'::fx_source
-               AND mc.peso_cubrible > 0
-           ) AS fx_nearest,
-           BOOL_OR(
-               mc.cost_currency <> d.metric_currency
-               AND fxd.rate IS NOT NULL
-               AND fxd.source = 'exact'::fx_source
-               AND mc.peso_cubrible > 0
-           ) AS fx_exact,
-           BOOL_OR(
-               mc.peso_multilisting > 0
-               AND (mc.cost_currency = d.metric_currency OR fxd.rate IS NOT NULL)
-           ) AS multilisting_dia
-      FROM dias d
-      JOIN resumen_grupo rg
-        ON rg.platform = d.platform
-       AND rg.ad_group_id = d.ad_group_id
-       AND rg.metric_currency = d.metric_currency
-      LEFT JOIN por_moneda_costo mc
-        ON mc.platform = d.platform
-       AND mc.ad_group_id = d.ad_group_id
-       AND mc.metric_currency = d.metric_currency
-      LEFT JOIN fx_dia fxd
-        ON fxd.metric_date = d.metric_date
-     GROUP BY 1, 2, 3, 4, rg.peso_total, rg.peso_sin_precio, rg.peso_sin_costo
-),
-dia_base AS (
-    SELECT platform,
-           ad_group_id,
-           metric_date,
-           metric_currency,
-           peso_total,
-           peso_cubierto,
-           peso_sin_precio,
-           peso_sin_costo,
-           peso_sin_fx,
-           CASE
-               WHEN peso_cubierto > 0 THEN numerador_cubierto / peso_cubierto
-           END AS ratio_g,
-           CASE
-               WHEN fx_nearest THEN 'nearest_prior'::fx_source
-               WHEN fx_exact THEN 'exact'::fx_source
-               ELSE NULL::fx_source
-           END AS fx_source_dia,
-           (peso_total > 0 AND peso_cubierto >= 0.95 * peso_total) AS cobertura_ok,
-           multilisting_dia
-      FROM dia_crudo
-),
-grupo_multi AS (
-    SELECT platform, ad_group_id, BOOL_OR(multilisting_dia) AS multilisting
-      FROM dia_base
-     GROUP BY 1, 2
-),
-dia AS MATERIALIZED (
-    SELECT d.platform,
-           d.ad_group_id,
-           d.metric_date,
-           d.metric_currency,
-           d.peso_total,
-           d.peso_cubierto,
-           d.peso_sin_precio,
-           d.peso_sin_costo,
-           d.peso_sin_fx,
-           d.ratio_g,
-           d.fx_source_dia,
-           d.cobertura_ok,
-           COALESCE(gm.multilisting, false) AS multilisting
-      FROM dia_base d
-      LEFT JOIN grupo_multi gm
-        ON gm.platform = d.platform
-       AND gm.ad_group_id = d.ad_group_id
+    SELECT * FROM v_contribucion_base
 ),
 ok_ent AS (
     SELECT m.ad_entity_id
       FROM metricas m
-      JOIN dia b
+      JOIN base b
         ON b.platform = m.platform
        AND b.ad_group_id = m.ad_group_id
        AND b.metric_date = m.metric_date
@@ -669,7 +541,7 @@ cob_ent AS (
            COALESCE(SUM(b.peso_sin_fx) FILTER (WHERE b.peso_total > 0), 0)
                AS w_sin_fx
       FROM metricas m
-      LEFT JOIN dia b
+      LEFT JOIN base b
         ON b.platform = m.platform
        AND b.ad_group_id = m.ad_group_id
        AND b.metric_date = m.metric_date
