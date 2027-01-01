@@ -2,7 +2,7 @@ import datetime as dt
 import inspect
 from decimal import Decimal
 
-from app import apply_cola
+from app import apply_revalidacion
 from app.optimizer import goals
 from app.optimizer.bid import POLITICA_PAUSE_ECONOMICA, decide_pause
 from app.optimizer.windows import AgregadoMetricas
@@ -13,7 +13,7 @@ meta_general, procedencia = goals.cascada_target_acos_con_procedencia(
 meta_producto = min(Decimal("8") * Decimal("0.5"), goals.MARGEN_BANDA_MAX)
 print(f"meta_general={meta_general} procedencia={procedencia}")
 print(f"meta_producto={meta_producto}")
-fuente = inspect.getsource(apply_cola._target_pause_vigente)
+fuente = inspect.getsource(apply_revalidacion._target_pause_vigente)
 print("revalidacion_lee_snapshot_general=", 'notas["target"]' in fuente)
 print("revalidacion_resuelve_cascada_general=", "g.cascada_target_acos_con_procedencia" in fuente)
 cortes = AgregadoMetricas(

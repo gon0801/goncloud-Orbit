@@ -11,7 +11,7 @@ DoD (regla 9: cada candado se demuestra fallando contra el codigo anterior):
 5. Apagar la fraccion = config nueva SIN la clave y el resolver cae al manual
    (fraccion ausente -> sin_fraccion).
 6. La pantalla /settings muestra la procedencia del target vigente por
-   plataforma (consume cascada_target_acos_con_procedencia).
+   plataforma (consume meta_acos).
 """
 
 from __future__ import annotations
@@ -186,7 +186,7 @@ def test_arreglos01_d_proxima_config_rechaza_tope_diario_imposible():
     se rechaza al guardarlo. Antes se guardaba y tumbaba la fase de apply del
     ciclo; el tope del dominio (CAP_MAXIMO) se acepta tal cual."""
     import app.config_write as config_write
-    from app.apply import CAP_MAXIMO
+    from app.apply_cuota import CAP_MAXIMO
 
     actual = {CLAVE_TARGET: "20"}
     with pytest.raises(config_write.SettingsInvalido, match="fuera de rango"):
@@ -199,7 +199,7 @@ def test_arreglos01_d_el_motor_lee_el_cap_con_el_mismo_lector():
     """D.2 (I-H1): el motor aplica el cap con `cap_desde_settings`. Un cap
     booleano o fuera de rango en la config vigente es ValueError; antes
     `int(True)` daba 1 y 2**31 se colaba al INSERT de quota del dia."""
-    from app.apply import _cap_de_config
+    from app.apply_cuota import _cap_de_config
 
     class _ConnConfigFija:
         def __init__(self, settings):

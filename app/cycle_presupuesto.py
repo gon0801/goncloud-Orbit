@@ -1,7 +1,7 @@
-"""Compuertas, cliente dedicado, fases TX2/TX3/apply y CLI de presupuestos (AUTO-05).
+"""Compuertas, cliente dedicado y fases TX2/TX3/apply de presupuestos (AUTO-05).
 
-Concentra la integracion presupuestaria fuera de `app/cycle.py` (<= 1,148 lineas)
-y fuera de `app/cli.py` (<= 900 lineas). `ads_optimizer_mode` nunca acota
+Concentra la integracion presupuestaria fuera de `app/cycle.py`; los comandos viven en
+`app.cli_presupuesto`. `ads_optimizer_mode` nunca acota
 presupuestos; `cliente_presupuesto` es independiente del `aplicador` de bids;
 `solo_presupuestos=True` no hereda `plan_del_dia = not forzar` ni escribe
 `decision_committed_at`.
@@ -12,22 +12,19 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
-import os
-import socket
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 import psycopg
-from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_presupuestos, config_write, cycle_notifica, presupuesto_io
+from app import apply_presupuestos, cycle_notifica, presupuesto_io
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
-from app.cycle_target import _resuelve_target_ciclo
-from app.db import connect, tx_durable
+from app.apply_reversa import SinPerfilAjuste, SinPerfilAplicar
+from app.cycle_target import Corrida, _resuelve_target_ciclo
+from app.db import tx_durable
 from app.optimizer import goals as g
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.presupuesto import (
@@ -38,8 +35,6 @@ from app.optimizer.presupuesto import (
     decide_redistribucion,
 )
 from app.redaction import scrub
-
-COMANDOS_CLI = ("presupuesto-modo", "presupuesto-ciclo", "presupuesto-recupera")
 
 
 @dataclass(frozen=True)
@@ -189,13 +184,6 @@ def modo_envelope_presupuesto(trabajo: TrabajoPresupuestoPendiente) -> str:
     return "live" if trabajo.requiere_cliente else "shadow"
 
 
-def _dsn_de_conn(conn: psycopg.Connection) -> str:
-    dsn = conn.info.dsn
-    if conn.info.password:
-        dsn = make_conninfo(dsn, password=conn.info.password)
-    return dsn
-
-
 def reconcilia_lotes_presupuesto(
     conn: psycopg.Connection, cliente: Any, platform: str, *, cycle_id_ejecutor: int, tick=None
 ) -> dict[str, int]:
@@ -221,8 +209,6 @@ def construye_cliente_presupuesto(
     """Construye `cliente_presupuesto` separado del `aplicador` de bids cuando hace falta."""
     if not forzar_construccion and not trabajo.requiere_cliente:
         return None, None, None
-    from app.cycle_apply import SinPerfilAplicar
-
     fabrica = aplicador_factory if aplicador_factory is not None else fabrica_defecto
     ap = None
     try:
@@ -235,7 +221,7 @@ def construye_cliente_presupuesto(
             tick=tick,
         )
         cliente = ap._cliente()
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         if ap is not None and callable(getattr(ap, "close", None)):
             with contextlib.suppress(Exception):
@@ -539,7 +525,7 @@ def fase_apply_presupuestos(
     lotes_live_nuevos: tuple[int, ...],
     ahora: dt.datetime,
     grupo_id: int | None = None,
-    dsn: str | None = None,
+    dsn: str,
     auth_bloqueado: bool = False,
 ) -> tuple[dict[str, Any], bool]:
     """Compuerta de apply presupuestario gobernada solo por `ads_presupuesto_*`."""
@@ -572,7 +558,6 @@ def fase_apply_presupuestos(
         )
         if error is not None:
             return {"presupuesto_error": error}, True
-    dsn_ef = dsn if dsn is not None else _dsn_de_conn(conn)
     try:
         reversas_ids = p_rev.reversas_pendientes_o_en_curso(
             conn, platform, trabajo.reversas_autorizadas_pendientes, grupo_id=grupo_id
@@ -598,11 +583,11 @@ def fase_apply_presupuestos(
                     notas["presupuesto_auth_bloqueado"] = True
                     return notas, True
                 return notas, False
-        if dsn_ef and reversas_ids:
+        if reversas_ids:
             res_revs, err_rev, auth_err = p_rev.ejecuta_reversas_pendientes(
                 conn,
                 reversa_ids=reversas_ids,
-                dsn=dsn_ef,
+                dsn=dsn,
                 cliente=cliente,
                 tick=guard,
                 cycle_id=cycle_id,
@@ -615,26 +600,25 @@ def fase_apply_presupuestos(
                 if auth_err:
                     notas["presupuesto_auth_bloqueado"] = True
                     return notas, True
-        if dsn_ef:
-            try:
-                res_ap = apply_presupuestos.aplica_presupuestos(
-                    conn,
-                    dsn=dsn_ef,
-                    cliente=cliente,
-                    platform=platform,
-                    cycle_id=cycle_id,
-                    settings=settings_actual,
-                    tick=guard,
-                    ahora=ahora,
-                    grupo_id=grupo_id,
-                )
-                if res_ap.lotes_procesados or res_ap.candidatas or res_ap.aplicadas:
-                    notas["aplicacion"] = res_ap.como_dict()
-            except (AdsClientError, AdsConfigError) as exc:
-                notas["presupuesto_error"] = scrub(str(exc)) or type(exc).__name__
-                if apply_presupuestos.es_auth_error(exc):
-                    notas["presupuesto_auth_bloqueado"] = True
-                    return notas, True
+        try:
+            res_ap = apply_presupuestos.aplica_presupuestos(
+                conn,
+                dsn=dsn,
+                cliente=cliente,
+                platform=platform,
+                cycle_id=cycle_id,
+                settings=settings_actual,
+                tick=guard,
+                ahora=ahora,
+                grupo_id=grupo_id,
+            )
+            if res_ap.lotes_procesados or res_ap.candidatas or res_ap.aplicadas:
+                notas["aplicacion"] = res_ap.como_dict()
+        except (AdsClientError, AdsConfigError) as exc:
+            notas["presupuesto_error"] = scrub(str(exc)) or type(exc).__name__
+            if apply_presupuestos.es_auth_error(exc):
+                notas["presupuesto_auth_bloqueado"] = True
+                return notas, True
         return notas, False
     finally:
         if dueno_local is not None and callable(getattr(dueno_local, "close", None)):
@@ -644,19 +628,10 @@ def fase_apply_presupuestos(
 
 def corre_solo_presupuestos(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    cycle_id: int,
-    config_id: int | None,
-    settings: dict,
-    modo: g.ModoEfectivo,
-    platform: str,
-    decided_at: dt.datetime,
     contadores: Any,
-    job_key: str,
-    owner: str,
     reconciliacion: Any,
-    guard: Callable[[], None],
-    aplicador_factory: Callable[..., Any] | None,
     solo_recup: bool,
     grupo_presupuesto_id: int | None,
     cierra_envelope: Callable[..., bool],
@@ -664,6 +639,8 @@ def corre_solo_presupuestos(
     fase_apply_fn: Callable[..., Any],
 ) -> tuple[str, int, str]:
     """Ejecuta un envelope `solo_presupuestos` sin escribir `decision_committed_at`."""
+    cycle_id, config_id, platform = corrida.cycle_id, corrida.config_id, corrida.platform
+    settings, decided_at = corrida.settings, corrida.decided_at
     cuerpo: dict[str, Any] = {"solo_presupuestos": True, "solo_recuperacion": solo_recup}
     status = "done"
     lotes_live: tuple[int, ...] = ()
@@ -703,17 +680,8 @@ def corre_solo_presupuestos(
                     )
     fase = fase_apply_fn(
         conn,
-        cycle_id=cycle_id,
-        origen=None,
-        modo=modo,
-        platform=platform,
-        decided_at=decided_at,
-        job_key=job_key,
-        owner=owner,
-        guard=guard,
-        aplicador_factory=aplicador_factory,
+        corrida,
         reconciliacion=reconciliacion,
-        settings=settings,
         lotes_live_presupuesto=lotes_live,
         solo_presupuestos=True,
         grupo_presupuesto_id=grupo_presupuesto_id,
@@ -726,7 +694,15 @@ def corre_solo_presupuestos(
         conn.execute("SELECT count(*) FROM decision WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
     )
     cycle_notifica.notifica_solo_presupuestos(
-        conn, cycle_id, platform, modo.modo, status, n_fin, cuerpo, fase.notas or {}, guard
+        conn,
+        cycle_id,
+        platform,
+        corrida.modo.modo,
+        status,
+        n_fin,
+        cuerpo,
+        fase.notas or {},
+        corrida.guard,
     )
     notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
     if solo_recup:
@@ -736,162 +712,3 @@ def corre_solo_presupuestos(
     if fase.notas or cuerpo.get("telegram"):
         notas = sella_post_apply(conn, cycle_id, cuerpo, degradar=fase.fallo)
     return status, n_fin, notas
-
-
-def registra_cli(sub) -> None:
-    """Registra `presupuesto-modo`, `presupuesto-ciclo` y `presupuesto-recupera` en `app.cli`."""
-    plats = sorted(PLATAFORMAS_MONEDA)
-    p_modo = sub.add_parser(
-        "presupuesto-modo",
-        help="lee o cambia atomicamente ads_presupuesto_<plataforma> y ads_presupuesto_grupo_<id>",
-        allow_abbrev=False,
-    )
-    p_modo.add_argument("--platform", required=True, choices=plats)
-    p_modo.add_argument("--grupo-id", required=True, type=int)
-    p_modo.add_argument("--modo", choices=("off", "shadow", "live"), default=None)
-    p_modo.add_argument("--base-config-version-id", default=None)
-    p_modo.add_argument("--mostrar", action="store_true")
-    p_modo.add_argument("--actor", default=None)
-    for nombre, ayuda in (
-        ("presupuesto-ciclo", "origen presupuestario nuevo (conserva metricas_listas, sin bids)"),
-        ("presupuesto-recupera", "recupera lotes/autorizaciones (omite metricas_listas, sin bids)"),
-    ):
-        p = sub.add_parser(nombre, help=ayuda, allow_abbrev=False)
-        p.add_argument("--platform", required=True, choices=plats)
-        p.add_argument("--grupo-id", required=True, type=int)
-        p.add_argument("--owner", default=None)
-        p.add_argument("--decided-at", default=None)
-
-
-def _corre_presupuesto_modo(args) -> int:
-    if args.grupo_id <= 0:
-        print("--grupo-id debe ser > 0", file=sys.stderr)
-        return 2
-    if args.mostrar:
-        claves = ("ORBIT_DSN_ADMIN", "ORBIT_DSN_READ", "ORBIT_DSN_DECIDE")
-        dsn = next((os.environ[k] for k in claves if os.environ.get(k)), None)
-        if not dsn:
-            print("sin DSN configurado para leer presupuesto-modo (fail-closed)", file=sys.stderr)
-            return 2
-        with connect(dsn) as conn:
-            settings = presupuesto_io._settings_vigentes_db(conn)
-        mp = presupuesto_io.modo_plataforma_desde_settings(settings, args.platform)
-        mg = presupuesto_io.modo_grupo_desde_settings(settings, args.grupo_id)
-        ef = presupuesto_io.modo_efectivo_presupuesto(settings, args.platform, args.grupo_id)
-        print(
-            f"platform={args.platform} grupo_id={args.grupo_id}"
-            f" modo_plataforma={mp} modo_grupo={mg} efectivo={ef}"
-        )
-        return 0
-
-    if args.modo is None or args.base_config_version_id is None:
-        print("presupuesto-modo exige --modo y --base-config-version-id current", file=sys.stderr)
-        return 2
-    dsn = os.environ.get("ORBIT_DSN_ADMIN")
-    if not dsn:
-        print("ORBIT_DSN_ADMIN no esta definido (fail-closed)", file=sys.stderr)
-        return 2
-    with connect(dsn) as conn:
-        try:
-            if args.base_config_version_id == "current":
-                base_id = config_write.config_vigente_id(conn)
-                if base_id is None:
-                    print("no hay config_version vigente", file=sys.stderr)
-                    return 2
-            else:
-                base_id = int(args.base_config_version_id)
-            res = config_write.guarda_config(
-                conn,
-                platform=args.platform,
-                base_config_version_id=base_id,
-                ahora=dt.datetime.now(dt.UTC),
-                actor=args.actor or "presupuesto-modo",
-                presupuesto_modo=args.modo,
-                presupuesto_grupo_id=args.grupo_id,
-                presupuesto_grupo_modo=args.modo,
-            )
-        except config_write.EdicionVacia:
-            print(
-                f"platform={args.platform} grupo_id={args.grupo_id}"
-                f" sin cambios (efectivo={args.modo})"
-            )
-            return 0
-        except config_write.ConfigObsoleta as exc:
-            print(f"config obsoleta: {scrub(str(exc))}", file=sys.stderr)
-            return 1
-        except (ValueError, config_write.SettingsInvalido) as exc:
-            print(f"settings invalido: {scrub(str(exc))}", file=sys.stderr)
-            return 2
-        except Exception as exc:
-            print(f"presupuesto-modo fallo: {scrub(str(exc))}", file=sys.stderr)
-            return 1
-    print(
-        f"platform={args.platform} grupo_id={args.grupo_id}"
-        f" efectivo={args.modo} config_version_id={res['config_version_id']}"
-    )
-    return 0
-
-
-def _corre_presupuesto_operacion(args, *, forzar: bool) -> int:
-    from app import cycle as ciclo
-    from app import metricas_listas
-    from app.cli import _parse_decided_at
-
-    dsn = os.environ.get("ORBIT_DSN_DECIDE")
-    if not dsn:
-        print("ORBIT_DSN_DECIDE no esta definido (fail-closed)", file=sys.stderr)
-        return 2
-    try:
-        decided_at = _parse_decided_at(args.decided_at)
-    except ValueError as exc:
-        print(f"{exc}", file=sys.stderr)
-        return 2
-    owner = args.owner or f"{socket.gethostname()}:{os.getpid()}"
-    try:
-        with connect(dsn) as conn:
-            if not forzar and not metricas_listas.guarda(conn, (args.platform,), forzar=False):
-                return metricas_listas.salida_sin_metricas(f"presupuesto-ciclo {args.platform}")
-            at = ciclo.atender_plataforma(
-                conn,
-                args.platform,
-                owner=owner,
-                ahora=decided_at,
-                forzar=forzar,
-                solo_presupuestos=True,
-                grupo_presupuesto_id=args.grupo_id,
-            )
-    except ciclo.CicloOcupado as exc:
-        print(f"ciclo ya en curso (exit 0): {scrub(str(exc))}", file=sys.stderr)
-        return 0
-    except Exception as exc:
-        print(f"operacion de presupuesto fallo: {scrub(str(exc))}", file=sys.stderr)
-        return 1
-    if at.ciclo is None:
-        print(at.motivo or "sin_trabajo")
-        return 0
-    print(
-        f"cycle_id={at.ciclo.cycle_id} status={at.ciclo.status}"
-        f" decisions_count={at.ciclo.decisions_count}"
-    )
-    return 0
-
-
-def _corre_presupuesto_ciclo(args) -> int:
-    return _corre_presupuesto_operacion(args, forzar=False)
-
-
-def _corre_presupuesto_recupera(args) -> int:
-    return _corre_presupuesto_operacion(args, forzar=True)
-
-
-DESPACHO_CLI = {
-    "presupuesto-modo": _corre_presupuesto_modo,
-    "presupuesto-ciclo": _corre_presupuesto_ciclo,
-    "presupuesto-recupera": _corre_presupuesto_recupera,
-}
-
-
-def despacha_cli(comando: str, args) -> int:
-    if comando in DESPACHO_CLI:
-        return DESPACHO_CLI[comando](args)
-    raise AssertionError(f"comando presupuesto inalcanzable: {comando!r}")

@@ -2,9 +2,9 @@
 
 Particion SIN cambio de comportamiento de `app.apply_harvest`: este modulo
 concentra la revalidacion PRE-claim y los barridos de reconciliacion de inicio
-de ciclo; la ejecucion (nacimiento y avance del job, contexto, bid,
-identidad/acks compartidos, reversas, `_paso_*`, `_continua_job`,
-`aplica_harvest`) sigue en `app.apply_harvest`.
+de ciclo; la ejecucion (nacimiento del job, `_paso_negative`, `_paso_keyword`,
+`_paso_readback`, `_continua_job`, `aplica_harvest`) sigue en
+`app.apply_harvest`.
 
 Direccion de imports en top-level (una sola, sin ciclo):
 
@@ -13,16 +13,14 @@ apply_harvest_reconciliacion -> apply_harvest
 ```
 
 (En grafo de llamadas hay ida y vuelta por diseno: las envolturas
-compatibles de `app.apply_harvest` delegan aqui con import local, ya con el
-modulo de ejecucion inicializado. La aciclicidad depende de que ese import
-siga siendo local: no subirlo a top-level.)
+compatibles de `app.apply_harvest` (`revalida_harvest`, `reconcilia_harvest`)
+delegan aqui con import local, ya con el modulo de ejecucion inicializado. La
+aciclicidad depende de que ese import siga siendo local: no subirlo a
+top-level.)
 
-Los helpers y SQL compartidos por ejecucion y reconciliacion SE QUEDAN en
-`app.apply_harvest` y se reutilizan desde ahi via el alias `_ejecucion` (sin
-duplicar SQL, parsers de ack, identidad, sellos, quota ni transacciones).
-`app.apply_harvest` no importa este modulo en top-level: sus dos funciones
-compatibles (`revalida_harvest`, `reconcilia_harvest`) delegan con import
-local. Los callers existentes siguen importando SOLO `app.apply_harvest`.
+De la ejecucion se reutilizan, via el alias `_ejecucion`, el claim, los sellos
+y el cierre del job y `_continua_job`. El avance del job y de la cola vive en
+`app.apply_harvest_list`; las hermanas, en `app.apply_harvest_hermanas`.
 """
 
 from __future__ import annotations
@@ -33,9 +31,18 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from app import apply, biblioteca, temporada_io
+from app import (
+    apply_cuota,
+    apply_harvest_hermanas,
+    apply_harvest_list,
+    apply_harvest_reversa,
+    apply_store,
+    biblioteca,
+    temporada_io,
+)
 from app import apply_harvest as _ejecucion
-from app.ads.client import AdsApiError, AdsAuthError
+from app.ads import sp_wire
+from app.ads.client import AdsApiError, AdsApiErrorMutacion, AdsAuthError
 from app.apply_estados import (
     AccionCambio,
     EstadoCambio,
@@ -43,7 +50,8 @@ from app.apply_estados import (
     decidir,
     transicion_desde_error,
 )
-from app.apply_harvest_list import _coincidencias
+from app.apply_harvest_list import AlertaHarvest, ResumenReconciliacion, _coincidencias, _Job
+from app.apply_harvest_reversa import _SQL_DECISION
 from app.apply_negative import (
     FUENTE_LIST,
     PROCEDENCIA_EFECTO_RECONCILIADO,
@@ -56,8 +64,9 @@ from app.db import tx_durable
 from app.optimizer import cortes, harvest_destino, hygiene, windows
 
 if TYPE_CHECKING:
-    from app.apply import Aplicador, CapSaturado
+    from app.apply import Aplicador
     from app.apply_cola import FilaCola
+    from app.apply_cuota import CapSaturado
 
 
 _SQL_JOBS_EN_VUELO = """
@@ -141,11 +150,11 @@ def revalida_harvest(
     reemplaza por un numero inventado. Piso y techo solo completan la
     firma del motor y no se persisten."""
     grupo = fila.ad_entity_id
-    padre = conn.execute(_ejecucion._SQL_PADRE, (grupo,)).fetchone()
-    goal = _ejecucion._goal_del_grupo(conn, platform, padre[0]) if padre is not None else None
+    padre = conn.execute(apply_harvest_reversa._SQL_PADRE, (grupo,)).fetchone()
+    goal = apply_cuota.goal_vigente(conn, platform, padre[0]) if padre is not None else None
     if goal is None or not goal.enabled:
         return "ya_no_califica"
-    decision = conn.execute(_ejecucion._SQL_DECISION, (fila.decision_id,)).fetchone()
+    decision = conn.execute(_SQL_DECISION, (fila.decision_id,)).fetchone()
     congelado = ((decision[2] or {}) if decision is not None else {}).get("target_acos_pct_usado")
     if congelado is None:
         congelado = goal.target_acos_pct
@@ -168,9 +177,9 @@ def revalida_harvest(
             # evalua el ciclo): destino vivo = origen descarta con
             # origen_es_destino PRE-claim, sin cobro. Sin externos (padre
             # roto) el origen es desconocido y se resuelve como antes.
-            externos = conn.execute(_ejecucion._SQL_EXTERNALES, (grupo,)).fetchone()
+            externos = conn.execute(apply_harvest_reversa._SQL_EXTERNALES, (grupo,)).fetchone()
             destino = (
-                harvest_destino.resolver_destino_encendido(
+                harvest_destino.resolver_destino(
                     conn,
                     platform,
                     padre[0],
@@ -184,7 +193,7 @@ def revalida_harvest(
     config: hygiene.ConfigHarvest | None = None
     keywords: frozenset[str] = frozenset()
     if destino is None:
-        goal = _ejecucion._goal_del_grupo(conn, platform, padre[0]) if padre is not None else None
+        goal = apply_cuota.goal_vigente(conn, platform, padre[0]) if padre is not None else None
         if (
             goal is not None
             and goal.harvest_campaign_id is not None
@@ -269,49 +278,51 @@ def _reconcilia_pauses(conn: psycopg.Connection, aplicador, platform: str) -> tu
     cliente = None
     filas = conn.execute(_SQL_PAUSES_APLICANDO, (platform,)).fetchall()
     for q_id, entidad, decision_id in filas:
-        identidad = apply._identidad(conn, entidad)
+        identidad = apply_store._identidad(conn, entidad)
         if identidad is not None and identidad[0] == "product_ad":
             fila = apply_cola.fila_cola(conn, q_id)
             desenlace = apply_producto.reconcilia_pause_producto(conn, aplicador, fila)
             confirmadas += desenlace == "applied"
             fallidas += desenlace == "failed"
             continue
-        if identidad is None or identidad[0] not in apply._KINDS_DECISORAS:
+        if identidad is None or identidad[0] not in apply_store._KINDS_DECISORAS:
             _ejecucion._sella_pendientes(conn, decision_id, "fallo:entidad_sin_identidad")
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         if cliente is None:
             cliente = aplicador._cliente()
-        _, path, contenedor, param = apply._KINDS_DECISORAS[identidad[0]]
+        _, path, contenedor, param = apply_store._KINDS_DECISORAS[identidad[0]]
         try:
-            estado = apply._estado_de_readback(cliente, path, contenedor, param, identidad[1])
+            estado = apply_store._estado_de_readback(cliente, path, contenedor, param, identidad[1])
         except (AdsApiError, AdsAuthError) as exc:
             _propaga_si_es_global(exc)
             continue  # lectura ambigua: proximo ciclo (la fila ES el rastro)
-        if estado == apply.ESTADO_WIRE_PAUSED:
+        if estado == apply_store.ESTADO_WIRE_PAUSED:
             ack = {"fuente": "list", "state": estado}
             with tx_durable(conn):
                 _ejecucion._sella_pendientes(conn, decision_id, "ok:reconciliado")
-                apply._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
+                apply_store._confirma_resumen(
+                    conn, decision_id, ack, True, aplicador.cycle_id_ejecutor
+                )
                 conn.execute(_SQL_CACHE_ESTADO, (estado, entidad))
-                _ejecucion._termina_cola(conn, q_id, "applied")
+                apply_harvest_list._termina_cola(conn, q_id, "applied")
             confirmadas += 1
             continue
-        if estado == apply.ESTADO_WIRE_ENABLED:
+        if estado == apply_store.ESTADO_WIRE_ENABLED:
             with tx_durable(conn):
                 _ejecucion._sella_pendientes(conn, decision_id, "fallo:reconciliado_enabled")
                 # Pausa propia sin detectar + ENABLED vivo: el dueno la
                 # re-activo a mano (sellado 17), gracia de 7d.
                 apply_revalidacion.detecta_reactivacion(conn, entidad)
-                _ejecucion._termina_cola(conn, q_id, "failed")
+                apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         if estado == "ARCHIVED":
             with tx_durable(conn):
                 _ejecucion._sella_pendientes(conn, decision_id, "fallo:reconciliado_archived")
                 conn.execute(_SQL_CACHE_ESTADO, (estado, entidad))
-                _ejecucion._termina_cola(conn, q_id, "failed")
+                apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         # Otro estado ilegible: ambiguo, proximo ciclo.
@@ -383,23 +394,25 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
     from app import apply_cola
 
     for q_id, entidad, term, decision_id in filas:
-        if apply.gate_ancestros(conn, entidad) is not None:
+        if apply_cuota.gate_ancestros(conn, entidad) is not None:
             with tx_durable(conn):
-                _ejecucion._sella_pendientes(conn, decision_id, apply.RESULTADO_ANCESTRO_NO_ENABLED)
-                _ejecucion._termina_cola(conn, q_id, "failed")
+                _ejecucion._sella_pendientes(
+                    conn, decision_id, apply_cuota.RESULTADO_ANCESTRO_NO_ENABLED
+                )
+                apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         if cliente is None:
             cliente = aplicador._cliente()
-        externos = conn.execute(_ejecucion._SQL_EXTERNALES, (entidad,)).fetchone()
+        externos = conn.execute(apply_harvest_reversa._SQL_EXTERNALES, (entidad,)).fetchone()
         if externos is None:
             _ejecucion._sella_pendientes(conn, decision_id, "fallo:entidad_sin_externos")
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         grupo_ext, campana_ext = externos
         try:
-            items = _ejecucion._lista_completa(cliente, "/sp/negativeKeywords/list")
+            items = apply_harvest_list._lista_completa(cliente, "/sp/negativeKeywords/list")
         except (AdsApiError, AdsAuthError) as exc:
             _propaga_si_es_global(exc)
             continue  # lectura ambigua: proximo ciclo
@@ -411,7 +424,7 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
         # siguiente. Sin intento propio no se adopta lo que vive.
         abierto = intento_normal_abierto(conn, decision_id)
         id_propio = (
-            _ejecucion._id_de_ack(abierto.ack, "negativeKeywordId")
+            sp_wire.id_de_ack(abierto.ack, "negativeKeywordId")
             if abierto is not None and abierto.ack
             else None
         )
@@ -430,7 +443,7 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
         if transicion.accion == AccionCambio.SELLAR_APLICADO:
             if abierto is None or abierto.ausencia_previa is None:
                 if abierto is None:
-                    _ejecucion._termina_cola(conn, q_id, "failed")
+                    apply_harvest_list._termina_cola(conn, q_id, "failed")
                     fallidas += 1
                 continue
             if abierto.ausencia_previa.get("identidad") != identidad.como_dict():
@@ -444,8 +457,10 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
             }
             with tx_durable(conn):
                 _ejecucion._sella_pendientes(conn, decision_id, "ok:reconciliado")
-                apply._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
-                _ejecucion._termina_cola(conn, q_id, "applied")
+                apply_store._confirma_resumen(
+                    conn, decision_id, ack, True, aplicador.cycle_id_ejecutor
+                )
+                apply_harvest_list._termina_cola(conn, q_id, "applied")
                 # F2 A.4: negative huerfano CONFIRMADO por identidad en
                 # campana de grupo aprende el termino (SAVEPOINT dentro del
                 # sello: jamas bloquea la confirmacion). Las ramas senuelo
@@ -473,16 +488,16 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
             != "live"
         ):
             continue
-        if _ejecucion._solo_en_otro_ad_group(items, grupo_ext, term):
+        if apply_harvest_list._solo_en_otro_ad_group(items, grupo_ext, term):
             _ejecucion._sella_pendientes(conn, decision_id, "fallo:senuelo_otro_ad_group")
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         # Solo cuentan intentos 'normal': las reversas no consumen reintentos.
-        total = conn.execute(apply._SQL_COUNT_INTENTOS, (decision_id,)).fetchone()[0]
-        if total >= apply.TOPE_INTENTOS:
+        total = conn.execute(apply_store._SQL_COUNT_INTENTOS, (decision_id,)).fetchone()[0]
+        if total >= apply_store.TOPE_INTENTOS:
             _ejecucion._sella_pendientes(conn, decision_id, "fallo:tope_intentos")
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         payload = {
@@ -493,7 +508,7 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
             "matchType": "NEGATIVE_EXACT",
             "state": "ENABLED",
         }
-        id_attempt = apply._ledger(
+        id_attempt = apply_store._ledger(
             conn,
             decision_id,
             "normal",
@@ -502,27 +517,27 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
             ausencia_previa=evidencia_de_ausencia(platform, identidad),
         )
         if id_attempt is None:
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         conn.commit()  # intencion durable PRE-HTTP
         try:
             resp = cliente.crear_negative_exacto(grupo_ext, campana_ext, term)
-        except apply.AdsApiErrorMutacion as exc:
+        except AdsApiErrorMutacion as exc:
             with tx_durable(conn):
-                apply._sella_ledger(
+                apply_store._sella_ledger(
                     conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
                 )
-                _ejecucion._termina_cola(conn, q_id, "failed")
+                apply_harvest_list._termina_cola(conn, q_id, "failed")
             _propaga_si_es_global(exc)
             fallidas += 1
             continue
         except (AdsApiError, AdsAuthError) as exc:
             _propaga_si_es_global(exc)
             continue  # ambiguo: la fila sin sello ES el rastro
-        ack = apply._json_seguro(resp)
-        errores = _ejecucion._errores_de_ack(ack)
-        neg_id = _ejecucion._id_de_ack(ack, "negativeKeywordId")
+        ack = apply_store._json_seguro(resp)
+        errores = sp_wire.errores_de_ack(ack)
+        neg_id = sp_wire.id_de_ack(ack, "negativeKeywordId")
         if errores or neg_id is None:
             # Un 207 puede traer rechazos en error[], y un ack sin id no prueba
             # la creacion del negativo (fail-closed).
@@ -530,15 +545,15 @@ def _reconcilia_negativas(  # noqa: PLR0915 - ver razon arriba
                 f"fallo:ack_con_error: {str(errores)[:300]}" if errores else "fallo:ack_sin_id"
             )
             with tx_durable(conn):
-                apply._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
-                _ejecucion._termina_cola(conn, q_id, "failed")
+                apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
+                apply_harvest_list._termina_cola(conn, q_id, "failed")
             fallidas += 1
             continue
         with tx_durable(conn):
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
             _ejecucion._sella_pendientes(conn, decision_id, "ok:reconciliado")
-            apply._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
-            _ejecucion._termina_cola(conn, q_id, "applied")
+            apply_store._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
+            apply_harvest_list._termina_cola(conn, q_id, "applied")
             rastro_bib, grupo_bib = _aprende_negative(conn, entidad, term, decision_id, platform)
         biblioteca.avisa_si_fallo(
             "negative",
@@ -565,14 +580,14 @@ def _reconcilia_harvest_huerfanas(conn: psycopg.Connection, platform: str) -> in
             continue  # el job en vuelo conduce esta fila
         with tx_durable(conn):
             _ejecucion._sella_pendientes(conn, decision_id, "fallo:huerfana_sin_job")
-            _ejecucion._termina_cola(conn, q_id, "failed")
+            apply_harvest_list._termina_cola(conn, q_id, "failed")
         cerradas += 1
     return cerradas
 
 
 def _cierra_higiene_apagada(
-    conn: psycopg.Connection, job: _ejecucion._Job, queue_id: int | None
-) -> tuple[bool, _ejecucion.AlertaHarvest | None]:
+    conn: psycopg.Connection, job: _Job, queue_id: int | None
+) -> tuple[bool, AlertaHarvest | None]:
     """Deja reversible el harvest aplicado sin crear hermanas en shadow."""
     from app import apply_cola
 
@@ -584,16 +599,16 @@ def _cierra_higiene_apagada(
         if "negative_id" not in hermanas.get(rol, {}):
             hermanas[rol] = {"motivo": apply_cola.MOTIVO_MODO_NO_LIVE}
     with tx_durable(conn):
-        _ejecucion._avanza(conn, job, None, {"hermanas": hermanas})
-    resultado, alerta = _ejecucion._cierra_o_sigue(
-        conn, job, objetivo, hermanas, _ejecucion.TOPE_CICLOS_HERMANAS, queue_id
+        apply_harvest_list._avanza(conn, job, None, {"hermanas": hermanas})
+    resultado, alerta = apply_harvest_hermanas._cierra_o_sigue(
+        conn, job, objetivo, hermanas, apply_harvest_list.TOPE_CICLOS_HERMANAS, queue_id
     )
     return resultado == "done", alerta
 
 
 def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas explicitas
     conn: psycopg.Connection, aplicador: Aplicador, platform: str
-) -> _ejecucion.ResumenReconciliacion:
+) -> ResumenReconciliacion:
     """El barrido de reconciliacion al INICIO del ciclo (2.2/2.4 la invocan),
     contra Amazon VIVO por lista con IDENTIDAD COMPLETA: jobs en vuelo (la
     matriz decide por fase: ya aplicada avanza por EVIDENCIA, falta
@@ -612,13 +627,13 @@ def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas
     fila applying → failed / fila released → discarded PRE-claim (la maquina
     de estados de 0002 no tiene released → failed). Cuenta en jobs_failed SIN
     alerta de Telegram: campana pausada por el dueno es condicion esperada."""
-    alertas: list[_ejecucion.AlertaHarvest] = []
+    alertas: list[AlertaHarvest] = []
     caps_saturados: list[CapSaturado] = []
     jobs_done = jobs_failed = cerrados = 0
     from app import apply_cola
 
     for fila_job in conn.execute(_SQL_JOBS_EN_VUELO, (platform,)).fetchall():
-        job = _ejecucion._job_de_fila(fila_job)
+        job = apply_harvest_list._job_de_fila(fila_job)
         queue_id, queue_estado = _cola_de(conn, job.decision_id)
         if queue_estado in ("vetoed", "discarded"):
             conn.execute(_ejecucion._SQL_JOB_FAILED, (job.id,))
@@ -647,7 +662,7 @@ def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas
         # poner el job o la cola en failed ni tocar el resumen: la higiene
         # posterior deja pendientes (`ancestro_no_enabled`) y sigue.
         en_higiene = job.fase == "hermanas_negadas"
-        motivo_gate = None if en_higiene else apply.gate_ancestros(conn, job.ad_entity_id)
+        motivo_gate = None if en_higiene else apply_cuota.gate_ancestros(conn, job.ad_entity_id)
         if motivo_gate is not None:
             with tx_durable(conn):
                 conn.execute(_ejecucion._SQL_JOB_FAILED, (job.id,))
@@ -656,13 +671,13 @@ def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas
                 # creacion conserva su ACK y lleva este motivo: nadie la leyo en
                 # Amazon, no se dice aplicada.
                 _ejecucion._sella_abiertos_al_cerrar(
-                    conn, job.decision_id, apply.RESULTADO_ANCESTRO_NO_ENABLED
+                    conn, job.decision_id, apply_cuota.RESULTADO_ANCESTRO_NO_ENABLED
                 )
                 if queue_id is not None:
                     if queue_estado == "released":
                         conn.execute(_SQL_DESCARTA, (motivo_gate, queue_id))
                     else:
-                        _ejecucion._termina_cola(conn, queue_id, "failed")
+                        apply_harvest_list._termina_cola(conn, queue_id, "failed")
             jobs_failed += 1
             continue
         if queue_estado == "released":
@@ -680,13 +695,13 @@ def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas
                     conn.execute(_SQL_DESCARTA, (motivo, queue_id))
                 jobs_failed += 1
                 continue
-            usada, saturada = apply.consume_quota_y_sello(conn, platform, "harvest")
+            usada, saturada = apply_cuota.consume_quota_y_sello(conn, platform, "harvest")
             if not usada:
                 continue  # sigue esperando quota (y vetable)
             if saturada:
                 # Preflight 1.4 (D3a): el re-cobro que llevo used a cap es UN
                 # evento por (motor, dia).
-                evento = apply.evento_cap_saturado(conn, platform, "harvest")
+                evento = apply_cuota.evento_cap_saturado(conn, platform, "harvest")
                 if evento is not None:
                     caps_saturados.append(evento)
             if (
@@ -714,7 +729,7 @@ def reconcilia_harvest(  # noqa: C901 - la matriz de fases y cola necesita ramas
     negativas_confirmadas, negativas_fallidas = _reconcilia_negativas(conn, aplicador, platform)
     pausas_confirmadas, pausas_fallidas = _reconcilia_pauses(conn, aplicador, platform)
     huerfanas = _reconcilia_harvest_huerfanas(conn, platform)
-    return _ejecucion.ResumenReconciliacion(
+    return ResumenReconciliacion(
         jobs_done=jobs_done,
         jobs_failed=jobs_failed,
         negativas_confirmadas=negativas_confirmadas,

@@ -19,6 +19,7 @@ from decimal import Decimal
 from app import (
     cli_bids,
     cli_envios,
+    cli_presupuesto,
     cli_productos,
     cobertura,
     costs,
@@ -758,13 +759,13 @@ def _construye_parser() -> argparse.ArgumentParser:
         "bloqueo-reconcilia",
         help="cierra intenciones huerfanas del bloqueo del dueno (ORBIT_DSN_ADMIN)",
     )
-    from app import cli_precio, cycle_presupuesto
+    from app import cli_precio
 
     cli_precio.registra(sub)
     cli_bids.registra(sub)
     cli_productos.registra(sub)
     cli_envios.registra(sub)
-    cycle_presupuesto.registra_cli(sub)
+    cli_presupuesto.registra(sub)
 
     # MELI ADS 01 (M4): evaluacion diaria y cambio de modo. Top-level como
     # `spapi_vigilante`: la linea de crontab no contiene `app.cli ingest`.
@@ -853,14 +854,12 @@ def main(argv: list[str] | None = None) -> int:
         from app import bloqueo_dueno_efecto
 
         return bloqueo_dueno_efecto.main(rest)
-    from app import cycle_presupuesto
-
     escritores = {
         "precio": _precio,
         "productos-modo": cli_productos.corre,
         "envios-ventana": cli_envios.corre,
         "meli-campanas-mapa": _meli_campanas_mapa,
-        **cycle_presupuesto.DESPACHO_CLI,
+        **cli_presupuesto.despacho(_parse_decided_at),
     }
     if args.comando in escritores:
         # Escriben decisiones, cambios o config: tokens extra SIEMPRE error

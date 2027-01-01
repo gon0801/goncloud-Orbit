@@ -57,7 +57,16 @@ from test_fabrica_f2_hermanas import (
 from test_reversa_harvest import _job_done_mixto, _vivos_reversa
 from test_schema import _postgres_obligatorio_ausente
 
-from app import api_write, apply, apply_cola, apply_cola_ejecuta, apply_harvest, apply_regreso_dueno
+from app import (
+    api_write,
+    apply_cola,
+    apply_cola_ejecuta,
+    apply_cuota,
+    apply_harvest,
+    apply_harvest_contexto,
+    apply_harvest_reversa,
+    apply_regreso_dueno,
+)
 from app.ads.client import AdsApiError
 from app.ads.config import AdsCredentials
 
@@ -424,7 +433,7 @@ def _harvest_con_hermanas(conn) -> tuple[int, str, list, _Amazon, dict]:
     El doble de Amazon arranca con todo vivo; la prueba lo altera."""
     setup = _grupo_listo(conn)
     jid, dec, roles = _job_done_mixto(conn, setup)
-    _plataforma, term, _decision, pasos = apply_harvest.plan_reversa_harvest(conn, jid)
+    _plataforma, term, _decision, pasos = apply_harvest_reversa.plan_reversa_harvest(conn, jid)
     vivos = _vivos_reversa(setup, roles)
     amazon = _Amazon(
         keywords=[x for x in vivos if x.get("_clase") == "keyword"],
@@ -791,7 +800,7 @@ def _puja_aplicada(conn, amazon: _Amazon, *, viejo: str) -> int:
     ids = _semilla_bid(conn, mode_ciclo_dec="live")
     dec = _decision_bid(conn, ids["ciclo_dec"], ids["config"], ids["kw"], old=viejo, new="2.00")
     _aplicador_bid(conn, amazon, ids["ciclo_ejec"]).aplica_bids(
-        apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
+        apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
     )
     assert _resumen(conn, dec) is not None and _resumen(conn, dec)[1] is True
     assert amazon.puestas() == [Decimal("2.00")]
@@ -1012,13 +1021,13 @@ def test_arreglos05_b_un_importe_antiguo_de_orbit_no_autoriza_la_reversa(monkeyp
         amazon = _Amazon(bids={"7201": "0.90"})
         vieja = _decision_bid(conn, otro_ciclo, ids["config"], ids["kw"], old="0.90", new="0.70")
         ap = _aplicador_bid(conn, amazon, ids["ciclo_ejec"])
-        ap.aplica_bids(apply.bids_del_ciclo(conn, otro_ciclo), escalera_global="live")
+        ap.aplica_bids(apply_cuota.bids_del_ciclo(conn, otro_ciclo), escalera_global="live")
         assert amazon.bid() == Decimal("0.70") and _resumen(conn, vieja)[1] is True
         amazon.bids["7201"] = "1.00"
         dec = _decision_bid(
             conn, ids["ciclo_dec"], ids["config"], ids["kw"], old="1.00", new="2.00"
         )
-        ap.aplica_bids(apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live")
+        ap.aplica_bids(apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live")
         assert amazon.bid() == Decimal("2.00") and _resumen(conn, dec)[1] is True
         _red_por(monkeypatch, amazon)
         puestas = len(amazon.puestas())
@@ -1183,7 +1192,7 @@ def test_arreglos05_b_cosecha_cerrada_sin_contexto_sella_la_creacion_con_ack(mon
     with _db("orbit_b05_cierra_sin_contexto") as (conn, _extra):
         ids, dec, amazon = _cosecha_con_ack_durable(conn, monkeypatch)
         monkeypatch.setattr(
-            apply_harvest,
+            apply_harvest_contexto,
             "_contexto",
             lambda *_a, **_k: (_ for _ in ()).throw(ValueError("destino_desincronizado")),
         )
@@ -1232,7 +1241,7 @@ def test_arreglos05_b_el_regreso_usa_el_destino_efectivo_en_guarda_respuesta_e_h
         amazon = _Amazon(bids={"7201": "1.008"})
         _decision_bid(conn, ids["ciclo_dec"], ids["config"], ids["kw"], old="1.004", new="0.80")
         _aplicador_bid(conn, amazon, ids["ciclo_ejec"]).aplica_bids(
-            apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
+            apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
         )
         assert amazon.bid() == Decimal("0.80")
         _red_por(monkeypatch, amazon)
@@ -1309,7 +1318,7 @@ def test_arreglos05_b_revertir_la_segunda_de_tres_no_bloquea_la_reversa_de_la_pr
             decisiones.append(
                 _decision_bid(conn, ciclo, ids["config"], ids["kw"], old=viejo, new=nuevo)
             )
-            ap.aplica_bids(apply.bids_del_ciclo(conn, ciclo), escalera_global="live")
+            ap.aplica_bids(apply_cuota.bids_del_ciclo(conn, ciclo), escalera_global="live")
         assert amazon.bid() == Decimal("0.60")
         _red_por(monkeypatch, amazon)
         puestas = len(amazon.puestas())
@@ -1346,7 +1355,7 @@ def test_arreglos05_b_una_reversa_de_decision_anterior_sigue_siendo_la_ultima_es
             decisiones.append(
                 _decision_bid(conn, ciclo, ids["config"], ids["kw"], old=viejo, new=nuevo)
             )
-            ap.aplica_bids(apply.bids_del_ciclo(conn, ciclo), escalera_global="live")
+            ap.aplica_bids(apply_cuota.bids_del_ciclo(conn, ciclo), escalera_global="live")
         assert amazon.bid() == Decimal("0.70")
         _red_por(monkeypatch, amazon)
         primera, segunda = decisiones
@@ -1382,7 +1391,7 @@ def test_arreglos05_b_una_reversa_confirmada_sin_envio_no_vuelve_propia_la_puja_
             decisiones.append(
                 _decision_bid(conn, ciclo, ids["config"], ids["kw"], old=viejo, new=nuevo)
             )
-            ap.aplica_bids(apply.bids_del_ciclo(conn, ciclo), escalera_global="live")
+            ap.aplica_bids(apply_cuota.bids_del_ciclo(conn, ciclo), escalera_global="live")
         _red_por(monkeypatch, amazon)
         puestas = len(amazon.puestas())
         primera, segunda, _tercera = decisiones
@@ -1407,7 +1416,7 @@ def test_arreglos05_b_el_regreso_confirma_por_lectura_un_envio_con_respuesta_per
             conn, ids["ciclo_dec"], ids["config"], ids["kw"], old="1.004", new="0.80"
         )
         _aplicador_bid(conn, amazon, ids["ciclo_ejec"]).aplica_bids(
-            apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
+            apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
         )
         _red_por(monkeypatch, amazon)
         amazon.pierde_respuesta.add("put_bid")
@@ -1444,7 +1453,7 @@ def test_arreglos05_b_el_regreso_con_readback_sin_bid_se_resuelve_leyendo(monkey
             conn, ids["ciclo_dec"], ids["config"], ids["kw"], old="1.004", new="0.80"
         )
         _aplicador_bid(conn, amazon, ids["ciclo_ejec"]).aplica_bids(
-            apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
+            apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
         )
         _red_por(monkeypatch, amazon)
         oculto: dict[str, str] = {}
@@ -1490,7 +1499,7 @@ def test_arreglos05_b_el_regreso_no_cierra_la_racha_si_el_vigente_ya_es_el_desti
         amazon = _Amazon(bids={"7201": previo})
         dec = _decision_bid(conn, ids["ciclo_dec"], ids["config"], ids["kw"], old=old, new="0.80")
         _aplicador_bid(conn, amazon, ids["ciclo_ejec"]).aplica_bids(
-            apply.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
+            apply_cuota.bids_del_ciclo(conn, ids["ciclo_dec"]), escalera_global="live"
         )
         _red_por(monkeypatch, amazon)
         amazon.bids["7201"] = vigente

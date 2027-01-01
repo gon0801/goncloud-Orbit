@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from app.ads.client import AdsApiError, AdsClient
+from app.ads.client import AdsApiError, AdsApiErrorMutacion, AdsClient
 from app.ads.config import AdsCredentials
 from app.ads.reposicion import (  # noqa: F401 - punto de entrada publico de C
     AbortoFase,
@@ -33,7 +33,7 @@ from app.ads.sp_wire import (
     id_product_ad_de_ack as _id_del_ack,
 )
 from app.ads.structure import PATH_PRODUCT_ADS, evaluar_perfiles
-from app.ads.write import MODO_CONFIRMADO_LIVE, AdsApiErrorMutacion, AdsWriteClient
+from app.ads.write import MODO_CONFIRMADO_LIVE, AdsWriteClient
 
 # Estados wire del list (UPPER, mismo vocabulario que app/apply.py).
 ESTADO_ARCHIVADO = "ARCHIVED"

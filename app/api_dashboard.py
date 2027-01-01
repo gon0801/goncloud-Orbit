@@ -141,7 +141,7 @@ LIMITE_FEED_MAX = 200
 LIMITE_FEED_DEFAULT = 50
 
 _PLANTILLA_CAMPANAS_30D = """
-SELECT e.id, e.name, e.platform, s.acos_target, s.status,
+SELECT e.id, e.name, e.platform, s.status,
        CASE WHEN bool_and(v.cost IS NOT NULL) THEN sum(v.cost) END,
        CASE WHEN bool_and(v.ad_revenue IS NOT NULL) THEN sum(v.ad_revenue) END,
        CASE WHEN bool_and(v.clicks IS NOT NULL) THEN sum(v.clicks)::bigint END
@@ -151,7 +151,7 @@ SELECT e.id, e.name, e.platform, s.acos_target, s.status,
  WHERE e.kind = 'campaign'
    AND e.platform = %s::platform
    AND v.metric_date BETWEEN %s AND %s
- GROUP BY e.id, e.name, e.platform, s.acos_target, s.status
+ GROUP BY e.id, e.name, e.platform, s.status
  ORDER BY e.id
 """
 _SQL_CAMPANAS_30D = _PLANTILLA_CAMPANAS_30D.format(fuente="v_metric_latest")
@@ -342,7 +342,7 @@ def _fila_campana(
     plataforma: str,
     congelado: CongeladoCampana | None,
 ) -> dict:
-    camp_id, nombre, _plataforma, _acos_cache, estado, cost, revenue, clicks = fila
+    camp_id, nombre, _plataforma, estado, cost, revenue, clicks = fila
     goal_campana = goals_campana.get(camp_id)
     acos, sin_ventas = _acoso(cost, revenue)
     return {
@@ -489,13 +489,10 @@ def settings(conn: ConexionLectura) -> dict:
     }
     for plataforma in PLATAFORMAS_MONEDA:
         goal_id, goal = goal_plataforma.get(plataforma, (None, None))
-        valor, peldano = g.cascada_target_acos_con_procedencia(
-            None,
+        valor, peldano = g.meta_acos(
             goal,
-            settings_actual,
-            None,
-            plataforma,
-            _target_margen_del_ciclo(conn, plataforma),
+            g.target_desde_settings(settings_actual, plataforma),
+            margen=_target_margen_del_ciclo(conn, plataforma),
         )
         peldanos[plataforma] = peldano
         fraccion = g.fraccion_desde_settings(settings_actual, plataforma)

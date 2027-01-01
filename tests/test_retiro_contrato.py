@@ -14,8 +14,11 @@ from test_retiro_anuncios import _bolsa, _db_i4, _escritor, _fila, _skip_db
 
 from app import impulso_io as io
 from app import retiro_anuncios as ra
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_reconcilia as ra_reconcilia
+from app import retiro_anuncios_regreso as ra_regreso
 
-DUENO = ra.AutorizacionHumana("SACAR 1 ANUNCIOS", "dueno")
+DUENO = ra_base.AutorizacionHumana("SACAR 1 ANUNCIOS", "dueno")
 
 
 def _plan(conn, lid):
@@ -55,7 +58,7 @@ def test_lote_de_5_con_4_confirmados_devuelve_4_de_5_por_anuncio():
         assert {r.retiro_id for r in res if r.fuera} == {
             f[0] for f in conn.execute("SELECT id FROM anuncio_retiro").fetchall()
         }
-        assert ra.no_resueltos(res).startswith("retiro no confirmado (4/5 retirados)")
+        assert ra_base.no_resueltos(res).startswith("retiro no confirmado (4/5 retirados)")
 
 
 @_skip_db
@@ -106,10 +109,10 @@ def test_repone_de_un_archived_no_hace_post(monkeypatch):
             raise AssertionError("repone mando POST /sp/productAds")
 
         monkeypatch.setattr(ra.archivar, "reponer_anuncios", _post_prohibido)
-        (res,) = ra.repone(
+        (res,) = ra_regreso.repone(
             conn,
             retiro_ids=(rid,),
-            autorizacion=ra.AutorizacionHumana("REGRESAR 1 ANUNCIOS", "dueno"),
+            autorizacion=ra_base.AutorizacionHumana("REGRESAR 1 ANUNCIOS", "dueno"),
             escritor=archivado,
         )
         assert (res.resultado, res.ad_id_nuevo) == ("requiere_recreacion", None)
@@ -128,15 +131,15 @@ def test_repone_de_un_adoptado_no_hace_put_sin_incluye_adoptados():
             conn, _plan(conn, lid), autorizacion=DUENO, escritor=pausado
         )
         assert adoptado.resultado == "adoptado"
-        regreso = ra.AutorizacionHumana("REGRESAR 1 ANUNCIOS", "dueno")
+        regreso = ra_base.AutorizacionHumana("REGRESAR 1 ANUNCIOS", "dueno")
         vista, puts = _escritor(_fila("ad-1", "PAUSED"))
-        (res,) = ra.repone(
+        (res,) = ra_regreso.repone(
             conn, retiro_ids=(adoptado.retiro_id,), autorizacion=regreso, escritor=vista
         )
         assert res.resultado == "adoptado_sin_reposicion"
         assert puts == []
         assert conn.execute("SELECT count(*) FROM anuncio_reposicion").fetchone() == (0,)
-        (res,) = ra.repone(
+        (res,) = ra_regreso.repone(
             conn,
             retiro_ids=(adoptado.retiro_id,),
             autorizacion=regreso,
@@ -202,32 +205,32 @@ def test_autorizacion_de_decision_falsa_no_manda_ningun_put():
         assert plan.motivo == "producto_sin_ventas"
         escritor, puts = _escritor({**_fila("ad-1", "ENABLED"), **_fila("ad-veto", "ENABLED")})
         falsas = [
-            ra.AutorizacionDeDecision(dec + 999, q),  # decision inexistente
-            ra.AutorizacionDeDecision(dec, q_otro),  # fila de cola de otra decision
-            ra.AutorizacionDeDecision(dec_otro, q_otro),  # decision de otro product_ad
-            ra.AutorizacionDeDecision(dec_sc, q_sc),  # sin cuota cobrada (y otro anuncio)
+            ra_base.AutorizacionDeDecision(dec + 999, q),  # decision inexistente
+            ra_base.AutorizacionDeDecision(dec, q_otro),  # fila de cola de otra decision
+            ra_base.AutorizacionDeDecision(dec_otro, q_otro),  # decision de otro product_ad
+            ra_base.AutorizacionDeDecision(dec_sc, q_sc),  # sin cuota cobrada (y otro anuncio)
         ]
         for autorizacion in falsas:
-            with pytest.raises(ra.AutorizacionInvalida):
+            with pytest.raises(ra_base.AutorizacionInvalida):
                 ra.ejecuta_retiro(conn, plan, autorizacion=autorizacion, escritor=escritor)
-        with pytest.raises(ra.AutorizacionInvalida):  # veto sin vencer, cola sin reclamar
+        with pytest.raises(ra_base.AutorizacionInvalida):  # veto sin vencer, cola sin reclamar
             ra.ejecuta_retiro(
                 conn,
                 ra.plan_de_decision(conn, dec_v),
-                autorizacion=ra.AutorizacionDeDecision(dec_v, q_v),
+                autorizacion=ra_base.AutorizacionDeDecision(dec_v, q_v),
                 escritor=escritor,
             )
-        with pytest.raises(ra.AutorizacionInvalida):  # el motivo nuevo no admite humano
+        with pytest.raises(ra_base.AutorizacionInvalida):  # el motivo nuevo no admite humano
             ra.ejecuta_retiro(conn, plan, autorizacion=DUENO, escritor=escritor)
-        with pytest.raises(ra.AutorizacionInvalida):  # una decision no ampara un plan humano
+        with pytest.raises(ra_base.AutorizacionInvalida):  # una decision no ampara un plan humano
             ra.ejecuta_retiro(
-                conn, _plan(conn, lid), autorizacion=ra.AutorizacionDeDecision(dec, q)
+                conn, _plan(conn, lid), autorizacion=ra_base.AutorizacionDeDecision(dec, q)
             )
         assert puts == []
         assert conn.execute("SELECT count(*) FROM anuncio_retiro_intencion").fetchone() == (0,)
         # La verdadera si retira, con la decision en la intencion y la cola de actor.
         (res,) = ra.ejecuta_retiro(
-            conn, plan, autorizacion=ra.AutorizacionDeDecision(dec, q), escritor=escritor
+            conn, plan, autorizacion=ra_base.AutorizacionDeDecision(dec, q), escritor=escritor
         )
         assert res.resultado == "retirado"
         assert puts == [("ad-1", "PAUSED")]
@@ -249,7 +252,7 @@ def test_reconcilia_no_toca_la_intencion_de_una_decision_aunque_lea_enabled():
         (res,) = ra.ejecuta_retiro(
             conn,
             ra.plan_de_decision(conn, dec),
-            autorizacion=ra.AutorizacionDeDecision(dec, q),
+            autorizacion=ra_base.AutorizacionDeDecision(dec, q),
             escritor=incierto,
         )
         assert res.resultado == "pendiente"
@@ -260,7 +263,7 @@ def test_reconcilia_no_toca_la_intencion_de_una_decision_aunque_lea_enabled():
         )
         ra.ejecuta_retiro(
             conn,
-            ra.PlanRetiro(
+            ra_base.PlanRetiro(
                 "amazon_mx",
                 "sin_pedidos",
                 tuple(a for a in _plan(conn, lid).anuncios if a.ad_id_externo == "ad-humano"),
@@ -272,7 +275,7 @@ def test_reconcilia_no_toca_la_intencion_de_una_decision_aunque_lea_enabled():
         vista, puts = _escritor(
             {**_fila("ad-dec", "ENABLED"), **_fila("ad-humano", "ENABLED", ag="ag-h", camp="c-h")}
         )
-        resueltas = ra.reconcilia_intenciones(conn, escritor=vista)
+        resueltas = ra_reconcilia.reconcilia_intenciones(conn, escritor=vista)
         (iid_dec,) = conn.execute(
             "SELECT id FROM anuncio_retiro_intencion WHERE decision_id = %s", (dec,)
         ).fetchone()
@@ -322,7 +325,7 @@ def test_un_humano_no_retoma_la_intencion_de_una_decision():
         (res,) = ra.ejecuta_retiro(
             conn,
             ra.plan_de_decision(conn, dec),
-            autorizacion=ra.AutorizacionDeDecision(dec, q),
+            autorizacion=ra_base.AutorizacionDeDecision(dec, q),
             escritor=incierto,
         )
         assert res.resultado == "pendiente"
@@ -346,13 +349,13 @@ def test_una_decision_no_tiene_segundo_put():
         plan = ra.plan_de_decision(conn, dec)
         rechaza, _ = _escritor(_fila("ad-dec", "ENABLED"), rechaza_put=frozenset({"ad-dec"}))
         (res,) = ra.ejecuta_retiro(
-            conn, plan, autorizacion=ra.AutorizacionDeDecision(dec, q), escritor=rechaza
+            conn, plan, autorizacion=ra_base.AutorizacionDeDecision(dec, q), escritor=rechaza
         )
         assert res.resultado == "rechazado"
         otra, puts = _escritor(_fila("ad-dec", "ENABLED"))
-        with pytest.raises(ra.AutorizacionInvalida, match="segundo PUT"):
+        with pytest.raises(ra_base.AutorizacionInvalida, match="segundo PUT"):
             ra.ejecuta_retiro(
-                conn, plan, autorizacion=ra.AutorizacionDeDecision(dec, q), escritor=otra
+                conn, plan, autorizacion=ra_base.AutorizacionDeDecision(dec, q), escritor=otra
             )
         assert puts == []
 
@@ -394,10 +397,10 @@ def test_recrea_un_anuncio_que_revienta_no_tumba_a_los_demas(monkeypatch):
             return real(esc, lineas, **kw)
 
         monkeypatch.setattr(ra.archivar, "reponer_anuncios", _primero_revienta)
-        res = ra.recrea(
+        res = ra_regreso.recrea(
             conn,
             retiro_ids=rids,
-            autorizacion=ra.AutorizacionHumana("RECREAR 2 ANUNCIOS", "dueno"),
+            autorizacion=ra_base.AutorizacionHumana("RECREAR 2 ANUNCIOS", "dueno"),
             escritor=archivados,
         )
         assert [r.resultado for r in res] == ["fallo", "recreado"]
@@ -412,7 +415,7 @@ def test_muerte_entre_sello_y_cierre_de_un_adoptado_conserva_la_marca(monkeypatc
         _bolsa(conn, lid, "ad-1")
         incierto, _ = _escritor(_fila("ad-1", "ENABLED"), lists_que_fallan=frozenset(range(3, 40)))
         ra.ejecuta_retiro(conn, _plan(conn, lid), autorizacion=DUENO, escritor=incierto)
-        real_sella = ra._sella_retiro
+        real_sella = ra_base._sella_retiro
 
         def _sella_y_muere_antes_del_cierre(*args, **kwargs):
             kwargs["cerrar_intencion"] = None
@@ -466,13 +469,17 @@ def test_recrear_otra_vez_tras_un_post_sin_confirmar_no_duplica_el_anuncio():
         escritor, _ = _escritor(_fila("ad-1", "ENABLED"))
         ra.ejecuta_retiro(conn, _plan(conn, lid), autorizacion=DUENO, escritor=escritor)
         (rid,) = conn.execute("SELECT id FROM anuncio_retiro").fetchone()
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
         # El POST crea ad-nuevo-1 pero su readback nunca lo ve: sin confirmar.
         archivado, _ = _escritor(_fila("ad-1", "ARCHIVED"), ocultos={"ad-nuevo-1": 10})
-        (primero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (primero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert primero.resultado == "fallo"
         assert conn.execute("SELECT count(*) FROM anuncio_reposicion").fetchone() == (0,)
-        (segundo,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (segundo,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (segundo.resultado, segundo.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
         assert ra.archivar.estados_actuales(archivado, ["ad-nuevo-2"]) == {}
         assert conn.execute(
@@ -505,10 +512,10 @@ def test_recrear_sin_lectura_confiable_del_ad_group_no_crea_nada(monkeypatch):
             "reponer_anuncios",
             lambda *a, **k: pytest.fail("recrea mando POST sin lectura confiable"),
         )
-        (res,) = ra.recrea(
+        (res,) = ra_regreso.recrea(
             conn,
             retiro_ids=(rid,),
-            autorizacion=ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno"),
+            autorizacion=ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno"),
             escritor=archivado,
         )
         assert res.resultado == "fallo"
@@ -546,18 +553,24 @@ def test_recrear_con_el_list_del_grupo_atrasado_no_repite_el_post(monkeypatch):
             return resp
 
         monkeypatch.setattr(archivado, "list_sellado", _lee)
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
-        (primero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        (primero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert primero.resultado == "fallo"
         assert conn.execute(
             "SELECT ad_id_nuevo, cerrada_el IS NULL FROM anuncio_recreacion_intento"
         ).fetchall() == [("ad-nuevo-1", True)]
-        (segundo,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (segundo,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert segundo.resultado == "fallo"
         assert "sin resolver" in segundo.detalle
         assert ra.archivar.estados_actuales(archivado, ["ad-nuevo-2"]) == {}
         atrasado["si"] = False
-        (tercero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (tercero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (tercero.resultado, tercero.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
         assert ra.archivar.estados_actuales(archivado, ["ad-nuevo-2"]) == {}
         assert conn.execute("SELECT ad_id_nuevo FROM anuncio_reposicion").fetchall() == [
@@ -601,8 +614,10 @@ def test_un_intento_viejo_con_anuncio_creado_e_invisible_no_crea_otro(monkeypatc
             " VALUES (%s, 'review', now() - interval '2 hours', 'ad-nuevo-1')",
             (rid,),
         )
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
-        (res,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        (res,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert res.resultado == "fallo"
         assert "sin resolver" in res.detalle and "ad-nuevo-1" in res.detalle
         assert ra.archivar.estados_actuales(archivado, ["ad-nuevo-2"]) == {}
@@ -610,7 +625,9 @@ def test_un_intento_viejo_con_anuncio_creado_e_invisible_no_crea_otro(monkeypatc
             "SELECT cerrada_el IS NULL FROM anuncio_recreacion_intento"
         ).fetchall() == [(True,)]
         atrasado["si"] = False
-        (res,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (res,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (res.resultado, res.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
         assert conn.execute("SELECT ad_id_nuevo FROM anuncio_reposicion").fetchall() == [
             ("ad-nuevo-1",)
@@ -644,9 +661,9 @@ def test_si_falla_la_reposicion_el_intento_queda_abierto_y_el_reintento_sella_el
             "CREATE TRIGGER g5_revienta BEFORE INSERT ON anuncio_reposicion"
             " FOR EACH ROW EXECUTE FUNCTION g5_revienta()"
         )
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
         with pytest.raises(psycopg.errors.RaiseException):
-            ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+            ra_regreso.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
         assert conn.execute(
             "SELECT ad_id_nuevo, cerrada_el IS NULL FROM anuncio_recreacion_intento"
         ).fetchall() == [("ad-nuevo-1", True)]
@@ -662,7 +679,9 @@ def test_si_falla_la_reposicion_el_intento_queda_abierto_y_el_reintento_sella_el
             return resp
 
         monkeypatch.setattr(archivado, "list_sellado", _grupo_atrasado)
-        (res,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (res,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (res.resultado, res.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
         assert ra.archivar.estados_actuales(archivado, ["ad-nuevo-2"]) == {}
         assert conn.execute(
@@ -711,7 +730,7 @@ def test_el_intento_de_recreacion_solo_gana_su_adid_y_se_cierra_una_vez():
 
 def _create_que_revienta(escritor, monkeypatch, status):
     """El POST de create responde `status` una vez; despues crea normal."""
-    from app.ads.write import AdsApiErrorMutacion
+    from app.ads.client import AdsApiErrorMutacion
 
     real = escritor.crear_product_ad
     veces = {"n": 0}
@@ -743,13 +762,17 @@ def test_un_create_rechazado_con_4xx_cierra_el_intento_y_el_siguiente_recrea(mon
         rid = _retiro_archivado(conn, lid)
         archivado, _ = _escritor(_fila("ad-1", "ARCHIVED"))
         veces = _create_que_revienta(archivado, monkeypatch, 400)
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
-        (primero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        (primero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert primero.resultado == "fallo"
         assert conn.execute(
             "SELECT left(detalle, 10) FROM anuncio_recreacion_intento"
         ).fetchall() == [("rechazado:",)]
-        (segundo,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (segundo,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (segundo.resultado, segundo.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
         assert veces["n"] == 2
 
@@ -762,9 +785,13 @@ def test_un_create_con_5xx_deja_el_intento_abierto_y_no_repite_el_post(monkeypat
         rid = _retiro_archivado(conn, lid)
         archivado, _ = _escritor(_fila("ad-1", "ARCHIVED"))
         veces = _create_que_revienta(archivado, monkeypatch, 503)
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
-        (primero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
-        (segundo,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        (primero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
+        (segundo,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert (primero.resultado, segundo.resultado) == ("fallo", "fallo")
         assert "sin resolver" in segundo.detalle
         assert veces["n"] == 1
@@ -830,15 +857,19 @@ def test_el_create_por_el_cliente_real_clasifica_rechazo_e_incierto(
             return real(method, url, **kw)
 
         monkeypatch.setattr(archivado._client, "request", _request)
-        recrear = ra.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
-        (primero,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        recrear = ra_base.AutorizacionHumana("RECREAR 1 ANUNCIOS", "dueno")
+        (primero,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         assert primero.resultado == "fallo"
         assert frenado["posts"] == posts_por_intento
         assert conn.execute(
             "SELECT cerrada_el IS NOT NULL FROM anuncio_recreacion_intento"
         ).fetchall() == [(cerrado,)]
         frenado["si"] = False
-        (segundo,) = ra.recrea(conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado)
+        (segundo,) = ra_regreso.recrea(
+            conn, retiro_ids=(rid,), autorizacion=recrear, escritor=archivado
+        )
         if cerrado:
             assert (segundo.resultado, segundo.ad_id_nuevo) == ("recreado", "ad-nuevo-1")
             assert frenado["posts"] == posts_por_intento + 1

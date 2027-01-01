@@ -1,10 +1,10 @@
-"""Ejecucion del harvest real: job al liberar, pasos y fachada estable (ORBIT 04, 2.3).
+"""Ejecucion del harvest real: job al liberar y pasos (ORBIT 04, 2.3).
 
 Particion de Ola D3b sin cambio de comportamiento:
-- `app.apply_harvest_list`: tipos, `ListaIncompleta`, `_lista_completa`, identidad y acks.
+- `app.apply_harvest_list`: tipos, `_lista_completa`, identidad, acks y avance del job.
 - `app.apply_harvest_contexto`: resolucion del destino y del bid por defecto
-  (`_contexto`, `_contexto_congelado`, `_goal_del_grupo`), del congelado F2 o
-  del goal fresco (ARREGLOS 05 B, presupuesto de tamano).
+  (`_contexto`, `_contexto_congelado`), del congelado F2 o del goal fresco
+  (ARREGLOS 05 B, presupuesto de tamano).
 - `app.apply_harvest_reversa`: reversa automatica, parcial, completa y manual.
 - `app.apply_harvest_hermanas`: fase de higiene `hermanas_negadas`.
 - `app.apply_harvest_reconciliacion`: revalidacion PRE-claim y reconciliacion.
@@ -14,9 +14,7 @@ intento sigue abierto hasta que esa lectura verifique el ID del ACK con su
 identidad (`evento_de_identidad`, el resolver unico de `app.apply_estados`).
 
 Este modulo mantiene la maquina principal de ejecucion (`aplica_harvest`,
-`_continua_job`, `_paso_negative`, `_paso_keyword`, `_paso_readback`) y
-re-exporta toda la superficie estable consumida por `apply_cola`,
-`apply_harvest_reconciliacion`, `tools/reversa_harvest.py` y los tests.
+`_continua_job`, `_paso_negative`, `_paso_keyword`, `_paso_readback`).
 """
 
 from __future__ import annotations
@@ -28,23 +26,22 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import psycopg
-from psycopg.types.json import Json
 
 from app import (
-    apply,
+    apply_cuota,
+    apply_harvest_contexto,
     apply_harvest_hermanas,
+    apply_harvest_list,
     apply_harvest_reversa,
+    apply_store,
     biblioteca,
     etiquetas,
     notifica,
 )
-from app.ads.client import AdsApiError
-from app.ads.sp_wire import (  # noqa: F401 - re-export estable
-    errores_de_ack as _errores_de_ack,
-)
-from app.ads.sp_wire import (
-    id_de_ack as _id_de_ack,
-)
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
+from app.ads.sp_wire import _bid_payload
+from app.ads.sp_wire import errores_de_ack as _errores_de_ack
+from app.ads.sp_wire import id_de_ack as _id_de_ack
 from app.apply_estados import (
     RESULTADO_IDENTIDAD_SUSTITUIDA,
     AccionCambio,
@@ -54,42 +51,14 @@ from app.apply_estados import (
     envia_tras_lectura,
     transicion_desde_error,
 )
-from app.apply_harvest_contexto import (  # noqa: F401 - re-export estable
-    _SQL_DESTINO_PERTENECE,
-    _contexto,
-    _contexto_congelado,
-    _goal_del_grupo,
-)
-from app.apply_harvest_hermanas import (  # noqa: F401 - re-export estable
-    _SQL_ESTADO_COLA,
-    _SQL_ROL_ORIGEN,
-    _SQL_ROSTER,
-    _SQL_TIPO_GRUPO,
-    _acks_hermana,
-    _motivo_ambiguo_hermana,
-    _motivo_rechazo_hermana,
-    _post_hermana,
-    _roster_hermanas,
-)
-from app.apply_harvest_list import (  # noqa: F401 - re-export estable
-    _CONTENEDORES_LIST,
-    _ESTADOS_LIST,
-    _MATCH_POR_CONTENEDOR,
+from app.apply_harvest_hermanas import _roster_hermanas
+from app.apply_harvest_list import (
     MOTIVO_ARCHIVADO_EN_VUELO,
     MOTIVO_BID_DEFAULT_FALTANTE,
-    MOTIVO_ENTIDAD_INCOMPLETA,
     MOTIVO_FALLO_KEYWORD,
     MOTIVO_FALLO_NEGATIVE,
-    MOTIVO_HERMANAS_PENDIENTES,
     MOTIVO_KEYWORD_AUSENTE,
-    MOTIVO_MONEDA_INCOHERENTE,
-    MOTIVO_SIN_CONFIG,
     MOTIVO_TOPE_INTENTOS,
-    PATH_BID_SUGERIDO,
-    ROLES_DISCOVERY,
-    TOPE_CICLOS_HERMANAS,
-    TOPE_INTENTOS_HERMANA,
-    TOPE_PAGINAS_LIST,
     AlertaHarvest,
     ListaIncompleta,
     PasoReversa,
@@ -97,46 +66,14 @@ from app.apply_harvest_list import (  # noqa: F401 - re-export estable
     ResumenReconciliacion,
     _coincidencias,
     _Contexto,
-    _elemento_list_valido,
-    _id_list_valido,
     _identidad,
     _Job,
-    _job_de_fila,
-    _lista_completa,
-    _resultado_reversa_rechazada,
-    _reversa_rechazada,
-    _solo_en_otro_ad_group,
-    _sugerido_de,
-    _texto_list_valido,
-    _valida_pagina_list,
-    _valida_token_list,
     ausencia_previa,
     bid_efectivo,
-    bid_sugerido,
     evento_de_identidad,
     motivo_identidad,
 )
-from app.apply_harvest_reversa import (  # noqa: F401 - re-export estable
-    _SQL_ACKS_HERMANA,
-    _SQL_DECISION,
-    _SQL_EXTERNALES,
-    _SQL_INTENTO_NORMAL_OBJETO,
-    _SQL_INTENTOS_NORMAL_OK_NEGATIVE,
-    _SQL_JOB_POR_ID,
-    _SQL_PADRE,
-    _SQL_REVERSA_OK_KEYWORD,
-    _SQL_REVERSA_OK_NEGATIVE,
-    _SQL_ULTIMA_COLA,
-    _SQL_VERIFY_OK,
-    _delete_reversa_pendiente,
-    _intento_normal_objeto,
-    _reversa_confirmada,
-    _reversa_delete,
-    plan_reversa_harvest,
-    plan_reversa_origen_harvest,
-    reversa_harvest_completo,
-    reversa_harvest_parcial,
-)
+from app.apply_harvest_reversa import _intento_normal_objeto
 from app.apply_store import intento_normal_abierto
 from app.db import tx_durable
 from app.optimizer import harvest_destino, hygiene
@@ -160,10 +97,6 @@ SELECT id, decision_id, search_term, ad_entity_id, fase, external_ids, platform:
    AND fase IN ('pending', 'negative_created', 'exact_created', 'hermanas_negadas')
 """
 
-_SQL_AVANZA_FASE = """
-UPDATE harvest_job SET fase = %s, external_ids = %s, updated_at = now() WHERE id = %s
-"""
-
 _SQL_ARCHIVO_APLICADO = """
 SELECT id, estado FROM keyword_archivo_manual
  WHERE platform = %s::platform
@@ -172,10 +105,6 @@ SELECT id, estado FROM keyword_archivo_manual
    AND match_type = 'EXACT'
    AND repuesto_at IS NULL
  LIMIT 1
-"""
-
-_SQL_UPDATE_IDS = """
-UPDATE harvest_job SET external_ids = %s, updated_at = now() WHERE id = %s
 """
 
 _SQL_JOB_FAILED = """
@@ -224,26 +153,7 @@ def _nace_job(conn: psycopg.Connection, platform: str, fila) -> _Job:
         ).fetchone()
         if fila_job is None:
             raise
-    return _job_de_fila(fila_job)
-
-
-def _avanza(conn: psycopg.Connection, job: _Job, fase: str | None, ids: dict | None = None) -> None:
-    ext = dict(job.external_ids)
-    if ids:
-        ext.update({k: v for k, v in ids.items() if v is not None})
-    job.external_ids = ext
-    if fase is not None:
-        job.fase = fase
-        conn.execute(_SQL_AVANZA_FASE, (fase, Json(ext), job.id))
-    else:
-        conn.execute(_SQL_UPDATE_IDS, (Json(ext), job.id))
-
-
-def _termina_cola(conn: psycopg.Connection, queue_id: int, estado: str) -> None:
-    sello = "applied_at" if estado == "applied" else "failed_at"
-    conn.execute(
-        f"UPDATE apply_queue SET estado = %s, {sello} = now() WHERE id = %s", (estado, queue_id)
-    )
+    return apply_harvest_list._job_de_fila(fila_job)
 
 
 def _sella_pendientes(conn: psycopg.Connection, decision_id: int, resultado: str) -> None:
@@ -277,7 +187,7 @@ def _falla_job(
         conn.execute(_SQL_JOB_FAILED, (job.id,))
         _sella_abiertos_al_cerrar(conn, job.decision_id, f"fallo:{motivo}")
         if queue_id is not None:
-            _termina_cola(conn, queue_id, "failed")
+            apply_harvest_list._termina_cola(conn, queue_id, "failed")
     job.fase = "failed"
     alerta = AlertaHarvest(
         motivo=motivo,
@@ -306,8 +216,8 @@ def ejecuta_reversa_harvest(
         decision_id,
         term,
         pasos,
-        reversa_confirmada_fn=_reversa_confirmada,
-        lista_completa_fn=_lista_completa,
+        reversa_confirmada_fn=apply_harvest_reversa._reversa_confirmada,
+        lista_completa_fn=apply_harvest_list._lista_completa,
     )
 
 
@@ -341,8 +251,8 @@ def _reversa_automatica(
             aplicador,
             job,
             ctx,
-            lista_completa_fn=_lista_completa,
-            reversa_delete_fn=_reversa_delete,
+            lista_completa_fn=apply_harvest_list._lista_completa,
+            reversa_delete_fn=apply_harvest_reversa._reversa_delete,
         )
     except AdsApiError as exc:
         if not transicion_desde_error(EstadoCambio.INCIERTO, exc).propaga_aborto:
@@ -359,49 +269,6 @@ def _reversa_automatica(
             ),
         )
         raise
-
-
-def _termina_cola_si_applying(conn: psycopg.Connection, queue_id: int | None) -> None:
-    apply_harvest_hermanas._termina_cola_si_applying(conn, queue_id, termina_cola_fn=_termina_cola)
-
-
-def _cierra_o_sigue(
-    conn: psycopg.Connection,
-    job: _Job,
-    objetivo: dict,
-    hermanas: dict,
-    ciclos: int,
-    queue_id: int | None,
-) -> tuple[str, AlertaHarvest | None]:
-    return apply_harvest_hermanas._cierra_o_sigue(
-        conn,
-        job,
-        objetivo,
-        hermanas,
-        ciclos,
-        queue_id,
-        avanza_fn=_avanza,
-        termina_cola_fn=_termina_cola,
-        notifica_mod=notifica,
-    )
-
-
-def _paso_hermanas(
-    conn: psycopg.Connection,
-    aplicador,
-    job: _Job,
-    queue_id: int | None,
-) -> tuple[str, AlertaHarvest | None]:
-    return apply_harvest_hermanas._paso_hermanas(
-        conn,
-        aplicador,
-        job,
-        queue_id,
-        avanza_fn=_avanza,
-        termina_cola_fn=_termina_cola,
-        lista_completa_fn=_lista_completa,
-        notifica_mod=notifica,
-    )
 
 
 _IDENTIDAD_KW = "EXACT"
@@ -433,7 +300,7 @@ def _paso_negative(
     cliente = aplicador._cliente()
     # APPLY.md: el paso `pending` lee el negativeKeywords list del ad group ORIGEN.
     # Una ambiguedad en otro grupo no puede bloquear esta identidad.
-    items = _lista_completa(cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),))
+    items = apply_harvest_list._lista_completa(cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),))
     evento = evento_de_identidad(
         items,
         id_propio=None,
@@ -450,7 +317,7 @@ def _paso_negative(
             else False
         )
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "negative_created",
@@ -466,7 +333,7 @@ def _paso_negative(
         "matchType": _IDENTIDAD_NEG,
         "state": "ENABLED",
     }
-    id_attempt = apply._ledger(
+    id_attempt = apply_store._ledger(
         conn,
         job.decision_id,
         "normal",
@@ -481,8 +348,8 @@ def _paso_negative(
     conn.commit()
     try:
         resp = cliente.crear_negative_exacto(ctx.grupo_ext, ctx.campana_ext, job.search_term)
-    except apply.AdsApiErrorMutacion as exc:
-        apply._sella_ledger(
+    except AdsApiErrorMutacion as exc:
+        apply_store._sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
         conn.commit()
@@ -493,7 +360,7 @@ def _paso_negative(
         return _falla_job(
             conn, job, MOTIVO_FALLO_NEGATIVE, queue_id=queue_id, detalle=f"fallo http {exc.status}"
         )
-    ack = apply._json_seguro(resp)
+    ack = apply_store._json_seguro(resp)
     errores = _errores_de_ack(ack)
     neg_id = _id_de_ack(ack, "negativeKeywordId")
     if errores or neg_id is None:
@@ -501,7 +368,7 @@ def _paso_negative(
             resultado = (
                 f"fallo:ack_con_error: {str(errores)[:300]}" if errores else "fallo:ack_sin_id"
             )
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
         conn.commit()
         detalle = _reversa_automatica(conn, aplicador, job, ctx) + (
             " | negative rechazado (fail-closed)"
@@ -510,8 +377,10 @@ def _paso_negative(
         )
         return _falla_job(conn, job, MOTIVO_FALLO_NEGATIVE, queue_id=queue_id, detalle=detalle)
     with tx_durable(conn):
-        apply._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
-        _avanza(conn, job, "negative_created", {"negative_id": neg_id, "negative_creada": True})
+        apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
+        apply_harvest_list._avanza(
+            conn, job, "negative_created", {"negative_id": neg_id, "negative_creada": True}
+        )
     return "avanza", None
 
 
@@ -522,7 +391,7 @@ def _payload_keyword(ctx: _Contexto, term: str, bid: Decimal) -> dict:
         "keywordText": term,
         "matchType": _IDENTIDAD_KW,
         "state": "ENABLED",
-        "bid": apply._bid_payload(bid),
+        "bid": _bid_payload(bid),
     }
 
 
@@ -541,7 +410,9 @@ def _paso_keyword(
     cliente = aplicador._cliente()
     if not job.external_ids.get("negative_id"):
         # APPLY.md: la fase `negative_created` relee el LIST del ad group ORIGEN.
-        items = _lista_completa(cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),))
+        items = apply_harvest_list._lista_completa(
+            cliente, _LISTA_NEG, grupos=(str(ctx.grupo_ext),)
+        )
         propio = _identidad(items, ctx.grupo_ext, job.search_term)
         if propio is not None:
             procedencia = (
@@ -549,7 +420,7 @@ def _paso_keyword(
                 if _intento_normal_objeto(conn, job, ctx.grupo_ext, _IDENTIDAD_NEG)
                 else False
             )
-            _avanza(
+            apply_harvest_list._avanza(
                 conn,
                 job,
                 None,
@@ -563,7 +434,7 @@ def _paso_keyword(
             queue_id=queue_id,
             detalle="negative_id ausente: no se cosecha sin corte en origen (fail-closed)",
         )
-    kws = _lista_completa(cliente, _LISTA_KW)
+    kws = apply_harvest_list._lista_completa(cliente, _LISTA_KW)
     evento = evento_de_identidad(
         kws,
         id_propio=None,
@@ -580,7 +451,7 @@ def _paso_keyword(
             else False
         )
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "exact_created",
@@ -604,7 +475,7 @@ def _paso_keyword(
                 " para la identidad; no se recrea"
             ),
         )
-    sugerido = bid_sugerido(cliente)
+    sugerido = apply_harvest_list.bid_sugerido(cliente)
     try:
         bid = bid_efectivo(sugerido, ctx.default_bid, ctx.floor, ctx.ceiling)
     except ValueError:
@@ -613,7 +484,7 @@ def _paso_keyword(
             conn, job, MOTIVO_BID_DEFAULT_FALTANTE, queue_id=queue_id, detalle=detalle
         )
     payload = _payload_keyword(ctx, job.search_term, bid)
-    id_attempt = apply._ledger(
+    id_attempt = apply_store._ledger(
         conn,
         job.decision_id,
         "normal",
@@ -631,8 +502,8 @@ def _paso_keyword(
         resp = cliente.crear_keyword(
             ctx.destino_grupo, ctx.destino_campana, job.search_term, bid, ctx.moneda
         )
-    except apply.AdsApiErrorMutacion as exc:
-        apply._sella_ledger(
+    except AdsApiErrorMutacion as exc:
+        apply_store._sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
         conn.commit()
@@ -642,7 +513,7 @@ def _paso_keyword(
             raise
         detalle = _reversa_automatica(conn, aplicador, job, ctx) + f" | fallo http {exc.status}"
         return _falla_job(conn, job, MOTIVO_FALLO_KEYWORD, queue_id=queue_id, detalle=detalle)
-    ack = apply._json_seguro(resp)
+    ack = apply_store._json_seguro(resp)
     errores = _errores_de_ack(ack)
     kw_id = _id_de_ack(ack, "keywordId")
     if errores or kw_id is None:
@@ -650,7 +521,7 @@ def _paso_keyword(
             resultado = (
                 f"fallo:ack_con_error: {str(errores)[:300]}" if errores else "fallo:ack_sin_id"
             )
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
         conn.commit()
         detalle = _reversa_automatica(conn, aplicador, job, ctx) + (
             " | keyword rechazada"
@@ -661,8 +532,10 @@ def _paso_keyword(
     # El ID del ACK es inmutable y queda durable antes del readback; el
     # intento sigue abierto hasta que la lectura de vuelta lo verifique.
     with tx_durable(conn):
-        apply._guarda_ack(conn, id_attempt, ack)
-        _avanza(conn, job, "exact_created", {"keyword_id": kw_id, "keyword_creada": True})
+        apply_store._guarda_ack(conn, id_attempt, ack)
+        apply_harvest_list._avanza(
+            conn, job, "exact_created", {"keyword_id": kw_id, "keyword_creada": True}
+        )
     return "avanza", None
 
 
@@ -690,7 +563,7 @@ def _paso_readback(
     concluir, el job queda pendiente en esta fase. Lo propio ausente o
     sustituido es fallo definitivo, con reversa automatica de lo propio vivo."""
     cliente = aplicador._cliente()
-    kws = _lista_completa(cliente, _LISTA_KW)
+    kws = apply_harvest_list._lista_completa(cliente, _LISTA_KW)
     kw_id = job.external_ids.get("keyword_id")
     abierto = intento_normal_abierto(
         conn,
@@ -717,7 +590,7 @@ def _paso_readback(
     if transicion.accion != AccionCambio.SELLAR_APLICADO:
         if abierto is not None:
             with tx_durable(conn):
-                apply._sella_ledger(
+                apply_store._sella_ledger(
                     conn, abierto.id, ack=abierto.ack, resultado=_DESENLACE_LECTURA[evento]
                 )
         detalle = (
@@ -734,12 +607,12 @@ def _paso_readback(
     if ctx.resuelto_por != harvest_destino.RESUELTO_GRUPO:
         with tx_durable(conn):
             if abierto is not None:
-                apply._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
+                apply_store._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
             _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-            _avanza(conn, job, "done")
+            apply_harvest_list._avanza(conn, job, "done")
             aplicador.confirma_cercada(job.decision_id, ack, True)
             if queue_id is not None:
-                _termina_cola(conn, queue_id, "applied")
+                apply_harvest_list._termina_cola(conn, queue_id, "applied")
         return "done", None
     roster = _roster_hermanas(conn, job, ctx)
     if isinstance(roster, str):
@@ -747,14 +620,14 @@ def _paso_readback(
         # la compensacion queda en sus propias filas de reversa.
         if abierto is not None:
             with tx_durable(conn):
-                apply._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
+                apply_store._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
         detalle = _reversa_automatica(conn, aplicador, job, ctx) + f" | roster imposible ({roster})"
         return _falla_job(conn, job, roster, queue_id=queue_id, detalle=detalle)
     with tx_durable(conn):
         if abierto is not None:
-            apply._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
+            apply_store._sella_ledger(conn, abierto.id, ack=abierto.ack, resultado="ok")
         _sella_pendientes(conn, job.decision_id, "ok:reconciliado")
-        _avanza(
+        apply_harvest_list._avanza(
             conn,
             job,
             "hermanas_negadas",
@@ -767,7 +640,7 @@ def _paso_readback(
         )
         aplicador.confirma_cercada(job.decision_id, ack, True)
         if queue_id is not None:
-            _termina_cola(conn, queue_id, "applied")
+            apply_harvest_list._termina_cola(conn, queue_id, "applied")
         rastro_biblioteca = biblioteca.registra_keyword(
             conn,
             grupo_id=ctx.grupo_id,
@@ -778,7 +651,7 @@ def _paso_readback(
             job_id=job.id,
             decision_id=job.decision_id,
         )
-        _avanza(conn, job, None, {"biblioteca": rastro_biblioteca})
+        apply_harvest_list._avanza(conn, job, None, {"biblioteca": rastro_biblioteca})
     biblioteca.avisa_si_fallo(
         "harvest",
         rastro_biblioteca,
@@ -830,9 +703,9 @@ def _continua_job(
 ) -> tuple[str, AlertaHarvest | None]:
     """Conduce el job DESDE su fase actual hasta done|failed|sigue."""
     if job.fase == "hermanas_negadas":
-        return _paso_hermanas(conn, aplicador, job, queue_id)
+        return apply_harvest_hermanas._paso_hermanas(conn, aplicador, job, queue_id)
     try:
-        ctx = _contexto(conn, job)
+        ctx = apply_harvest_contexto._contexto(conn, job)
     except ValueError as exc:
         return _falla_job(conn, job, str(exc), queue_id=queue_id)
     if job.fase in ("pending", "negative_created") and not harvest_destino.destino_encendido(
@@ -851,7 +724,7 @@ def _continua_job(
         estado, alerta = _paso_readback(conn, aplicador, job, ctx, queue_id)
         if estado != "avanza":
             return estado, alerta
-    return _paso_hermanas(conn, aplicador, job, queue_id)
+    return apply_harvest_hermanas._paso_hermanas(conn, aplicador, job, queue_id)
 
 
 def aplica_harvest(
@@ -859,12 +732,12 @@ def aplica_harvest(
 ) -> ResultadoHarvest:
     """Apply del corte harvest: job pending -> quota -> claim -> cadena de fases."""
     job = _nace_job(conn, platform, fila)
-    usada, saturada = apply.consume_quota_y_sello(conn, platform, "harvest")
+    usada, saturada = apply_cuota.consume_quota_y_sello(conn, platform, "harvest")
     if not usada:
         return ResultadoHarvest(estado="sin_quota")
     caps = ()
     if saturada:
-        evento = apply.evento_cap_saturado(conn, platform, "harvest")
+        evento = apply_cuota.evento_cap_saturado(conn, platform, "harvest")
         if evento is not None:
             caps = (evento,)
     if conn.execute(_SQL_CLAIM, (fila.id,)).fetchone() is None:

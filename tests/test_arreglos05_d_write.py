@@ -60,14 +60,9 @@ from app import fabrica_lotes as fl
 from app import fabrica_motor as fm
 from app import fabrica_plan as fp
 from app.ads import archivar, archivar_inertes
-from app.ads.client import MutationNotAllowedError
+from app.ads.client import AdsApiErrorMutacion, MutationNotAllowedError
 from app.ads.config import AdsCredentials
-from app.ads.write import (
-    MUTATION_CONTAINERS,
-    MUTATION_REQUEST_TYPES,
-    AdsApiErrorMutacion,
-    AdsWriteClient,
-)
+from app.ads.write import MUTATION_CONTAINERS, MUTATION_REQUEST_TYPES, AdsWriteClient
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),

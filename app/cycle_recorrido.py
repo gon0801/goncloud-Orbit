@@ -14,8 +14,8 @@ from dataclasses import replace
 import psycopg
 
 from app import (
-    apply,
     apply_cola,
+    apply_cuota,
     apply_negative,
     cycle_presupuesto,
     pausa_economica_io,
@@ -25,14 +25,16 @@ from app import (
 )
 from app.cycle_grupos import (
     _SQL_GRUPOS,
+    ContextoHoja,
     ReservasHarvest,
+    SalidaRecorrido,
     _Contadores,
     _orden_grupos_por_modo_efectivo,
     _procesa_grupo,
     _saltos_previos,
     lee_goals,
 )
-from app.cycle_hoja import ContextoHoja, SalidaRecorrido, _procesa_decisora
+from app.cycle_hoja import _procesa_decisora
 from app.cycle_serializacion import _Pendiente
 from app.cycle_sombra import _evalua_productos, _pendientes_pausa_producto
 from app.cycle_target import _lee_familias_ciclo, _resuelve_target_ciclo, _TargetCiclo
@@ -52,12 +54,7 @@ from app.optimizer.ubicacion import (
 from app.redaction import scrub
 from app.ubicacion_io import lee_casos
 
-_SQL_CAMPANAS = """
-SELECT c.id, s.acos_target
-  FROM ad_entity c
-  LEFT JOIN ad_entity_state s ON s.ad_entity_id = c.id
- WHERE c.platform = %s::platform AND c.kind = 'campaign'
-"""
+_SQL_CAMPANAS = "SELECT id FROM ad_entity WHERE platform = %s::platform AND kind = 'campaign'"
 
 # Una hoja sin puja propia rige por la de su ad group: el par puja y moneda
 # sale completo de uno de los dos, nunca mezclado.
@@ -65,7 +62,7 @@ _SQL_DECISORAS = """
 SELECT k.id, k.parent_id AS ad_group_id, ag.parent_id AS campaign_id,
        CASE WHEN s.current_bid IS NULL THEN sg.current_bid ELSE s.current_bid END,
        CASE WHEN s.current_bid IS NULL THEN sg.bid_currency ELSE s.bid_currency END,
-       s.status, s.acos_target,
+       s.status,
        sg.status AS status_grupo, sc.status AS status_campana, s.synced_at
   FROM ad_entity k
   JOIN ad_entity ag ON ag.id = k.parent_id AND ag.kind = 'ad_group'
@@ -132,7 +129,7 @@ def _carga_reciente_cache(
         return None
 
 
-def _recorre_plataforma(
+def _arma_contexto(
     conn: psycopg.Connection,
     *,
     platform: str,
@@ -140,13 +137,11 @@ def _recorre_plataforma(
     modo: str,
     decided_at: dt.datetime,
     contadores: _Contadores,
-    pendientes: list[_Pendiente],
-    tick,
     bloqueadas: set[tuple[int, str, str | None]],
     cycle_id: int,
     proteccion_version: VersionProteccion | None,
-    decisor=decide,
-) -> _TargetCiclo:
+    decisor,
+) -> tuple[ContextoHoja, _TargetCiclo, EconomiaPlataforma]:
     setting_target = g.target_desde_settings(settings, platform)
     target_ciclo = _resuelve_target_ciclo(
         conn,
@@ -211,9 +206,8 @@ def _recorre_plataforma(
         claves_released = frozenset()
     inertes = {f[0] for f in conn.execute(_SQL_INERTES, (platform,)).fetchall()}
     grupos_pausa_producto = apply_cola.grupos_con_pausa_producto(conn, platform)
-    hojas_bid_en_vuelo = apply.hojas_con_bid_sin_sello(conn, platform)
+    hojas_bid_en_vuelo = apply_cuota.hojas_con_bid_sin_sello(conn, platform)
     tiene_grupos_fabrica = bool(conn.execute(_SQL_TIENE_GRUPOS_FABRICA).fetchone()[0])
-    corte_pause_por_grupo: dict[int, windows.EvidenciaAdGroup | None] = {}
     politica = g.politica_bid_desde_settings(settings, platform)
     modo_economica = regla_pausa.modo_pausa_economica_desde_settings(settings, platform)
     economia_activa = politica is not None and modo_economica != "off"
@@ -281,21 +275,6 @@ def _recorre_plataforma(
             presupuesto_live=(modo_r == "live" or modo_t == "live"),
         )
     snapshot_margen = {k: v for k, v in target_ciclo.snapshot.items() if k != "familias"}
-    comunes = dict(
-        platform=platform,
-        setting_target=setting_target,
-        goals=goals,
-        modo=modo,
-        decided_at=decided_at,
-        contadores=contadores,
-        pendientes=pendientes,
-        tick=tick,
-        evidencia_ad_groups=evidencia_ad_groups,
-        bloqueadas=bloqueadas,
-        margen_plataforma=target_ciclo.margen,
-        snapshot_margen=snapshot_margen,
-        familias_ciclo=familias_ciclo,
-    )
     contexto = ContextoHoja(
         platform=platform,
         setting_target=setting_target,
@@ -313,6 +292,10 @@ def _recorre_plataforma(
         politica_economica=politica_economica,
         economia_live=(modo == "live" and modo_economica == "live"),
         lecturas=lecturas,
+        keywords_propias=keywords_propias,
+        bloqueos=bloqueos,
+        tiene_grupos_fabrica=tiene_grupos_fabrica,
+        proteccion_version=proteccion_version,
         grupos_pausa_producto=grupos_pausa_producto,
         hojas_bid_en_vuelo=hojas_bid_en_vuelo,
         proteccion_cache=proteccion_cache,
@@ -320,18 +303,51 @@ def _recorre_plataforma(
         reciente_cache=reciente_cache,
         decisor=decisor,
     )
+    return contexto, target_ciclo, economia
+
+
+def _recorre_plataforma(
+    conn: psycopg.Connection,
+    *,
+    platform: str,
+    settings: dict,
+    modo: str,
+    decided_at: dt.datetime,
+    contadores: _Contadores,
+    pendientes: list[_Pendiente],
+    tick,
+    bloqueadas: set[tuple[int, str, str | None]],
+    cycle_id: int,
+    proteccion_version: VersionProteccion | None,
+    decisor=decide,
+) -> _TargetCiclo:
+    """Hojas, grupos, productos, ubicaciones y presupuestos, en ese orden: fija
+    los ids de decision, la cola y las llamadas."""
+    contexto, target_ciclo, economia = _arma_contexto(
+        conn,
+        platform=platform,
+        settings=settings,
+        modo=modo,
+        decided_at=decided_at,
+        contadores=contadores,
+        bloqueadas=bloqueadas,
+        cycle_id=cycle_id,
+        proteccion_version=proteccion_version,
+        decisor=decisor,
+    )
+    goals = contexto.goals
     salida = SalidaRecorrido(
         contadores=contadores,
         pendientes=pendientes,
         reservas_harvest=ReservasHarvest(),
-        corte_pause_por_grupo=corte_pause_por_grupo,
+        corte_pause_por_grupo={},
         tick=tick,
     )
     for fila in conn.execute(_SQL_DECISORAS, (platform,)).fetchall():
         contadores.entidades += 1
         _procesa_decisora(conn, fila=fila, contexto=contexto, salida=salida)
     _rejuzga_pausas_economicas(contadores, salida.pausas_diferidas, decisor)
-    if economia_activa:
+    if contexto.politica is not None and contexto.modo_economica != "off":
         contadores.pausa_economica_resumen = pausa_economica_io.resumen_evals(
             contadores.pausa_economica_evals,
             sin_cortes=contadores.pausa_economica_sin_cortes,
@@ -343,46 +359,12 @@ def _recorre_plataforma(
         conn.execute(_SQL_GRUPOS, (platform,)).fetchall(), goals, modo
     ):
         contadores.ad_groups += 1
-        _procesa_grupo(
-            conn,
-            fila=fila,
-            keywords_propias=keywords_propias,
-            tiene_grupos_fabrica=tiene_grupos_fabrica,
-            reservas_harvest=salida.reservas_harvest,
-            proteccion_version=proteccion_version,
-            bloqueos=bloqueos,
-            **comunes,
-        )
+        _procesa_grupo(conn, fila, contexto, salida)
     if contadores.productos is not None and contadores.productos.modo_pausa != "off":
         for pendiente in _pendientes_pausa_producto(contadores.productos, decided_at=decided_at):
             pendientes.append(pendiente)
             contadores.decisiones["pause"] += 1
-    modo_ubicacion = modo_ubicacion_desde_settings(settings, platform)
-    if modo_ubicacion != "off":
-        overlay_t = target_ciclo.overlay
-        fase_temporada = (
-            overlay_t.estacion.fase
-            if overlay_t is not None and overlay_t.modo == "live" and overlay_t.estacion is not None
-            else None
-        )
-        casos = lee_casos(
-            conn,
-            platform,
-            decided_at,
-            settings=settings,
-            goals=goals[1],
-            metas_hoja=contadores.targets,
-            goal_plataforma=goals[0],
-            economia=economia,
-            fase_temporada=fase_temporada,
-        )
-        for caso in casos:
-            objetivo = g.resuelve_goal(goals[1].get(caso.campana_id), goals[0])
-            modo_caso = modo_efectivo(
-                modo, modo_ubicacion, objetivo.mode if objetivo is not None else "off"
-            )
-            if modo_caso != "off":
-                contadores.ubicaciones.append((caso, modo_caso, decide_ubicacion(caso)))
+    _decide_ubicaciones(conn, contexto, contadores, settings, target_ciclo, economia)
     cycle_presupuesto.tx2_presupuestos(
         conn,
         platform=platform,
@@ -393,6 +375,44 @@ def _recorre_plataforma(
         target_margen_plataforma=target_ciclo.margen,
     )
     return target_ciclo
+
+
+def _decide_ubicaciones(
+    conn: psycopg.Connection,
+    contexto: ContextoHoja,
+    contadores: _Contadores,
+    settings: dict,
+    target_ciclo: _TargetCiclo,
+    economia: EconomiaPlataforma,
+) -> None:
+    modo_ubicacion = modo_ubicacion_desde_settings(settings, contexto.platform)
+    if modo_ubicacion == "off":
+        return
+    overlay_t = target_ciclo.overlay
+    fase_temporada = (
+        overlay_t.estacion.fase
+        if overlay_t is not None and overlay_t.modo == "live" and overlay_t.estacion is not None
+        else None
+    )
+    goal_plataforma, por_campana = contexto.goals
+    casos = lee_casos(
+        conn,
+        contexto.platform,
+        contexto.decided_at,
+        settings=settings,
+        goals=por_campana,
+        metas_hoja=contadores.targets,
+        goal_plataforma=goal_plataforma,
+        economia=economia,
+        fase_temporada=fase_temporada,
+    )
+    for caso in casos:
+        objetivo = g.resuelve_goal(por_campana.get(caso.campana_id), goal_plataforma)
+        modo_caso = modo_efectivo(
+            contexto.modo, modo_ubicacion, objetivo.mode if objetivo is not None else "off"
+        )
+        if modo_caso != "off":
+            contadores.ubicaciones.append((caso, modo_caso, decide_ubicacion(caso)))
 
 
 def _fase_lecturas(

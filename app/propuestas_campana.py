@@ -158,7 +158,7 @@ def transicion(ultimo_estado: str | None, *, riesgo: bool, status: str | None, r
 
 
 _SQL_CAMPANAS = """
-SELECT c.id, c.external_id, c.name, s.status, s.synced_at, s.acos_target
+SELECT c.id, c.external_id, c.name, s.status, s.synced_at
   FROM ad_entity c
   LEFT JOIN ad_entity_state s ON s.ad_entity_id = c.id
  WHERE c.platform = %s::platform AND c.kind = 'campaign'
@@ -640,16 +640,13 @@ def lee_evaluaciones(
     por_campana = {f[1]: _goal(f) for f in goals_rows if f[0] == "campaign"}
     goal_plataforma = next((_goal(f) for f in goals_rows if f[0] == "platform"), None)
     evaluaciones: list[Evaluacion] = []
-    for camp_id, external_id, nombre, status, synced_at, cache_target in filas:
+    for camp_id, external_id, nombre, status, synced_at in filas:
         campana = por_campana.get(camp_id)
         elegido = campana if campana is not None else goal_plataforma
         enabled = elegido is not None and elegido.enabled and elegido.mode != "off"
         try:
-            # Obs3: la variante con procedencia (UNICA fuente del orden de
-            # peldanos, regla 2): valor y peldano salen de UNA llamada, no
-            # de dos calculos que podrian discrepar (M6/M7).
-            target, source = goals.cascada_target_acos_con_procedencia(
-                campana, goal_plataforma, settings, cache_target, platform, target_margen
+            target, source = goals.meta_acos(
+                elegido, goals.target_desde_settings(settings, platform), margen=target_margen
             )
         except (ValueError, ArithmeticError):
             target, source = None, None

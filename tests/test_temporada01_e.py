@@ -434,7 +434,7 @@ def test_temporada01_e_exclusion_sobrevive_al_aborto():
     from test_apply import _aplicador, _decision_bid, _semilla
     from test_cycle_apply import _db_temporal
 
-    from app.apply import bids_del_ciclo
+    from app.apply_cuota import bids_del_ciclo
     from app.cycle import ApplyAbortado
 
     with _db_temporal("orbit_t01_e_dur") as (admin, conectar):
@@ -534,7 +534,7 @@ def test_temporada01_e_bid_ordinario_cambiado_no_pisa():
     no hay exclusion que escribir (la frontera de la tabla manda)."""
     from test_apply import _aplicador, _db_temporal, _decision_bid, _handler_api, _semilla
 
-    from app.apply import MOTIVO_BID_CAMBIADO_FUERA, bids_del_ciclo
+    from app.apply_cuota import MOTIVO_BID_CAMBIADO_FUERA, bids_del_ciclo
 
     with _db_temporal("orbit_t01_e_ord") as conn:
         ids = _semilla(conn)
@@ -561,7 +561,7 @@ def test_temporada01_e_prioridad_bajo_cupo():
     """Bajo cupo, la entrada de la baja compite con los recortes con evidencia
     propia (nivel 1) y por delante van los movimientos que devuelven valor a la
     hoja (nivel 0: regreso de la baja, recupera_nivel)."""
-    from app.apply import prioridad_bajo_cupo
+    from app.apply_cuota import prioridad_bajo_cupo
 
     assert prioridad_bajo_cupo("Mover", "entra_temporada_baja") == 1
     assert prioridad_bajo_cupo("Mover", politica.MOTIVO_PIERDE_DINERO) == 1
@@ -581,7 +581,7 @@ def test_temporada01_e_lectura_fallida_no_cancela_el_lote():
     import httpx as _httpx
     from test_apply import _aplicador, _db_temporal, _decision_bid, _semilla
 
-    from app.apply import MOTIVO_SIN_RESPUESTA, bids_del_ciclo
+    from app.apply_cuota import MOTIVO_SIN_RESPUESTA, bids_del_ciclo
 
     with _db_temporal("orbit_t01_e_lote") as conn:
         ids = _semilla(conn)
@@ -647,7 +647,7 @@ def test_temporada01_e_429_corta_el_lote_sin_reiniciar_la_espera():
     from test_apply import _aplicador, _db_temporal, _decision_bid, _semilla
 
     from app.ads.client import MAX_RETRIES
-    from app.apply import MOTIVO_MODO_NO_LIVE, MOTIVO_SIN_RESPUESTA, bids_del_ciclo
+    from app.apply_cuota import MOTIVO_MODO_NO_LIVE, MOTIVO_SIN_RESPUESTA, bids_del_ciclo
 
     with _db_temporal("orbit_t01_e_429") as conn:
         ids = _semilla(conn)

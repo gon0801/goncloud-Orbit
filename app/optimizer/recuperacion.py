@@ -25,6 +25,7 @@ import datetime as dt
 from dataclasses import dataclass
 from decimal import ROUND_FLOOR, Decimal, localcontext
 
+from app.optimizer.bid import FACTOR_SUBIDA
 from app.optimizer.caso import (
     DIAS_MADUREZ,
     PRECISION,
@@ -34,14 +35,11 @@ from app.optimizer.caso import (
     ManoExterna,
     PresupuestoCampana,
 )
+from app.optimizer.centavos import CENTAVO
 from app.optimizer.evidencia import gamma_q
 
 # write.py redondea a 0.01 HALF_EVEN: mas que esto es otra mano.
 TOLERANCIA_CADENA = Decimal("0.005")
-# El paso de R6 (politica.PASO_SUBIDA, espejo pineado en tests/test_arq_bids_m.py):
-# R6r solo decide cuando la evidencia sostiene MAS que un paso normal.
-PASO_SUBIDA = Decimal("0.15")
-CENTAVO = Decimal("0.01")
 # Motivo del movimiento R6r. Vive aqui porque `ultimo_salto_recuperacion` se
 # deriva de el; politica lo reexporta al vocabulario cerrado de motivos.
 MOTIVO_RECUPERA_NIVEL = "recupera_nivel"
@@ -267,7 +265,7 @@ def destino_recuperacion(
     """R6r (TEMPORADA 01 C): el bid mas alto que la evidencia sostiene en un paso.
     None = decide el R6 de hoy (la recuperacion solo acelera, nunca frena). Topes
     todos a la vez: techo_conocido, techo del goal, techo_de_baja y la regla de
-    que solo actua si pasa de bid x (1 + PASO_SUBIDA)."""
+    que solo actua si pasa de bid x (1 + FACTOR_SUBIDA)."""
     from app.optimizer import temporada_hoja
 
     if caso.recuperacion is None:
@@ -281,10 +279,10 @@ def destino_recuperacion(
         return None
     tb = temporada_hoja.techo_de_baja(caso, cadena=cad)
     techo = min(techo, caso.bid.techo, tb if tb is not None else techo)
-    if techo <= bid * (Decimal(1) + PASO_SUBIDA):
+    if techo <= bid * (Decimal(1) + FACTOR_SUBIDA):
         return None
     m = multiplicador_sostenible(a_subida, arg_subida, caso.economia.plataforma.confianza_subida)
-    if m <= Decimal(1) + PASO_SUBIDA:
+    if m <= Decimal(1) + FACTOR_SUBIDA:
         return None
     destino = min(bid * m, techo).quantize(CENTAVO, rounding=ROUND_FLOOR)
     if destino < caso.bid.piso:
@@ -293,7 +291,7 @@ def destino_recuperacion(
         # piso seria inventarle evidencia. Lo decide el R6 de hoy (que aplica
         # su ajuste de rango).
         return None
-    return destino if destino > bid * (Decimal(1) + PASO_SUBIDA) else None
+    return destino if destino > bid * (Decimal(1) + FACTOR_SUBIDA) else None
 
 
 def presupuesto_topado_de(p: PresupuestoCampana | None) -> bool | None:

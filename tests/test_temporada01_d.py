@@ -48,8 +48,8 @@ from test_temporada01_b import (
     _settings,
 )
 
+from app import apply_store, cycle_grupos, cycle_target, cycle_temporada, temporada_io
 from app import cycle as ciclo
-from app import cycle_grupos, cycle_target, cycle_temporada, temporada_io
 from app.lecturas_caso import lee_plataforma
 from app.optimizer import cortes, politica, temporada, windows
 from app.optimizer.caso import (
@@ -1176,6 +1176,42 @@ def _negativas_pendientes(pendientes: list) -> list:
     ]
 
 
+def _grupo_directo(conn, fila, decided, contadores, pendientes, familias) -> None:
+    cycle_grupos._procesa_grupo(
+        conn,
+        fila,
+        cycle_grupos.ContextoHoja(
+            platform="amazon_mx",
+            setting_target=None,
+            goals=(_goal_plataforma_mx(), {}),
+            modo="shadow",
+            decided_at=decided,
+            evidencia_ad_groups={},
+            bloqueadas=set(),
+            inertes=set(),
+            margen_plataforma=None,
+            snapshot_margen={},
+            familias_ciclo=familias,
+            modo_economica="off",
+            politica=None,
+            politica_economica=None,
+            economia_live=False,
+            lecturas=None,
+            keywords_propias={},
+            bloqueos={},
+            tiene_grupos_fabrica=True,
+            proteccion_version=None,
+        ),
+        cycle_grupos.SalidaRecorrido(
+            contadores=contadores,
+            pendientes=pendientes,
+            reservas_harvest=cycle_grupos.ReservasHarvest(),
+            corte_pause_por_grupo={},
+            tick=lambda: None,
+        ),
+    )
+
+
 def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
     """Revision nativa sobre e32c3e2 (ciclo de terminos): con ads_temporada
     en SHADOW las decisiones de NEGATIVE del ciclo son IDENTICAS a las del
@@ -1236,24 +1272,7 @@ def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
     contadores_shadow = ciclo._Contadores()
     contadores_shadow.temporada_plat = plat_shadow
     pendientes_shadow: list = []
-    cycle_grupos._procesa_grupo(
-        conn,
-        fila=fila,
-        platform="amazon_mx",
-        setting_target=None,
-        goals=(_goal_plataforma_mx(), {}),
-        modo="shadow",
-        decided_at=decided,
-        contadores=contadores_shadow,
-        pendientes=pendientes_shadow,
-        tick=lambda: None,
-        evidencia_ad_groups={},
-        keywords_propias={},
-        bloqueadas=set(),
-        margen_plataforma=None,
-        snapshot_margen={},
-        familias_ciclo=familias,
-    )
+    _grupo_directo(conn, fila, decided, contadores_shadow, pendientes_shadow, familias)
     negativas_shadow = _negativas_pendientes(pendientes_shadow)
     assert negativas_shadow == [("tortugas ninja calzas", "negative_umbral")], negativas_shadow
     # la ventana CONGELADA en el freeze es la completa: la cerca NO levanto
@@ -1267,24 +1286,7 @@ def test_temporada01_d_ciclo_terminos_shadow_igual_a_hoy(db_template):
     # misma decision, byte a byte.
     contadores_hoy = ciclo._Contadores()
     pendientes_hoy: list = []
-    cycle_grupos._procesa_grupo(
-        conn,
-        fila=fila,
-        platform="amazon_mx",
-        setting_target=None,
-        goals=(_goal_plataforma_mx(), {}),
-        modo="shadow",
-        decided_at=decided,
-        contadores=contadores_hoy,
-        pendientes=pendientes_hoy,
-        tick=lambda: None,
-        evidencia_ad_groups={},
-        keywords_propias={},
-        bloqueadas=set(),
-        margen_plataforma=None,
-        snapshot_margen={},
-        familias_ciclo=familias,
-    )
+    _grupo_directo(conn, fila, decided, contadores_hoy, pendientes_hoy, familias)
     negativas_hoy = _negativas_pendientes(pendientes_hoy)
     assert negativas_hoy == negativas_shadow, (
         f"practica cambia los negatives: {negativas_hoy} vs {negativas_shadow}"
@@ -1378,7 +1380,7 @@ def test_temporada01_ola1_frontera_hoja_reactivacion_y_revalida_utc(db_template,
         request_payload={},
         estado="released",
     )
-    monkeypatch.setattr(apply_revalidacion.apply, "_estado_de_readback", lambda *_a: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_a: "ENABLED")
     monkeypatch.setattr(
         apply_revalidacion.windows,
         "ventana_cortes",
@@ -1386,17 +1388,10 @@ def test_temporada01_ola1_frontera_hoja_reactivacion_y_revalida_utc(db_template,
     )
     aplicador = type("A", (), {"cycle_id_ejecutor": cyc, "_cliente": lambda self: None})()
     evidencias: list[dict] = []
-    apply_revalidacion.revalida_pause(
-        conn,
-        aplicador,
-        "amazon_mx",
-        fila,
-        ahora_m7,
-        evidencias,
-        evidencia_grupos={},
-        modo_economica_fn=lambda *_c: "live",
-        detecta_reactivacion_fn=lambda _c, _e: False,
-    )
+    monkeypatch.setattr(apply_revalidacion, "_modo_pausa_economica", lambda *_c: "live")
+    monkeypatch.setattr(apply_revalidacion, "detecta_reactivacion", lambda _c, _e: False)
+    caches = apply_revalidacion.CachesBarrido("amazon_mx", ahora_m7, evidencia={})
+    apply_revalidacion.revalida_pause(conn, aplicador, fila, caches, evidencias)
     assert evidencias, "la pausa economica debe registrar su evidencia"
     assert evidencias[-1]["exceso_minimo"] == str(motor_bid.EXCESO_MINIMO["MXN"] * 2), (
         f"esperaba exceso_minimo x2 en baja UTC, llego {evidencias[-1]['exceso_minimo']}"
@@ -1570,8 +1565,8 @@ def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
     pendientes: list = []
     cycle_hoja._procesa_decisora(
         _ConnTrampa(),
-        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", None, "ENABLED", "ENABLED", None),
-        contexto=cycle_hoja.ContextoHoja(
+        fila=(1001, 10, 100, Decimal("8.00"), "MXN", "ENABLED", "ENABLED", "ENABLED", None),
+        contexto=cycle_grupos.ContextoHoja(
             platform="amazon_mx",
             setting_target=Decimal("20"),
             goals=(goal, {}),
@@ -1590,8 +1585,12 @@ def test_inerte_con_efecto_en_vuelo_se_salta_como_inerte_sin_pausa():
             politica_economica=None,
             economia_live=False,
             lecturas=_LecturasStub(),
+            keywords_propias={},
+            bloqueos={},
+            tiene_grupos_fabrica=False,
+            proteccion_version=None,
         ),
-        salida=cycle_hoja.SalidaRecorrido(
+        salida=cycle_grupos.SalidaRecorrido(
             contadores=contadores,
             pendientes=pendientes,
             reservas_harvest=cycle_grupos.ReservasHarvest(),

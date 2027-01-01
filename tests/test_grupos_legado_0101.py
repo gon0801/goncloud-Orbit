@@ -26,8 +26,8 @@ from test_fabrica_f2 import _skip_db
 from test_fabrica_f2_hermanas import _corre_harvest_grupo, _grupo_listo, _job_de
 from test_schema import _test_dsn
 
-from app.apply_harvest import plan_reversa_harvest
 from app.apply_harvest_list import ROLES_DISCOVERY
+from app.apply_harvest_reversa import plan_reversa_harvest
 from app.optimizer import harvest_destino
 from app.optimizer.harvest_destino import DestinoHarvest, SaltoHarvest
 
@@ -209,14 +209,14 @@ def test_0101_adopta_cinco_grupos_y_resuelve_destinos():
             ("USPerNog", "amazon_us", "251723662158466", "522582072501798", "auto_discovery"),
         ):
             cid, _ = mapa[(grupo, disc_rol)]
-            dest = harvest_destino.resolver_destino(conn, plat, cid)
+            dest = harvest_destino.identidad_destino(conn, plat, cid)
             assert isinstance(dest, DestinoHarvest), (grupo, dest)
             assert dest.resuelto_por == harvest_destino.RESUELTO_GRUPO
             assert dest.campaign_external == exact_camp_ext
             assert dest.ad_group_external == exact_ag_ext
 
             exact_cid, _ = mapa[(grupo, "category_exact")]
-            salto = harvest_destino.resolver_destino(conn, plat, exact_cid)
+            salto = harvest_destino.identidad_destino(conn, plat, exact_cid)
             assert isinstance(salto, SaltoHarvest)
             assert salto.motivo == "origen_es_destino"
 

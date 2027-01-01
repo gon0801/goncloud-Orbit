@@ -20,6 +20,7 @@ from test_fabrica_migracion import _ledger_producto, _producto, db_fabrica
 from test_schema import _postgres_obligatorio_ausente, _test_dsn
 
 from app import fabrica_plan as fp
+from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app.api_write import HEADER_TOKEN
 
 pytestmark = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres")
@@ -2883,7 +2884,6 @@ def test_arreglos05_a_retiro_humano_put_403_cierra_y_vigia_no_reenvia(escenario,
     import httpx
     from test_retiro_anuncios import _bolsa, _escritor, _fila
 
-    from app import retiro_anuncios as ra
     from app.ads import archivar
     from tests.test_ads_write import _token_response, make_write_client
 
@@ -2933,7 +2933,7 @@ def test_arreglos05_a_retiro_humano_put_403_cierra_y_vigia_no_reenvia(escenario,
 
     # Con permisos restaurados, el vigia diario no reenvia la pausa rechazada.
     escritor_ok, puts_vigia = _escritor(_fila("ad-403", "ENABLED"))
-    assert ra.reconcilia_intenciones(conn, escritor=escritor_ok) == []
+    assert ra_reconcilia.reconcilia_intenciones(conn, escritor=escritor_ok) == []
     assert puts_vigia == [], "el vigia no debe reenviar una pausa humana rechazada"
     assert conn.execute("SELECT count(*) FROM anuncio_retiro").fetchone()[0] == 0
 

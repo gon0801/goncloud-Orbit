@@ -18,8 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from app.ads.client import AdsApiError
-from app.ads.write import AdsApiErrorMutacion
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.apply_estados import (
     RESULTADO_IDENTIDAD_SUSTITUIDA,
     RESULTADO_NO_APLICADO,

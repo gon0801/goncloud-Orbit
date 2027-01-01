@@ -32,12 +32,9 @@ import sys
 from app import apply
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError
-from app.apply import SinPerfilReversa
-from app.apply_harvest import (
-    ejecuta_reversa_harvest,
-    plan_reversa_harvest,
-    plan_reversa_origen_harvest,
-)
+from app.apply_harvest import ejecuta_reversa_harvest
+from app.apply_harvest_reversa import plan_reversa_harvest, plan_reversa_origen_harvest
+from app.apply_reversa import SinPerfilReversa
 from app.ceremonia import ErrorCeremonia, valida_ceremonia
 from app.db import OrbitDbError, connect
 
@@ -60,7 +57,7 @@ def _huella_pasos(pasos) -> str:
 
 
 def _pendientes(conn, decision_id: int, pasos):
-    from app.apply_harvest import _reversa_confirmada
+    from app.apply_harvest_reversa import _reversa_confirmada
 
     return [p for p in pasos if not _reversa_confirmada(conn, decision_id, p.clase, p.objeto_id)]
 

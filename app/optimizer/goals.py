@@ -27,14 +27,6 @@ Reglas selladas (plans/orbit-03.md task 2.4 + Spec delta de CONTEXTO.md):
   la cascada devuelve None y cada llamador trata el hueco (BIDS 02 T.1
   retiro el cache del estado y el default 55: el cache llegaba vacio en
   todas las corridas y un target inventado contradice la regla 3).
-- VARIANTE CON PROCEDENCIA (ORBIT 16, task 1.2): `cascada_target_acos_con_procedencia`
-  devuelve (valor, peldano) con los SEIS peldanos de PELDANOS_CASCADA
-  para el dashboard. Compatible con el camino del motor
-  (misma aritmetica; la campana PISA siempre que existe: con un goal
-  de campana de target None, el target del goal de plataforma NO entra --
-  testeado por equivalencia). La capa web la REUTILIZA, jamas la
-  reimplementa. `peldano_target_acos` devuelve SOLO el nombre para el
-  freeze del motor (mismo nucleo).
 - FLOOR/CEILING: los defaults son POR MONEDA (DEFAULTS_POR_MONEDA: USD
   0.10/2.50 con max real observado 2.00, MXN 1.00/45.00; OTRA moneda =
   ValueError explicito -- sellado 2 del plan plans/orbit-05-preflight.md,
@@ -202,54 +194,16 @@ def elegible(goal: Goal | None) -> bool:
     return goal is not None and goal.enabled
 
 
-def _valida_target_peldano(valor: Decimal | None, peldano: str) -> Decimal | None:
+def _valida_target_peldano(valor: Decimal | None, peldano: str | None) -> Decimal | None:
     """Validacion comun de la cascada: None pasa (sigue al siguiente peldano);
     un valor presente pero <= 0 o no finito revienta (regla 3: invalido !=
     ausente). El CHECK goal_target_acos_positivo cubre el goal en DB; el
-    setting JSONB y el cache de ad_entity_state NO tienen candado."""
+    setting JSONB NO tiene candado."""
     if valor is None:
         return None
     if not valor.is_finite() or valor <= 0:
         raise ValueError(f"target de {peldano} invalido: {valor!r} (debe ser > 0)")
     return valor
-
-
-def cascada_target_acos(
-    target_goal: Decimal | None,
-    setting_plataforma: Decimal | None,
-    target_margen: Decimal | None = None,
-    scope_goal: str | None = None,
-    target_margen_familia: Decimal | None = None,
-    *,
-    target_margen_producto: Decimal | None = None,
-) -> Decimal | None:
-    """Cascada sellada, peldano por peldano: goal resuelto -> margen_producto
-    (AUTO-03, None = peldano apagado) -> margen_familia (A5, None = peldano
-    apagado) -> margen_plataforma (ORBIT 06 2.3, None = peldano apagado) ->
-    setting de plataforma. Sin peldano que resuelva
-    devuelve None (BIDS 02 T.1 retiro el cache del estado y el default 55).
-    Cada peldano decide SOLO si el anterior es None (regla 3: dato faltante
-    != valor); un peldano presente pero invalido (<= 0, no finito) revienta,
-    NO cae al siguiente.
-    `scope_goal` ('campaign'/'platform') solo nombra el peldano del goal
-    para el freeze; sin el, el VALOR es identico al de siempre
-    (compatibilidad hacia atras). La precedencia vive en
-    _nucleo_target_acos (D-2.3.1: un solo orden); cada variante valida
-    sus peldanos con sus mensajes historicos (el setting que llega directo
-    tambien se valida: sin candado en JSONB)."""
-    t_goal = _valida_target_peldano(target_goal, "goal.target_acos_pct")
-    margen = _valida_target_peldano(target_margen, "target_margen")
-    setting = _valida_target_peldano(setting_plataforma, "setting ads_target_acos_pct")
-    margen_fam = _valida_target_peldano(target_margen_familia, "target_margen_familia")
-    margen_prod = _valida_target_peldano(target_margen_producto, "target_margen_producto")
-    return _nucleo_target_acos(
-        t_goal,
-        _nombre_goal(scope_goal),
-        margen,
-        setting,
-        margen_fam,
-        target_margen_producto=margen_prod,
-    )[0]
 
 
 # Vocabulario sellado de los SEIS peldanos, en orden de precedencia (BIDS 02
@@ -271,138 +225,37 @@ PELDANOS_CASCADA = (
 PELDANOS_POR_ENTIDAD = frozenset({"margen_familia", "margen_producto"})
 
 
-def _nucleo_target_acos(
-    target_goal: Decimal | None,
-    nombre_goal: str | None,
-    target_margen: Decimal | None,
-    setting_plataforma: Decimal | None,
-    target_margen_familia: Decimal | None = None,
+def meta_acos(
+    goal: Goal | None,
+    setting: Decimal | None,
     *,
-    target_margen_producto: Decimal | None = None,
+    margen: Decimal | None = None,
+    margen_familia: Decimal | None = None,
+    margen_producto: Decimal | None = None,
 ) -> tuple[Decimal | None, str | None]:
-    """Orden de precedencia UNICO (D-2.3.1): goal resuelto -> margen_producto
-    -> margen_familia -> margen -> setting. Sin peldano que resuelva devuelve (None, None).
-    Los valores llegan VALIDADOS por cada variante (los mensajes historicos
-    de error difieren por variante y se conservan en cada llamador con
-    _valida_target_peldano). nombre_goal es goal_campana / goal_plataforma /
-    None (None = llamador viejo sin scope: el peldano sale None y el motor
-    lo descarta).
-    `target_margen_familia` va AL FINAL por compatibilidad posicional (C-F10);
-    su PRECEDENCIA es cuarta aunque su posicion sea ultima;
-    `target_margen_producto` va keyword-only y su precedencia es tercera."""
-    if target_goal is not None:
-        return (target_goal, nombre_goal)
-    if target_margen_producto is not None:
-        return (target_margen_producto, "margen_producto")
-    if target_margen_familia is not None:
-        return (target_margen_familia, "margen_familia")
-    if target_margen is not None:
-        return (target_margen, "margen_plataforma")
-    if setting_plataforma is not None:
-        return (setting_plataforma, "setting_plataforma")
-    return (None, None)
+    """La UNICA puerta de la meta de ACoS: (valor, peldano), con los nombres de
+    PELDANOS_CASCADA; sin peldano que resuelva, (None, None).
 
-
-def _nombre_goal(scope_goal: str | None) -> str | None:
-    """scope del goal resuelto -> nombre del peldano (None = sin scope)."""
-    if scope_goal == "campaign":
-        return "goal_campana"
-    if scope_goal == "platform":
-        return "goal_plataforma"
-    return None
-
-
-def peldano_target_acos(
-    target_goal: Decimal | None,
-    scope_goal: str | None,
-    target_margen: Decimal | None,
-    setting_plataforma: Decimal | None,
-    target_margen_familia: Decimal | None = None,
-    *,
-    target_margen_producto: Decimal | None = None,
-) -> str | None:
-    """SOLO el nombre del peldano ganador (para el freeze del motor en
-    cycle.py; la aritmetica es la del nucleo, no otra). Sin peldano que
-    resuelva devuelve None. scope_goal es obligatorio cuando target_goal
-    viene presente (el ciclo siempre lo tiene: goal.scope); sin el,
-    ValueError ruidoso en vez de un nombre inventado."""
-    t_goal = _valida_target_peldano(target_goal, "goal.target_acos_pct")
-    margen = _valida_target_peldano(target_margen, "target_margen")
-    setting = _valida_target_peldano(setting_plataforma, "setting ads_target_acos_pct")
-    margen_fam = _valida_target_peldano(target_margen_familia, "target_margen_familia")
-    margen_prod = _valida_target_peldano(target_margen_producto, "target_margen_producto")
-    valor, peldano = _nucleo_target_acos(
-        t_goal,
-        _nombre_goal(scope_goal),
-        margen,
-        setting,
-        margen_fam,
-        target_margen_producto=margen_prod,
-    )
-    if valor is None:
-        return None
-    if peldano is None:
-        raise ValueError("peldano sin nombre: target presente sin scope del goal")
-    return peldano
-
-
-def cascada_target_acos_con_procedencia(
-    goal_campana: Goal | None,
-    goal_plataforma: Goal | None,
-    settings: Mapping,
-    cache_acos_target: Decimal | None,
-    platform: str,
-    target_margen: Decimal | None = None,
-    target_margen_familia: Decimal | None = None,
-    *,
-    target_margen_producto: Decimal | None = None,
-) -> tuple[Decimal | None, str | None]:
-    """Cascada sellada con PROCEDENCIA: devuelve (valor, peldano) con los
-    SEIS peldanos de PELDANOS_CASCADA y esos nombres EXACTOS (AUTO-03 suma
-    margen_producto entre goal_plataforma y margen_familia). Sin peldano que
-    resuelva devuelve (None, None).
-    Cada peldano decide SOLO si el anterior es None (regla 3); un valor
-    PRESENTE pero invalido (<= 0, no finito) revienta, jamas cae al
-    siguiente. La clave del setting sale de
-    clave_target_plataforma(platform) via target_desde_settings -- REUTILIZADA,
-    no reimplementada (regla 2).
-
-    `cache_acos_target` se CONSERVA solo por compatibilidad posicional
-    (app/apply_cola.py lo pasa en su llamada y esa tarea no es T.1): se
-    valida como antes pero YA NO DECIDE ni cae a ningun peldano. La tarea
-    duena del llamador retira el argumento y entonces este parametro se
-    borra con las otras dos variantes.
-
-    SEMANTICA DE LOS DOS GOALS, identica al camino del motor: el goal de
-    campana PISA SIEMPRE que exista (resuelve_goal, INCLUIDO enabled); si su
-    target es None, el target del goal de plataforma NO entra -- pero el
-    peldano target_margen (candidato ya resuelto por el orquestador, None =
-    no aplica) SIGUE en juego igual que el setting: un goal de campana sin
-    target bloquea goal_plataforma, jamas a margen_plataforma (A2,
-    D-2.3.13). El peldano goal_plataforma solo gana cuando NO existe goal
-    de campana. Reportar 'goal_plataforma' cuando existe un goal de campana
-    con target None mentiria sobre lo que el motor decidio (regla 2: un
-    numero, una fuente; el test de equivalencia lo sella)."""
-    if goal_campana is not None:
-        objetivo = _valida_target_peldano(goal_campana.target_acos_pct, "goal_campana")
-        nombre = "goal_campana" if objetivo is not None else None
-    elif goal_plataforma is not None:
-        objetivo = _valida_target_peldano(goal_plataforma.target_acos_pct, "goal_plataforma")
-        nombre = "goal_plataforma" if objetivo is not None else None
-    else:
-        objetivo, nombre = None, None
-    setting = target_desde_settings(settings, platform)
-    margen = _valida_target_peldano(target_margen, "target_margen")
-    margen_fam = _valida_target_peldano(target_margen_familia, "target_margen_familia")
-    margen_prod = _valida_target_peldano(target_margen_producto, "target_margen_producto")
-    # Compat posicional (docstring): se valida, no se usa.
-    _valida_target_peldano(cache_acos_target, "cache_acos_target")
-    valor, peldano = _nucleo_target_acos(
-        objetivo, nombre, margen, setting, margen_fam, target_margen_producto=margen_prod
-    )
-    if valor is not None:
-        assert peldano is not None  # con valor el nombre siempre se resuelve
-    return (valor, peldano)
+    `goal` es el ya resuelto (resuelve_goal): un goal de campana sin target
+    bloquea al de plataforma, pero deja pasar a los margenes y al setting.
+    Cada peldano decide SOLO si el anterior es None (regla 3). Todos se
+    validan antes de elegir: uno presente pero invalido revienta aunque gane
+    otro."""
+    peldano_goal = target_goal = None
+    if goal is not None:
+        peldano_goal = {"campaign": "goal_campana", "platform": "goal_plataforma"}[goal.scope]
+        target_goal = goal.target_acos_pct
+    escalera = [
+        (_valida_target_peldano(valor, peldano), peldano)
+        for valor, peldano in (
+            (target_goal, peldano_goal),
+            (margen_producto, "margen_producto"),
+            (margen_familia, "margen_familia"),
+            (margen, "margen_plataforma"),
+            (setting, "setting_plataforma"),
+        )
+    ]
+    return next(((v, p) for v, p in escalera if v is not None), (None, None))
 
 
 def resuelve_floor_ceiling(goal: Goal | None, moneda: str) -> tuple[Decimal, Decimal]:

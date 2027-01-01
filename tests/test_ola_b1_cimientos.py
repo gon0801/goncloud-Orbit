@@ -65,7 +65,7 @@ def test_sp_wire_errores_put_e_ids():
 
 
 def test_reversa_rechazada_falla_cerrado_con_id_invalido():
-    from app.apply_harvest import _reversa_rechazada
+    from app.apply_harvest_list import _reversa_rechazada
 
     assert _reversa_rechazada({"keywords": {"success": [{}]}}, "keywordId", "123") is False
     assert (

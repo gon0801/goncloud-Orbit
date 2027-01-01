@@ -66,6 +66,7 @@ import pytest
 from psycopg.types.json import Json
 from test_schema import SQL, SQL2, SQL3, _postgres_obligatorio_ausente, _test_dsn
 
+from app import apply_cuota, apply_revalidacion
 from app.ads.config import AdsCredentials
 from app.apply import Aplicador
 from app.apply_cola import (
@@ -1951,7 +1952,7 @@ def test_estado_leido_por_list_cruza_id_y_trae_el_wire_upper():
     cruza, en el vocabulario UPPER del wire real. Regla 9: el lector viejo
     (filas[0], states 'enabled'/'userPaused' lower) devolvia None con el
     senuelo primero y desconocia 'PAUSED'/'ARCHIVED'."""
-    from app.apply import (
+    from app.apply_store import (
         ESTADO_WIRE_ARCHIVED,
         ESTADO_WIRE_ENABLED,
         ESTADO_WIRE_PAUSED,
@@ -1983,7 +1984,7 @@ def test_estado_archived_no_confirma_entidad_viva():
     MUERTA — el estado vivo del pause SOLO acepta ENABLED del wire, jamas
     'enabled' lower ni cualquier otra cosa. Regla 9: contra el comparador
     viejo (estado != 'enabled'), un ARCHIVED lower-case pasaba por vivo."""
-    from app.apply import ESTADO_WIRE_ARCHIVED, ESTADO_WIRE_ENABLED, _estado_leido
+    from app.apply_store import ESTADO_WIRE_ARCHIVED, ESTADO_WIRE_ENABLED, _estado_leido
 
     resp = httpx.Response(
         200, json={"keywords": [{"keywordId": "7201", "state": ESTADO_WIRE_ARCHIVED}]}
@@ -2002,22 +2003,22 @@ def test_estado_archived_no_confirma_entidad_viva():
 
 
 def test_payload_pause_usa_las_constantes_de_write_una_sola_fuente(monkeypatch):
-    """QW2: el state del REQUEST del pause/resume vive SOLO en write.py
-    (ESTADO_PUT_*); apply lo re-exporta (el unico que puede importar write)
-    y la cola lo usa. Regla 9: contra los literales sueltos (a) el re-export
-    no existia (AttributeError) y (b) el sentinel NUNCA llegaba al payload —
-    cambiar write.py dejaba el ledger del pause con el enum viejo."""
-    from app import apply
-    from app.ads.write import ESTADO_PUT_ENABLED, ESTADO_PUT_PAUSED
+    """QW2: el state del REQUEST del pause/resume vive SOLO en ads/client.py
+    (ESTADO_PUT_*); write.py lo importa de ahi y la cola arma su payload con el
+    mismo objeto. Regla 9: contra los literales sueltos el sentinel nunca
+    llegaba al payload y cambiar la constante dejaba el ledger con el enum
+    viejo."""
+    from app.ads import client as ads_client
+    from app.ads import write as ads_write
     from app.apply_cola import _payload_pause
 
-    assert apply.ESTADO_PUT_PAUSED == ESTADO_PUT_PAUSED, "apply re-exporta la constante"
-    assert apply.ESTADO_PUT_ENABLED == ESTADO_PUT_ENABLED
-    assert _payload_pause("keyword", "7201") == {"keywordId": "7201", "state": ESTADO_PUT_PAUSED}
-    # La corrida real del pause fija el enum tocando UN lugar (write.py): el
-    # payload del ledger la sigue SIN editar apply_cola.
-    monkeypatch.setattr(apply, "ESTADO_PUT_PAUSED", "PAUSED")
-    assert _payload_pause("keyword", "7201")["state"] == "PAUSED", "el payload vive de la constante"
+    assert ads_write.ESTADO_PUT_PAUSED is ads_client.ESTADO_PUT_PAUSED
+    assert ads_write.ESTADO_PUT_ENABLED is ads_client.ESTADO_PUT_ENABLED
+    assert _payload_pause("keyword", "7201") == {"keywordId": "7201", "state": "PAUSED"}
+    monkeypatch.setattr(ads_client, "ESTADO_PUT_PAUSED", "CENTINELA")
+    assert _payload_pause("keyword", "7201")["state"] == "CENTINELA", (
+        "el payload vive de la constante"
+    )
 
 
 @_skip_db
@@ -2580,11 +2581,9 @@ def test_libera_espera_target_queda_released_y_cuenta(monkeypatch):
 def test_modo_pausa_economica_fail_closed_en_db():
     """P03: el modo es POR MERCADO y fail-closed: sin clave, valor invalido o
     booleano -> 'off'; 'live' enciende (mata un `return 'live'`)."""
-    import app.apply_cola as cola
-
     with _db_temporal("orbit_cola_flag") as conn:
         _semilla(conn)
-        assert cola._modo_pausa_economica(conn, "amazon_us") == "off"
+        assert apply_revalidacion._modo_pausa_economica(conn, "amazon_us") == "off"
     with _db_temporal("orbit_cola_flag") as conn:
         _semilla(
             conn,
@@ -2593,7 +2592,7 @@ def test_modo_pausa_economica_fail_closed_en_db():
                 "ads_pause_economica_amazon_us": True,
             },
         )
-        assert cola._modo_pausa_economica(conn, "amazon_us") == "off"
+        assert apply_revalidacion._modo_pausa_economica(conn, "amazon_us") == "off"
     with _db_temporal("orbit_cola_flag") as conn:
         _semilla(
             conn,
@@ -2602,7 +2601,7 @@ def test_modo_pausa_economica_fail_closed_en_db():
                 "ads_pause_economica_amazon_us": "live",
             },
         )
-        assert cola._modo_pausa_economica(conn, "amazon_us") == "live"
+        assert apply_revalidacion._modo_pausa_economica(conn, "amazon_us") == "live"
 
 
 @_skip_db
@@ -2610,21 +2609,19 @@ def test_hay_goal_detecta_goal_y_su_ausencia_en_db():
     """Obs5r2: _hay_goal contra PG real (mata `return True`): True con
     goal de plataforma o campana (aunque este deshabilitado); False sin
     ninguno; False sin estado."""
-    import app.apply_cola as cola
-
     with _db_temporal("orbit_cola_haygoal") as conn:
         ids = _semilla(conn)
-        assert cola._hay_goal(conn, "amazon_us", ids["kw"]) is True
+        assert apply_revalidacion._hay_goal(conn, "amazon_us", ids["kw"]) is True
         conn.execute("DELETE FROM ads_optimizer_goal")
-        assert cola._hay_goal(conn, "amazon_us", ids["kw"]) is False
+        assert apply_revalidacion._hay_goal(conn, "amazon_us", ids["kw"]) is False
         conn.execute(
             "INSERT INTO ads_optimizer_goal (scope, platform, target_acos_pct, bid_floor,"
             " bid_ceiling, bid_currency, enabled, mode)"
             " VALUES ('platform', 'amazon_us', 55, 0.10, 2.50, 'USD', false, 'off')"
         )
-        assert cola._hay_goal(conn, "amazon_us", ids["kw"]) is True
+        assert apply_revalidacion._hay_goal(conn, "amazon_us", ids["kw"]) is True
         kw_sin_estado = _entidad(conn, "keyword", "7209", parent=ids["ag"])
-        assert cola._hay_goal(conn, "amazon_us", kw_sin_estado) is False
+        assert apply_revalidacion._hay_goal(conn, "amazon_us", kw_sin_estado) is False
 
 
 # ===========================================================================
@@ -2926,16 +2923,12 @@ def test_libera_vencidos_calcula_evidencia_grupos_una_sola_vez(monkeypatch):
 
     monkeypatch.setattr(cola_mod, "descarta_esperas_proteccion", lambda _c, _p: 0)
     monkeypatch.setattr(cola_mod, "_modo_efectivo_corte", lambda *_a, **_k: "live")
-    monkeypatch.setattr(cola_mod.windows, "ventanas_evidencia_ad_group", _evidencia_espia)
-    monkeypatch.setattr(cola_mod.apply, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_revalidacion.windows, "ventanas_evidencia_ad_group", _evidencia_espia)
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(apply_revalidacion.temporada_io, "mult_negativa", lambda *_a, **_k: None)
+    monkeypatch.setattr(apply_revalidacion.temporada_io, "cerca_plataforma", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        cola_mod.apply_revalidacion.temporada_io, "mult_negativa", lambda *_a, **_k: None
-    )
-    monkeypatch.setattr(
-        cola_mod.apply_revalidacion.temporada_io, "cerca_plataforma", lambda *_a, **_k: None
-    )
-    monkeypatch.setattr(
-        cola_mod.apply_revalidacion.windows,
+        apply_revalidacion.windows,
         "terminos_cortes",
         lambda _c, g, _a, **_k: type("T", (), {"terminos": ()})(),
     )
@@ -2949,6 +2942,91 @@ def test_libera_vencidos_calcula_evidencia_grupos_una_sola_vez(monkeypatch):
     )
     assert len(res.descartadas) == 3
     assert llamadas_evidencia == 1
+
+
+def test_libera_vencidos_carga_cada_cache_antes_del_list_de_su_primera_fila(monkeypatch):
+    """B2: las caches del barrido se cargan explicitas, una vez y antes del LIST
+    de Amazon; moverlas despues cambiaria la transaccion en la que se leen."""
+    import contextlib
+
+    import app.apply_cola as cola_mod
+    from app import apply_store, pausa_economica_io, temporada_io
+    from app.optimizer import windows
+
+    filas_db = [
+        (1, "pause", 101, None, 10, {}, "released"),
+        (2, "negative", 102, "termino", 11, {}, "released"),
+        (3, "pause", 103, None, 12, {}, "released"),
+    ]
+
+    class _Cur:
+        def __init__(self, filas):
+            self._filas = filas
+
+        def fetchall(self):
+            return self._filas
+
+        def fetchone(self):
+            return self._filas[0] if self._filas else None
+
+    class _Conn:
+        def execute(self, sql, params=None):
+            if "FROM apply_queue" in sql and "ORDER BY encolado_at" in sql:
+                return _Cur(filas_db)
+            return _Cur([])
+
+        def transaction(self):
+            return contextlib.nullcontext()
+
+    eventos = []
+
+    def anota(nombre, resultado):
+        def espia(*_args, **_kwargs):
+            eventos.append(nombre)
+            return resultado
+
+        return espia
+
+    monkeypatch.setattr(cola_mod, "descarta_esperas_proteccion", lambda _c, _p: 0)
+    monkeypatch.setattr(cola_mod, "_modo_efectivo_corte", lambda *_a, **_k: "live")
+    monkeypatch.setattr(apply_cuota, "gate_ancestros", lambda _c, _e: None)
+    monkeypatch.setattr(
+        apply_store,
+        "_identidad",
+        lambda _c, e: ("ad_group" if e == 102 else "keyword", str(e)),
+    )
+    monkeypatch.setattr(apply_store, "_estado_de_readback", anota("LIST", "PAUSED"))
+    monkeypatch.setattr(windows, "ventanas_evidencia_ad_group", anota("evidencia", {}))
+    monkeypatch.setattr(pausa_economica_io, "lee_cache_reciente", anota("reciente", None))
+    monkeypatch.setattr(temporada_io, "lee_contexto_revalidacion", anota("temporada", None))
+    monkeypatch.setattr(temporada_io, "mult_negativa", anota("negativa_mult", None))
+    monkeypatch.setattr(temporada_io, "cerca_plataforma", anota("negativa_cerca", None))
+    monkeypatch.setattr(
+        windows,
+        "terminos_cortes",
+        anota("terminos", type("T", (), {"terminos": ()})()),
+    )
+    aplicador = type("Aplicador", (), {"_cliente": lambda self: object()})()
+
+    res = cola_mod.libera_vencidos(
+        _Conn(),
+        "amazon_us",
+        ahora=dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC),
+        aplicador=aplicador,
+        modo_economica="live",
+    )
+
+    assert len(res.descartadas) == 3
+    assert eventos == [
+        "evidencia",
+        "reciente",
+        "temporada",
+        "LIST",
+        "negativa_mult",
+        "negativa_cerca",
+        "terminos",
+        "LIST",
+    ]
 
 
 # ---------------------------------------------------------------------------

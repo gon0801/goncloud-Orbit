@@ -12,7 +12,7 @@ import datetime as dt
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import psycopg
 from psycopg import pq
@@ -20,7 +20,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.errors import LockNotAvailable
 
 from app import (
-    apply,
+    apply_cuota,
     cycle_persistencia,
     cycle_presupuesto,
     lock,
@@ -32,7 +32,6 @@ from app import (
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.cycle_apply import (  # noqa: F401 - re-export publico
     ApplyAbortado,
-    SinPerfilAplicar,
     _fase_apply,
     _fase_reconciliacion,
     _guard_apply,
@@ -69,6 +68,7 @@ from app.cycle_sombra import (  # noqa: F401 - re-export publico
     MOTIVO_PRODUCTO_SIN_EVIDENCIA,
     _descarta_sin_evidencia,
 )
+from app.cycle_target import Corrida, _TargetCiclo
 from app.db import tx_durable
 from app.lock import (
     SQL_CLAIM as _SQL_CLAIM,
@@ -237,46 +237,173 @@ def _libera_lock(hb, conn: psycopg.Connection, job_key: str, owner: str) -> None
         logger.warning("liberacion del lock fallo (TTL es el backstop): %s", scrub(str(exc)))
 
 
+@dataclass
+class _Decidido:
+    status: str
+    cuerpo: dict
+    pendientes: list = field(default_factory=list)
+    target_ciclo: _TargetCiclo | None = None
+    avisos_destino: tuple = ()
+    lotes_live_presup: tuple[int, ...] = ()
+    notas: str = ""
+
+
+def _fase_decision(
+    conn: psycopg.Connection,
+    corrida: Corrida,
+    *,
+    contadores: _Contadores,
+    ciclos_muertos: list[int],
+    proteccion_version,
+) -> _Decidido:
+    cycle_id, platform, modo = corrida.cycle_id, corrida.platform, corrida.modo
+    settings, decided_at = corrida.settings, corrida.decided_at
+    config_id = corrida.config_id
+    pendientes: list = []
+    guarda, target_ciclo, saltos_previos = _fase_lecturas(
+        conn,
+        platform=platform,
+        settings=settings,
+        modo=modo.modo,
+        decided_at=decided_at,
+        contadores=contadores,
+        pendientes=pendientes,
+        tick=corrida.tick,
+        cycle_id=cycle_id,
+        proteccion_version=proteccion_version,
+        decisor=decide,
+    )
+    avisos_destino = tuple(
+        salto
+        for camp, salto in contadores.saltos_grupo.items()
+        if saltos_previos is None or saltos_previos.get(str(camp)) != salto.motivo
+    )
+    motivo = f"guarda_{guarda.guarda}" if guarda is not None else None
+    cuerpo = _notas_cuerpo(
+        contadores,
+        ciclos_muertos,
+        modo.nota,
+        motivo,
+        guarda.detalle if guarda is not None else None,
+        target_ciclo.snapshot if target_ciclo is not None else None,
+        harvest_destino=(_harvest_destino_notes(contadores) if target_ciclo is not None else None),
+        temporada=_notas_temporada(contadores),
+    )
+    status = "degraded" if guarda is not None else "done"
+    with conn.transaction():
+        plat_t = contadores.temporada_plat
+        ep_abierto = None
+        temporada_live = plat_t is not None and plat_t.en_vivo and modo.modo == "live"
+        if temporada_live:
+            ep = temporada_io.registra_ciclo(
+                conn,
+                platform,
+                cycle_id=cycle_id,
+                decidido_el=decided_at,
+                plataforma=plat_t,
+                config_version_id=config_id,
+            )
+            ep_abierto = ep.id if ep is not None else None
+            temporada_io.registra_fines(
+                conn,
+                platform,
+                cycle_id=cycle_id,
+                episodio_abierto=ep_abierto,
+                fines=contadores.fines,
+                exclusiones=contadores.exclusiones,
+                moneda=PLATAFORMAS_MONEDA[platform],
+            )
+            # TEMPORADA 01 F: una decision resume por pausa de la baja que
+            # toca reactivar. Se lee tras registra_ciclo para capturar el
+            # episodio cerrado hoy mismo. El efecto de temporada no aplica.
+            contadores.reactivaciones = temporada_io.reactivaciones_pendientes(
+                conn, platform, plat_t.config.mantener_pausadas
+            )
+            if cuerpo.get("temporada") is not None:
+                cuerpo["temporada"]["reactivaciones"] = len(contadores.reactivaciones)
+            pendientes.extend(
+                cycle_persistencia.pendiente_reactivacion(
+                    r, plat_t.estacion, decidido_el=decided_at
+                )
+                for r in contadores.reactivaciones
+            )
+            pendientes = [temporada_io.estampa(p, ep_abierto) for p in pendientes]
+        ids_evaluacion: dict[int, int] = {}
+        if contadores.productos is not None:
+            cuerpo["productos"], ids_evaluacion = cycle_persistencia._notas_productos(
+                conn, cycle_id, config_id, contadores.productos
+            )
+            _descarta_sin_evidencia(contadores, pendientes, ids_evaluacion, cuerpo)
+        cycle_persistencia.tx3_ubicaciones(
+            conn,
+            cycle_id,
+            config_id,
+            platform,
+            decided_at,
+            contadores,
+            ids_evaluacion,
+            cuerpo,
+        )
+        ids = cycle_persistencia._inserta_decisiones(
+            conn, cycle_id, config_id, decided_at, pendientes, ids_evaluacion
+        )
+        tx3_pausa_economica(conn, cycle_id, config_id, contadores, pendientes, ids, cuerpo)
+        if temporada_live:
+            temporada_io.abre_efectos(conn, ep_abierto, pendientes, ids)
+        cycle_persistencia._inserta_targets(conn, cycle_id, decided_at, contadores)
+        proteccion_venta.inserta_transiciones(conn, contadores.protecciones)
+        if target_ciclo is not None and g.propuestas_campana_desde_settings(settings):
+            cuerpo["propuestas_campana"] = propuestas_campana.guarda_evaluaciones(
+                conn, contadores.propuestas_campana, decided_at
+            )
+        lotes_live_presup, n_presup_dec = cycle_presupuesto.tx3_presupuestos_y_conteo(
+            conn,
+            cycle_id=cycle_id,
+            config_version_id=config_id,
+            platform=platform,
+            settings=settings,
+            decided_at=decided_at,
+            contadores=contadores,
+            cuerpo=cuerpo,
+        )
+        notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
+        cycle_persistencia._compromete_tx3(
+            conn,
+            cycle_id,
+            status,
+            len(pendientes) + n_presup_dec,
+            notas,
+            decided_at=decided_at,
+            job_key=corrida.job_key,
+            owner=corrida.owner,
+        )
+    return _Decidido(
+        status, cuerpo, pendientes, target_ciclo, avisos_destino, lotes_live_presup, notas
+    )
+
+
 def _corre_fases(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    cycle_id: int,
-    origen: int | None,
-    config_id: int | None,
-    settings: dict,
-    modo: g.ModoEfectivo,
-    platform: str,
-    decided_at: dt.datetime,
-    ciclos_muertos: list[int],
     contadores: _Contadores,
-    job_key: str,
-    owner: str,
+    ciclos_muertos: list[int],
     reconciliacion,
-    tick,
-    guard,
-    aplicador_factory: Callable[..., Aplicador] | None = None,
     plan_presupuesto: cycle_presupuesto.PlanPresupuesto | None = None,
     solo_presupuestos: bool = False,
     grupo_presupuesto_id: int | None = None,
 ) -> ResultadoCiclo:
     """Conduce un envelope ya abierto bajo el claim: decide, aplica y cierra."""
+    cycle_id, origen = corrida.cycle_id, corrida.origen
+    platform, modo, settings = corrida.platform, corrida.modo, corrida.settings
     proteccion_version = subproteccion.version_desde_settings(settings)
     omitir_bids = solo_presupuestos or bool(plan_presupuesto and plan_presupuesto.omitir_bids)
     if omitir_bids:
         status, n_fin, notas = cycle_presupuesto.corre_solo_presupuestos(
             conn,
-            cycle_id=cycle_id,
-            config_id=config_id,
-            settings=settings,
-            modo=modo,
-            platform=platform,
-            decided_at=decided_at,
+            corrida,
             contadores=contadores,
-            job_key=job_key,
-            owner=owner,
             reconciliacion=reconciliacion,
-            guard=guard,
-            aplicador_factory=aplicador_factory,
             solo_recup=bool(plan_presupuesto and plan_presupuesto.solo_recuperacion),
             grupo_presupuesto_id=grupo_presupuesto_id,
             cierra_envelope=cycle_persistencia._cierra_envelope,
@@ -291,150 +418,30 @@ def _corre_fases(
         with conn.transaction():
             cycle_persistencia._cierra_envelope(conn, cycle_id, "skipped", 0, notas)
         return ResultadoCiclo(cycle_id, "skipped", 0, notas)
-    apply.expira_no_intentadas(
-        conn, platform, hoy=decided_at.astimezone(dt.UTC).date(), cycle_id_ejecutor=cycle_id
+    apply_cuota.expira_no_intentadas(
+        conn, platform, hoy=corrida.decided_at.astimezone(dt.UTC).date(), cycle_id_ejecutor=cycle_id
     )
-    pendientes, target_ciclo, avisos_destino, lotes_live_presup = [], None, (), ()
-    if origen is None:
-        guarda, target_ciclo, saltos_previos = _fase_lecturas(
+    decidido = (
+        _fase_decision(
             conn,
-            platform=platform,
-            settings=settings,
-            modo=modo.modo,
-            decided_at=decided_at,
+            corrida,
             contadores=contadores,
-            pendientes=pendientes,
-            tick=tick,
-            cycle_id=cycle_id,
+            ciclos_muertos=ciclos_muertos,
             proteccion_version=proteccion_version,
-            decisor=decide,
         )
-        avisos_destino = tuple(
-            salto
-            for camp, salto in contadores.saltos_grupo.items()
-            if saltos_previos is None or saltos_previos.get(str(camp)) != salto.motivo
-        )
-        motivo = f"guarda_{guarda.guarda}" if guarda is not None else None
-        cuerpo = _notas_cuerpo(
-            contadores,
-            ciclos_muertos,
-            modo.nota,
-            motivo,
-            guarda.detalle if guarda is not None else None,
-            target_ciclo.snapshot if target_ciclo is not None else None,
-            harvest_destino=(
-                _harvest_destino_notes(contadores) if target_ciclo is not None else None
-            ),
-            temporada=_notas_temporada(contadores),
-        )
-        status = "degraded" if guarda is not None else "done"
-        with conn.transaction():
-            plat_t = contadores.temporada_plat
-            ep_abierto = None
-            temporada_live = plat_t is not None and plat_t.en_vivo and modo.modo == "live"
-            if temporada_live:
-                ep = temporada_io.registra_ciclo(
-                    conn,
-                    platform,
-                    cycle_id=cycle_id,
-                    decidido_el=decided_at,
-                    plataforma=plat_t,
-                    config_version_id=config_id,
-                )
-                ep_abierto = ep.id if ep is not None else None
-                temporada_io.registra_fines(
-                    conn,
-                    platform,
-                    cycle_id=cycle_id,
-                    episodio_abierto=ep_abierto,
-                    fines=contadores.fines,
-                    exclusiones=contadores.exclusiones,
-                    moneda=PLATAFORMAS_MONEDA[platform],
-                )
-                # TEMPORADA 01 F: una decision resume por pausa de la baja que
-                # toca reactivar. Se lee tras registra_ciclo para capturar el
-                # episodio cerrado hoy mismo. El efecto de temporada no aplica.
-                contadores.reactivaciones = temporada_io.reactivaciones_pendientes(
-                    conn, platform, plat_t.config.mantener_pausadas
-                )
-                if cuerpo.get("temporada") is not None:
-                    cuerpo["temporada"]["reactivaciones"] = len(contadores.reactivaciones)
-                pendientes.extend(
-                    cycle_persistencia.pendiente_reactivacion(
-                        r, plat_t.estacion, decidido_el=decided_at
-                    )
-                    for r in contadores.reactivaciones
-                )
-                pendientes = [temporada_io.estampa(p, ep_abierto) for p in pendientes]
-            ids_evaluacion: dict[int, int] = {}
-            if contadores.productos is not None:
-                cuerpo["productos"], ids_evaluacion = cycle_persistencia._notas_productos(
-                    conn, cycle_id, config_id, contadores.productos
-                )
-                _descarta_sin_evidencia(contadores, pendientes, ids_evaluacion, cuerpo)
-            cycle_persistencia.tx3_ubicaciones(
-                conn,
-                cycle_id,
-                config_id,
-                platform,
-                decided_at,
-                contadores,
-                ids_evaluacion,
-                cuerpo,
-            )
-            ids = cycle_persistencia._inserta_decisiones(
-                conn, cycle_id, config_id, decided_at, pendientes, ids_evaluacion
-            )
-            tx3_pausa_economica(conn, cycle_id, config_id, contadores, pendientes, ids, cuerpo)
-            if temporada_live:
-                temporada_io.abre_efectos(conn, ep_abierto, pendientes, ids)
-            cycle_persistencia._inserta_targets(conn, cycle_id, decided_at, contadores)
-            proteccion_venta.inserta_transiciones(conn, contadores.protecciones)
-            if target_ciclo is not None and g.propuestas_campana_desde_settings(settings):
-                cuerpo["propuestas_campana"] = propuestas_campana.guarda_evaluaciones(
-                    conn, contadores.propuestas_campana, decided_at
-                )
-            lotes_live_presup, n_presup_dec = cycle_presupuesto.tx3_presupuestos_y_conteo(
-                conn,
-                cycle_id=cycle_id,
-                config_version_id=config_id,
-                platform=platform,
-                settings=settings,
-                decided_at=decided_at,
-                contadores=contadores,
-                cuerpo=cuerpo,
-            )
-            notas = json.dumps(cuerpo, ensure_ascii=False, default=str)
-            cycle_persistencia._compromete_tx3(
-                conn,
-                cycle_id,
-                status,
-                len(pendientes) + n_presup_dec,
-                notas,
-                decided_at=decided_at,
-                job_key=job_key,
-                owner=owner,
-            )
-    else:
-        cuerpo = {"resume_of": origen}
-        status = "done"
+        if origen is None
+        else _Decidido("done", {"resume_of": origen})
+    )
+    cuerpo, status, notas = decidido.cuerpo, decidido.status, decidido.notas
+    pendientes, target_ciclo = decidido.pendientes, decidido.target_ciclo
 
     fase = _fase_apply(
         conn,
-        cycle_id=cycle_id,
-        origen=origen,
-        modo=modo,
-        platform=platform,
-        decided_at=decided_at,
-        job_key=job_key,
-        owner=owner,
-        guard=guard,
-        aplicador_factory=aplicador_factory,
+        corrida,
         reconciliacion=reconciliacion,
         proteccion_version=proteccion_version,
-        avisos_destino=avisos_destino,
-        settings=settings,
-        lotes_live_presupuesto=lotes_live_presup,
+        avisos_destino=decidido.avisos_destino,
+        lotes_live_presupuesto=decidido.lotes_live_presup,
     )
     notas_apply = fase.notas
     if notas_apply:
@@ -459,17 +466,9 @@ def _corre_fases(
             with tx_durable(conn):
                 cycle_persistencia._marca_aplicado(conn, origen)
     aviso_temporada = _aviso_temporada_del_dia(
-        conn,
-        origen=origen,
-        contadores=contadores,
-        cuerpo=cuerpo,
-        notas_apply=notas_apply,
-        cycle_id=cycle_id,
-        platform=platform,
-        settings=settings,
-        modo=modo,
+        conn, corrida, contadores=contadores, cuerpo=cuerpo, notas_apply=notas_apply
     )
-    nota_propuesta = _avisa_propuestas_pendientes(conn, settings, tick)
+    nota_propuesta = _avisa_propuestas_pendientes(conn, settings, corrida.tick)
     telegram = _fase_notifica(
         fase.avisos,
         fase.alertas,
@@ -486,7 +485,7 @@ def _corre_fases(
         target=cuerpo.get("target"),
         target_ancla=target_ciclo.ancla if target_ciclo is not None else None,
         presupuesto=cuerpo.get("presupuesto"),
-        tick=tick,
+        tick=corrida.tick,
         resume_of=origen,
     )
     ancla_avanzo = (
@@ -535,19 +534,15 @@ def _avisa_propuestas_pendientes(conn: psycopg.Connection, settings: dict, tick)
 
 def _aviso_temporada_del_dia(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    origen: int | None,
     contadores: _Contadores,
     cuerpo: dict,
     notas_apply: dict,
-    cycle_id: int,
-    platform: str,
-    settings: dict,
-    modo: g.ModoEfectivo,
 ) -> str | None:
     """El aviso del dia de temporada, con lo que el ciclo confirmo. Es del ciclo
     que decidio: un ejecutor (origen distinto de None) no lo repite."""
-    if origen is not None or modo.modo != "live" or cuerpo.get("temporada") is None:
+    if corrida.origen is not None or corrida.modo.modo != "live" or cuerpo.get("temporada") is None:
         return None
     plat_t = contadores.temporada_plat
     if plat_t is None or not plat_t.en_vivo:
@@ -566,10 +561,10 @@ def _aviso_temporada_del_dia(
         1
         for fila in pantalla_dinero.lee_campanas(
             conn,
-            plataforma=platform,
+            plataforma=corrida.platform,
             desde=ayer - dt.timedelta(days=pantalla_dinero.DIAS_UBICACION - 1),
             hasta=ayer,
-            settings=settings,
+            settings=corrida.settings,
         )
         if fila.propuesta_temporada is not None
     )
@@ -578,7 +573,7 @@ def _aviso_temporada_del_dia(
         plat_t.estacion,
         conteo=cycle_persistencia._conteo_temporada(
             conn,
-            cycle_id,
+            corrida.cycle_id,
             reactivaciones=reactivaciones,
             retenidos=retenidos,
             excluidas=contadores.excluidas_temporada,
@@ -699,8 +694,7 @@ def _atiende(
                 raise CicloOcupado(f"claim perdido antes de decidir: {exc}") from exc
         if ciclo_id is None:
             return ResultadoAtencion(None, motivo)
-        resultado = _corre_fases(
-            conn,
+        corrida = Corrida(
             cycle_id=ciclo_id,
             origen=origen,
             config_id=config_id,
@@ -708,14 +702,18 @@ def _atiende(
             modo=modo,
             platform=platform,
             decided_at=decided_at,
-            ciclos_muertos=muertos,
-            contadores=contadores,
             job_key=job_key,
             owner=owner,
-            reconciliacion=reconciliacion,
-            tick=tick,
             guard=guard,
+            tick=tick,
             aplicador_factory=aplicador_factory,
+        )
+        resultado = _corre_fases(
+            conn,
+            corrida,
+            contadores=contadores,
+            ciclos_muertos=muertos,
+            reconciliacion=reconciliacion,
             plan_presupuesto=plan_p,
             solo_presupuestos=solo_presupuestos,
             grupo_presupuesto_id=grupo_presupuesto_id,

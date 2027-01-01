@@ -42,7 +42,7 @@ from test_optimizer_caso import (
     trayectoria,
 )
 
-from app.ads.write import _bid_payload
+from app.ads.sp_wire import _bid_payload
 from app.lecturas_caso import lee_plataforma
 from app.optimizer import windows
 from app.optimizer.caso import (

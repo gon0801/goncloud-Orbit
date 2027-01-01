@@ -34,7 +34,7 @@ from app.optimizer.harvest_destino import (
     RESUELTO_EXCEPCION,
     RESUELTO_GRUPO,
     DestinoHarvest,
-    resolver_destino,
+    identidad_destino,
     simula_excepcion,
 )
 
@@ -151,7 +151,7 @@ def _cmd_migrar(conn, args) -> int:
             f"excepcion congelada para {origen_ext}: ya apunta a"
             f" {previa[0]}/{previa[1]} («que queden asi ya»); cambiarla no es tarea de este tool"
         )
-    hoy = resolver_destino(conn, platform, origen_id)
+    hoy = identidad_destino(conn, platform, origen_id)
     despues = simula_excepcion(conn, platform, origen_id, (camp_dest_ext, ag_dest_ext))
     huella = _huella_migrar(platform, origen_ext, camp_dest_ext, ag_dest_ext)
     print(f"origen: platform={platform} external_id={origen_ext} ad_entity_id={origen_id}")
@@ -186,7 +186,7 @@ def _cmd_migrar(conn, args) -> int:
     conn.execute(_SQL_INSERTA_EXCEPCION, (origen_id, camp_dest_ext, ag_dest_ext, args.go))
     conn.commit()
     leida = conn.execute(_SQL_EXCEPCION, (origen_id,)).fetchone()
-    res = resolver_destino(conn, platform, origen_id)
+    res = identidad_destino(conn, platform, origen_id)
     if (
         leida is None
         or tuple(leida) != (camp_dest_ext, ag_dest_ext)
@@ -323,7 +323,7 @@ def _cmd_limpiar(conn, args) -> int:
                 f" se esperaba (None, None, {bid}) (commits hechos, se declara)"
             )
     print(f"readback: {len(candidatas)} goals en bid-solo, bid intacto")
-    res = resolver_destino(conn, platform, discovery)
+    res = identidad_destino(conn, platform, discovery)
     if (
         not isinstance(res, DestinoHarvest)
         or res.resuelto_por != RESUELTO_GRUPO

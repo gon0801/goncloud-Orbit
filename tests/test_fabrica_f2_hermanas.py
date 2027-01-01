@@ -571,7 +571,7 @@ def test_lista_filtrada_filtro_en_cada_pagina_y_senales_de_ambiguedad():
 
     import httpx as _httpx
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     cuerpos: list[dict] = []
 
@@ -670,7 +670,7 @@ def test_lista_filtrada_200_malformado_es_unknown(cuerpo):
     `ListaIncompleta` (`ambiguo`), jamas `[]`."""
     import httpx as _httpx3
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler_malo(request):
         if request.url.host == "api.amazon.com":
@@ -708,7 +708,7 @@ def test_lista_filtrada_item_o_token_malformado_es_unknown(elementos):
     `ListaIncompleta` (`ambiguo`)."""
     import httpx as _httpx7
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler_items(request):
         if request.url.host == "api.amazon.com":
@@ -730,7 +730,7 @@ def test_lista_filtrada_token_malformado_es_unknown(token_malo):
     lanza `ListaIncompleta` (`ambiguo`)."""
     import httpx as _httpx8
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler_token(request):
         if request.url.host == "api.amazon.com":
@@ -758,7 +758,7 @@ def test_lista_completa_item_o_token_malformado_es_incompleta(cuerpo):
     """Sin filtro, elemento no-dict o token invalido lanza `ListaIncompleta`."""
     import httpx as _httpx9
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler_kw_malo(request):
         if request.url.host == "api.amazon.com":
@@ -803,7 +803,7 @@ def test_lista_filtrada_elemento_incompleto_es_unknown(campo, valor):
     `ListaIncompleta` (`ambiguo`)."""
     import httpx as _httpx_inc
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -823,7 +823,7 @@ def test_lista_completa_elemento_incompleto_es_incompleta(campo, valor):
     """Sin filtro, un solo campo incompleto lanza `ListaIncompleta`."""
     import httpx as _httpx_inc2
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -848,7 +848,7 @@ def test_lista_filtrada_id_booleano_es_unknown(campo, valor):
     """IDs booleanos (bool es int en Python) no son identidad."""
     import httpx as _httpx_bool
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -866,7 +866,7 @@ def test_lista_filtrada_ids_enteros_siguen_ok():
     """keywordId/adGroupId enteros no-bool siguen siendo identidad valida."""
     import httpx as _httpx_int
 
-    from app.apply_harvest import _lista_completa
+    from app.apply_harvest_list import _lista_completa
 
     item = _elemento_list_ok()
     item["keywordId"] = 101
@@ -887,7 +887,7 @@ def test_lista_filtrada_un_incompleto_tira_la_pagina_entera():
     """Una fila valida + una sin keywordId invalida toda la lectura."""
     import httpx as _httpx_mix
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -917,7 +917,7 @@ def test_lista_filtrada_enum_desconocido_es_unknown(campo, valor):
     """matchType/state fuera del vocabulario UPPER del wire invalida la lectura."""
     import httpx as _httpx_enum
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -944,7 +944,7 @@ def test_lista_completa_enum_desconocido_es_incompleta(campo, valor):
     """Sin filtro, enum desconocido lanza `ListaIncompleta`."""
     import httpx as _httpx_enum2
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -968,7 +968,7 @@ def test_lista_filtrada_exact_en_negative_es_unknown():
     """EXACT en negativeKeywords no es enum de ese contenedor."""
     import httpx as _httpx_xneg
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -988,7 +988,7 @@ def test_lista_completa_negative_exact_en_keywords_es_incompleta():
     """NEGATIVE_EXACT en keywords no es enum de ese contenedor."""
     import httpx as _httpx_nkw
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -1012,7 +1012,7 @@ def test_lista_filtrada_negative_phrase_paused_sigue_ok():
     """NEGATIVE_PHRASE + PAUSED son enums validos del contenedor negativeKeywords."""
     import httpx as _httpx_okneg
 
-    from app.apply_harvest import _lista_completa
+    from app.apply_harvest_list import _lista_completa
 
     item = _elemento_list_ok()
     item["matchType"] = "NEGATIVE_PHRASE"
@@ -1035,7 +1035,7 @@ def test_lista_completa_phrase_o_broad_archived_sigue_ok(match):
     """PHRASE/BROAD + ARCHIVED son enums validos del contenedor keywords."""
     import httpx as _httpx_okkw
 
-    from app.apply_harvest import _lista_completa
+    from app.apply_harvest_list import _lista_completa
 
     item = _elemento_list_ok(keyword=True)
     item["matchType"] = match
@@ -1058,7 +1058,7 @@ def test_lista_filtrada_enum_solo_espacios_es_unknown(campo):
     """Whitespace-only en matchType/state no es enum (ni string no vacio)."""
     import httpx as _httpx_ws
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -1075,7 +1075,7 @@ def test_lista_completa_enum_solo_espacios_es_incompleta(campo):
     """El lector completo trata whitespace-only como incompleto."""
     import httpx as _httpx_ws2
 
-    from app.apply_harvest import ListaIncompleta, _lista_completa
+    from app.apply_harvest_list import ListaIncompleta, _lista_completa
 
     def _handler(request):
         if request.url.host == "api.amazon.com":
@@ -1102,11 +1102,11 @@ def test_lectores_nuevos_usen_list_sellado_sin_profile_del_caller():
     retirados."""
     import inspect as _inspect
 
-    import app.apply_harvest as _ah
+    from app import apply_harvest_list
 
-    assert not hasattr(_ah, "_lista_todos")
-    assert not hasattr(_ah, "_lista_filtrada")
-    fn = _ah._lista_completa
+    assert not hasattr(apply_harvest_list, "_lista_todos")
+    assert not hasattr(apply_harvest_list, "_lista_filtrada")
+    fn = apply_harvest_list._lista_completa
     assert "profile_id" not in _inspect.signature(fn).parameters
     fuente = _inspect.getsource(fn)
     assert "list_sellado" in fuente
@@ -1287,7 +1287,7 @@ def test_crash_sin_ack_nunca_marca_propio(monkeypatch):
         assert [a.motivo for a in resumen3.alertas] == ["hermanas_pendientes"]
         # AC-8: la reversa no borra por inferencia — el plan no referencia
         # la ag del crash (sin id probada no hay paso que la toque).
-        from app.apply_harvest import plan_reversa_harvest as _plan_rev
+        from app.apply_harvest_reversa import plan_reversa_harvest as _plan_rev
 
         _jid = conn.execute("SELECT id FROM harvest_job WHERE decision_id = %s", (dec,)).fetchone()[
             0
@@ -1802,7 +1802,7 @@ def test_dup_tras_repost_sigue_provisional_reversible():
     exige POSTear; el tope por identidad y los ciclos lo acotan)."""
     import httpx as _httpx12
 
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_hna_duprov") as conn:
         setup = _grupo_listo(conn)
@@ -2298,7 +2298,7 @@ def test_ack_distinto_no_desaparece_al_cerrar():
     operativo (pendientes + plan de reversa la incluye como provisional).
     Regla 9 (r3): sin conservar el ack, lo propio no probado desapareceria
     del estado al cerrar."""
-    from app.apply_harvest import plan_reversa_harvest
+    from app.apply_harvest_reversa import plan_reversa_harvest
 
     with db_f2("orbit_hna_ac6") as conn:
         setup = _grupo_listo(conn)

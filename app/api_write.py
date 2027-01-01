@@ -42,6 +42,7 @@ from app import (
     presupuesto_io,
     propuestas_campana,
 )
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.api import ConexionLectura
 from app.campana_ajustes import _ajuste_de
 from app.db import OrbitDbError, connect
@@ -337,11 +338,11 @@ def descartar_propuesta(
 
 
 _ERRORES_REVERSA: dict[type[Exception], int] = {
-    apply.ReversaNoAplicada: 409,
-    apply.ReversaYaHecha: 409,
-    apply.ReversaInexistente: 404,
-    apply.NegativeIdNoResoluble: 422,
-    apply.SinPerfilReversa: 503,
+    apply_reversa.ReversaNoAplicada: 409,
+    apply_reversa.ReversaYaHecha: 409,
+    apply_reversa.ReversaInexistente: 404,
+    apply_reversa.NegativeIdNoResoluble: 422,
+    apply_reversa.SinPerfilReversa: 503,
 }
 
 
@@ -504,35 +505,20 @@ def editar_settings(
     (E5, append-only). DESPACHA a `config_write.guarda_config`, el UNICO
     escritor de config_version de la app (regla 1). Respuesta:
     {config_version_id, created, label}."""
-    limites = cuerpo.limites_pausa
+    margen, limites = cuerpo.margen, cuerpo.limites_pausa
     try:
         return config_write.guarda_config(
             conn,
             platform=platform,
-            base_config_version_id=cuerpo.base_config_version_id,
             ahora=dt.datetime.now(dt.UTC),
-            target_manual_pct=cuerpo.target_manual_pct,
-            margen_habilitado=None if cuerpo.margen is None else cuerpo.margen.habilitado,
-            fraccion=None if cuerpo.margen is None else cuerpo.margen.fraccion,
-            caps=cuerpo.caps,
-            ack_respaldo=cuerpo.ack_respaldo,
-            confianza_recorte=cuerpo.confianza_recorte,
-            confianza_subida=cuerpo.confianza_subida,
-            motor_bid=cuerpo.motor_bid,
-            precio_modo_global=cuerpo.precio_modo_global,
-            precio_modo_universo=cuerpo.precio_modo_universo,
-            resumen_acos_objetivo=cuerpo.resumen_acos_objetivo,
+            margen_habilitado=None if margen is None else margen.habilitado,
+            fraccion=None if margen is None else margen.fraccion,
             limites_pausa=None
             if limites is None
             else productos.LimitesPausa(
                 limites.clics, productos.Dinero(limites.gasto.valor, limites.gasto.moneda)
             ),
-            temporada=cuerpo.temporada,
-            campana_topada=cuerpo.campana_topada,
-            temporada_modo=cuerpo.temporada_modo,
-            meta_alta=cuerpo.meta_alta,
-            recuperacion_modo=cuerpo.recuperacion_modo,
-            recuperacion_memoria_dias=cuerpo.recuperacion_memoria_dias,
+            **cuerpo.model_dump(exclude={"margen", "limites_pausa"}),
         )
     except tuple(_ERRORES_SETTINGS) as exc:
         raise HTTPException(status_code=_ERRORES_SETTINGS[type(exc)], detail=str(exc)) from None
@@ -684,9 +670,9 @@ _ERRORES_AJUSTE: dict[type[Exception], int] = {
     apply_ajustes.AjusteEnCurso: 409,
     apply_ajustes.AjusteNoConfirmado: 502,
     apply_ajustes.HuellaDesactualizada: 409,
-    apply.AdsApiErrorMutacion: 502,
-    apply.AdsApiError: 502,
-    apply.SinPerfilAjuste: 503,
+    AdsApiErrorMutacion: 502,
+    AdsApiError: 502,
+    apply_reversa.SinPerfilAjuste: 503,
 }
 
 

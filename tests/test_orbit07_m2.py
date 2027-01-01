@@ -45,7 +45,7 @@ from test_productos_io import _db as _db_productos
 from test_productos_meta_ciclo import SQL76, _decision, _settings, _target
 from test_schema import _postgres_obligatorio_ausente
 
-from app import apply_cola
+from app import apply_cola, apply_revalidacion, apply_store
 from app.optimizer import productos as p
 
 pytestmark = pytest.mark.skipif(
@@ -168,6 +168,13 @@ def _aplicador(cycle_id: int):
     )()
 
 
+def _revalida_pause(conn, aplicador, fila, ahora, evidencias=None, cache_reciente=None):
+    caches = apply_revalidacion.CachesBarrido("amazon_us", ahora)
+    caches.prepara(conn, "pause")
+    caches.reciente = cache_reciente
+    return apply_revalidacion.revalida_pause(conn, aplicador, fila, caches, evidencias)
+
+
 def test_meta_posterior_se_aplica_directa_sin_rampa():
     """Desde 25 % previo, el cambio de margen a 8 % aplica 4 % en ese ciclo
     (no 24.5 %). El snapshot versiona la economia y conserva equilibrio y
@@ -199,7 +206,7 @@ def test_meta_posterior_se_aplica_directa_sin_rampa():
 def test_cola_conserva_la_meta_individual_si_la_economia_no_cambia(monkeypatch):
     """La pausa economica decidida al 4 % se revalida con la evaluacion fresca
     del mismo producto y sigue calificando (no se sustituye por el 20 %)."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_conserva") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)
@@ -214,10 +221,9 @@ def test_cola_conserva_la_meta_individual_si_la_economia_no_cambia(monkeypatch):
         r2 = _corre(conn)
         assert r2.status == "done", r2.notes
         evidencias: list[dict] = []
-        resultado = apply_cola._revalida_pause(
+        resultado = _revalida_pause(
             conn,
             _aplicador(r2.cycle_id),
-            "amazon_us",
             apply_cola.FilaCola(1, "pause", ids["kw"], None, pausa["decision_id"], {}, "released"),
             dt.datetime.now(dt.UTC),
             evidencias,
@@ -241,7 +247,7 @@ def test_cola_resuelve_el_respaldo_cuando_el_producto_pierde_elegibilidad(monkey
     hoy), asi que la elegibilidad se pierde sin costo de hoy — cerrar la
     vigencia (transicion unica NULL -> fecha, la que permite el candado de
     sku_cost) deja a la vez el historico y el vigente en NULL."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_respaldo") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)
@@ -269,10 +275,9 @@ def test_cola_resuelve_el_respaldo_cuando_el_producto_pierde_elegibilidad(monkey
         assert margen[0] is None, "sin cobertura el margen es NULL, no cero"
 
         evidencias: list[dict] = []
-        resultado = apply_cola._revalida_pause(
+        resultado = _revalida_pause(
             conn,
             _aplicador(r2.cycle_id),
-            "amazon_us",
             apply_cola.FilaCola(1, "pause", ids["kw"], None, pausa["decision_id"], {}, "released"),
             dt.datetime.now(dt.UTC),
             evidencias,
@@ -293,7 +298,7 @@ def test_la_seleccion_anterior_restaura_la_cascada_sin_borrar_evidencia(monkeypa
     """La seleccion auto03 conserva la meta live y devuelve la cola al camino
     anterior: usa el target congelado de la decision, no la economia fresca.
     Las evaluaciones no se borran."""
-    monkeypatch.setattr(apply_cola.apply, "_estado_de_readback", lambda *_: "ENABLED")
+    monkeypatch.setattr(apply_store, "_estado_de_readback", lambda *_: "ENABLED")
     with _db("orbit_m2_cola_auto03") as conn:
         ids = _mundo(conn)
         _config_con_pausa_economica(conn)
@@ -311,10 +316,9 @@ def test_la_seleccion_anterior_restaura_la_cascada_sin_borrar_evidencia(monkeypa
         r2 = _corre(conn)
         assert r2.status == "done", r2.notes
         evidencias: list[dict] = []
-        resultado = apply_cola._revalida_pause(
+        resultado = _revalida_pause(
             conn,
             _aplicador(r2.cycle_id),
-            "amazon_us",
             apply_cola.FilaCola(1, "pause", ids["kw"], None, pausa["decision_id"], {}, "released"),
             dt.datetime.now(dt.UTC),
             evidencias,
@@ -454,7 +458,7 @@ def test_cola_camina_el_respaldo_familiar_desde_el_previo_de_la_hoja():
         ejecutor = _targets_de(conn, r3.cycle_id)[ids["kw"]]
         assert (ejecutor[2], ejecutor[3]) == (Decimal("10"), "margen_familia")
 
-        vigente = apply_cola._target_pause_vigente(
+        vigente = apply_revalidacion._target_pause_vigente(
             conn,
             "amazon_us",
             ids["kw"],
@@ -499,7 +503,7 @@ def test_cola_reintenta_el_padre_de_la_subfamilia_sin_fila():
         assert res.status == "done", res.notes
         ejecutor = _targets_de(conn, res.cycle_id)[ids["kw"]]
         assert (ejecutor[2], ejecutor[3]) == (Decimal("10"), "margen_familia")
-        vigente = apply_cola._target_pause_vigente(
+        vigente = apply_revalidacion._target_pause_vigente(
             conn,
             "amazon_us",
             ids["kw"],
@@ -525,7 +529,7 @@ def test_arreglos01_v_la_cola_converge_con_el_previo_del_ciclo():
         r2 = _corre(conn)
         assert r2.status == "done", r2.notes
         assert _target(conn, r2.cycle_id, ids["kw"]) == (Decimal("4.5"), "margen_producto")
-        vigente = apply_cola._target_pause_vigente(
+        vigente = apply_revalidacion._target_pause_vigente(
             conn,
             "amazon_us",
             ids["kw"],

@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import psycopg
 
-from app import apply
+from app import apply_cuota
 from app.apply_harvest_list import (
     MOTIVO_BID_DEFAULT_FALTANTE,
     MOTIVO_ENTIDAD_INCOMPLETA,
@@ -36,14 +36,6 @@ SELECT 1
 """
 
 
-def _goal_del_grupo(conn: psycopg.Connection, platform: str, campaign_pk: int) -> g.Goal | None:
-    """Goal resuelto del GRUPO origen (precedencia campana > plataforma)."""
-    goals = [g.Goal(*f) for f in conn.execute(apply._SQL_GOALS_ENTIDAD, (platform, campaign_pk))]
-    goal_campana = next((x for x in goals if x.scope == "campaign"), None)
-    goal_plataforma = next((x for x in goals if x.scope != "campaign"), None)
-    return g.resuelve_goal(goal_campana, goal_plataforma)
-
-
 def _contexto(conn: psycopg.Connection, job: _Job) -> _Contexto:
     """Origen, destino y default: del congelado F2 o del goal fresco."""
     externos = conn.execute(_SQL_EXTERNALES, (job.ad_entity_id,)).fetchone()
@@ -60,7 +52,7 @@ def _contexto(conn: psycopg.Connection, job: _Job) -> _Contexto:
         return _contexto_congelado(
             conn, job, padre, externos, new_value, value_currency, inputs, congelado
         )
-    goal = _goal_del_grupo(conn, job.plataforma, padre[0]) if padre is not None else None
+    goal = apply_cuota.goal_vigente(conn, job.plataforma, padre[0]) if padre is not None else None
     if goal is None or goal.harvest_campaign_id is None or goal.harvest_ad_group_id is None:
         raise ValueError(MOTIVO_SIN_CONFIG)
     if new_value is None:
@@ -113,7 +105,7 @@ def _contexto_congelado(
     ):
         raise ValueError(hygiene.MOTIVO_ORIGEN_ES_DESTINO)
     if congelado.get("resuelto_por") == harvest_destino.RESUELTO_GRUPO and padre is not None:
-        vigente = harvest_destino.resolver_destino(conn, job.plataforma, padre[0])
+        vigente = harvest_destino.identidad_destino(conn, job.plataforma, padre[0])
         if not (
             isinstance(vigente, harvest_destino.DestinoHarvest)
             and vigente.resuelto_por == harvest_destino.RESUELTO_GRUPO

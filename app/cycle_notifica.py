@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from app import apply_harvest, notifica
+from app import apply_harvest_list, notifica
 from app.redaction import install_scrub_filter, scrub
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ def _notifica_alertas_harvest(alertas: tuple, notas: dict[str, str]) -> None:
         for alerta in alertas:
             if not getattr(alerta, "envio_fallido", False):
                 continue
-            if getattr(alerta, "motivo", "") == apply_harvest.MOTIVO_HERMANAS_PENDIENTES:
+            if getattr(alerta, "motivo", "") == apply_harvest_list.MOTIVO_HERMANAS_PENDIENTES:
                 notas["harvest_hermanas"] = (
                     "fallo: aviso de hermanas pendientes no enviado por Telegram "
                     "(el harvest quedo aplicado; revisar harvest_job)"

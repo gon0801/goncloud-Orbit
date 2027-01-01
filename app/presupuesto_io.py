@@ -447,8 +447,10 @@ def lee_casos(
         acos_p = (
             (g_tot.valor / v_tot.valor).quantize(_CUATRO_DEC, ROUND_HALF_EVEN) if acos_ok else None
         )
-        tgt_pct, _ = g.cascada_target_acos_con_procedencia(
-            g_camp.get(cid), g_plat, cfg_s, None, plat, target_margen=target_margen_plataforma
+        tgt_pct, _ = g.meta_acos(
+            g.resuelve_goal(g_camp.get(cid), g_plat),
+            g.target_desde_settings(cfg_s, plat),
+            margen=target_margen_plataforma,
         )
         tgt_p = (
             (tgt_pct / _CIEN).quantize(_CUATRO_DEC, ROUND_HALF_EVEN)

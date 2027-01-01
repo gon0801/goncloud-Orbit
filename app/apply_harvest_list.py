@@ -13,8 +13,10 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import httpx
+import psycopg
+from psycopg.types.json import Json
 
-from app import apply
+from app import apply_store
 from app.ads.client import AdsApiError, AdsClientError
 from app.ads.sp_wire import (
     errores_de_ack as _errores_de_ack,
@@ -28,7 +30,7 @@ from app.ads.sp_wire import (
 from app.apply_estados import EventoCambio, evento_desde_lectura_objeto
 
 if TYPE_CHECKING:
-    from app.apply import CapSaturado
+    from app.apply_cuota import CapSaturado
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +142,34 @@ def _job_de_fila(fila) -> _Job:
     )
 
 
+_SQL_AVANZA_FASE = """
+UPDATE harvest_job SET fase = %s, external_ids = %s, updated_at = now() WHERE id = %s
+"""
+
+_SQL_UPDATE_IDS = """
+UPDATE harvest_job SET external_ids = %s, updated_at = now() WHERE id = %s
+"""
+
+
+def _avanza(conn: psycopg.Connection, job: _Job, fase: str | None, ids: dict | None = None) -> None:
+    ext = dict(job.external_ids)
+    if ids:
+        ext.update({k: v for k, v in ids.items() if v is not None})
+    job.external_ids = ext
+    if fase is not None:
+        job.fase = fase
+        conn.execute(_SQL_AVANZA_FASE, (fase, Json(ext), job.id))
+    else:
+        conn.execute(_SQL_UPDATE_IDS, (Json(ext), job.id))
+
+
+def _termina_cola(conn: psycopg.Connection, queue_id: int, estado: str) -> None:
+    sello = "applied_at" if estado == "applied" else "failed_at"
+    conn.execute(
+        f"UPDATE apply_queue SET estado = %s, {sello} = now() WHERE id = %s", (estado, queue_id)
+    )
+
+
 def bid_sugerido(cliente, keyword_id: str | int | None = None) -> Decimal | None:
     """Sugerencia de bid de Amazon para una keyword, o None (fail-open al default)."""
     path = PATH_BID_SUGERIDO if keyword_id is None else f"{PATH_BID_SUGERIDO}/{keyword_id}"
@@ -207,9 +237,9 @@ _MATCH_POR_CONTENEDOR = {
 }
 _ESTADOS_LIST = frozenset(
     {
-        apply.ESTADO_WIRE_ENABLED,
-        apply.ESTADO_WIRE_PAUSED,
-        apply.ESTADO_WIRE_ARCHIVED,
+        apply_store.ESTADO_WIRE_ENABLED,
+        apply_store.ESTADO_WIRE_PAUSED,
+        apply_store.ESTADO_WIRE_ARCHIVED,
     }
 )
 
@@ -310,7 +340,7 @@ def _lista_completa(
 def _identidad(items: list[dict], ad_group_id: str, keyword_text: str) -> dict | None:
     """IDENTIDAD COMPLETA viva: mismo adGroupId + mismo texto + match EXACT."""
     for item in items:
-        if str(item.get("state", "")).upper() == apply.ESTADO_WIRE_ARCHIVED:
+        if str(item.get("state", "")).upper() == apply_store.ESTADO_WIRE_ARCHIVED:
             continue
         if str(item.get("adGroupId", "")) != str(ad_group_id):
             continue
@@ -327,7 +357,7 @@ def _coincidencias(items: list[dict], ad_group_id: str, keyword_text: str) -> li
     return [
         item
         for item in items
-        if str(item.get("state", "")).upper() != apply.ESTADO_WIRE_ARCHIVED
+        if str(item.get("state", "")).upper() != apply_store.ESTADO_WIRE_ARCHIVED
         and str(item.get("adGroupId", "")) == str(ad_group_id)
         and item.get("keywordText") == keyword_text
         and str(item.get("matchType", "")).casefold().replace("negative_", "") == "exact"
@@ -339,7 +369,7 @@ def _solo_en_otro_ad_group(items: list[dict], ad_group_id: str, keyword_text: st
     if _identidad(items, ad_group_id, keyword_text) is not None:
         return False
     for item in items:
-        if str(item.get("state", "")).upper() == apply.ESTADO_WIRE_ARCHIVED:
+        if str(item.get("state", "")).upper() == apply_store.ESTADO_WIRE_ARCHIVED:
             continue
         if str(item.get("adGroupId", "")) == str(ad_group_id):
             continue

@@ -20,6 +20,7 @@ from psycopg.types.json import Json
 
 from app import lock, temporada_io
 from app.db import tx_durable
+from app.optimizer import goals as g
 
 # CAMPANA ACTIVA 01 · 1.6: ancestros no ENABLED (o sin fila de state, regla 3)
 # bloquean reintentos y liberaciones. Definidos AQUI; apply/apply_cola/cycle
@@ -629,8 +630,8 @@ SELECT sg.status, sc.status
 # sin finished_at. Se filtra por plataforma porque los locks de ciclo son por
 # plataforma (reversa y probe quedan fuera de reconciliacion).
 _SQL_INTENTOS_BID_SIN_SELLO = """
-SELECT a.id, a.decision_id, a.request_payload, d.ad_entity_id, d.new_value,
-       d.value_currency
+SELECT a.id, a.decision_id, d.ad_entity_id, d.old_value, d.new_value,
+       d.value_currency, FALSE AS sellado
   FROM apply_attempt a
   JOIN decision d ON d.id = a.decision_id
   JOIN optimizer_cycle oc ON oc.id = d.cycle_id
@@ -669,6 +670,23 @@ def intentos_sin_sello(conn: psycopg.Connection) -> list[tuple]:
     """Filas del ledger nacidas PRE-HTTP que nunca se sellaron (crash entre
     ledger y HTTP, o 5xx ambiguo): la entrada de la reconciliacion."""
     return conn.execute(_SQL_INTENTOS_SIN_SELLO).fetchall()
+
+
+_SQL_GOALS_ENTIDAD = """
+SELECT scope, ad_entity_id, platform, target_acos_pct, bid_floor, bid_ceiling,
+       bid_currency, harvest_campaign_id, harvest_ad_group_id,
+       harvest_default_bid, enabled, mode
+  FROM ads_optimizer_goal
+ WHERE (scope = 'platform' AND platform = %s)
+    OR (scope = 'campaign' AND ad_entity_id = %s)
+"""
+
+
+def goal_vigente(conn: psycopg.Connection, platform: str, campaign_id: int) -> g.Goal | None:
+    """El goal que rige una campana, leido fresco (precedencia de `resuelve_goal`)."""
+    filas = conn.execute(_SQL_GOALS_ENTIDAD, (platform, campaign_id)).fetchall()
+    por_scope = {fila[0]: g.Goal(*fila) for fila in filas}
+    return g.resuelve_goal(por_scope.get("campaign"), por_scope.get("platform"))
 
 
 def gate_ancestros(conn: psycopg.Connection, ad_entity_id: int) -> str | None:

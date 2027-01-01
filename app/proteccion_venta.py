@@ -21,7 +21,7 @@ venenosa = None (desconocido, jamas cero).
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import psycopg
@@ -71,6 +71,47 @@ INSERT INTO proteccion_venta_reciente
 VALUES (%s::platform, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (platform, ad_entity_id, version, ancla) DO NOTHING
 """
+
+
+_SQL_PEDIDOS_RECIENTES_TERMINOS = (
+    """
+SELECT search_term,
+       CASE WHEN bool_and(orders IS NOT NULL) THEN sum(orders)::bigint END,
+       min(metric_date) FILTER (WHERE orders > 0),
+       max(observed_at)
+  FROM (
+"""
+    + windows._SQL_COLAPSO_TERMINOS.format(
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = ANY(%s)"
+    )
+    + """
+  ) colapsado
+ GROUP BY search_term
+"""
+)
+
+_SQL_DIAS_TERMINOS_PLATAFORMA = """
+SELECT count(DISTINCT s.metric_date)
+  FROM search_term_observation s
+  JOIN ad_entity e ON e.id = s.ad_entity_id
+ WHERE e.platform = %s::platform
+   AND s.metric_date BETWEEN %s AND %s
+"""
+
+_SQL_ULTIMO_CLIC = (
+    """
+SELECT search_term, max(metric_date)
+  FROM (
+"""
+    + windows._SQL_COLAPSO_TERMINOS.format(
+        where="WHERE ad_entity_id = %s AND metric_date BETWEEN %s AND %s AND search_term = ANY(%s)"
+    )
+    + """
+  ) colapsado
+ WHERE clicks > 0
+ GROUP BY search_term
+"""
+)
 
 
 @dataclass(frozen=True)
@@ -267,47 +308,78 @@ def inserta_transiciones(
     )
 
 
-def veredictos_de_bloqueo(
+def vetos_de_bloqueo(
     conn: psycopg.Connection,
     platform: str,
     grupo_id: int,
-    terminos: Sequence[str],
+    negativos: Sequence[str],
     *,
-    version: VersionProteccion,
-    ventana_desde: dt.date,
-    ventana_hasta: dt.date,
+    terminos: windows.TerminosCortes,
+    confirmados: Mapping[tuple[int, str], dt.date],
+    version: VersionProteccion | None,
     ahora: dt.datetime,
 ) -> dict[str, str]:
-    """Terminos que NO se pueden bloquear todavia, con su motivo.
+    """Terminos que NO se bloquean, cada uno con su motivo.
 
-    Mira los pedidos del dia siguiente al fin de la ventana madura hasta D-1 y
-    aplica la regla de las pausas sin episodio: el pedido entrara solo en la
-    ventana madura y ahi `decide_hygiene` ya impide el bloqueo."""
+    Un bloqueo confirmado sigue puesto salvo que el termino tenga clics
+    posteriores dentro de la ventana madura. Con `version` se juzga ademas lo
+    vendido entre el fin de la ventana madura y D-1; la cobertura de esos dias
+    es de PLATAFORMA (un grupo sin filas en un dia descargado es cero)."""
+    vetos: dict[str, str] = {}
+    puestos = {
+        t: max(terminos.window_start, confirmados[grupo_id, t] + dt.timedelta(days=2))
+        for t in negativos
+        if (grupo_id, t) in confirmados
+    }
+    if puestos:
+        # Actividad posterior al dia siguiente de la confirmacion (UTC contra la
+        # hora del mercado): ese bloqueo ya no actua.
+        ultimo = dict(
+            conn.execute(
+                _SQL_ULTIMO_CLIC,
+                (grupo_id, terminos.window_start, terminos.window_end, list(puestos)),
+            ).fetchall()
+        )
+        vetos = {
+            t: hygiene.MOTIVO_YA_BLOQUEADO
+            for t, desde in puestos.items()
+            if t not in ultimo or ultimo[t] < desde
+        }
+    resto = [t for t in negativos if t not in vetos]
+    if version is None or not resto:
+        return vetos
     evaluado_el = ahora.astimezone(dt.UTC).date()
-    lecturas = windows.pedidos_recientes_terminos(
-        conn,
-        platform,
-        grupo_id,
-        terminos,
-        desde=ventana_hasta + dt.timedelta(days=1),
-        hasta=evaluado_el - dt.timedelta(days=1),
-    )
-    vetos = {}
-    for termino, lectura in lecturas.items():
+    desde = terminos.window_end + dt.timedelta(days=1)
+    hasta = evaluado_el - dt.timedelta(days=1)
+    dias = conn.execute(_SQL_DIAS_TERMINOS_PLATAFORMA, (platform, desde, hasta)).fetchone()[0]
+    cubierta = dias == (hasta - desde).days + 1
+    filas = {
+        fila[0]: fila[1:]
+        for fila in conn.execute(
+            _SQL_PEDIDOS_RECIENTES_TERMINOS, (grupo_id, desde, hasta, resto)
+        ).fetchall()
+    }
+    for termino in resto:
+        pedidos, ancla, observado_al = filas.get(termino, (0, None, None))
         resultado = proteccion.evalua(
             InsumosProteccion(
                 version=version,
                 evaluado_el=evaluado_el,
-                reciente=lectura,
-                ventana_desde=ventana_desde,
-                ventana_hasta=ventana_hasta,
+                reciente=LecturaReciente(
+                    pedidos=pedidos if cubierta else None,
+                    ancla=ancla,
+                    cubierta=cubierta,
+                    observado_al=observado_al,
+                ),
+                ventana_desde=terminos.window_start,
+                ventana_hasta=terminos.window_end,
                 episodio=None,
             )
         )
         if resultado.accion != "aplicar":
             vetos[termino] = (
                 hygiene.MOTIVO_TERMINO_VENDIO
-                if lectura.ancla is not None
+                if ancla is not None
                 else hygiene.MOTIVO_TERMINO_SIN_MEDIR
             )
     return vetos

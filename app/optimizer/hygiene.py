@@ -169,7 +169,7 @@ MOTIVO_DESTINO_INCONSISTENTE = "destino_inconsistente"
 MOTIVO_DESTINO_DESINCRONIZADO = "destino_desincronizado"
 MOTIVO_MIGRACION_PENDIENTE = "migracion_pendiente"
 # Bloqueo frenado por un pedido posterior a la ventana madura, o porque los
-# dias recientes no estan completos (proteccion_venta.veredictos_de_bloqueo).
+# dias recientes no estan completos (proteccion_venta.vetos_de_bloqueo).
 MOTIVO_TERMINO_VENDIO = "termino_vendio_hace_poco"
 MOTIVO_TERMINO_SIN_MEDIR = "termino_venta_sin_medir"
 # El bloqueo exacto ya esta puesto: no se vuelve a proponer ni a enviar.
@@ -382,6 +382,17 @@ def decide_hygiene(
                 continue
         resultados.append(_skip(t.search_term, motivo))
     return tuple(resultados)
+
+
+def veta_negativos(
+    resultados: tuple[ResultadoTermino, ...], vetos: Mapping[str, str]
+) -> tuple[ResultadoTermino, ...]:
+    return tuple(
+        _skip(r.search_term, vetos[r.search_term])
+        if r.kind == "negative" and r.search_term in vetos
+        else r
+        for r in resultados
+    )
 
 
 # Keywords EXACT de la campana destino (PHRASE con el mismo texto no es

@@ -397,7 +397,7 @@ def test_a6_cortes_hermanas_orden_canonico_no_alfabetico(monkeypatch):
     broad) difiere del alfabetico (broad antes que phrase): el endpoint
     sigue a ROLES_DISCOVERY, la fuente unica importada en el test como
     oraculo. Mata 'ordenar por rol alfabetico' y 'copiar el orden'."""
-    from app.apply_harvest import ROLES_DISCOVERY
+    from app.apply_harvest_list import ROLES_DISCOVERY
 
     with db_f2_0092("orbit_a6_corteso") as conn:
         _siembra_corte_harvest(conn, rol_origen="auto_discovery")

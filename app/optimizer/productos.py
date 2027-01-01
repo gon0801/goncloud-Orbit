@@ -61,12 +61,13 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, fields, is_dataclass, replace
+from dataclasses import dataclass, fields, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, get_args, get_type_hints
 
 from app.optimizer import goals
 from app.optimizer.bid import PAUSE_COST_MIN, PLATAFORMAS_MONEDA
+from app.optimizer.caso import a_json
 from app.optimizer.cortes import F_PAUSE
 
 Plataforma = Literal["amazon_mx", "amazon_us"]
@@ -273,7 +274,7 @@ class PropuestaPausa:
     motivo: Literal["producto_sin_ventas"] = MOTIVO_PAUSA
 
     def como_json(self) -> dict:
-        return _a_json(self)
+        return a_json(self, con_tipo=True)
 
     @classmethod
     def desde_json(cls, datos: Mapping) -> PropuestaPausa:
@@ -316,7 +317,7 @@ class EntradaProducto:
     dias_recientes_sin_medir: tuple[dt.date, ...] = ()
 
     def como_json(self) -> dict:
-        return _a_json(self)
+        return a_json(self, con_tipo=True)
 
 
 @dataclass(frozen=True)
@@ -342,7 +343,7 @@ class EvaluacionProducto:
         return self.entrada.producto
 
     def como_json(self) -> dict:
-        return _a_json(self)
+        return a_json(self, con_tipo=True)
 
     @classmethod
     def desde_json(cls, datos: Mapping) -> EvaluacionProducto:
@@ -579,7 +580,7 @@ class SimulacionPausa:
     primer_dato: dt.date | None
 
     def como_json(self) -> dict:
-        return _a_json(self)
+        return a_json(self, con_tipo=True)
 
 
 def simula_pausa(
@@ -849,21 +850,6 @@ _TIPOS_JSON: dict[str, type] = {
         goals.MedicionMargen,
     )
 }
-
-
-def _a_json(valor: Any) -> Any:
-    if is_dataclass(valor):
-        return {
-            "tipo": type(valor).__name__,
-            **{f.name: _a_json(getattr(valor, f.name)) for f in fields(valor)},
-        }
-    if isinstance(valor, tuple):
-        return [_a_json(v) for v in valor]
-    if isinstance(valor, Decimal):
-        return str(valor)
-    if isinstance(valor, dt.date):
-        return valor.isoformat()
-    return valor
 
 
 def _de_json(valor: Any, tipo: Any) -> Any:

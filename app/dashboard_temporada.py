@@ -269,13 +269,10 @@ def metas_vigentes_temporada(conn) -> tuple[dict[str, Decimal], dict[str, str | 
     for plataforma in PLATAFORMAS_MONEDA:
         par = por_plat.get(plataforma)
         goal = par[1] if par is not None else None
-        valor, peldano = g.cascada_target_acos_con_procedencia(
-            None,
+        valor, peldano = g.meta_acos(
             goal,
-            settings,
-            None,
-            plataforma,
-            _target_margen_del_ciclo(conn, plataforma),
+            g.target_desde_settings(settings, plataforma),
+            margen=_target_margen_del_ciclo(conn, plataforma),
         )
         peldanos[plataforma] = peldano
         if valor is not None:

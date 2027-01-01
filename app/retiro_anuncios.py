@@ -6,9 +6,8 @@ sale de lo viejo: nunca queda sin anuncio). El retiro PAUSA y la reposicion
 REACTIVA el mismo adId; si se archivo por fuera, `repone` devuelve
 `requiere_recreacion` y solo `recrea` lo vuelve a crear.
 
-Las piezas base (`app/retiro_anuncios_base.py`), regreso
-(`app/retiro_anuncios_regreso.py`) y reconciliacion
-(`app/retiro_anuncios_reconcilia.py`) se re-exportan desde aqui (Ola D3a).
+Piezas base en `app/retiro_anuncios_base.py`; `repone` y `recrea` en
+`_regreso`; la conciliacion en `_reconcilia`.
 """
 
 from __future__ import annotations
@@ -25,10 +24,8 @@ from app.apply_estados import EstadoCambio, transicion_desde_error, transicion_d
 from app.dashboard_resumen import hoy_resumen
 from app.dia_cerrado import dia_local
 from app.redaction import scrub
-from app.retiro_anuncios_base import (  # noqa: F401 - re-export estable
+from app.retiro_anuncios_base import (
     _DETALLE_ADOPTADO,
-    _RETIRO_FUERA,
-    _RETIRO_RESUELTO,
     _SQL_ENTIDAD_DE_ANUNCIO,
     _SQL_INTENCION_ABIERTA,
     _SQL_YA_RETIRADO,
@@ -40,10 +37,6 @@ from app.retiro_anuncios_base import (  # noqa: F401 - re-export estable
     MotivoRetiro,
     PlanRetiro,
     ResultadoAnuncio,
-    ResultadoIntencion,
-    ResultadoRegreso,
-    ResultadoReposicion,
-    ResultadoRetiro,
     _abre_intencion,
     _actor_de,
     _bloqueados,
@@ -51,28 +44,8 @@ from app.retiro_anuncios_base import (  # noqa: F401 - re-export estable
     _detalle_ya_sellado,
     _huella_plan,
     _put_propio,
-    _sella_desde_intencion,
     _sella_retiro,
     lote_retiro_de_plan,
-    no_resueltos,
-)
-from app.retiro_anuncios_reconcilia import (  # noqa: F401 - re-export estable
-    _SQL_INTENCION_DE_DECISION,
-    _SQL_INTENCIONES_PENDIENTES,
-    reconcilia_intenciones,
-    resuelve_intencion_de_decision,
-    retiros_pendientes_de_impulso,
-)
-from app.retiro_anuncios_regreso import (  # noqa: F401 - re-export estable
-    _SQL_INTENTO_ABIERTO,
-    _SQL_RETIROS,
-    _lee_retiros,
-    _regresa,
-    _repone_uno,
-    _Retiro,
-    _ya_como_estaba,
-    recrea,
-    repone,
 )
 
 _SQL_ANUNCIOS = """

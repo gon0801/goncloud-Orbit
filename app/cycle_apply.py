@@ -24,12 +24,21 @@ import psycopg
 from psycopg import pq
 from psycopg.conninfo import make_conninfo
 
-from app import apply, apply_cola, apply_harvest, cycle_presupuesto, notifica
+from app import (
+    apply,
+    apply_cola,
+    apply_cuota,
+    apply_harvest,
+    apply_store,
+    cycle_presupuesto,
+    notifica,
+)
 from app.ads.client import AdsClientError
 from app.ads.config import AdsConfigError, AdsCredentials
 from app.apply import Aplicador, DuenoDelClaimCambio
 from app.apply_cuota import CapSaturado
 from app.apply_estados import AccionCambio
+from app.apply_reversa import SinPerfilAjuste, SinPerfilAplicar
 from app.apply_ubicacion import (
     aplica_automaticos,
     es_identidad_rechazada,
@@ -37,6 +46,7 @@ from app.apply_ubicacion import (
     hay_pendientes_automaticos,
     reconcilia_automaticos,
 )
+from app.cycle_target import Corrida
 from app.db import tx_durable
 from app.lock import SQL_OWNER as _SQL_OWNER_LOCK
 from app.optimizer import goals as g
@@ -50,10 +60,6 @@ install_scrub_filter(logger)
 
 class ApplyAbortado(Exception):
     """Ownership-check pre-HTTP (decision 11): el lock del job ya NO es nuestro."""
-
-
-class SinPerfilAplicar(Exception):
-    """La fabrica del aplicador no encontro perfil ACEPTADO para la plataforma."""
 
 
 _SQL_SELLA_APPLY = """
@@ -144,7 +150,7 @@ def _aplicador_real(
 ) -> Aplicador:
     """Fabrica por defecto del aplicador (credenciales + perfil aceptado)."""
     credentials = AdsCredentials.from_secrets_dir()
-    perfil = apply.perfil_aceptado_de(credentials, platform, transport=transport)
+    perfil = apply_store.perfil_aceptado_de(credentials, platform, transport=transport)
     if perfil is None:
         raise SinPerfilAplicar(f"sin perfil aceptado para {platform} en /v2/profiles")
     return Aplicador(
@@ -253,7 +259,7 @@ def _reconcilia_ubicaciones_aislado(
         return False
     try:
         res_ubic = reconcilia_automaticos(conn, aplicador._cliente(), platform, tick=guard)
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         msg = scrub(str(exc)) or type(exc).__name__
         if es_identidad_rechazada(exc):
@@ -351,7 +357,7 @@ def _fase_reconciliacion(
                 job_key=job_key,
                 tick=guard,
             )
-        except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+        except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
             conn.rollback()
             clave = (
                 "apply_error"
@@ -377,7 +383,7 @@ def _fase_reconciliacion(
                 except (
                     AdsClientError,
                     SinPerfilAplicar,
-                    apply.SinPerfilAjuste,
+                    SinPerfilAjuste,
                     AdsConfigError,
                 ) as exc:
                     conn.rollback()
@@ -433,7 +439,7 @@ def _fase_reconciliacion(
         reconciliacion = apply_harvest.reconcilia_harvest(conn, aplicador, platform)
         confirmados, fallidos = apply.reconcilia_bids(conn, aplicador, platform)
         rec_rev = apply_cola.reconcilia_reversas_pause(conn, aplicador, platform, tick=guard)
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         conn.rollback()
         _cierra_instancia(aplicador)
         return _Reconciliacion(
@@ -533,40 +539,28 @@ def _aplica_ubicaciones_en_fase(
         }
         caps_saturados += res_ubic_a.caps_saturados
         return False
-    except (AdsClientError, SinPerfilAplicar, apply.SinPerfilAjuste, AdsConfigError) as exc:
+    except (AdsClientError, SinPerfilAplicar, SinPerfilAjuste, AdsConfigError) as exc:
         notas["ubicaciones_error"] = scrub(str(exc)) or type(exc).__name__
         return True
 
 
 def _fase_apply(
     conn: psycopg.Connection,
+    corrida: Corrida,
     *,
-    cycle_id: int,
-    modo: g.ModoEfectivo,
-    platform: str,
-    decided_at: dt.datetime,
-    job_key: str,
-    owner: str,
-    guard: Callable[[], None],
-    aplicador_factory: Callable[..., Aplicador] | None = None,
+    reconciliacion: _Reconciliacion,
     proteccion_version: VersionProteccion | None = None,
     avisos_destino: tuple[notifica.SaltoDestinoGrupo, ...] = (),
-    origen: int | None = None,
-    reconciliacion: _Reconciliacion | None = None,
-    settings: dict | None = None,
     lotes_live_presupuesto: tuple[int, ...] = (),
     solo_presupuestos: bool = False,
     grupo_presupuesto_id: int | None = None,
 ) -> _FaseApply:
     """Cortes a la cola y, en live, pujas, liberacion de cortes y reactivaciones.
 
-    `cycle_id` es el envelope de esta corrida: quien confirma y a quien se
-    atribuyen los desenlaces. `origen` es el ciclo que decidio; por omision es
-    el propio, y en un ejecutor de recuperacion es el ciclo que recupera.
-
-    `reconciliacion` es la conciliacion que el ciclo ya corrio ANTES de decidir
-    (ARREGLOS 05 A.2). Sin ella esta fase la corre aqui misma, como siempre:
-    conciliar y aplicar es una unidad para quien la llama suelta.
+    El envelope de la corrida es quien confirma y a quien se atribuyen los
+    desenlaces. El origen es el ciclo que decidio: el propio, o el que un
+    ejecutor de recuperacion recupera. `reconciliacion` es la conciliacion que
+    el ciclo ya corrio ANTES de decidir (ARREGLOS 05 A.2).
 
     Por fases (ARREGLOS 05 A.3): cada fase deja su resultado en notes['apply']
     antes de pasar a la siguiente, y un fallo global aborta las que faltan sin
@@ -577,32 +571,16 @@ def _fase_apply(
     indisponible o la identidad y permisos: despues ninguno sale otra
     mutacion. Un 5xx no autoriza repetir la misma mutacion: la decision
     incierta queda sin sello y solo la conciliacion la resuelve."""
-    origen = cycle_id if origen is None else origen
+    cycle_id, platform, modo = corrida.cycle_id, corrida.platform, corrida.modo
+    settings, decided_at, guard = corrida.settings, corrida.decided_at, corrida.guard
+    origen = cycle_id if corrida.origen is None else corrida.origen
     notas: dict = {}
     fallo = False
     avisos: tuple[notifica.CorteEncolado, ...] = ()
     alertas_harvest: list = []
     caps_saturados: list = []
     aplicador = None
-    conciliar_aqui = reconciliacion is None
-    reconciliacion = reconciliacion or _Reconciliacion(aplicador=None, notas={})
     try:
-        if conciliar_aqui:
-            reconciliacion = _fase_reconciliacion(
-                conn,
-                modo=modo,
-                platform=platform,
-                cycle_id_ejecutor=cycle_id,
-                job_key=job_key,
-                owner=owner,
-                guard=guard,
-                aplicador_factory=aplicador_factory,
-                origen=origen if origen != cycle_id else None,
-                settings=settings,
-                ahora=decided_at,
-                solo_presupuestos=solo_presupuestos,
-                grupo_presupuesto_id=grupo_presupuesto_id,
-            )
         fallo = (not solo_presupuestos) and modo.modo == "live" and reconciliacion.aplicador is None
         notas.update(reconciliacion.notas)
         alertas_harvest = list(reconciliacion.alertas)
@@ -614,8 +592,8 @@ def _fase_apply(
                     conn,
                     platform=platform,
                     cycle_id_ejecutor=cycle_id,
-                    owner=owner,
-                    job_key=job_key,
+                    owner=corrida.owner,
+                    job_key=corrida.job_key,
                     tick=guard,
                 )
             with conn.transaction():
@@ -630,7 +608,7 @@ def _fase_apply(
             }
         if not solo_presupuestos and modo.modo == "live" and reconciliacion.aplicador is not None:
             res_bids = aplicador.aplica_bids(
-                apply.bids_recuperables(conn, origen), escalera_global=modo.modo
+                apply_cuota.bids_recuperables(conn, origen), escalera_global=modo.modo
             )
             notas["bids_aplicados"] = res_bids.aplicadas
             notas["bids_descartados"] = len(res_bids.descartadas)
@@ -704,7 +682,7 @@ def _fase_apply(
                 origen=origen,
                 settings=settings,
                 pujas_completas=not res_bids.inciertos
-                and not apply.bids_recuperables(conn, origen),
+                and not apply_cuota.bids_recuperables(conn, origen),
                 guard=guard,
                 notas=notas,
                 caps_saturados=caps_saturados,
@@ -737,11 +715,11 @@ def _fase_apply(
             conn,
             platform=platform,
             cycle_id=cycle_id,
-            owner=owner,
-            job_key=job_key,
+            owner=corrida.owner,
+            job_key=corrida.job_key,
             guard=guard,
             cliente_presupuesto=reconciliacion.cliente_presupuesto,
-            aplicador_factory=aplicador_factory,
+            aplicador_factory=corrida.aplicador_factory,
             fabrica_defecto=_aplicador_real,
             lotes_live_nuevos=lotes_live_presupuesto,
             ahora=decided_at,

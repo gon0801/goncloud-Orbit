@@ -1,0 +1,14 @@
+# P1 (A2): la moneda de la decision viaja como parametro del cache; antes la sacaba el SQL.
+s	\["sql", "UPDATE", "ad_entity_state", "5fd6a34f0065", \["([^"]*)", "(?:MXN|USD)", (\d+)\]\]	["sql", "UPDATE", "ad_entity_state", "d94ff275b0ea", ["\1", \2]]
+# P1 (A1, plan): PUT sin respuesta que Amazon no aplico, sin sello: queda perdida.
+prueba	test_arreglos05_a_5xx_en_el_primer_bid_no_frena_el_segundo$
+# P1: divergencia sin sello: el cache se escribe despues de decision_application, misma transaccion.
+prueba	test_reconcilia_bids_divergencia_sella_y_no_reenvia$
+prueba	test_e2_el_ejecutor_del_mismo_dia_concilia_la_lectura_sin_puja\[otra_del_dueno\]$
+# P3 (A5): prueba reescrita (ahora corre la cosecha real); con el mismo cuerpo, codigo base y head dan la misma traza de 69 eventos.
+prueba	test_p4_el_bloqueo_de_origen_de_una_cosecha_cuenta$
+# P10 (#980, plan): la prueba del espejo de bid se borra a proposito.
+prueba	^tests/test_arq_bids_m\.py::test_espejos_de_bid_pineados$
+# P9 (B4): se van con lo que probaban, el parametro cache_acos_target y la equivalencia entre las dos cascadas viejas (la sustituye test_tabla_de_meta_acos).
+prueba	^tests/test_optimizer_goals\.py::test_peldano_cache_estado_ya_no_decide$
+prueba	^tests/test_optimizer_goals\.py::test_procedencia_equivale_a_la_cascada_del_motor$

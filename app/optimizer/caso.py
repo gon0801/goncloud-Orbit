@@ -551,7 +551,7 @@ class CasoHoja:
 
     def como_json(self) -> dict:
         """Freeze. Decimal como string, fechas ISO, None explicito. Unica serializacion del caso."""
-        return _a_json(self)
+        return a_json(self)
 
     @classmethod
     def desde_json(cls, datos: dict) -> CasoHoja:
@@ -589,11 +589,6 @@ _LITERALES_CAMPO: dict[tuple[type, str], tuple[str, ...]] = {
 _CLAVES_CASO: frozenset[str] = frozenset(f.name for f in fields(CasoHoja)) - _CASO_OMITIR_SI_DEFAULT
 
 
-def _proteccion_json(proteccion: InsumosProteccion | None) -> dict | None:
-    """Freeze de `InsumosProteccion` (reutilizado por `app.cycle_serializacion`)."""
-    return _a_json(proteccion)
-
-
 @functools.lru_cache(maxsize=64)
 def _esquema_dataclass(
     cls: type,
@@ -606,7 +601,8 @@ def _esquema_dataclass(
     return obligatorias, opcionales, campos
 
 
-def _a_json(valor: Any) -> Any:
+def a_json(valor: Any, *, con_tipo: bool = False) -> Any:
+    """Unico codificador de lo que se congela; `con_tipo` pone "tipo" primero en cada dataclass."""
     if valor is None or isinstance(valor, bool | int | str):
         return valor
     if isinstance(valor, Decimal):
@@ -614,12 +610,12 @@ def _a_json(valor: Any) -> Any:
     if isinstance(valor, dt.datetime | dt.date):
         return valor.isoformat()
     if isinstance(valor, frozenset):
-        return [_a_json(x) for x in sorted(valor)]
+        return [a_json(x, con_tipo=con_tipo) for x in sorted(valor)]
     if isinstance(valor, tuple | list):
-        return [_a_json(x) for x in valor]
+        return [a_json(x, con_tipo=con_tipo) for x in valor]
     if is_dataclass(valor):
         cls = type(valor)
-        salida: dict[str, Any] = {}
+        salida: dict[str, Any] = {"tipo": cls.__name__} if con_tipo else {}
         for f in fields(valor):
             dato = getattr(valor, f.name)
             if cls is CasoHoja and f.name in _CASO_OMITIR_SI_DEFAULT:
@@ -630,9 +626,9 @@ def _a_json(valor: Any) -> Any:
                     continue
             elif cls is InsumosPausa and f.name == "exceso_minimo" and dato is None:
                 continue
-            salida[f.name] = _a_json(dato)
+            salida[f.name] = a_json(dato, con_tipo=con_tipo)
         return salida
-    raise TypeError(f"tipo no serializable en CasoHoja: {type(valor).__name__}")
+    raise TypeError(f"tipo no serializable: {type(valor).__name__}")
 
 
 def _entero(valor: Any, nombre: str) -> int:

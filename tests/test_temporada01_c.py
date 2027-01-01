@@ -39,6 +39,7 @@ from test_temporada01_b import (
 from app import cycle as ciclo_mod
 from app.lecturas_caso import _presupuesto_campanas
 from app.optimizer import politica, recuperacion, temporada
+from app.optimizer.bid import MULT_SUBIDA
 from app.optimizer.caso import (
     BidVigente,
     CambioFechado,
@@ -191,7 +192,7 @@ def _arg_del_caso(caso: CasoHoja) -> Decimal:
     ticket_sub = (venta + aov_cuenta) / (pedidos + Decimal(1))
     cpc, _fuente = politica._precio_de_hoy(caso)
     target = caso.economia.target_acos_pct
-    return clics_sub * cpc / (politica.MULT_SUBIDA * target / Decimal(100) * ticket_sub)
+    return clics_sub * cpc / (MULT_SUBIDA * target / Decimal(100) * ticket_sub)
 
 
 # ---------------------------------------------------------------------------

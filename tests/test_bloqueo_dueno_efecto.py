@@ -39,6 +39,7 @@ from app.ads.config import AdsCredentials
 from app.ads.write import AdsWriteClient
 from app.apply import Aplicador
 from app.apply_cola import _ejecuta_negative, fila_cola
+from app.bloqueo_dueno import lee_pausas
 from app.redaction import REDACTED, register_secret
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -511,9 +512,9 @@ def test_aprobacion_us_usa_el_perfil_de_us(monkeypatch):
 
 def test_allowlist_y_el_motor_no_importa_el_efecto():
     ruta = "app/bloqueo_dueno_efecto.py"
-    assert ruta in PERMITIDOS_IMPORTAR_ADS_WRITE
-    assert "quota negative" in PERMITIDOS_IMPORTAR_ADS_WRITE[ruta]
-    assert "app.ads.write" in _imports_runtime(RAIZ / ruta)
+    # escribe con el cliente que arma `apply`: no necesita permiso propio
+    assert ruta not in PERMITIDOS_IMPORTAR_ADS_WRITE
+    assert "app.ads.write" not in _imports_runtime(RAIZ / ruta)
     assert "app.ads.write" not in _imports_runtime(RAIZ / "app/bloqueo_dueno.py")
     prohibidos = ("app.bloqueo_dueno", "app.bloqueo_dueno_efecto")
     modulos_ciclo = sorted(
@@ -1707,7 +1708,7 @@ def test_arreglos04_bb_reparacion_precondiciones_quitar_y_aprobar(monkeypatch):
         quitado = efecto.quitar(conn, origen.veredicto_id, transport=tp, precondicion=pre_paused)
         assert quitado == efecto.Efecto(200, veredicto_id=origen.veredicto_id, paso="revertido")
         assert len([r for r in vistos if r.url.path == "/sp/negativeKeywords/delete"]) == 1
-        assert efecto.lee_pausas(conn)["amazon_mx"].aprobados == 1, (
+        assert lee_pausas(conn)["amazon_mx"].aprobados == 1, (
             "reparar no cuenta como rechazo del dueno en pausa_de"
         )
         vistos.clear()

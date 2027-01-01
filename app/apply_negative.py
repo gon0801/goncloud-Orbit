@@ -6,9 +6,7 @@ con la fila del ledger (`ausencia_previa`, 0095). La reversa relee antes de
 cada envio y solo toca el objeto propio: el que vive con la identidad esperada
 bajo el id que la decision acredita.
 
-Modulo hoja para `app.apply_reversa`: no lo importa, ni a
-`app.apply_cola_ejecuta`. Importa `app.apply` en top-level; ese modulo no
-conoce este en el suyo.
+No importa `app.apply_reversa` ni, en top-level, `app.apply_cola_ejecuta`.
 """
 
 from __future__ import annotations
@@ -19,7 +17,9 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from app import apply, biblioteca
+from app import apply_harvest_list, biblioteca
+from app.ads.client import AdsApiErrorMutacion
+from app.ads.sp_wire import id_de_ack
 from app.apply_estados import (
     RESULTADO_NO_APLICADO,
     RESULTADO_OK,
@@ -97,19 +97,13 @@ def identidad_del_payload(payload: dict) -> Identidad:
 
 
 # Bloqueos confirmados sin reversa: el bloqueo del corte (resumen verificado) y
-# el de origen de una cosecha (ledger del envio o el id que el job adopto).
+# el de origen de una cosecha (el id que su job guarda al confirmar el alta).
 _SQL_BLOQUEOS_CONFIRMADOS = """
 WITH confirmados AS (
     SELECT da.decision_id, da.confirmed_at AS confirmado
       FROM decision_application da
       JOIN decision d ON d.id = da.decision_id
      WHERE d.kind = 'negative' AND da.verify_ok IS TRUE
-    UNION ALL
-    SELECT a.decision_id, a.finished_at
-      FROM apply_attempt a
-      JOIN decision d ON d.id = a.decision_id
-     WHERE d.kind = 'harvest' AND a.tipo = 'normal' AND a.resultado LIKE 'ok%%'
-       AND a.request_payload->>'matchType' = 'NEGATIVE_EXACT'
     UNION ALL
     SELECT j.decision_id, j.updated_at
       FROM harvest_job j
@@ -163,9 +157,7 @@ def ausencia_previa(plataforma: str, identidad: Identidad) -> dict:
 def lee_negativos(cliente, grupos: tuple[str, ...] | None = None) -> list[dict]:
     """Lectura estricta de la lista de negatives (ARREGLOS 04 B-C): completa o
     lanza `ListaIncompleta`. Con `grupos`, filtrada por ad group."""
-    from app.apply_harvest_list import _lista_completa
-
-    return _lista_completa(cliente, LISTA_NEGATIVE, grupos=grupos)
+    return apply_harvest_list._lista_completa(cliente, LISTA_NEGATIVE, grupos=grupos)
 
 
 def evento_de_la_lectura(
@@ -183,8 +175,6 @@ def evento_de_la_lectura(
 
 
 def _id_del_ack(ack: dict) -> str | None:
-    from app.ads.sp_wire import id_de_ack
-
     return id_de_ack(ack, "negativeKeywordId")
 
 
@@ -224,7 +214,7 @@ def _ejecuta_negative(conn: psycopg.Connection, aplicador: Aplicador, fila: Fila
         resp_http = cliente.crear_negative_exacto(
             payload["adGroupId"], payload["campaignId"], payload["keywordText"]
         )
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         with tx_durable(conn):
             _sella_ledger(
                 conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
@@ -376,7 +366,7 @@ def reversa_negative(
     conn.commit()
     try:
         resp_http = cliente.borrar_negative(negative_id)
-    except apply.AdsApiErrorMutacion as exc:
+    except AdsApiErrorMutacion as exc:
         _sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
@@ -388,16 +378,14 @@ def reversa_negative(
         return False
     ack = _json_seguro(resp_http)
     _tick(tick)
-    from app.apply_harvest_list import (
-        _resultado_reversa_rechazada as resultado_reversa_rechazada,
-    )
-    from app.apply_harvest_list import (  # diferido: ese modulo importa app.apply
-        _reversa_rechazada as reversa_rechazada,
-    )
-
-    if reversa_rechazada(ack, "negativeKeywordId", negative_id):
+    if apply_harvest_list._reversa_rechazada(ack, "negativeKeywordId", negative_id):
         with conn.transaction():
-            _sella_ledger(conn, id_attempt, ack=ack, resultado=resultado_reversa_rechazada(ack))
+            _sella_ledger(
+                conn,
+                id_attempt,
+                ack=ack,
+                resultado=apply_harvest_list._resultado_reversa_rechazada(ack),
+            )
         return False
     with conn.transaction():
         _sella_ledger(conn, id_attempt, ack=ack, resultado=RESULTADO_OK)

@@ -32,8 +32,10 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from app import apply, productos_io
+from app import apply_store, productos_io
 from app import retiro_anuncios as ra
+from app import retiro_anuncios_base as ra_base
+from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app.ads import archivar
 from app.ads.client import AdsApiError
 from app.apply_estados import EstadoCambio, transicion_desde_error
@@ -195,15 +197,15 @@ def _revalida(
     motivo = _ventana_congelada(congelada, inputs)
     if motivo is not None:
         return motivo
-    identidad = apply._identidad(conn, fila.ad_entity_id)
+    identidad = apply_store._identidad(conn, fila.ad_entity_id)
     if identidad is None or identidad[0] != "product_ad":
         return MOTIVO_ENTIDAD_NO_VIVA
     vista = archivar.leer_anuncios(aplicador._cliente(), [identidad[1]]).get(identidad[1])
     if vista is None or vista.get("state") != archivar.ESTADO_HABILITADO:
         return MOTIVO_ENTIDAD_NO_VIVA
-    if conn.execute(ra._SQL_YA_RETIRADO, (fila.ad_entity_id,)).fetchone() is not None:
+    if conn.execute(ra_base._SQL_YA_RETIRADO, (fila.ad_entity_id,)).fetchone() is not None:
         return MOTIVO_REGRESADO
-    ajena = conn.execute(ra._SQL_INTENCION_ABIERTA, (fila.ad_entity_id,)).fetchone()
+    ajena = conn.execute(ra_base._SQL_INTENCION_ABIERTA, (fila.ad_entity_id,)).fetchone()
     if ajena is not None and ajena[1] != fila.decision_id:
         return MOTIVO_RETIRO_EN_CURSO
     return None
@@ -224,8 +226,8 @@ def _sella_aplicada(
     conn.commit()
     with conn.transaction():
         if id_attempt is not None:
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
-        apply._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado="ok")
+        apply_store._confirma_resumen(conn, decision_id, ack, True, aplicador.cycle_id_ejecutor)
         conn.execute(_SQL_CACHE_ESTADO, (archivar.ESTADO_PAUSADO, ad_entity_id))
         _termina(conn, queue_id, "applied")
 
@@ -240,7 +242,7 @@ def _sella_fallida(
     conn.commit()
     with conn.transaction():
         if id_attempt is not None:
-            apply._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
+            apply_store._sella_ledger(conn, id_attempt, ack=ack, resultado=resultado)
         _termina(conn, queue_id, "failed")
 
 
@@ -261,7 +263,7 @@ def ejecuta_pause_producto(conn: psycopg.Connection, aplicador: Aplicador, fila:
     except ValueError:
         _sella_fallida(conn, fila.id, None, None, "fallo:entidad_sin_identidad")
         return "failed"
-    id_attempt = apply._ledger(
+    id_attempt = apply_store._ledger(
         conn, fila.decision_id, "normal", fila.request_payload, quota_cobrada=True
     )
     if id_attempt is None:
@@ -272,10 +274,10 @@ def ejecuta_pause_producto(conn: psycopg.Connection, aplicador: Aplicador, fila:
         (resultado,) = ra.ejecuta_retiro(
             conn,
             plan,
-            autorizacion=ra.AutorizacionDeDecision(fila.decision_id, fila.id),
+            autorizacion=ra_base.AutorizacionDeDecision(fila.decision_id, fila.id),
             escritor=aplicador._cliente(),
         )
-    except ra.AutorizacionInvalida as exc:
+    except ra_base.AutorizacionInvalida as exc:
         _sella_fallida(conn, fila.id, id_attempt, None, f"fallo:autorizacion_invalida: {exc}")
         return "failed"
     except AdsApiError as exc:
@@ -316,7 +318,7 @@ def reconcilia_pause_producto(conn: psycopg.Connection, aplicador: Aplicador, fi
     - Amazon no responde: None, la fila espera al proximo ciclo.
 
     Devuelve "applied", "failed" o None."""
-    estado, retiro_id = ra.resuelve_intencion_de_decision(
+    estado, retiro_id = ra_reconcilia.resuelve_intencion_de_decision(
         conn, fila.decision_id, aplicador._cliente()
     )
     if estado == "pendiente":

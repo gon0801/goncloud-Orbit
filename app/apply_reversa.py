@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import httpx
 import psycopg
 
-from app.ads.client import AdsApiError
+from app.ads.client import AdsApiError, AdsApiErrorMutacion
 from app.ads.sp_wire import id_de_ack
 from app.apply_cuota import DecisionBid
 from app.apply_estados import (
@@ -80,6 +80,10 @@ class NegativeIdNoResoluble(Exception):
 
 class SinPerfilReversa(Exception):
     """Sin perfil ACEPTADO para la plataforma en /v2/profiles (503)."""
+
+
+class SinPerfilAplicar(Exception):
+    """La fabrica del aplicador no encontro perfil ACEPTADO para la plataforma."""
 
 
 class SinPerfilAjuste(Exception):
@@ -227,7 +231,7 @@ def _confirma_reversa_bid_por_lectura(
             },
             resultado=RESULTADO_OK,
         )
-        _actualiza_cache(conn, decision.ad_entity_id, previo)
+        _actualiza_cache(conn, decision.ad_entity_id, previo, decision.value_currency)
     return True
 
 
@@ -235,7 +239,7 @@ def _aplica_lectura_reversa_bid(
     conn: psycopg.Connection,
     *,
     intento_id: int,
-    ad_entity_id: int,
+    decision: DecisionBid,
     bid_vivo: Decimal | None,
     destino: Decimal,
     escritos: frozenset[Decimal],
@@ -270,7 +274,7 @@ def _aplica_lectura_reversa_bid(
         else:
             _sella_ledger(conn, intento_id, ack=ack, resultado=resultado)
         if bid_vivo is not None:
-            _actualiza_cache(conn, ad_entity_id, bid_vivo)
+            _actualiza_cache(conn, decision.ad_entity_id, bid_vivo, decision.value_currency)
     return transicion
 
 
@@ -282,7 +286,6 @@ def reversa_bid(
     tick: Callable[[], None] | None = None,
     payload_bid: Callable[[str, str, Decimal], dict],
     bid_quantizado: Callable[[Decimal], Decimal],
-    error_mutacion_cls: type[Exception],
     solo_resolver: bool = False,
 ) -> bool:
     """Reversa del bid: PUT con el bid que Orbit leyo en Amazon antes del PUT
@@ -327,7 +330,7 @@ def reversa_bid(
             resuelta = _aplica_lectura_reversa_bid(
                 conn,
                 intento_id=abierto,
-                ad_entity_id=decision.ad_entity_id,
+                decision=decision,
                 bid_vivo=None if vivo is None else bid_quantizado(vivo),
                 destino=destino,
                 escritos=escritos,
@@ -367,7 +370,7 @@ def reversa_bid(
             )
         else:
             resp_http = cliente.actualizar_bid_target(identidad[1], previo, decision.value_currency)
-    except error_mutacion_cls as exc:
+    except AdsApiErrorMutacion as exc:
         _sella_ledger(
             conn, id_attempt, ack=None, resultado=f"fallo http {exc.status}: {exc.cuerpo}"
         )
@@ -392,7 +395,7 @@ def reversa_bid(
         resuelta = _aplica_lectura_reversa_bid(
             conn,
             intento_id=id_attempt,
-            ad_entity_id=decision.ad_entity_id,
+            decision=decision,
             bid_vivo=None,
             destino=destino,
             escritos=escritos,
@@ -403,7 +406,7 @@ def reversa_bid(
     resuelta = _aplica_lectura_reversa_bid(
         conn,
         intento_id=id_attempt,
-        ad_entity_id=decision.ad_entity_id,
+        decision=decision,
         bid_vivo=bid_quantizado(bid_leido),
         destino=destino,
         escritos=escritos,
