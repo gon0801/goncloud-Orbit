@@ -216,46 +216,49 @@ def test_precio_invalido_falla_fuerte():
             cot.cotizar(_oferta(), malo, ahora=lambda: AHORA)
 
 
-def test_partir_fees_meli():
-    from app.estimacion_venta import DetalleFee
-    from app.meli.estimacion import partir_fees_meli
+def test_partir_fees_salefee():
+    from app.estimacion_venta import DetalleFee, partir_fees
 
     def det(tipo, monto):
         return DetalleFee(fee_type=tipo, final_fee=Decimal(monto))
 
-    assert partir_fees_meli(
+    assert partir_fees(
         (det("SaleFee", "190.93"), det("SaleFeeFixed", "0"), det("ListingFee", "0")),
         Decimal("190.93"),
+        tipo="SaleFee",
     ) == (Decimal("190.93"), Decimal("0"))
-    assert partir_fees_meli(
+    assert partir_fees(
         (det("SaleFee", "100"), det("SaleFeeFixed", "5"), det("ListingFee", "2")),
         Decimal("107"),
+        tipo="SaleFee",
     ) == (Decimal("100"), Decimal("7"))
-    assert partir_fees_meli((), Decimal("10")) == "fee_incompatible"
-    assert partir_fees_meli((det("ListingFee", "10"),), Decimal("10")) == "fee_incompatible"
+    assert partir_fees((), Decimal("10"), tipo="SaleFee") == "fee_incompatible"
     assert (
-        partir_fees_meli((det("SaleFee", "5"), det("SaleFee", "5")), Decimal("10"))
+        partir_fees((det("ListingFee", "10"),), Decimal("10"), tipo="SaleFee") == "fee_incompatible"
+    )
+    assert (
+        partir_fees((det("SaleFee", "5"), det("SaleFee", "5")), Decimal("10"), tipo="SaleFee")
         == "fee_incompatible"
     )
-    assert partir_fees_meli((det("SaleFee", "0"),), Decimal("10")) == "fee_incompatible"
+    assert partir_fees((det("SaleFee", "0"),), Decimal("10"), tipo="SaleFee") == "fee_incompatible"
 
 
 def test_canonica_fee_meli_sin_marketplace_y_estable():
-    from app.meli.estimacion import (
-        construir_fee_canonical_input_meli,
-        construir_fee_source_event_id_meli,
-    )
+    from app.estimacion_insumos import construir_source_event_id
+    from app.meli.estimacion import construir_fee_canonical_input_meli
 
     canon = construir_fee_canonical_input_meli(_oferta())
     assert "marketplace_id" not in canon
     assert canon["categoria_id"] == "MLM1440"
     assert canon["listing_type_id"] == "gold_pro"
-    assert construir_fee_source_event_id_meli(canon).startswith("meli-fee:")
-    assert construir_fee_source_event_id_meli(canon) == construir_fee_source_event_id_meli(
-        dict(canon)
+    assert construir_source_event_id("meli-fee", canon).startswith("meli-fee:")
+    assert construir_source_event_id("meli-fee", canon) == construir_source_event_id(
+        "meli-fee", dict(canon)
     )
     otro = construir_fee_canonical_input_meli(_oferta(price_amount=Decimal("100.00")))
-    assert construir_fee_source_event_id_meli(otro) != construir_fee_source_event_id_meli(canon)
+    assert construir_source_event_id("meli-fee", otro) != construir_source_event_id(
+        "meli-fee", canon
+    )
 
 
 # ------------------- ARREGLOS 03 P-G (la cotizacion conserva su evidencia)

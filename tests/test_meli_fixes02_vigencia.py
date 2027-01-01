@@ -114,7 +114,7 @@ def _respuesta_fee(fetched: dt.datetime, hecha: dt.datetime) -> dict:
                     "MarketplaceId": "A1AM78C64UM0Y8",
                     "IdType": "SellerSKU",
                     "IdValue": "SS-MX-1",
-                    "SellerInputIdentifier": construir_source_event_id(canon),
+                    "SellerInputIdentifier": construir_source_event_id("bridge-oferta", canon),
                     "IsAmazonFulfilled": True,
                     "PriceToEstimateFees": {
                         "ListingPrice": {"CurrencyCode": "MXN", "Amount": 116.0}

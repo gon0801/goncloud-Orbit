@@ -386,8 +386,8 @@ def test_canonical_y_evento_estables_sin_observed_at():
     canon2 = construir_canonical_input(fila, platform, canal, precio, moneda)
     assert canon1 == canon2
     assert "observed_at" not in canon1
-    evt1 = construir_source_event_id(canon1)
-    evt2 = construir_source_event_id(canon2)
+    evt1 = construir_source_event_id("bridge-oferta", canon1)
+    evt2 = construir_source_event_id("bridge-oferta", canon2)
     assert evt1 == evt2
     huella = construir_context_fingerprint(canal, precio, moneda, fetched)
     assert huella == f"fba:116.0000:MXN:{fetched.isoformat()}"

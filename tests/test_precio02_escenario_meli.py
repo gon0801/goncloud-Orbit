@@ -227,15 +227,10 @@ def _siembra(
     valoracion=VALORACION,
 ):
     """Cadena oferta -> fee -> escenario con funciones publicas."""
-    from app.estimacion_fees import persistir_fee_observation
-    from app.estimacion_insumos import persistir_oferta_observation
+    from app.estimacion_fees import construir_fee_outcome_canonical, persistir_fee_observation
+    from app.estimacion_insumos import construir_source_event_id, persistir_oferta_observation
     from app.estimacion_repository import sembrar_escenario_desde_refs
-    from app.meli.estimacion import (
-        construir_fee_canonical_input_meli,
-        construir_fee_outcome_canonical_meli,
-        construir_fee_source_event_id_meli,
-        resolver_oferta_meli,
-    )
+    from app.meli.estimacion import construir_fee_canonical_input_meli, resolver_oferta_meli
 
     fee_time = ahora - timedelta(minutes=30)
     res = resolver_oferta_meli(conn, lid, ahora=ahora)
@@ -256,16 +251,14 @@ def _siembra(
         error_code=None,
         fetched_at=fee_time,
     )
-    canon_out = construir_fee_outcome_canonical_meli(
-        oferta, cot, attempted_at=fee_time, canonica_entrada=canon_in
-    )
+    canon_out = construir_fee_outcome_canonical(canon_in, cot, attempted_at=fee_time)
     fid = persistir_fee_observation(
         conn,
         oferta_observation_id=oid,
         oferta=oferta,
         resultado=cot,
         observed_at=fee_time,
-        source_event_id=construir_fee_source_event_id_meli(canon_out),
+        source_event_id=construir_source_event_id("meli-fee", canon_out),
         canonical_input=canon_out,
     ).id
     esc = sembrar_escenario_desde_refs(
@@ -592,16 +585,11 @@ def test_miembro_sin_costo_ni_muestra_aporta_ambos_motivos():
 
 @_skip_sin_pg
 def test_fee_error_colapsa_a_vocabulario_cerrado():
-    from app.estimacion_fees import persistir_fee_observation
-    from app.estimacion_insumos import persistir_oferta_observation
+    from app.estimacion_fees import construir_fee_outcome_canonical, persistir_fee_observation
+    from app.estimacion_insumos import construir_source_event_id, persistir_oferta_observation
     from app.estimacion_repository import sembrar_escenario_desde_refs
     from app.estimacion_venta import MOTIVOS_ESTIMACION
-    from app.meli.estimacion import (
-        construir_fee_canonical_input_meli,
-        construir_fee_outcome_canonical_meli,
-        construir_fee_source_event_id_meli,
-        resolver_oferta_meli,
-    )
+    from app.meli.estimacion import construir_fee_canonical_input_meli, resolver_oferta_meli
 
     with _db() as conn:
         pid = _producto(conn, "SKU-M3-A")
@@ -623,16 +611,14 @@ def test_fee_error_colapsa_a_vocabulario_cerrado():
                 fetched_at=intento,
             )
             canon_in = construir_fee_canonical_input_meli(res.oferta)
-            canon_out = construir_fee_outcome_canonical_meli(
-                res.oferta, cot, attempted_at=intento, canonica_entrada=canon_in
-            )
+            canon_out = construir_fee_outcome_canonical(canon_in, cot, attempted_at=intento)
             fid = persistir_fee_observation(
                 conn,
                 oferta_observation_id=oid,
                 oferta=res.oferta,
                 resultado=cot,
                 observed_at=intento,
-                source_event_id=construir_fee_source_event_id_meli(canon_out),
+                source_event_id=construir_source_event_id("meli-fee", canon_out),
                 canonical_input=canon_out,
             ).id
             esc = sembrar_escenario_desde_refs(
@@ -826,15 +812,10 @@ def test_fee_que_no_concilia_da_fee_incompatible():
 
 
 def _motivos_de_detalles(conn, lid, detalles, *, total):
-    from app.estimacion_fees import persistir_fee_observation
-    from app.estimacion_insumos import persistir_oferta_observation
+    from app.estimacion_fees import construir_fee_outcome_canonical, persistir_fee_observation
+    from app.estimacion_insumos import construir_source_event_id, persistir_oferta_observation
     from app.estimacion_repository import sembrar_escenario_desde_refs
-    from app.meli.estimacion import (
-        construir_fee_canonical_input_meli,
-        construir_fee_outcome_canonical_meli,
-        construir_fee_source_event_id_meli,
-        resolver_oferta_meli,
-    )
+    from app.meli.estimacion import construir_fee_canonical_input_meli, resolver_oferta_meli
 
     res = resolver_oferta_meli(conn, lid, ahora=NOW)
     assert res.motivo is None
@@ -849,16 +830,14 @@ def _motivos_de_detalles(conn, lid, detalles, *, total):
         error_code=None,
         fetched_at=FEE_TIME,
     )
-    canon_out = construir_fee_outcome_canonical_meli(
-        res.oferta, cot, attempted_at=FEE_TIME, canonica_entrada=canon_in
-    )
+    canon_out = construir_fee_outcome_canonical(canon_in, cot, attempted_at=FEE_TIME)
     fid = persistir_fee_observation(
         conn,
         oferta_observation_id=oid,
         oferta=res.oferta,
         resultado=cot,
         observed_at=FEE_TIME,
-        source_event_id=construir_fee_source_event_id_meli(canon_out),
+        source_event_id=construir_source_event_id("meli-fee", canon_out),
         canonical_input=canon_out,
     ).id
     esc = sembrar_escenario_desde_refs(

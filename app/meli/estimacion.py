@@ -15,8 +15,8 @@ Vocabulario de detalles de fee MeLi (lo que persiste `fee_details`):
 - `SaleFeeFixed`: el fijo de la venta.
 - `ListingFee`: el cargo por publicar.
 
-Los tres suman `total_fees`; `partir_fees_meli` exige un unico `SaleFee`
-positivo (espejo de `partir_fees`, que exige el unico `ReferralFee`).
+Los tres suman `total_fees`; `partir_fees(..., tipo="SaleFee")` exige un unico `SaleFee`
+positivo (espejo de Amazon, que exige el unico `ReferralFee`).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -36,10 +36,10 @@ from app.estimacion_insumos import (
     OfertaResuelta,
     ResultadoResolucionOferta,
     construir_context_fingerprint,
+    construir_source_event_id,
     evaluar_frescura,
 )
 from app.estimacion_universo import universo_de
-from app.estimacion_venta import DetalleFee
 from app.meli.client import ClienteMeli, PlazoVencidoError, ReputacionError
 from app.redaction import install_scrub_filter
 
@@ -49,12 +49,8 @@ install_scrub_filter(logger)
 __all__ = [
     "CotizadorMeli",
     "construir_fee_canonical_input_meli",
-    "construir_fee_outcome_canonical_meli",
-    "construir_fee_source_event_id_meli",
     "construir_huella_meli",
     "construir_oferta_canonical_input_meli",
-    "construir_oferta_source_event_id_meli",
-    "partir_fees_meli",
     "resolver_oferta_meli",
 ]
 
@@ -76,22 +72,6 @@ _SQL_MIEMBRO_EXTS = (
     "SELECT variante_ext FROM listing_miembro"
     " WHERE listing_id = %s AND platform = 'meli' AND activo"
 )
-
-
-def partir_fees_meli(
-    detalles: Sequence[DetalleFee], fee_total: Decimal
-) -> tuple[Decimal, Decimal] | str:
-    """`(variable, fijo)` desde el arbol; sin `SaleFee` unico, `fee_incompatible`.
-
-    Variable es el unico `SaleFee` con monto positivo; fijo es
-    `total - variable` (el fijo de venta mas el de publicacion).
-    Restriccion de diseno (espejo de Amazon): un fee puramente fijo
-    (variable 0) no parte y la unidad queda `incompleta` ruidosa.
-    """
-    variables = [det for det in detalles if det.fee_type == "SaleFee" and det.final_fee > 0]
-    if len(variables) != 1:
-        return "fee_incompatible"
-    return (variables[0].final_fee, fee_total - variables[0].final_fee)
 
 
 def construir_oferta_canonical_input_meli(
@@ -125,12 +105,6 @@ def construir_oferta_canonical_input_meli(
     }
 
 
-def construir_oferta_source_event_id_meli(canonical_input: dict[str, Any]) -> str:
-    payload = json.dumps(canonical_input, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"meli-oferta:{digest}"
-
-
 def construir_fee_canonical_input_meli(oferta: OfertaResuelta) -> dict[str, Any]:
     """Entrada de la cotizacion; sin `marketplace_id` (no es SP-API)."""
     vista = oferta.canonical_input if isinstance(oferta.canonical_input, dict) else {}
@@ -146,43 +120,6 @@ def construir_fee_canonical_input_meli(oferta: OfertaResuelta) -> dict[str, Any]
         "listing_type_id": vista.get("listing_type_id"),
         "fetched_at": oferta.fetched_at.isoformat(),
     }
-
-
-def construir_fee_outcome_canonical_meli(
-    oferta: OfertaResuelta,
-    resultado: ResultadoCotizacion,
-    *,
-    attempted_at: datetime,
-    canonica_entrada: dict[str, Any],
-) -> dict[str, Any]:
-    """Identidad de persistencia: request + outcome normalizado."""
-    obs = attempted_at if attempted_at.tzinfo else attempted_at.replace(tzinfo=UTC)
-    obs_utc = obs.astimezone(UTC)
-    if resultado.estado == "success":
-        if resultado.fees_estimated_at is None or resultado.total_fees is None:
-            raise FeesClientError("outcome success incompleto")
-        fee_at = resultado.fees_estimated_at
-        if fee_at.tzinfo is None:
-            raise FeesClientError("fees_estimated_at debe ser tz-aware")
-        return {
-            **canonica_entrada,
-            "outcome": "success",
-            "fees_estimated_at": fee_at.astimezone(UTC).isoformat(),
-            "total_fees": str(resultado.total_fees),
-            "fee_details": resultado.fee_details,
-        }
-    return {
-        **canonica_entrada,
-        "outcome": "error",
-        "error_code": resultado.error_code or "fee_error",
-        "attempted_at": obs_utc.isoformat(),
-    }
-
-
-def construir_fee_source_event_id_meli(canonical_outcome: dict[str, Any]) -> str:
-    payload = json.dumps(canonical_outcome, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"meli-fee:{digest}"
 
 
 def construir_huella_meli(item_id: str, obs_id: int | None, motivo: str) -> str:
@@ -289,7 +226,7 @@ def resolver_oferta_meli(
             fetched_at=fetched,
             canonical_input=canonica,
             context_fingerprint=construir_context_fingerprint("meli", precio, moneda, fetched),
-            source_event_id=construir_oferta_source_event_id_meli(canonica),
+            source_event_id=construir_source_event_id("meli-oferta", canonica),
         ),
     )
 

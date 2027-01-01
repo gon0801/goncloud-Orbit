@@ -1885,7 +1885,7 @@ def test_pipeline_crea_escenario_tras_fee(tmp_path):
             context_fingerprint=construir_context_fingerprint(
                 "fba", Decimal("116.0000"), "MXN", FETCH
             ),
-            source_event_id=construir_source_event_id(canon),
+            source_event_id=construir_source_event_id("bridge-oferta", canon),
         )
 
     client = ProductFeesClient(
@@ -1972,7 +1972,7 @@ def test_pipeline_no_http_dentro_de_transaccion(tmp_path):
             context_fingerprint=construir_context_fingerprint(
                 "fba", Decimal("116.0000"), "MXN", FETCH
             ),
-            source_event_id=construir_source_event_id(canon),
+            source_event_id=construir_source_event_id("bridge-oferta", canon),
         )
 
     def _respuesta_exito(oferta):

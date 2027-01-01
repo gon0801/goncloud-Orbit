@@ -248,10 +248,10 @@ def construir_context_fingerprint(
     return f"{canal}:{precio}:{moneda}:{fetched_at.isoformat()}"
 
 
-def construir_source_event_id(canonical_input: dict[str, Any]) -> str:
-    payload = json.dumps(canonical_input, sort_keys=True, separators=(",", ":"))
+def construir_source_event_id(prefijo: str, campos: dict[str, Any]) -> str:
+    payload = json.dumps(campos, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
-    return f"bridge-oferta:{digest}"
+    return f"{prefijo}:{digest}"
 
 
 def construir_huella_snapshot_listing(
@@ -388,7 +388,7 @@ def resolver_oferta_para_listing(
         fetched_at=fetched,
         canonical_input=canon,
         context_fingerprint=construir_context_fingerprint(canal, precio, moneda, fetched),
-        source_event_id=construir_source_event_id(canon),
+        source_event_id=construir_source_event_id("bridge-oferta", canon),
     )
     return ResultadoResolucionOferta(motivo=None, oferta=oferta)
 

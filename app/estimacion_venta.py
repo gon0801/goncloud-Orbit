@@ -6,6 +6,7 @@ estado y motivos. Sin DB, HTTP ni imports del motor Ads.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -193,6 +194,20 @@ def detalle_fee_a_json(detalle: DetalleFee) -> dict[str, Any]:
             detalle_fee_a_json(incluido) for incluido in detalle.included_fee_details
         ],
     }
+
+
+def partir_fees(
+    detalles: Sequence[DetalleFee], fee_total: Decimal, *, tipo: str
+) -> tuple[Decimal, Decimal] | str:
+    """`(variable, fijo)` desde el arbol; sin un `tipo` positivo unico, `fee_incompatible`.
+
+    Variable es el unico detalle de `tipo` con monto positivo (top-level, igual
+    que `derivar_ref_fijo` para `ReferralFee`); fijo es `total - variable`.
+    """
+    variables = [det for det in detalles if det.fee_type == tipo and det.final_fee > 0]
+    if len(variables) != 1:
+        return "fee_incompatible"
+    return (variables[0].final_fee, fee_total - variables[0].final_fee)
 
 
 @dataclass(frozen=True)
