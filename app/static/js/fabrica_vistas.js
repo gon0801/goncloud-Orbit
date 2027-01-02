@@ -388,6 +388,13 @@ function textosMotivosEstimacion(motivos) {
   return (motivos || []).map(codigo => Orbit.etiqueta(codigo, "motivo_estimacion"));
 }
 
+function nombreComponente(nombre, escenario) {
+  if (nombre === "precio_bruto" && !(escenario && escenario.precio_incluye_iva === true)) {
+    return "Precio del artículo";
+  }
+  return Orbit.etiqueta(nombre, "componente_estimacion");
+}
+
 function piezasEstimacion(est) {
   if (!est) return null;
   const escenario = est.escenario || {};
@@ -401,7 +408,7 @@ function piezasEstimacion(est) {
     principal.append(conClase("strong", tonoMargen(est.contribucion), dinero(est.contribucion, est.moneda)));
     const meta = [];
     if (!ausente(est.contribucion_pct)) meta.push(porcentaje(est.contribucion_pct));
-    if (est.base_porcentaje) meta.push("sobre " + Orbit.etiqueta(est.base_porcentaje, "componente_estimacion").toLowerCase());
+    if (est.base_porcentaje) meta.push("sobre " + nombreComponente(est.base_porcentaje, escenario).toLowerCase());
     if (escenario.unidad) meta.push("unidad " + escenario.unidad);
     if (escenario.fecha_valoracion) meta.push(escenario.fecha_valoracion);
     if (escenario.canal) meta.push(String(escenario.canal).toUpperCase());
@@ -429,7 +436,7 @@ function piezasEstimacion(est) {
         : componente.pertenencia === false ? "fuera del total" : null,
     ].filter(Boolean).join(" · ");
     linea.append(conClase("strong", "fabrica-estimacion-componente-nombre",
-      ausente(componente.nombre) ? "Sin dato" : Orbit.etiqueta(componente.nombre, "componente_estimacion")));
+      ausente(componente.nombre) ? "Sin dato" : nombreComponente(componente.nombre, escenario)));
     if (meta) linea.append(conClase("span", "fabrica-apoyo", meta));
     const importe = monto => ausente(monto) ? "Sin dato"
       : componente.nombre === "fx" ? Orbit.numero(monto, 4) : Orbit.dinero(monto);

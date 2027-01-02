@@ -163,6 +163,7 @@ COMPONENTE_ESTIMACION: dict[str, str] = {
     "fx": "Tipo de cambio",
     "precio_bruto": "Precio con impuestos",
     "ingreso_normalizado": "Ingreso sin impuestos",
+    "envio_cobrado": "Envío cobrado al cliente",
     "fee_total": "Comisiones de Amazon",
     "fee_iva_referral": "IVA de comisión (16%)",
     "logistica": "Logística",

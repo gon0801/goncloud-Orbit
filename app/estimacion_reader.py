@@ -427,7 +427,8 @@ SELECT DISTINCT ON (e.listing_id)
        o.fetched_at AS oferta_fetched_at, o.observed_at AS oferta_observed_at,
        f.fees_estimated_at AS fee_fees_estimated_at, f.observed_at AS fee_observed_at,
        c.valid_from AS costo_valid_from,
-       p.valid_from AS politica_valid_from, p.label AS politica_label
+       p.valid_from AS politica_valid_from, p.label AS politica_label,
+       p.settings AS politica_settings
   FROM estimacion_escenario e
   LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id
   LEFT JOIN estimacion_fee_observation f ON f.id = e.fee_observation_id
@@ -641,6 +642,9 @@ def leer_margenes_vigentes(
                 costo_valid_from=f.costo_valid_from,
                 politica_valid_from=f.politica_valid_from,
                 politica_label=f.politica_label,
+                politica_settings=(
+                    dict(f.politica_settings) if f.politica_settings is not None else None
+                ),
             ),
         )
     return margenes

@@ -67,6 +67,7 @@ def _sobre_ausente() -> dict:
             "fecha_valoracion": None,
             "version_formula": None,
             "version_politica": None,
+            "precio_incluye_iva": None,
         },
         "moneda": None,
         "contribucion": None,
@@ -234,6 +235,15 @@ def _pct_sobre_precio_articulo(margen: MargenVigente, pct: Any) -> Decimal | Non
     return porcentaje_sobre_precio_articulo(valor, precio, envio)
 
 
+def _precio_incluye_iva(margen: MargenVigente | None) -> bool | None:
+    """Si la politica vigente dice que el precio publicado trae impuestos (MX si, US no)."""
+    settings = margen.procedencia.politica_settings if margen and margen.procedencia else None
+    if not isinstance(settings, dict):
+        return None
+    valor = settings.get("precio_incluye_iva")
+    return valor if isinstance(valor, bool) else None
+
+
 def proyeccion_s5(margen: MargenVigente | None) -> dict:
     """MargenVigente -> sobre S5. Sin IO. Sin recalculo."""
     if margen is None:
@@ -260,6 +270,7 @@ def proyeccion_s5(margen: MargenVigente | None) -> dict:
             "fecha_valoracion": fecha.isoformat() if fecha is not None else None,
             "version_formula": margen.formula_version,
             "version_politica": margen.politica_version_id,
+            "precio_incluye_iva": _precio_incluye_iva(margen),
         },
         "moneda": margen.moneda if disponible else None,
         "contribucion": _str_o_none(margen.contribucion) if disponible else None,
