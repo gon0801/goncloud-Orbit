@@ -1,6 +1,7 @@
--- sonda-aplicada: SELECT to_regclass('public.v_target_margen_plataforma') IS NOT NULL AND pg_get_viewdef('public.v_target_margen_plataforma'::regclass) NOT LIKE '%dias_con_venta < 60%' AND pg_get_viewdef('public.v_economia_producto'::regclass) LIKE '%margen_vigente_pct%'
--- 0121 (VENTAS cierre, puntos 12 y 1): el minimo de dias con venta en un solo
--- lugar y una sola cuenta en la evaluacion.
+-- sonda-aplicada: SELECT to_regclass('public.v_target_margen_plataforma') IS NOT NULL AND pg_get_viewdef('public.v_target_margen_plataforma'::regclass) NOT LIKE '%dias_con_venta < 60%' AND pg_get_viewdef('public.v_economia_producto'::regclass) LIKE '%margen_vigente_pct%' AND coalesce(pg_get_functiondef('public.ledger_solo_reatribuye()'::regprocedure) LIKE '%TG_RELID%', false) AND coalesce(pg_get_constraintdef((SELECT oid FROM pg_constraint WHERE conrelid = 'public.ledger_reatribucion'::regclass AND conname = 'ledger_reatribucion_un_cambio')), '') LIKE '%(product_antes IS NULL) AND (product_despues IS NOT NULL)%'
+-- 0121 (VENTAS cierre, puntos 12, 1 y 4): el minimo de dias con venta en un
+-- solo lugar, una sola cuenta en la evaluacion y ligar la venta cuando
+-- aparece su mapeo.
 --
 -- 1. v_target_margen_plataforma pierde las dos guardas de dias. El minimo de
 --    dias con venta es uno solo (goals.MARGEN_DIAS_MIN, 30) y lo decide
@@ -9,6 +10,11 @@
 -- 2. v_economia_producto publica lo VIGENTE de la misma cuenta (margen,
 --    cobertura, cargos con orden, cogs, integridad y muestra): evaluacion,
 --    catalogo y motor dejan de ensenar dos margenes del mismo producto.
+-- 3. ledger_solo_reatribuye admite product_id NULL -> producto en una venta
+--    de cualquier plataforma (de producto a producto, solo Amazon). La
+--    auditoria de ledger_reatribucion gana ese caso; la funcion queda con
+--    TG_RELID atado a ledger_event y sin permisos para PUBLIC, como su
+--    hermana de la 0120.
 --
 -- Conservan columnas, orden, tipos y permisos: CREATE OR REPLACE VIEW, sin
 -- tocar los GRANT. La reversa es 0121_reversa_ventas_cierre_datos.sql.
@@ -180,3 +186,82 @@ COMMENT ON VIEW v_economia_producto IS
   'lectura para la UI. Grano (platform, product_id): dos listings del mismo '
   'producto comparten la fila y el total financiero NO se duplica (ADR B.2-2). '
   'Dinero NUMERIC por moneda de la fila; MX/US jamas se mezclan.';
+
+-- VENTAS cierre 4: la auditoria de ledger_reatribucion gana el caso de sin
+-- producto a producto (el CHECK de 0120 solo admitia los dos pares con los
+-- dos lados no nulos).
+ALTER TABLE ledger_reatribucion DROP CONSTRAINT ledger_reatribucion_un_cambio;
+ALTER TABLE ledger_reatribucion ADD CONSTRAINT ledger_reatribucion_un_cambio CHECK (
+    (product_antes IS NOT NULL AND product_despues IS NOT NULL
+     AND product_antes <> product_despues
+     AND listing_antes IS NULL AND listing_despues IS NULL)
+    OR (listing_antes IS NOT NULL AND listing_despues IS NOT NULL
+        AND listing_antes <> listing_despues
+        AND product_antes IS NULL AND product_despues IS NULL)
+    OR (product_antes IS NULL AND product_despues IS NOT NULL
+        AND listing_antes IS NULL AND listing_despues IS NULL)
+);
+
+-- ledger_solo_reatribuye admite ahora sin producto -> producto en una venta de
+-- cualquier plataforma (de producto a producto, solo Amazon). Todo lo demas
+-- sigue inmutable, comparado por to_jsonb; TG_RELID la ata a ledger_event.
+CREATE OR REPLACE FUNCTION public.ledger_solo_reatribuye() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    v_ingest_run_id BIGINT;
+BEGIN
+    IF TG_RELID <> 'public.ledger_event'::regclass THEN
+        RAISE EXCEPTION
+            'ledger_solo_reatribuye: solo dispara en ledger_event'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION
+            'ledger_event es append-only: una venta se reatribuye, no se borra'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.kind <> 'sale'
+       OR NEW.product_id IS NULL
+       OR NEW.product_id IS NOT DISTINCT FROM OLD.product_id
+       OR (OLD.product_id IS NOT NULL AND OLD.platform NOT IN ('amazon_mx', 'amazon_us'))
+       OR (to_jsonb(NEW) - 'product_id') IS DISTINCT FROM (to_jsonb(OLD) - 'product_id') THEN
+        RAISE EXCEPTION
+            'ledger_event: solo se reatribuye product_id de una venta, de sin producto a'
+            ' producto o de un producto a otro en Amazon'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    v_ingest_run_id := nullif(current_setting('orbit.ingest_run_id', true), '')::bigint;
+    INSERT INTO public.ledger_reatribucion
+        (ledger_event_id, product_antes, product_despues, ingest_run_id)
+    VALUES (OLD.id, OLD.product_id, NEW.product_id, v_ingest_run_id);
+    RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION public.ledger_solo_reatribuye() OWNER TO app_admin;
+
+-- Sin privilegios para PUBLIC, como la hermana de la 0120: el trigger
+-- instalado la sigue disparando para app_ingest.
+REVOKE ALL ON FUNCTION public.ledger_solo_reatribuye() FROM PUBLIC;
+
+COMMENT ON FUNCTION public.ledger_solo_reatribuye() IS
+  'ARREGLOS 01 Y (H-H4) + VENTAS cierre 4: unico UPDATE admitido en '
+  'ledger_event (product_id de una venta: de sin producto a producto en '
+  'cualquier plataforma, o de un producto a otro solo en Amazon). Escribe la '
+  'auditoria en public.ledger_reatribucion. SECURITY DEFINER de app_admin, sin '
+  'permisos para PUBLIC y con TG_RELID atado a ledger_event: app_ingest '
+  'dispara el trigger sin INSERT directo sobre la auditoria.';
+
+COMMENT ON FUNCTION prohibir_mutacion IS
+  'Regla 5, hecha cumplir a nivel de motor. La diferencia entre una regla '
+  'escrita en un documento -que el repo viejo YA TENIA y no sirvio de nada- y '
+  'una que la base hace cumplir aunque el que escriba tenga todos los '
+  'permisos. Excepciones deliberadas (documentadas en su tabla): ingest_run, '
+  'optimizer_cycle, decision_application, ad_entity_state, ads_optimizer_goal, '
+  'ads_optimizer_lock, harvest_job, apply_quota_state, catalogo. sku_cost '
+  'tiene su propio candado, mas estrecho: sku_cost_solo_cierra_vigencia. '
+  'ledger_event tambien: ledger_solo_reatribuye solo corrige product_id de una '
+  'venta (de sin producto a producto, o de un producto a otro solo en Amazon), '
+  'y audita en ledger_reatribucion.';

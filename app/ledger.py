@@ -238,16 +238,24 @@ ON CONFLICT (ledger_event_id) DO UPDATE
  WHERE ledger_event_atribucion.listing_id <> EXCLUDED.listing_id
 """
 
-# Solo ventas de Amazon: la atribucion de MeLi sale del SKU y no del mapa
-# ASIN -> listing (ver el diseno de H-H4).
-_PLATAFORMAS_REATRIBUIBLES = frozenset({"amazon_mx", "amazon_us"})
-
+# VENTAS cierre 4: ligar la venta cuando aparece su mapeo. Producto -> otro
+# producto solo en Amazon (la atribucion de MeLi sale del SKU, H-H4); sin
+# producto -> producto en las tres plataformas. La fila destino tiene que
+# tener cantidad: ledger_venta_con_cantidad (0001) la exige.
 _SQL_REATRIBUIR = """
 UPDATE ledger_event
    SET product_id = %s
  WHERE id = %s
-   AND product_id IS NOT NULL
-   AND product_id <> %s
+   AND product_id IS DISTINCT FROM %s
+   AND quantity IS NOT NULL AND quantity > 0
+   AND (product_id IS NULL OR platform IN ('amazon_mx', 'amazon_us'))
+"""
+
+# Venta guardada sin producto ni cantidad a la que le falto el mapeo: no se
+# puede ligar (el CHECK la frena) y se cuenta como hueco.
+_SQL_LIGABLE_SIN_CANTIDAD = """
+SELECT 1 FROM ledger_event
+ WHERE id = %s AND product_id IS NULL AND (quantity IS NULL OR quantity <= 0)
 """
 
 
@@ -320,30 +328,39 @@ def _reatribuir_ventas(
     *,
     run_id: int,
     mapa: Mapping[tuple[str, str, str], int],
+    huecos: Counter | None = None,
 ) -> int:
-    """Corrige el product_id de ventas de Amazon ya ingeridas cuando el mapa
-    ASIN -> listing cambio desde la primera ingesta. El trigger
+    """Liga la venta ya ingerida sin producto cuando ahora su mapeo la
+    resuelve (VENTAS cierre 4) y corrige el product_id de las de Amazon cuando
+    el mapa ASIN -> listing cambio desde la primera ingesta. El trigger
     ledger_solo_reatribuye escribe la auditoria en ledger_reatribucion.
 
-    No toca ventas sin producto (Q3: no se reatribuye NULL -> producto) ni
-    ventas cuyo producto ahora es NULL (el mapa no decide, se conserva el
-    viejo). Devuelve cuantas filas cambio.
+    Producto -> otro producto solo en Amazon; sin producto -> producto en las
+    tres plataformas; nunca producto -> sin producto (el mapa no decide, se
+    conserva el viejo). Una venta guardada sin cantidad no se liga: queda sin
+    producto y suma el hueco en `huecos`. Devuelve cuantas filas cambio.
     """
     cambiadas = 0
     # El trigger lee esta marca local para sellar ingest_run_id en la auditoria.
     conn.execute("SELECT set_config('orbit.ingest_run_id', %s, true)", (str(run_id),))
     for ev in ventas:
-        if (
-            ev.kind != "sale"
-            or ev.platform not in _PLATAFORMAS_REATRIBUIBLES
-            or ev.product_id is None
-        ):
+        if ev.kind != "sale" or ev.product_id is None:
             continue
         eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
         if eid is None:
             continue
         cur = conn.execute(_SQL_REATRIBUIR, (ev.product_id, eid, ev.product_id))
-        cambiadas += cur.rowcount or 0
+        if cur.rowcount:
+            cambiadas += cur.rowcount or 0
+            continue
+        if huecos is None:
+            continue
+        if conn.execute(_SQL_LIGABLE_SIN_CANTIDAD, (eid,)).fetchone() is None:
+            continue
+        clave = (
+            "venta meli sin cantidad" if ev.platform == "meli" else "venta con ASIN sin cantidad"
+        )
+        huecos[clave] += 1
     return cambiadas
 
 
@@ -427,7 +444,7 @@ def sync_ledger(
             )
             if tiene_tabla_atrib:
                 skips.update(_atribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa))
-            reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa)
+            reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa, huecos=huecos)
             copias = _grupos_de_copia(origen)
             for grupo, filas_leidas, max_created_at in copias:
                 conn.execute(_SQL_COPIA, (run_id, grupo, filas_leidas, max_created_at))

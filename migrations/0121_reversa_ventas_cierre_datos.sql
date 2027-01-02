@@ -1,10 +1,15 @@
 -- ---------------------------------------------------------------------------
--- REVERSA DE LA MIGRACION 0121 (VENTAS cierre 12).
+-- REVERSA DE LA MIGRACION 0121 (VENTAS cierre, puntos 12, 1 y 4).
 --
--- Devuelve v_target_margen_plataforma a su texto de 0118, con las dos guardas
--- de dias (< 60) y su comentario de 0016, y v_economia_producto a su texto
--- de 0118 (lectura del historico) con su comentario de 0021. Conserva
--- datos, columnas y permisos.
+-- Devuelve v_target_margen_plataforma a su texto de 0118 (guardas de dias de
+-- 60) con su comentario de 0016; v_economia_producto a su texto de 0118
+-- (margen historico) con su comentario de 0021; y ledger_solo_reatribuye a su
+-- texto de 0085, con su comentario y el EXECUTE para PUBLIC.
+--
+-- CONSERVA el CHECK ampliado de ledger_reatribucion, las ligas ya hechas y su
+-- auditoria (mismo criterio que la reversa de la 0120): por eso la ida se
+-- puede volver a aplicar encima de esta reversa. Conserva datos, columnas y
+-- permisos de las vistas.
 --
 -- NO se aplica en el despliegue normal: la corre tools/despliegue/rollback.sh
 -- en una sola transaccion (psql -1). No re-runnable.
@@ -12,11 +17,14 @@
 
 DO $$
 BEGIN
-    IF to_regclass('public.v_target_margen_plataforma') IS NULL THEN
-        RAISE EXCEPTION '0121 reversa: falta v_target_margen_plataforma';
+    IF to_regclass('public.v_target_margen_plataforma') IS NULL
+       OR to_regclass('public.v_economia_producto') IS NULL
+       OR to_regprocedure('public.ledger_solo_reatribuye()') IS NULL THEN
+        RAISE EXCEPTION '0121 reversa: faltan las vistas o la funcion del trigger';
     END IF;
 END $$;
 
+-- v_target_margen_plataforma: texto de 0118, con las dos guardas de dias.
 CREATE OR REPLACE VIEW v_target_margen_plataforma AS
 WITH ventana AS (
     SELECT CURRENT_DATE - 105 AS desde, CURRENT_DATE - 15 AS hasta
@@ -144,7 +152,7 @@ COMMENT ON VIEW v_target_margen_plataforma IS
   'fraccion, banda y paso viven en goals.resuelve_target_margen; el ciclo '
   'la lee UNA vez por ciclo en TX2.';
 
--- v_economia_producto: texto de 0118 (historico), con su comentario de 0021.
+-- v_economia_producto: texto de 0118 (lectura del historico).
 CREATE OR REPLACE VIEW v_economia_producto AS
 SELECT m.platform, m.product_id, m.ventana_desde, m.ventana_hasta,
        m.venta_total, m.venta_cubierta, m.cargos_con_orden, m.cargos_sin_orden,
@@ -167,4 +175,65 @@ COMMENT ON VIEW v_economia_producto IS
   'una fuente). La muestra limitada replica el motor de 0018 sin el guard '
   'de 30 dias (ADR B.2-1): integridad_ok exige moneda unica en '
   'ventas/cargos/denominadores, fees_sin_tipo = 0, cobertura >= 0.95 y '
-  'venta cubierta > 0;
+  'venta cubierta > 0; muestra_limitada = integridad_ok AND dias_con_venta '
+  'BETWEEN 1 AND 29, y solo entonces muestra_venta/muestra_margen_neto_pct '
+  'se publican (regla 3: NULL, jamas 0). D4: la muestra NO entra al sort '
+  'D1 ni a ningun target automatico; es solo lectura para la UI. Grano '
+  '(platform, product_id): dos listings del mismo producto comparten la '
+  'fila y el total financiero NO se duplica (ADR B.2-2). Dinero NUMERIC '
+  'por moneda de la fila; MX/US jamas se mezclan.';
+
+-- ledger_solo_reatribuye: texto de 0085 (sin NULL -> producto). El CHECK
+-- ampliado, las ligas y la auditoria se conservan.
+CREATE OR REPLACE FUNCTION public.ledger_solo_reatribuye() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    v_ingest_run_id BIGINT;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION
+            'ledger_event es append-only: una venta se reatribuye, no se borra'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.kind <> 'sale'
+       OR OLD.platform NOT IN ('amazon_mx', 'amazon_us')
+       OR OLD.product_id IS NULL
+       OR NEW.product_id IS NULL
+       OR NEW.product_id = OLD.product_id
+       OR (to_jsonb(NEW) - 'product_id') IS DISTINCT FROM (to_jsonb(OLD) - 'product_id') THEN
+        RAISE EXCEPTION
+            'ledger_event: solo se reatribuye product_id de una venta de Amazon,'
+            ' de un producto a otro producto'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    v_ingest_run_id := nullif(current_setting('orbit.ingest_run_id', true), '')::bigint;
+    INSERT INTO public.ledger_reatribucion
+        (ledger_event_id, product_antes, product_despues, ingest_run_id)
+    VALUES (OLD.id, OLD.product_id, NEW.product_id, v_ingest_run_id);
+    RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION public.ledger_solo_reatribuye() OWNER TO app_admin;
+
+COMMENT ON FUNCTION public.ledger_solo_reatribuye() IS
+  'ARREGLOS 01 Y (H-H4): unico UPDATE admitido en ledger_event (product_id de '
+  'una venta de Amazon, de un producto a otro). Escribe la auditoria en '
+  'public.ledger_reatribucion. SECURITY DEFINER de app_admin: app_ingest '
+  'dispara el trigger sin INSERT directo sobre la auditoria.';
+
+-- Privilegio previo de la funcion (0085): EXECUTE para PUBLIC.
+GRANT EXECUTE ON FUNCTION public.ledger_solo_reatribuye() TO PUBLIC;
+
+COMMENT ON FUNCTION prohibir_mutacion IS
+  'Regla 5, hecha cumplir a nivel de motor. La diferencia entre una regla '
+  'escrita en un documento -que el repo viejo YA TENIA y no sirvio de nada- y '
+  'una que la base hace cumplir aunque el que escriba tenga todos los '
+  'permisos. Excepciones deliberadas (documentadas en su tabla): ingest_run, '
+  'optimizer_cycle, decision_application, ad_entity_state, ads_optimizer_goal, '
+  'ads_optimizer_lock, harvest_job, apply_quota_state, catalogo. sku_cost '
+  'tiene su propio candado, mas estrecho: sku_cost_solo_cierra_vigencia. '
+  'ledger_event tambien: ledger_solo_reatribuye solo corrige product_id de una '
+  'venta de Amazon, de un producto a otro, y audita en ledger_reatribucion.';
