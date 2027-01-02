@@ -29,10 +29,13 @@
       <div class="analisis-resumen-fila">
         <div class="analisis-resumen-dato">
           <strong class="analisis-resumen-valor">{{ total.gasto | dinero }} {{ moneda }}</strong>
-          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% endif %}</span>
+          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% if target_ajuste_fecha %} ({% if target_sin_medir %}el motor no pudo medir el margen; va acercando la meta a la de Ajustes; {% endif %}ajuste del {{ target_ajuste_fecha | fecha_corta }}){% endif %}{% endif %}</span>
         </div>
         <div class="analisis-resumen-meta"><strong>{{ total.pedidos | numero }} pedidos</strong>Venta {{ total.venta | dinero }} {{ moneda }}</div>
       </div>
+      {% endif %}
+      {% if target_config_despues and target_ajuste_fecha %}
+      <p class="mutado" data-meta-config-nueva>La configuración vigente se guardó después del ajuste del {{ target_ajuste_fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
       {% endif %}
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Gasto por tipo de campaña">
         <table class="analisis-tabla tabla-tipo">
