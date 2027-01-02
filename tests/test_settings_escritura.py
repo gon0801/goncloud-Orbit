@@ -437,9 +437,11 @@ def test_endpoint_get_settings_expone_procedencia_por_plataforma(monkeypatch):
 
 def test_target_margen_del_ciclo_lee_las_columnas_tipadas_de_postgres():
     """Regresion: la meta sale YA separada de PostgreSQL (`target_aplicado`,
-    el `setting` de ESE ciclo, la procedencia, `started_at` y si lo vigente es
-    posterior): Python no vuelve a analizar el JSON del bloque `target`. Sin
-    ningun ciclo con bloque devuelve None (manda la meta de Ajustes de hoy)."""
+    el `setting` de ESE ciclo, la procedencia, `started_at`, si la config es
+    posterior, la meta propia de la plataforma con sus fechas y el valor que el
+    ciclo congelo con la meta propia): Python no vuelve a analizar el JSON del
+    bloque `target`. Sin ningun ciclo con bloque devuelve None (manda la meta
+    de Ajustes de hoy)."""
     from app import api_dashboard as dash
 
     inicio = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
@@ -451,7 +453,17 @@ def test_target_margen_del_ciclo_lee_las_columnas_tipadas_de_postgres():
 
             class _R:
                 def fetchone(self_inner):
-                    return ("19.5", "20", "margen_plataforma", inicio, True)
+                    return (
+                        "19.5",
+                        "20",
+                        "margen_plataforma",
+                        inicio,
+                        True,
+                        None,
+                        False,
+                        False,
+                        None,
+                    )
 
             return _R()
 
@@ -461,8 +473,13 @@ def test_target_margen_del_ciclo_lee_las_columnas_tipadas_de_postgres():
     assert ajuste.fecha == inicio
     assert ajuste.medido is True
     assert ajuste.config_despues is True
+    assert ajuste.goal is None
+    assert ajuste.goal_despues is False
+    assert ajuste.goal_creada_despues is False
+    assert ajuste.goal_aplicada is None
     assert "'target_aplicado'" in visto["sql"] and "'setting'" in visto["sql"]
     assert "config_version" in visto["sql"] and "ads_optimizer_goal" in visto["sql"]
+    assert "target_acos_ciclo" in visto["sql"]
 
     class _SinCiclos:
         def execute(self, sql, params=None):

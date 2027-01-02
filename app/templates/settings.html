@@ -65,14 +65,15 @@
         {% set tj = p.target_ajuste if p.target_ajuste is defined else {} %}
         <p class="settings-meta-vigente">
           Meta vigente:
-          {% if p.target_vigente.valor is none %}<span class="mutado">sin meta</span>
+          {% if tj.desconocida %}<span class="mutado">sin dato</span>{% if tj.fecha %} · último ciclo: {{ tj.fecha | fecha_corta }}{% endif %}
+          {% elif p.target_vigente.valor is none %}<span class="mutado">sin meta</span>
           {% elif tj.sin_medir %}<strong>{{ p.target_vigente.valor | pct }}</strong>
           · viene de: Ajustes (el motor no pudo medir el margen y va acercando la meta a la de Ajustes){% if tj.fecha %} · ajuste del {{ tj.fecha | fecha_corta }}{% endif %}
           {% else %}<strong>{{ p.target_vigente.valor | pct }}</strong>
           · viene de: {{ p.target_vigente.peldano | etiqueta("procedencia") }}{% if tj.fecha %} · ajuste del {{ tj.fecha | fecha_corta }}{% endif %}{% endif %}
         </p>
-        {% if tj.config_despues and tj.fecha %}
-        <p class="mutado" data-meta-config-nueva="{{ p.plataforma }}">La configuración vigente se guardó después del ajuste del {{ tj.fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
+        {% if tj.aviso %}
+        <p class="mutado" data-meta-config-nueva="{{ p.plataforma }}">{{ tj.aviso }}</p>
         {% endif %}
 
         <details class="detalle-progresivo settings-editor">

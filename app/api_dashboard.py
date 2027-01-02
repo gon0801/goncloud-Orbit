@@ -261,9 +261,19 @@ def resumen_ads(
             "fecha": (meta.fecha_ajuste.isoformat() if meta.fecha_ajuste is not None else None),
             "config_despues": bool(meta.fecha_ajuste is not None and meta.config_despues),
             "sin_medir": meta.sin_medir,
+            "desconocida": meta.desconocida,
+            "pendiente": _dec_str(meta.pendiente),
+            "aviso": meta.aviso,
         }
     metas["meli"] = None
-    metas_ajuste["meli"] = {"fecha": None, "config_despues": False, "sin_medir": False}
+    metas_ajuste["meli"] = {
+        "fecha": None,
+        "config_despues": False,
+        "sin_medir": False,
+        "desconocida": False,
+        "pendiente": None,
+        "aviso": None,
+    }
     salida["metas_acos"] = metas
     salida["metas_acos_ajuste"] = metas_ajuste
     return salida
@@ -515,6 +525,9 @@ def settings(conn: ConexionLectura) -> dict:
                     ),
                     "config_despues": meta.config_despues,
                     "sin_medir": meta.sin_medir,
+                    "desconocida": meta.desconocida,
+                    "pendiente": _dec_str(meta.pendiente),
+                    "aviso": meta.aviso,
                 },
                 "target_manual_pct": _dec_str(
                     settings_actual.get(g.clave_target_plataforma(plataforma))
@@ -556,7 +569,9 @@ def settings(conn: ConexionLectura) -> dict:
                     hoy=hoy_temporada,
                     fecha_ajuste=meta.fecha_ajuste,
                     sin_medir=meta.sin_medir,
-                    config_despues=meta.config_despues,
+                    desconocida=meta.desconocida,
+                    pendiente=meta.pendiente,
+                    aviso=meta.aviso,
                 ),
                 "temporada_estado": (
                     estado_de_baja(conn, plataforma, config_temporada, hoy_temporada)

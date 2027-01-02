@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,6 +34,10 @@ CONFIG_DESPUES = dt.datetime(2026, 12, 31, 10, 0, tzinfo=dt.UTC)
 AVISO_CONFIG = (
     "La configuración vigente se guardó después del ajuste del 30 dic:"
     " entra en el siguiente ajuste."
+)
+AVISO_PENDIENTE = (
+    "La meta de la plataforma cambió después del ajuste del 30 dic:"
+    " la de 25 % entra en el siguiente ajuste."
 )
 FRASES_DE_MARGEN = ("sale de tu margen", "el motor no pudo medir")
 
@@ -121,6 +126,32 @@ def _goal_plataforma(
         " RETURNING id",
         (plataforma, meta, piso, techo, moneda, creado, editado),
     ).fetchone()[0]
+
+
+def _entidad(conn, plataforma: str = "amazon_mx") -> int:
+    """Una entidad cualquiera para colgar de ella el target congelado del ciclo."""
+    return conn.execute(
+        "INSERT INTO ad_entity (platform, kind, external_id) VALUES (%s::platform, 'campaign',"
+        " 'ciclo-demo') RETURNING id",
+        (plataforma,),
+    ).fetchone()[0]
+
+
+def _congela(
+    conn,
+    ciclo: int,
+    entidad: int,
+    meta: str,
+    *,
+    procedencia: str = "goal_plataforma",
+    cuando: dt.datetime = INICIO,
+) -> None:
+    """Fila de `target_acos_ciclo`: lo que la cascada dio a esa hoja en el ciclo."""
+    conn.execute(
+        "INSERT INTO target_acos_ciclo (cycle_id, ad_entity_id, decided_at, target_acos_pct,"
+        " procedencia) VALUES (%s, %s, %s, %s, %s)",
+        (ciclo, entidad, cuando, meta, procedencia),
+    )
 
 
 def _cliente(monkeypatch, dsn: str) -> TestClient:
@@ -402,45 +433,185 @@ def test_c6_margen_encendido_que_luego_se_apaga_conserva_la_meta_aplicada(monkey
 
 
 @_skip_db
-def test_c6_meta_propia_de_plataforma_editada_despues_del_ciclo_avisa(monkeypatch):
-    """La meta propia de la plataforma manda en la cascada; si se edito despues
-    del ultimo ajuste, las pantallas llevan la fecha del ajuste y el aviso."""
+def test_c6_meta_propia_editada_despues_del_ciclo_no_se_atribuye_al_ajuste(monkeypatch):
+    """El 30 dic la plataforma tenia 21 % en su meta propia y el 31 se guardo
+    25 en Ajustes, sin ciclo nuevo. Las pantallas dicen lo que ese ajuste
+    aplico (21 %, congelado por hoja en `target_acos_ciclo`) y la fecha del
+    ultimo ciclo; la de 25 % viaja como pendiente, para el siguiente ajuste."""
     with db_desde_template("orbit_c6_goal_nueva") as (conn, dsn):
         _config(
             conn,
             {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 23},
         )
-        _ciclo(conn, "amazon_mx", _manual_sin_margen("23"), inicio=INICIO)
-        _goal_plataforma(conn, "amazon_mx", "25.00", creado=CONFIG_ANTES, editado=CONFIG_DESPUES)
+        _goal_plataforma(conn, "amazon_mx", "21.00", creado=CONFIG_ANTES, editado=CONFIG_ANTES)
+        ciclo = _ciclo(conn, "amazon_mx", _manual_sin_margen("23"), inicio=INICIO)
+        _congela(conn, ciclo, _entidad(conn), "21.00")
+        conn.execute(
+            "UPDATE ads_optimizer_goal SET target_acos_pct = %s, updated_at = %s"
+            " WHERE scope = 'platform' AND platform = 'amazon_mx'::platform",
+            (Decimal("25.00"), CONFIG_DESPUES),
+        )
         conn.commit()
         cliente = _cliente(monkeypatch, dsn)
 
         plataforma = _settings_de(cliente)
-        assert plataforma["target_vigente"] == {"valor": "25.00", "peldano": "goal_plataforma"}
+        assert plataforma["target_vigente"] == {"valor": "21.00", "peldano": "goal_plataforma"}
         assert plataforma["target_ajuste"]["fecha"].startswith("2026-12-30")
         assert plataforma["target_ajuste"]["config_despues"] is True
+        assert plataforma["target_ajuste"]["desconocida"] is False
+        assert plataforma["target_ajuste"]["pendiente"] == "25.00"
 
         resumen = cliente.get("/")
         assert resumen.status_code == 200, resumen.text
-        assert "Meta 25.00 % · ajuste del 30 dic" in resumen.text
-        assert AVISO_CONFIG in resumen.text
+        assert "Meta 21.00 % · ajuste del 30 dic" in resumen.text
+        assert AVISO_PENDIENTE in resumen.text
+        assert "Meta 25.00 %" not in resumen.text
 
         dinero = cliente.get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
         assert dinero.status_code == 200, dinero.text
-        assert "meta 25.00 % (ajuste del 30 dic)" in dinero.text
-        assert AVISO_CONFIG in dinero.text
+        assert "meta 21.00 % (ajuste del 30 dic)" in dinero.text
+        assert AVISO_PENDIENTE in dinero.text
 
         ajustes = cliente.get("/settings")
         assert ajustes.status_code == 200, ajustes.text
         assert "viene de: Meta de la plataforma · ajuste del 30 dic" in ajustes.text
-        assert AVISO_CONFIG in ajustes.text
+        assert AVISO_PENDIENTE in ajustes.text
+        assert "21.00 %" in ajustes.text
+        assert "25.00 %" not in ajustes.text
 
         temporadas = cliente.get("/settings/temporadas")
         assert temporadas.status_code == 200, temporadas.text
-        assert "Hoy tu meta es 25 % (ajuste del 30 dic)." in temporadas.text
-        assert AVISO_CONFIG in temporadas.text
+        assert "Hoy tu meta es 21 % (ajuste del 30 dic)." in temporadas.text
+        assert AVISO_PENDIENTE in temporadas.text
         for frase in FRASES_DE_MARGEN:
             assert frase not in temporadas.text, frase
+
+
+@_skip_db
+def test_c6_meta_propia_editada_sin_evidencia_se_desconoce(monkeypatch):
+    """Si el ciclo no congelo que meta usaba (sin filas propias en
+    `target_acos_ciclo`) y la meta propia se edito despues, se dice que se
+    desconoce: la fecha es solo la del ultimo ciclo y la nueva queda pendiente."""
+    with db_desde_template("orbit_c6_goal_sin_evidencia") as (conn, dsn):
+        _config(
+            conn,
+            {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 23},
+        )
+        _goal_plataforma(conn, "amazon_mx", "21.00", creado=CONFIG_ANTES, editado=CONFIG_ANTES)
+        _ciclo(conn, "amazon_mx", _manual_sin_margen("23"), inicio=INICIO)
+        conn.execute(
+            "UPDATE ads_optimizer_goal SET target_acos_pct = %s, updated_at = %s"
+            " WHERE scope = 'platform' AND platform = 'amazon_mx'::platform",
+            (Decimal("25.00"), CONFIG_DESPUES),
+        )
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": None, "peldano": None}
+        assert plataforma["target_ajuste"]["fecha"].startswith("2026-12-30")
+        assert plataforma["target_ajuste"]["desconocida"] is True
+        assert plataforma["target_ajuste"]["pendiente"] == "25.00"
+
+        resumen = cliente.get("/")
+        assert resumen.status_code == 200, resumen.text
+        assert "Meta sin dato · último ciclo: 30 dic" in resumen.text
+        assert AVISO_PENDIENTE in resumen.text
+        assert "Meta 25.00 %" not in resumen.text
+
+        dinero = cliente.get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
+        assert dinero.status_code == 200, dinero.text
+        assert "meta sin dato (último ciclo: 30 dic)" in dinero.text
+        assert AVISO_PENDIENTE in dinero.text
+
+        ajustes = cliente.get("/settings")
+        assert ajustes.status_code == 200, ajustes.text
+        assert '<span class="mutado">sin dato</span>' in ajustes.text
+        assert "último ciclo: 30 dic" in ajustes.text
+        assert AVISO_PENDIENTE in ajustes.text
+        assert "viene de:" not in ajustes.text
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert (
+            "Hoy no se sabe qué meta fijó el último ajuste (último ciclo: 30 dic):"
+            " la meta de la plataforma cambió después; la de 25 % entra en el siguiente ajuste."
+        ) in temporadas.text
+
+        api = cliente.get("/api/dashboard/resumen")
+        assert api.status_code == 200, api.text
+        assert api.json()["metas_acos"]["amazon_mx"] is None
+        assert api.json()["metas_acos_ajuste"]["amazon_mx"]["desconocida"] is True
+
+
+@_skip_db
+def test_c6_meta_propia_creada_despues_del_ciclo_deja_la_del_bloque_aplicada(monkeypatch):
+    """Si la meta propia no existia en el ciclo, la aplicada es la del bloque
+    (la manual de 23) y la recien creada queda pendiente."""
+    with db_desde_template("orbit_c6_goal_creada") as (conn, dsn):
+        _config(
+            conn,
+            {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 23},
+        )
+        _ciclo(conn, "amazon_mx", _manual_sin_margen("23"), inicio=INICIO)
+        _goal_plataforma(conn, "amazon_mx", "25.00", creado=CONFIG_DESPUES, editado=CONFIG_DESPUES)
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": "23", "peldano": "setting_plataforma"}
+        assert plataforma["target_ajuste"]["desconocida"] is False
+        assert plataforma["target_ajuste"]["pendiente"] == "25.00"
+
+        resumen = cliente.get("/")
+        assert resumen.status_code == 200, resumen.text
+        assert "Meta 23.00 % · ajuste del 30 dic" in resumen.text
+        assert AVISO_PENDIENTE in resumen.text
+
+        ajustes = cliente.get("/settings")
+        assert ajustes.status_code == 200, ajustes.text
+        assert "viene de: Meta manual de la plataforma · ajuste del 30 dic" in ajustes.text
+        assert AVISO_PENDIENTE in ajustes.text
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert "Hoy tu meta es 23 % (ajuste del 30 dic)." in temporadas.text
+        assert AVISO_PENDIENTE in temporadas.text
+        for frase in FRASES_DE_MARGEN:
+            assert frase not in temporadas.text, frase
+
+
+@_skip_db
+def test_c6_meta_propia_anterior_al_ciclo_se_muestra_sin_aviso(monkeypatch):
+    """Si la meta propia ya existia y no se toco despues del ciclo, es la meta
+    vigente, con la fecha del ajuste y sin aviso."""
+    with db_desde_template("orbit_c6_goal_vieja") as (conn, dsn):
+        _config(
+            conn,
+            {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 23},
+        )
+        _goal_plataforma(conn, "amazon_mx", "21.00", creado=CONFIG_ANTES, editado=CONFIG_ANTES)
+        ciclo = _ciclo(conn, "amazon_mx", _manual_sin_margen("23"), inicio=INICIO)
+        _congela(conn, ciclo, _entidad(conn), "21.00")
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": "21.00", "peldano": "goal_plataforma"}
+        assert plataforma["target_ajuste"]["fecha"].startswith("2026-12-30")
+        assert plataforma["target_ajuste"]["config_despues"] is False
+        assert plataforma["target_ajuste"]["desconocida"] is False
+        assert plataforma["target_ajuste"]["pendiente"] is None
+
+        resumen = cliente.get("/")
+        assert resumen.status_code == 200, resumen.text
+        assert "Meta 21.00 % · ajuste del 30 dic" in resumen.text
+        assert "entra en el siguiente ajuste" not in resumen.text
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert "Hoy tu meta es 21 % (ajuste del 30 dic)." in temporadas.text
+        assert "entra en el siguiente ajuste" not in temporadas.text
 
 
 @_skip_db
@@ -459,6 +630,9 @@ def test_c6_plataforma_sin_ningun_ciclo_usa_la_meta_de_ajustes_sin_fecha(monkeyp
             "fecha": None,
             "config_despues": False,
             "sin_medir": False,
+            "desconocida": False,
+            "pendiente": None,
+            "aviso": None,
         }
 
         resumen = cliente.get("/")
