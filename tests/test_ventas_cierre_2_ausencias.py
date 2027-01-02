@@ -114,6 +114,44 @@ def test_los_mismos_reemplazos_sin_su_definitiva_se_rechazan(
         assert _n(conn, "ledger_event") == _TOTAL + _REEMPLAZOS
 
 
+def test_definitiva_descartada_no_reemplaza_y_el_tope_rechaza(tmp_path):
+    """Un cargo definitivo que la corrida descarta (signo positivo sin
+    reversa) no queda en el libro: no reemplaza al provisional ausente, asi
+    que las 60 ausencias gastan el tope y la corrida se rechaza sin marcas de
+    ausencia ni cargos nuevos."""
+    with db_desde_template("orbit_cierre2_descartada", autocommit=True) as (conn, _dsn):
+        base = _lote(_TOTAL)
+        r1 = sync_ledger(
+            conn,
+            _snap(
+                tmp_path / "inicial.db",
+                base
+                + [
+                    _cargo(i, "referral_fee", lambda i: f"amazon|fee_estimate|referral_fee|702-{i}")
+                    for i in range(_REEMPLAZOS)
+                ],
+            ),
+        )
+        assert r1.ok and r1.rows_written == _TOTAL + _REEMPLAZOS
+
+        descartadas = [
+            _fee(
+                order_id=f"702-{i}",
+                fee_category="referral_fee",
+                dedupe_key=f"amazon|finance|fee|702-{i}|SKU|Commission",
+                amount=10.0,
+            )
+            for i in range(_REEMPLAZOS)
+        ]
+        with pytest.raises(LedgerError, match="ausencias nuevas"):
+            sync_ledger(conn, _snap(tmp_path / "copia.db", base + descartadas))
+
+        ok, motivo, _, _ = _ultimo_run(conn)
+        assert ok is False and "ausencias nuevas" in (motivo or "")
+        assert _n(conn, "ledger_presencia_evento") == 0
+        assert _n(conn, "ledger_event") == _TOTAL + _REEMPLAZOS
+
+
 def test_ventas_ausentes_se_rechazan(tmp_path):
     """Una venta ausente no es provisional: 60 > 50 detienen el libro."""
     with db_desde_template("orbit_cierre2_ventas", autocommit=True) as (conn, _dsn):

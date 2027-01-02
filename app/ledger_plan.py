@@ -653,8 +653,8 @@ def _provisional(source_event_id: str) -> str | None:
 
 
 def _no_gasta_tope(ev: EventoLibro, reemplazos: Reemplazos) -> bool:
-    """Un cargo provisional ausente cuya definitiva viene en esta copia no
-    gasta el tope: mismo platform, order_id, kind y fee_type."""
+    """Un cargo provisional ausente cuya definitiva queda en el libro con esta
+    copia no gasta el tope: mismo platform, order_id, kind y fee_type."""
     if ev.kind != "fee":
         return False
     pareja = _provisional(ev.source_event_id)
@@ -678,14 +678,14 @@ def _ausencias(
     con eventos vivos trae cero filas o si las ausencias nuevas por plataforma
     pasan de max(50, 1 % de sus vivos), salvo ausencias_hasta en esta corrida.
     Lo insertado en esta corrida no sube ese limite. Un cargo provisional con
-    su definitiva en la copia de esta corrida se marca ausente igual, pero no
-    gasta el tope (VENTAS cierre 2).
+    su definitiva en el libro de esta corrida se marca ausente igual, pero no
+    gasta el tope (VENTAS cierre 2). Solo reemplaza un cargo que de verdad
+    queda en el libro con esta copia: una fila que la corrida descarta no
+    reemplaza nada.
     """
     if not origen:
         raise LedgerError("copia vacia: ledger_events sin filas")
     llaves: set[tuple[str, str, str]] = set()
-    # Definitivas de la copia por (plataforma, kind, fee_type, order_id).
-    reemplazos: Reemplazos = {"fee_estimate": set(), "etiqueta": set()}
     filas: Counter = Counter()
     for fila in origen:
         plataforma = _PLATAFORMA_ORIGEN.get((fila.platform or "").strip())
@@ -694,29 +694,38 @@ def _ausencias(
         filas[plataforma] += 1
         kind = _lookup_kind(fila.event_type, fila.fee_category)
         dedupe = "" if fila.dedupe_key is None else str(fila.dedupe_key).strip()
-        if kind is None or not dedupe:
-            continue
-        llaves.add((plataforma, kind[0], dedupe))
-        if kind[0] != "fee" or _provisional(dedupe) is not None:
-            continue
-        partes = dedupe.split("|")
-        if len(partes) < 2:
-            continue
-        clave = (plataforma, kind[0], kind[1], _order_id_de(fila.order_id))
-        reemplazos["fee_estimate"].add(clave)
-        if partes[1] == "shipping_label":
-            reemplazos["etiqueta"].add(clave)
+        if kind is not None and dedupe:
+            llaves.add((plataforma, kind[0], dedupe))
     con_reembolso = {
         (ev.platform, ev.order_id) for ev in libro if ev.es_reembolso and ev.clave in llaves
     }
+
+    def _cuenta(ev: EventoLibro) -> bool:
+        return ev.clave in llaves and (
+            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
+        )
+
+    # Definitivas vigentes con esta copia, por (plataforma, kind, fee_type,
+    # order_id); lo que queda fuera del libro (signo invalido, fila sin
+    # cantidad...) no reemplaza a nadie.
+    reemplazos: Reemplazos = {"fee_estimate": set(), "etiqueta": set()}
+    for ev in libro:
+        if ev.kind != "fee" or _provisional(ev.source_event_id) is not None or not _cuenta(ev):
+            continue
+        partes = ev.source_event_id.split("|")
+        if len(partes) < 2:
+            continue
+        clave = (ev.platform, ev.kind, ev.fee_type, ev.order_id)
+        reemplazos["fee_estimate"].add(clave)
+        if partes[1] == "shipping_label":
+            reemplazos["etiqueta"].add(clave)
+
     vivos: Counter = Counter()
     nuevas: Counter = Counter()
     ausentes: list[int] = []
     reaparecidas: list[int] = []
     for ev in libro:
-        cuenta = ev.clave in llaves and (
-            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
-        )
+        cuenta = _cuenta(ev)
         if ev.ausente:
             if cuenta:
                 reaparecidas.append(ev.id)
