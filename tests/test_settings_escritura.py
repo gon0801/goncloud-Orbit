@@ -435,32 +435,49 @@ def test_endpoint_get_settings_expone_procedencia_por_plataforma(monkeypatch):
         assert plats[PLAT]["margen_habilitado"] is False
 
 
-def test_target_margen_del_ciclo_acepta_notes_como_string_json():
-    """Regresion: notes jsonb a veces llega como str (driver sin codec).
-    Antes se descartaba y la UI mentia setting_plataforma (regla 9)."""
+def test_target_margen_del_ciclo_lee_las_columnas_tipadas_de_postgres():
+    """Regresion: la meta sale YA separada de PostgreSQL (`target_aplicado`,
+    el `setting` de ESE ciclo, la procedencia, `started_at`, si la config_version
+    es posterior, si la fila de la meta propia se edito despues y el valor que
+    el ciclo congelo con `goal_plataforma`): Python no vuelve a analizar el JSON
+    del bloque `target`. Sin ningun ciclo con bloque devuelve None (manda la
+    meta de Ajustes de hoy)."""
     from app import api_dashboard as dash
 
     inicio = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
+    visto: dict[str, str] = {}
 
     class _Conn:
         def execute(self, sql, params=None):
+            visto["sql"] = sql
+
             class _R:
                 def fetchone(self_inner):
-                    if "config_version" in sql:
-                        return (dt.datetime(2026, 12, 30, 11, 0, tzinfo=dt.UTC),)
-                    return (
-                        '{"target": {"procedencia": "margen_plataforma",'
-                        ' "target_aplicado": "19.5"}}',
-                        inicio,
-                    )
+                    return ("19.5", "20", "margen_plataforma", inicio, True, False, None)
 
             return _R()
 
     ajuste = dash._target_margen_del_ciclo(_Conn(), "amazon_us")
     assert ajuste.valor == Decimal("19.5")
+    assert ajuste.setting == Decimal("20")
     assert ajuste.fecha == inicio
     assert ajuste.medido is True
-    assert ajuste.config_despues is False
+    assert ajuste.config_despues is True
+    assert ajuste.goal_despues is False
+    assert ajuste.goal_aplicada is None
+    assert "'target_aplicado'" in visto["sql"] and "'setting'" in visto["sql"]
+    assert "config_version" in visto["sql"] and "ads_optimizer_goal" in visto["sql"]
+    assert "target_acos_ciclo" in visto["sql"]
+
+    class _SinCiclos:
+        def execute(self, sql, params=None):
+            class _R:
+                def fetchone(self_inner):
+                    return None
+
+            return _R()
+
+    assert dash._target_margen_del_ciclo(_SinCiclos(), "amazon_us") is None
 
 
 @_skip_db

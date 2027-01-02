@@ -56,6 +56,11 @@ def numero(valor, decimales: int = 0) -> str:
     return f"{dec:,.{decimales}f}"
 
 
+def pct_corto(valor: Decimal) -> str:
+    """Porcentaje que escribe una persona: hasta dos decimales y sin ceros de relleno."""
+    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
+
+
 def momento_local(valor) -> dt.datetime | None:
     """Instante (datetime o ISO) en la hora del centro de Mexico. Un instante
     sin zona viene de la base en UTC. Una fecha sola no es un instante: None."""

@@ -537,7 +537,7 @@ def test_goals_una_plataforma_por_vista_y_filas_compactas(cliente):
     assert "manda sobre la meta de la plataforma" in html
     assert 'class="goals-fila"' in html
     assert "data-dato-libre" in html
-    assert 'data-etiqueta="Target ACoS"' in html
+    assert 'data-etiqueta="Meta de ACoS"' in html
     assert 'data-etiqueta="Prioridad"' in html
     assert "Sin meta" in html
     assert "— / —" in html

@@ -34,8 +34,8 @@
         <div class="analisis-resumen-meta"><strong>{{ total.pedidos | numero }} pedidos</strong>Venta {{ total.venta | dinero }} {{ moneda }}</div>
       </div>
       {% endif %}
-      {% if target_config_despues and target_ajuste_fecha %}
-      <p class="mutado" data-meta-config-nueva>La configuración vigente se guardó después del ajuste del {{ target_ajuste_fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
+      {% if target_aviso %}
+      <p class="mutado" data-meta-config-nueva>{{ target_aviso }}</p>
       {% endif %}
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Gasto por tipo de campaña">
         <table class="analisis-tabla tabla-tipo">

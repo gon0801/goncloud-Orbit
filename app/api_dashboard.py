@@ -111,8 +111,6 @@ from app.dashboard_temporada import (  # noqa: F401 - reexport contrato pruebas
     RAZON_SIN_EQUILIBRIO,
     _config_vigente_con_id,
     _equilibrio_de_fila,
-    _goal_desde_fila,
-    _numero_corto,
     equilibrio_temporada,
     estado_de_baja,
     metas_vigentes_temporada,
@@ -121,6 +119,7 @@ from app.dashboard_temporada import (  # noqa: F401 - reexport contrato pruebas
     temporada_formulario,
 )
 from app.etiquetas import ETIQUETAS
+from app.formato import pct_corto
 from app.meta_plataforma import meta_plataforma
 from app.optimizer import goals as g
 from app.optimizer import temporada
@@ -262,9 +261,15 @@ def resumen_ads(
             "fecha": (meta.fecha_ajuste.isoformat() if meta.fecha_ajuste is not None else None),
             "config_despues": bool(meta.fecha_ajuste is not None and meta.config_despues),
             "sin_medir": meta.sin_medir,
+            "aviso": meta.aviso,
         }
     metas["meli"] = None
-    metas_ajuste["meli"] = {"fecha": None, "config_despues": False, "sin_medir": False}
+    metas_ajuste["meli"] = {
+        "fecha": None,
+        "config_despues": False,
+        "sin_medir": False,
+        "aviso": None,
+    }
     salida["metas_acos"] = metas
     salida["metas_acos_ajuste"] = metas_ajuste
     return salida
@@ -275,7 +280,7 @@ def _carga_goals(conn) -> tuple[dict[int, g.Goal], dict[str, g.Goal]]:
     goals_campana: dict[int, g.Goal] = {}
     goals_plataforma: dict[str, g.Goal] = {}
     for fila in conn.execute(_SQL_GOALS_DASHBOARD).fetchall():
-        goal = _goal_desde_fila(fila)
+        goal = g.goal_desde_fila(fila)
         if goal.scope == "campaign" and goal.ad_entity_id is not None:
             goals_campana[goal.ad_entity_id] = goal
         elif goal.scope == "platform" and goal.platform is not None:
@@ -484,7 +489,7 @@ def settings(conn: ConexionLectura) -> dict:
     """Lectura completa de la pantalla /settings."""
     config_id, settings_actual = _config_vigente_con_id(conn)
     goals = [
-        (fila[0], _goal_desde_fila(fila[1:13]), fila[13], fila[14])
+        (fila[0], g.goal_desde_fila(fila[1:13]), fila[13], fila[14])
         for fila in conn.execute(_SQL_GOALS_SETTINGS).fetchall()
     ]
     goal_plataforma = {
@@ -516,6 +521,7 @@ def settings(conn: ConexionLectura) -> dict:
                     ),
                     "config_despues": meta.config_despues,
                     "sin_medir": meta.sin_medir,
+                    "aviso": meta.aviso,
                 },
                 "target_manual_pct": _dec_str(
                     settings_actual.get(g.clave_target_plataforma(plataforma))
@@ -535,7 +541,7 @@ def settings(conn: ConexionLectura) -> dict:
                 ),
                 "caps": {kind: _dec_str(cap) for kind, cap in caps.items()},
                 "goal": (_goal_editable(goal_id, goal, plataforma, None, None) if goal else None),
-                "meta_alta": _numero_corto(meta_alta_form[plataforma])
+                "meta_alta": pct_corto(meta_alta_form[plataforma])
                 if plataforma in meta_alta_form
                 else None,
                 "modo_temporada": settings_actual.get(f"ads_temporada_{plataforma}"),
@@ -557,7 +563,7 @@ def settings(conn: ConexionLectura) -> dict:
                     hoy=hoy_temporada,
                     fecha_ajuste=meta.fecha_ajuste,
                     sin_medir=meta.sin_medir,
-                    config_despues=meta.config_despues,
+                    aviso=meta.aviso,
                 ),
                 "temporada_estado": (
                     estado_de_baja(conn, plataforma, config_temporada, hoy_temporada)
@@ -586,7 +592,7 @@ def settings(conn: ConexionLectura) -> dict:
         "advertencia_respaldo": ADVERTENCIA_RESPALDO,
         "temporada_form": temporada_formulario(settings_actual),
         "campana_topada": {
-            "pct": _numero_corto(topada_vigente.pct * 100),
+            "pct": pct_corto(topada_vigente.pct * 100),
             "dias": topada_vigente.dias,
         },
         "temporada_estado": estado_temporada,

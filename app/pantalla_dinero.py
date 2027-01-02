@@ -399,6 +399,7 @@ class PantallaDinero:
     target_ajuste_fecha: dt.datetime | None = None
     target_config_despues: bool = False
     target_sin_medir: bool = False
+    target_aviso: str | None = None
     por_ubicacion: tuple[FilaUbicacion, ...] = ()
     por_campana: tuple[FilaCampana, ...] = ()
     lotes_presupuesto: tuple[FilaLotePresupuesto, ...] = ()
@@ -426,6 +427,7 @@ class PantallaDinero:
             ),
             "target_config_despues": self.target_config_despues,
             "target_sin_medir": self.target_sin_medir,
+            "target_aviso": self.target_aviso,
             "por_ubicacion": [fila.como_dict() for fila in self.por_ubicacion],
             "por_campana": [fila.como_dict() for fila in self.por_campana],
             "lotes_presupuesto": [lote.como_dict() for lote in self.lotes_presupuesto],
@@ -750,6 +752,7 @@ def lee_dinero(
         target_ajuste_fecha=meta.fecha_ajuste,
         target_config_despues=meta.config_despues,
         target_sin_medir=meta.sin_medir,
+        target_aviso=meta.aviso,
         por_ubicacion=por_ubicacion,
         por_campana=por_campana,
         lotes_presupuesto=lotes_presupuesto,

@@ -216,7 +216,7 @@ class PlanGrupoV2:
 # A1: sin objetivo manual, los 5 goals nacen con target NULL y resuelven por
 # margen_plataforma cada ciclo. El dry-run lo declara con esta linea literal
 # (el snapshot derivado del grupo se conserva solo como auditoria).
-TEXTO_TARGET_MARGEN_PLATAFORMA = "target: margen de la plataforma (se ajusta cada ciclo)"
+TEXTO_TARGET_MARGEN_PLATAFORMA = "meta: margen de la plataforma (se ajusta cada ciclo)"
 
 
 def target_para_goals(plan: PlanGrupoV2) -> Decimal | None:

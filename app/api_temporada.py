@@ -104,7 +104,7 @@ def vista_previa_temporada(
             hoy=hoy,
             fecha_ajuste=meta.fecha_ajuste,
             sin_medir=meta.sin_medir,
-            config_despues=meta.config_despues,
+            aviso=meta.aviso,
         )
     return {
         "resumen": res.como_dict(),

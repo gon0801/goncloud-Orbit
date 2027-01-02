@@ -111,7 +111,7 @@ def test_temporadas_proximos_comparten_los_dos_decimales(monkeypatch):
         previa = _previa(cliente, MESES_DEFECTO)
         frases = [evento["frase"] for evento in previa["resumen"]["proximos"]]
         # 30 y 25 los escribe una persona: salen como estaban, sin «30.00 %» ni «25.00 %».
-        assert any("Orbit baja todos los bids 30 %" in frase for frase in frases), frases
+        assert any("Orbit baja todas las pujas 30 %" in frase for frase in frases), frases
         assert any("Meta de ACoS 25 % en MX y US." in frase for frase in frases), frases
         for frase in frases:
             assert "30.00 %" not in frase

@@ -1,14 +1,17 @@
 """VENTAS 01 C.9: Ajustes, Productos y Dinero se leen sin saber programar.
 
-Cada prueba pide la pagina servida y mira SOLO el texto visible (sin etiquetas
-ni scripts): las frases que hablaban como programador («target», «floor»,
-«enabled», «rail», «sin entrada = off», «lotes de presupuesto», «bolsas»...)
-ya no estan, y las frases llanas si. En ingles solo quedan harvest, keyword,
-ad group y negative.
+Cada prueba pide la pagina servida y recorre TODO el texto que lee una
+persona, no una lista de frases: el texto visible (con los desplegables), las
+etiquetas que pinta el CSS (`data-etiqueta`), la ayuda de los campos
+(`placeholder`, `title`, `alt`, `aria-label`), los mensajes de los guiones que
+carga la pagina y los mensajes de error de los formularios. En ingles solo
+quedan harvest, keyword, ad group y negative: cualquier otra palabra de jerga,
+en cualquier rincon de la pantalla, rompe la prueba.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import html as html_mod
 import re
 
@@ -19,7 +22,59 @@ from test_ui_temporadas_goals_rediseno import _datos
 
 from app import ui
 from app.api import _conexion_lectura
+from app.api_common import _RAZON_POR_TIPO, NOMBRE_CAMPO
+from app.etiquetas import ETIQUETAS
 from app.main import app
+
+# Palabras de la jerga con la que habla el codigo. En ingles solo quedan
+# harvest, keyword, ad group y negative: esas no estan aqui.
+JERGA = (
+    "target",
+    "targets",
+    "goal",
+    "goals",
+    "bid",
+    "bids",
+    "floor",
+    "ceiling",
+    "enabled",
+    "disabled",
+    "rail",
+    "config",
+    "javascript",
+    "negatives",
+)
+
+# Formas en espanol que hablaban como programador y ya no se dicen.
+FORMAS_PROHIBIDAS = (
+    "Motor de bids",
+    "niveles v3",
+    "Target manual",
+    "Sin entrada = off",
+    "Goals de campana",
+    "Guardar goal campana",
+    "Precedencia",
+    "pisa a la meta",
+    "Config vigente",
+    "Config #",
+    "Pedidos 90d",
+    "Clics ads 60d",
+    "grupos aptos",
+    "Guardar limites con token",
+    "goal de campana",
+    "bolsas",
+    "no puedo juzgar",
+    "No crea lote",
+    "Actualizar revisiones",
+    "Lotes de presupuesto",
+    "Revertir lote",
+    "redistribucion",
+)
+
+_JERGA_RE = re.compile(r"\b(" + "|".join(JERGA) + r")\b", re.I)
+_ATRIBUTO_RE = re.compile(r'\b(data-etiqueta|placeholder|title|alt|aria-label)="([^"]*)"')
+_SCRIPT_RE = re.compile(r'<script[^>]+src="(/static/js/[^"]+?)(?:\?[^"]*)?"')
+_LITERAL_JS_RE = re.compile(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'')
 
 
 def _visible(texto_html: str) -> str:
@@ -29,19 +84,67 @@ def _visible(texto_html: str) -> str:
     return re.sub(r"\s+", " ", html_mod.unescape(sin_tags))
 
 
-def _con_settings(monkeypatch, ruta: str) -> str:
+def _mensajes_js(codigo: str) -> str:
+    """Mensajes que escribe un guion para la persona: sus literales con
+    espacio (ni selectores ni nombres de campo los llevan)."""
+    mensajes = []
+    for doble, simple in _LITERAL_JS_RE.findall(codigo):
+        literal = doble or simple
+        if " " not in literal or any(signo in literal for signo in "[]#{}"):
+            continue
+        if re.search(r"[A-Za-zÁÉÍÓÚÜáéíóúüÑñ]{2}", literal):
+            mensajes.append(literal)
+    return " ".join(mensajes)
+
+
+def _texto_de_la_pagina(html_txt: str, cliente: TestClient | None = None) -> str:
+    """Todo el texto que lee una persona en una pagina servida."""
+    partes = [_visible(html_txt)]
+    partes.extend(valor for _, valor in _ATRIBUTO_RE.findall(html_txt))
+    cliente = cliente or TestClient(app)
+    for ruta in dict.fromkeys(_SCRIPT_RE.findall(html_txt)):
+        resp = cliente.get(ruta)
+        if resp.status_code == 200:
+            partes.append(_mensajes_js(resp.text))
+    return "\n".join(partes)
+
+
+def _texto_de_etiquetas_y_errores() -> str:
+    """Las etiquetas de la app y los mensajes de error de los formularios."""
+    textos = [texto for valores in ETIQUETAS.values() for texto in valores.values()]
+    textos.extend(NOMBRE_CAMPO.values())
+    textos.extend(_RAZON_POR_TIPO.values())
+    return "\n".join(str(texto) for texto in textos)
+
+
+def _comprueba_llano(texto: str) -> None:
+    """Ninguna palabra de jerga ni forma de programador en TODO el texto."""
+    palabras = sorted({m.group(0).lower() for m in _JERGA_RE.finditer(texto)})
+    assert palabras == [], f"palabras de jerga a la vista: {palabras}"
+    formas = [forma for forma in FORMAS_PROHIBIDAS if forma in texto]
+    assert formas == [], f"formas de programador a la vista: {formas}"
+
+
+def _texto_settings(monkeypatch, ruta: str) -> str:
     monkeypatch.setattr(ui.dash, "settings", lambda conn=None: _datos())
     app.dependency_overrides[_conexion_lectura] = lambda: None
     try:
-        resp = TestClient(app).get(ruta)
+        cliente = TestClient(app)
+        resp = cliente.get(ruta)
     finally:
         app.dependency_overrides.pop(_conexion_lectura, None)
     assert resp.status_code == 200, resp.text
-    return _visible(resp.text)
+    return _texto_de_la_pagina(resp.text, cliente)
+
+
+def test_las_etiquetas_y_los_mensajes_de_error_hablan_llano():
+    """Lo que la app rotula y lo que dicen los errores de sus formularios
+    tambien es texto que lee el dueno."""
+    _comprueba_llano(_texto_de_etiquetas_y_errores())
 
 
 def test_ajustes_plataformas_hablan_llano(monkeypatch):
-    texto = _con_settings(monkeypatch, "/settings")
+    texto = _texto_settings(monkeypatch, "/settings")
     for frase in (
         "Motor de pujas",
         "Por niveles",
@@ -53,23 +156,14 @@ def test_ajustes_plataformas_hablan_llano(monkeypatch):
         "Pujas activas",
         "Elige la plataforma en la lista o en el botón de abajo.",
         "Si no tiene valor, queda apagado.",
+        "Recordar la puja más alta de los últimos",
     ):
         assert frase in texto, frase
-    for jerga in (
-        "Motor de bids",
-        "niveles v3",
-        "Target manual",
-        "Floor",
-        "Ceiling",
-        "Enabled",
-        "rail",
-        "Sin entrada = off",
-    ):
-        assert jerga not in texto, jerga
+    _comprueba_llano(texto)
 
 
 def test_ajustes_metas_de_campana_hablan_llano(monkeypatch):
-    texto = _con_settings(monkeypatch, "/settings/goals")
+    texto = _texto_settings(monkeypatch, "/settings/goals")
     for frase in (
         "Metas de campaña",
         "Meta de ACoS",
@@ -80,20 +174,69 @@ def test_ajustes_metas_de_campana_hablan_llano(monkeypatch):
         "Sin meta",
     ):
         assert frase in texto, frase
-    for jerga in (
-        "Goals de campaña",
-        "Target ACoS",
-        "Enabled",
-        "Guardar goal campaña",
-        "Precedencia",
-        "pisa a la meta",
-        "Sin target",
-    ):
-        assert jerga not in texto, jerga
+    _comprueba_llano(texto)
+
+
+def _textos_de_temporadas() -> str:
+    """Lo que la tarjeta de Temporadas arma desde la vista previa y al guardar:
+    las frases del motor de temporadas y sus mensajes de error."""
+    from decimal import Decimal
+
+    from app.optimizer import temporada
+
+    def _config(meses: list[str]):
+        return temporada.valida(
+            {
+                "version": temporada.VERSION_TEMPORADA,
+                "meses": meses,
+                "reduccion_baja_pct": "30",
+                "dias_preparacion": 21,
+                "mult_cortes_baja": "2",
+                "aumento_presupuesto_alta_pct": "25",
+                "fin_anticipado": None,
+                "mantener_pausadas": [],
+            }
+        )
+
+    meses = ["baja"] * 12
+    meses[3] = "alta"
+    config = _config(meses)
+    antes = _config(["normal"] * 12)
+    metas = {"amazon_mx": Decimal("26.67"), "amazon_us": Decimal("19.44")}
+    meta_alta = {"amazon_mx": Decimal("25"), "amazon_us": Decimal("25")}
+    textos: list[str] = []
+    for estado in (config, antes):
+        res = temporada.resumen(
+            config, dt.date(2027, 1, 15), antes=estado, metas_hoy=metas, meta_alta=meta_alta
+        )
+        textos.append(res.frase_hoy)
+        textos.extend(evento.frase for evento in res.proximos)
+        if res.aviso_cambio:
+            textos.append(res.aviso_cambio)
+        textos.append(temporada.mensaje_guardado(res))
+    conteo = temporada.ConteoTemporada(
+        entradas_confirmadas=2,
+        regresos_confirmados=3,
+        pendientes=1,
+        retenidos_por_presupuesto=1,
+        excluidas={"dueno_decidio": 1, "bid_heredado": 1},
+        reactivaciones=2,
+    )
+    for dia in (dt.date(2027, 1, 1), dt.date(2027, 4, 1), dt.date(2027, 4, 29)):
+        estacion = temporada.resuelve(config, dia)
+        aviso = temporada.aviso_del_dia(config, estacion, conteo=conteo, propuestas=2)
+        if aviso:
+            textos.append(aviso)
+    textos.extend(
+        texto
+        for nombre, texto in vars(temporada).items()
+        if nombre.startswith("MSG_") and isinstance(texto, str)
+    )
+    return "\n".join(textos)
 
 
 def test_temporadas_hablan_llano(monkeypatch):
-    texto = _con_settings(monkeypatch, "/settings/temporadas")
+    texto = _texto_settings(monkeypatch, "/settings/temporadas")
     for frase in (
         "Configuración vigente",
         "Configuración #70",
@@ -102,8 +245,8 @@ def test_temporadas_hablan_llano(monkeypatch):
         "En vivo",
     ):
         assert frase in texto, frase
-    for jerga in ("Config vigente", "Config #", "bids", "Bids"):
-        assert jerga not in texto, jerga
+    _comprueba_llano(texto)
+    _comprueba_llano(_textos_de_temporadas())
 
 
 def _dp_productos() -> dict:
@@ -194,7 +337,7 @@ def test_productos_habla_llano(monkeypatch):
         ),
     )
     assert resp.status_code == 200, resp.text
-    texto = _visible(resp.text)
+    texto = _texto_de_la_pagina(resp.text)
     for frase in (
         "Pedidos en 90 días",
         "Clics de anuncios en 60 días",
@@ -209,18 +352,7 @@ def test_productos_habla_llano(monkeypatch):
         "que no se pueden evaluar.",
     ):
         assert frase in texto, frase
-    for jerga in (
-        "Pedidos 90d",
-        "Clics ads 60d",
-        "grupos aptos",
-        "Target hoy",
-        "Target con meta",
-        "Guardar límites con token",
-        "goal de campaña",
-        "bolsas",
-        "no puedo juzgar",
-    ):
-        assert jerga not in texto, jerga
+    _comprueba_llano(texto)
 
 
 def _grupo_presupuesto() -> dict:
@@ -288,11 +420,12 @@ def test_dinero_habla_llano(monkeypatch):
     monkeypatch.setattr(ui.dash, "donde_poner_el_dinero", _dinero)
     app.dependency_overrides[_conexion_lectura] = lambda: None
     try:
-        resp = TestClient(app).get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
+        cliente = TestClient(app)
+        resp = cliente.get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
     finally:
         app.dependency_overrides.pop(_conexion_lectura, None)
     assert resp.status_code == 200, resp.text
-    texto = _visible(resp.text)
+    texto = _texto_de_la_pagina(resp.text, cliente)
     for frase in (
         "No aparta presupuesto ni envía cambios a Amazon.",
         "Actualizar montos de hoy",
@@ -302,11 +435,4 @@ def test_dinero_habla_llano(monkeypatch):
         "Revertir este cambio",
     ):
         assert frase in texto, frase
-    for jerga in (
-        "No crea lote",
-        "Actualizar revisiones",
-        "Lotes de presupuesto",
-        "Revertir lote",
-        "redistribucion",
-    ):
-        assert jerga not in texto, jerga
+    _comprueba_llano(texto)

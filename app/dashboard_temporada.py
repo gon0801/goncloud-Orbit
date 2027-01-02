@@ -14,7 +14,7 @@ from decimal import Decimal
 from app.db import _SQL_CONFIG_VIGENTE as _SQL_CONFIG_VIGENTE
 from app.db import config_vigente
 from app.etiquetas import etiqueta
-from app.formato import fecha_corta
+from app.formato import fecha_corta, pct_corto
 from app.meta_plataforma import MetaPlataforma, meta_plataforma
 from app.optimizer import goals as g
 from app.optimizer import temporada
@@ -134,43 +134,6 @@ def _config_vigente_con_id(conn) -> tuple[int | None, dict]:
     return vigente if vigente is not None else (None, {})
 
 
-def _goal_desde_fila(fila) -> g.Goal:
-    """Reconstruye un Goal desde una fila de `ads_optimizer_goal`."""
-    (
-        scope,
-        ad_entity_id,
-        platform,
-        target_acos_pct,
-        bid_floor,
-        bid_ceiling,
-        bid_currency,
-        harvest_campaign_id,
-        harvest_ad_group_id,
-        harvest_default_bid,
-        enabled,
-        mode,
-    ) = fila
-    return g.Goal(
-        scope=scope,
-        ad_entity_id=ad_entity_id,
-        platform=platform,
-        target_acos_pct=target_acos_pct,
-        bid_floor=bid_floor,
-        bid_ceiling=bid_ceiling,
-        bid_currency=bid_currency,
-        harvest_campaign_id=harvest_campaign_id,
-        harvest_ad_group_id=harvest_ad_group_id,
-        harvest_default_bid=harvest_default_bid,
-        enabled=enabled,
-        mode=mode,
-    )
-
-
-def _numero_corto(valor: Decimal) -> str:
-    """Porcentaje que escribe una persona: hasta dos decimales y sin ceros de relleno."""
-    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
-
-
 def _pct_calculado(valor: Decimal) -> str:
     """Porcentaje que calcula Orbit (equilibrio, meta que sale del margen): dos decimales."""
     return str(valor.quantize(Decimal("0.01")))
@@ -194,27 +157,27 @@ def _frase_meta_hoy(
     calculado: bool,
     sin_medir: bool,
     fecha_ajuste: dt.datetime | None,
-    config_despues: bool,
+    aviso: str | None,
 ) -> str:
-    """«Hoy tu meta es ...»: dice de que ajuste sale y si la config es posterior.
+    """«Hoy tu meta es ...»: dice de que ajuste sale y que falta por entrar.
 
-    Solo la meta que calcula Orbit (el margen) dice «sale de tu margen»; si el
-    motor no pudo medir y va acercando la meta a la de Ajustes, lo dice asi."""
-    if not calculado:
-        return f"Hoy tu meta es {texto_meta} %."
+    Solo la meta que calcula Orbit (el margen) dice «sale de tu margen», y solo
+    cuando el motor no pudo medir el margen lo dice asi. La meta manual de
+    Ajustes y la propia de la plataforma solo llevan la fecha del ultimo
+    ajuste. `aviso` es el texto de lo que todavia no entra (ya lo redacta
+    `meta_plataforma`)."""
+    fecha_txt = fecha_corta(fecha_ajuste) if fecha_ajuste is not None else None
     if sin_medir:
         origen = "el motor no pudo medir el margen y va acercando la meta a la de Ajustes"
-    else:
+    elif calculado:
         origen = "sale de tu margen"
-    fecha_txt = fecha_corta(fecha_ajuste) if fecha_ajuste is not None else None
+    else:
+        origen = None
     if fecha_txt is not None:
-        origen += f"; ajuste del {fecha_txt}"
-    frase = f"Hoy tu meta es {texto_meta} % ({origen})."
-    if config_despues and fecha_txt is not None:
-        frase += (
-            f" La configuración vigente se guardó después del ajuste del {fecha_txt}:"
-            " entra en el siguiente ajuste."
-        )
+        origen = f"{origen}; ajuste del {fecha_txt}" if origen else f"ajuste del {fecha_txt}"
+    frase = f"Hoy tu meta es {texto_meta} %" + (f" ({origen})" if origen else "") + "."
+    if aviso:
+        frase += f" {aviso}"
     return frase
 
 
@@ -228,26 +191,25 @@ def equilibrio_temporada(
     hoy: dt.date,
     fecha_ajuste: dt.datetime | None = None,
     sin_medir: bool = False,
-    config_despues: bool = False,
+    aviso: str | None = None,
 ) -> dict:
     """Equilibrio con el costo vigente y avisos para la tarjeta de temporada."""
     calculado = peldano in ("margen_plataforma", "margen_familia", "margen_producto")
     texto_meta_hoy = (
         None
         if meta_hoy is None
-        else (_pct_calculado(meta_hoy) if calculado else _numero_corto(meta_hoy))
+        else (_pct_calculado(meta_hoy) if calculado else pct_corto(meta_hoy))
     )
-    frase_meta_hoy = (
-        None
-        if texto_meta_hoy is None
-        else _frase_meta_hoy(
+    if texto_meta_hoy is None:
+        frase_meta_hoy = None
+    else:
+        frase_meta_hoy = _frase_meta_hoy(
             texto_meta_hoy,
             calculado=calculado,
             sin_medir=sin_medir,
             fecha_ajuste=fecha_ajuste,
-            config_despues=config_despues,
+            aviso=aviso,
         )
-    )
     fila = conn.execute(_SQL_EQUILIBRIO_TEMPORADA, (plataforma,)).fetchone()
     resuelto = (
         _equilibrio_de_fila(dict(zip(COLUMNAS_EQUILIBRIO_TEMPORADA, fila, strict=True)), hoy)
@@ -269,7 +231,7 @@ def equilibrio_temporada(
     if equilibrio is not None:
         eq = _pct_calculado(equilibrio)
         if meta_alta is not None and meta_alta >= equilibrio:
-            meta_txt = _numero_corto(meta_alta)
+            meta_txt = pct_corto(meta_alta)
             avisos.append(
                 f"Con una meta de {meta_txt} % en temporada alta, Orbit acepta ventas que"
                 f" pierden dinero en {nombre}: las que salen con un ACoS entre tu punto de"
@@ -289,7 +251,7 @@ def equilibrio_temporada(
         "aviso": " ".join(avisos) or None,
         "frase_meta_hoy": frase_meta_hoy,
         "meta_alta_frase": (
-            None if meta_alta is None else f"En temporada alta: {_numero_corto(meta_alta)} %."
+            None if meta_alta is None else f"En temporada alta: {pct_corto(meta_alta)} %."
         ),
     }
 
@@ -299,7 +261,7 @@ def _goals_plataforma(conn) -> dict[str, tuple[int, g.Goal]]:
     salida: dict[str, tuple[int, g.Goal]] = {}
     for fila in conn.execute(_SQL_GOALS_SETTINGS).fetchall():
         if fila[1] == "platform":
-            goal = _goal_desde_fila(fila[1:13])
+            goal = g.goal_desde_fila(fila[1:13])
             if goal.platform is not None and goal.platform not in salida:
                 salida[goal.platform] = (fila[0], goal)
     return salida

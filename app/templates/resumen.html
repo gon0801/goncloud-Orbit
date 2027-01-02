@@ -286,8 +286,8 @@
       {% endfor %}
     </ul>
     {% for nombre, t in vista.tarjetas.items() %}
-    {% if t.meta_config_despues and t.meta_ajuste_fecha %}
-    <p class="canal-aviso" data-meta-config-nueva="{{ nombre }}">La configuración vigente se guardó después del ajuste del {{ t.meta_ajuste_fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
+    {% if t.meta_aviso %}
+    <p class="canal-aviso" data-meta-config-nueva="{{ nombre }}">{{ t.meta_aviso }}</p>
     {% endif %}
     {% endfor %}
     <details class="canales-notas">

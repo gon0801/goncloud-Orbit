@@ -31,6 +31,7 @@ SQL60 = (RAIZ / "migrations" / "0060_bids02_base_lectura.sql").read_text(encodin
 SQL61 = (RAIZ / "migrations" / "0061_bids02_campana_config.sql").read_text(encoding="utf-8")
 SQL62 = (RAIZ / "migrations" / "0062_bids02_placement.sql").read_text(encoding="utf-8")
 SQL67 = (RAIZ / "migrations" / "0067_bids02_campana_ajuste.sql").read_text(encoding="utf-8")
+SQL46 = (RAIZ / "migrations" / "0046_target_acos_ciclo.sql").read_text(encoding="utf-8")
 
 TIPOS = get_args(TipoCampana)
 
@@ -87,15 +88,12 @@ def _lee(
     ultimo_precio=(),
 ):
     inicio_ciclo = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
+    # C.6: la lectura tipada del ciclo ya trae separados target_aplicado, el
+    # setting del ciclo, la procedencia, started_at, si la config_version es
+    # posterior, si la meta propia de la plataforma se edito despues y el valor
+    # que el ciclo congelo con goal_plataforma.
     notas = (
-        [
-            (
-                json.dumps(
-                    {"target": {"procedencia": "margen_plataforma", "target_aplicado": target}}
-                ),
-                inicio_ciclo,
-            )
-        ]
+        [(target, None, "margen_plataforma", inicio_ciclo, False, False, None)]
         if target is not None
         else []
     )
@@ -131,9 +129,6 @@ def _lee(
         [],
         notas,
     ]
-    if notas:
-        # C.7: config_version.created_at para saber si la config es posterior.
-        respuestas.append([(None,)])
     # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
     respuestas.append([(False,)])
     conn = _ConnFalsa(respuestas)
@@ -317,6 +312,8 @@ def _db_dinero(prefijo: str):
         conn.execute(SQL61)
         conn.execute(SQL62)
         conn.execute(SQL67)
+        # C.6 (VENTAS 01): el lector mira el target que el ciclo congelo por hoja (0046).
+        conn.execute(SQL46)
         # C.2 (VENTAS 01): la meta del ciclo lee resume_of (0094) para ignorar reanudaciones.
         conn.execute("ALTER TABLE optimizer_cycle ADD COLUMN resume_of BIGINT NULL")
         # C.6 (VENTAS 01): el lector tambien cuenta el sello decision_committed_at (0094).
