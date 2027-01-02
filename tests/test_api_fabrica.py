@@ -22,6 +22,7 @@ from test_schema import _postgres_obligatorio_ausente, _test_dsn
 from app import fabrica_plan as fp
 from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app.api_write import HEADER_TOKEN
+from tests.helpers.ventas_a2 import marca_ledger_fresco
 
 pytestmark = pytest.mark.skipif(_postgres_obligatorio_ausente(), reason="sin Postgres")
 TOKEN = "token-prueba-fabrica-local"
@@ -1531,7 +1532,7 @@ def _db_i5(conn):
     from test_migracion_0066 import SQL66
     from test_migracion_0068 import SQL68
     from test_migracion_0069 import SQL69
-    from test_retiro_anuncios import SQL78, SQL79
+    from test_retiro_anuncios import SQL78, SQL79, SQL_FRESCO
 
     conn.execute(SQL64)
     conn.execute(SQL65)
@@ -1540,6 +1541,10 @@ def _db_i5(conn):
     conn.execute(SQL69)
     conn.execute(SQL78)
     conn.execute(SQL79)
+    # VENTAS cierre 3: planea_retiro lee `ledger_fresco_at` de la vista real
+    # (0118) y aqui la corrida deja una copia del libro fresca.
+    conn.execute(SQL_FRESCO)
+    marca_ledger_fresco(conn)
 
 
 def _lid_de(conn, pid):
