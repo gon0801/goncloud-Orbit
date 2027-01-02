@@ -67,6 +67,6 @@ Este directorio es la fuente mantenida del comportamiento que un usuario ve en l
 - [Salud](./salud.md) — `/salud`; último ciclo, 14 anteriores, skips y cambios permitidos.
 - [Configuración](./settings.md) — `/settings`; vista Plataformas: cascada de targets, caps y goal de plataforma. POST fuera del baseline.
 - [Temporadas de venta](./temporadas.md) — `/settings/temporadas`; calendario global, reglas y modo por plataforma. POST fuera del baseline.
-- [Goals de campaña](./goals.md) — `/settings/goals`; metas por campaña, precedencia y edición. POST fuera del baseline.
+- [Metas de campaña](./goals.md) — `/settings/goals`; metas por campaña, prioridad y edición. POST fuera del baseline.
 
 Todas las pantallas cargan `app/static/js/formato.js` antes que sus scripts: `base.html` emite el registro de `app/etiquetas.py` en `script#orbit-etiquetas[type=application/json]` y los scripts traducen y dan formato con `Orbit.etiqueta`, `Orbit.dinero`, `Orbit.numero`, `Orbit.pct` y `Orbit.fechaHora`, igual que los filtros de las plantillas.

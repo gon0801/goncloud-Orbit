@@ -91,9 +91,9 @@ Preconditions:
 ## Gotchas
 
 - Un 500 aqui suele ser migracion 0006/0007 ausente (`v_contribucion_entidad` no existe). No es "tabla vacia".
-- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `falta el costo o el precio de algún producto`, `faltan días de datos`, `todavía no hay ventas registradas de ese producto`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`. Una campana con parte del gasto sin cifra agrega `Parte de su gasto sin cifra: <motivo>` en su fila.
+- Hueco / ausencia se pinta `—` con motivo (`tipo de anuncio que no entra al cálculo`, `sin precio`, `falta el costo o el precio de algún producto`, `faltan días de datos`, `todavía no hay ventas registradas de ese producto`, `sin tipo de cambio`, …; vienen de `motivo_contribucion` en `app/etiquetas.py`), jamas `0` ni `0.0000`. Una campana con parte del gasto sin cifra agrega `Parte de su gasto sin cifra: <motivo>` en su fila (si el mismo aviso sale en todas las filas de la plataforma, dos o más, se dice una vez arriba en `ul[data-avisos-generales]`).
 - `fx_source=nearest_prior` se ve como chip `Tipo de cambio aproximado: del último día con dato` (`exact` sería `del día`; no solo `Tipo de cambio aproximado`). La semilla baseline no lo ejercita.
-- Multilisting (`precio_min_multilisting`) pinta chip `Se usó el precio más bajo porque el producto tiene varias publicaciones` cuando aplica; la semilla baseline no lo ejercita.
+- Multilisting (`precio_min_multilisting`) pinta chip `Se usó el precio más bajo porque el producto tiene varias publicaciones` cuando aplica; la semilla baseline no lo ejercita. El chip y el aviso de tipo de cambio pasan a `ul[data-avisos-generales]` arriba de la tabla cuando salen en todas las filas.
 - La etiqueta visible es `Antes de comisiones, envío e impuestos. Solo informa; el motor no la usa` (`ETIQUETA_CONTRIBUCION` en `app/etiquetas.py`, la misma para pantalla, API y Telegram). Aparece una vez en la tarjeta y otra en el encabezado de su tabla; nunca por fila.
 - En movil la tabla se desplaza dentro de `.tabla-scroll`; el documento no debe
   desbordar a 390 px (lo comprueba `docs/evidencia/disenos-01/C/mide_390.py`).
