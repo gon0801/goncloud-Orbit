@@ -25,7 +25,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.api import KINDS_DECISION, ConexionLectura
 from app.api_common import _dec_str, _dos_dec
-from app.api_common import target_margen_del_ciclo as _target_margen_del_ciclo
+from app.api_common import target_margen_del_ciclo as _target_margen_del_ciclo  # noqa: F401
 from app.api_precios import (  # noqa: F401 - reexport que usan /salud y pruebas
     _TOPE_RACHA_DIVERGENTE,
     _acciones_precio,
@@ -121,6 +121,7 @@ from app.dashboard_temporada import (  # noqa: F401 - reexport contrato pruebas
     temporada_formulario,
 )
 from app.etiquetas import ETIQUETAS
+from app.meta_plataforma import meta_plataforma
 from app.optimizer import goals as g
 from app.optimizer import temporada
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -252,11 +253,20 @@ def resumen_ads(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     salida = resumen_multicanal(conn, ventana=ventana, canales=canales, hoy=hoy, instante=instante)
-    salida["metas_acos"] = {
-        "amazon_mx": _dec_str(_target_margen_del_ciclo(conn, "amazon_mx")),
-        "amazon_us": _dec_str(_target_margen_del_ciclo(conn, "amazon_us")),
-        "meli": None,
-    }
+    metas: dict[str, str | None] = {}
+    metas_ajuste: dict[str, dict] = {}
+    for plataforma in ("amazon_mx", "amazon_us"):
+        meta = meta_plataforma(conn, plataforma)
+        metas[plataforma] = _dec_str(meta.valor)
+        metas_ajuste[plataforma] = {
+            "fecha": (meta.fecha_ajuste.isoformat() if meta.fecha_ajuste is not None else None),
+            "config_despues": bool(meta.fecha_ajuste is not None and meta.config_despues),
+            "sin_medir": meta.sin_medir,
+        }
+    metas["meli"] = None
+    metas_ajuste["meli"] = {"fecha": None, "config_despues": False, "sin_medir": False}
+    salida["metas_acos"] = metas
+    salida["metas_acos_ajuste"] = metas_ajuste
     return salida
 
 
@@ -490,11 +500,8 @@ def settings(conn: ConexionLectura) -> dict:
     }
     for plataforma in PLATAFORMAS_MONEDA:
         goal_id, goal = goal_plataforma.get(plataforma, (None, None))
-        valor, peldano = g.meta_acos(
-            goal,
-            g.target_desde_settings(settings_actual, plataforma),
-            margen=_target_margen_del_ciclo(conn, plataforma),
-        )
+        meta = meta_plataforma(conn, plataforma, goal=goal, settings=settings_actual)
+        valor, peldano = meta.valor, meta.peldano
         peldanos[plataforma] = peldano
         fraccion = g.fraccion_desde_settings(settings_actual, plataforma)
         caps = {kind: settings_actual.get(clave_cap(plataforma, kind)) for kind in KINDS_QUOTA}
@@ -503,6 +510,13 @@ def settings(conn: ConexionLectura) -> dict:
                 "plataforma": plataforma,
                 "moneda": PLATAFORMAS_MONEDA[plataforma],
                 "target_vigente": {"valor": _dec_str(valor), "peldano": peldano},
+                "target_ajuste": {
+                    "fecha": (
+                        meta.fecha_ajuste.isoformat() if meta.fecha_ajuste is not None else None
+                    ),
+                    "config_despues": meta.config_despues,
+                    "sin_medir": meta.sin_medir,
+                },
                 "target_manual_pct": _dec_str(
                     settings_actual.get(g.clave_target_plataforma(plataforma))
                 ),
@@ -541,6 +555,9 @@ def settings(conn: ConexionLectura) -> dict:
                     peldano=peldano,
                     meta_alta=meta_alta_form.get(plataforma),
                     hoy=hoy_temporada,
+                    fecha_ajuste=meta.fecha_ajuste,
+                    sin_medir=meta.sin_medir,
+                    config_despues=meta.config_despues,
                 ),
                 "temporada_estado": (
                     estado_de_baja(conn, plataforma, config_temporada, hoy_temporada)

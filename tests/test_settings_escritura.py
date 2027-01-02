@@ -440,18 +440,27 @@ def test_target_margen_del_ciclo_acepta_notes_como_string_json():
     Antes se descartaba y la UI mentia setting_plataforma (regla 9)."""
     from app import api_dashboard as dash
 
+    inicio = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
+
     class _Conn:
         def execute(self, sql, params=None):
             class _R:
                 def fetchone(self_inner):
+                    if "config_version" in sql:
+                        return (dt.datetime(2026, 12, 30, 11, 0, tzinfo=dt.UTC),)
                     return (
                         '{"target": {"procedencia": "margen_plataforma",'
                         ' "target_aplicado": "19.5"}}',
+                        inicio,
                     )
 
             return _R()
 
-    assert dash._target_margen_del_ciclo(_Conn(), "amazon_us") == Decimal("19.5")
+    ajuste = dash._target_margen_del_ciclo(_Conn(), "amazon_us")
+    assert ajuste.valor == Decimal("19.5")
+    assert ajuste.fecha == inicio
+    assert ajuste.medido is True
+    assert ajuste.config_despues is False
 
 
 @_skip_db

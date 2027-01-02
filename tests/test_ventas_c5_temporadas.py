@@ -9,6 +9,7 @@ los meses se eligen para que la fase de hoy salga siempre «mes normal».
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 
 import pytest
@@ -38,18 +39,19 @@ REGLAS = {
 
 def _config(conn, settings: dict) -> int:
     return conn.execute(
-        "INSERT INTO config_version (label, settings) VALUES (%s, %s) RETURNING id",
-        ("test-c5", Json(settings)),
+        "INSERT INTO config_version (label, settings, created_at) VALUES (%s, %s, %s) RETURNING id",
+        ("test-c5", Json(settings), dt.datetime(2026, 12, 1, tzinfo=dt.UTC)),
     ).fetchone()[0]
 
 
 def _ciclo_con_meta(conn, plataforma: str, valor: str) -> None:
     notes = {"target": {"procedencia": "margen_plataforma", "target_aplicado": valor}}
+    inicio = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
     conn.execute(
-        "INSERT INTO optimizer_cycle (motor, mode, platform, status, finished_at,"
+        "INSERT INTO optimizer_cycle (motor, mode, platform, status, started_at, finished_at,"
         " decisions_count, notes) VALUES ('ads_optimizer', 'shadow', %s::platform,"
-        " 'done', now(), 0, %s)",
-        (plataforma, json.dumps(notes)),
+        " 'done', %s, %s, 0, %s)",
+        (plataforma, inicio, inicio, json.dumps(notes)),
     )
 
 
@@ -74,8 +76,11 @@ def test_temporadas_frase_y_avisos_con_dos_decimales(monkeypatch):
         html = cliente.get("/settings/temporadas")
         assert html.status_code == 200, html.text
         texto = html.text
-        assert "Hoy tu meta es 26.67 % (sale de tu margen)." in texto
-        assert "Hoy tu meta es 19.44 % (sale de tu margen)." in texto
+        frase_mx = "Hoy tu meta es 26.67 % (sale de tu margen; ajuste del 30 dic)."
+        frase_us = "Hoy tu meta es 19.44 % (sale de tu margen; ajuste del 30 dic)."
+        assert frase_mx in texto
+        assert frase_us in texto
+        assert "entra en el siguiente ajuste" not in texto
         # Lo que escribe una persona (meta de temporada alta a 25) no lleva ceros de relleno.
         assert "En temporada alta: 25 %." in texto
         assert "25.00 %" not in texto
@@ -90,10 +95,7 @@ def test_temporadas_frase_y_avisos_con_dos_decimales(monkeypatch):
         assert "19.444" not in json.dumps(previa, ensure_ascii=False)
         for plataforma in ("amazon_mx", "amazon_us"):
             detalle = previa["plataformas"][plataforma]
-            assert detalle["frase_meta_hoy"] in (
-                "Hoy tu meta es 26.67 % (sale de tu margen).",
-                "Hoy tu meta es 19.44 % (sale de tu margen).",
-            )
+            assert detalle["frase_meta_hoy"] in (frase_mx, frase_us)
 
 
 @_skip_db

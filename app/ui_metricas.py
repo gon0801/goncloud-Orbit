@@ -259,7 +259,10 @@ def _frase_tarjeta(
     )
 
 
-def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
+def _tarjeta_canal(
+    nombre: str, bloque: Mapping, meta_str: str | None, meta_ajuste: Mapping | None = None
+) -> dict:
+    ajuste = meta_ajuste or {}
     totals = bloque.get("totals") or {}
     comp = bloque.get("comparison") or {}
     prev_totals = comp.get("totals") or {}
@@ -369,6 +372,9 @@ def _tarjeta_canal(nombre: str, bloque: Mapping, meta_str: str | None) -> dict:
         "etiqueta": etiqueta_de(nombre, "plataforma"),
         "moneda": moneda,
         "meta_acos": meta_str,
+        "meta_ajuste_fecha": ajuste.get("fecha"),
+        "meta_config_despues": bool(ajuste.get("config_despues")),
+        "meta_sin_medir": bool(ajuste.get("sin_medir")),
         "estado_texto": estado_texto,
         "estado_clase": estado_clase,
         "acos_delta_clase": acos_delta_clase,
@@ -603,8 +609,9 @@ def vista_resumen(contrato: Mapping) -> dict:
     """Datos derivados de presentacion para resumen.html (sin SQL ni inventos)."""
     canales = contrato.get("canales") or {}
     metas = dict(contrato.get("metas_acos") or {})
+    ajustes = dict(contrato.get("metas_acos_ajuste") or {})
     tarjetas = {
-        nombre: _tarjeta_canal(nombre, bloque, metas.get(nombre))
+        nombre: _tarjeta_canal(nombre, bloque, metas.get(nombre), ajustes.get(nombre))
         for nombre, bloque in canales.items()
     }
     primer_comp = next(
