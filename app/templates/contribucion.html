@@ -61,6 +61,11 @@
       {% endif %}
       <span class="leyenda">{{ p.leyenda }}</span>
       <p class="contribucion-gasto mutado">{{ p.gasto_cubierto_texto }}</p>
+      {% if p.avisos_generales %}
+      <ul class="contribucion-avisos mutado" data-avisos-generales>
+        {% for aviso in p.avisos_generales %}<li>{{ aviso }}</li>{% endfor %}
+      </ul>
+      {% endif %}
 
       {% if p.id == seleccion.actual.id %}
       {% if p.filas %}
