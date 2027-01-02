@@ -138,7 +138,7 @@ function mostrarPlan(contenedor, plan, enRevision = false) {
   const target = esV2 ? objetivo.acos_pct : plan.target_acos_pct;
   const fijan = plan.goals_fijan_target !== false;
   const aplicado = fijan ? porcentaje(target)
-    : "target: margen de la plataforma (se ajusta cada ciclo)";
+    : "meta: margen de la plataforma (se ajusta cada ciclo)";
   ficha(contenedor, [
     ["Grupo", plan.nombre_base], ["Tipo de producto", plan.tipo_producto],
     ["Plataforma / moneda", Orbit.etiqueta(plan.platform, "plataforma") + " / " + plan.moneda], ["Fecha del plan", plan.fecha],

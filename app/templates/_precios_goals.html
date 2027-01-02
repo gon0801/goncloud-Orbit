@@ -1,7 +1,7 @@
 {% if error %}
 <p class="alerta" role="alert">Precios ilegibles: {{ error }}</p>
 {% else %}
-<p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del día · siembra goals con javascript · las frases con margen y precio viven solo aquí</p>
+<p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del día · siembra metas con javascript · las frases con margen y precio viven solo aquí</p>
 <p class="precios-bajada mutado" data-base-margen>«Margen hoy» es la contribución por venta sobre lo que paga el comprador: el precio del artículo y el envío, cuando la plataforma lo cobra (en Amazon EE. UU.). En «Crear campañas» el mismo margen se muestra sobre el precio del artículo; las dos cifras son correctas.</p>
 {% macro margen(u) -%}
   {%- if u.margen_estado == "vigente" %}{{ u.margen_hoy | porcentaje_ui or "—" }}
@@ -23,7 +23,7 @@
       {% if datos.unidades %}
       <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Unidades de {{ plataforma | etiqueta('plataforma') }}" tabindex="0">
       <table class="precios-tabla precios-tabla-unidades">
-        <thead><tr><th>Sel</th><th>SKU</th><th>Canal</th><th class="num">Margen hoy</th><th class="num">Goal</th><th>Modo</th><th class="num">Precio objetivo</th><th>Origen envío</th></tr></thead>
+        <thead><tr><th>Sel</th><th>SKU</th><th>Canal</th><th class="num">Margen hoy</th><th class="num">Meta</th><th>Modo</th><th class="num">Precio objetivo</th><th>Origen envío</th></tr></thead>
         <tbody>
           {% for u in datos.unidades %}
           <tr class="precios-fila-compacta" data-listing-id="{{ u.listing_id }}">
@@ -41,7 +41,7 @@
                   <strong class="precios-compacta-entidad">{{ u.sku }}</strong>
                   <span class="precios-compacta-importe">{{ u.precio_objetivo | dinero }}</span>
                 </div>
-                <div class="precios-compacta-contexto">{{ u.canal or "—" }} · {% if u.margen_estado not in ("vencido", "invalidado") %}Margen {% endif %}{{ margen(u) }} · Goal {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
+                <div class="precios-compacta-contexto">{{ u.canal or "—" }} · {% if u.margen_estado not in ("vencido", "invalidado") %}Margen {% endif %}{{ margen(u) }} · Meta {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
                 <div class="precios-compacta-contexto">Envío: {{ u.envio_origen or "—" }}</div>
               </div>
             </td>
@@ -61,7 +61,7 @@
                 <option value="modo">modo</option>
               </select>
             </label>
-            <label class="form-campo">Goal %
+            <label class="form-campo">Meta %
               <input type="text" name="goal_pct" placeholder="30.00" autocomplete="off">
             </label>
             <label class="form-campo">Modo
@@ -81,7 +81,7 @@
             </label>
             <label class="precios-campo-check">
               <input type="checkbox" name="sin_goal" value="true">
-              todos los sin goal
+              todos los que no tienen meta
             </label>
           </div>
           <div class="form-acciones">
@@ -98,15 +98,15 @@
     </div>
   </section>
 
-  <section id="bloque-con-goal-{{ plataforma }}" class="precios-panel" aria-label="Con goal">
+  <section id="bloque-con-goal-{{ plataforma }}" class="precios-panel" aria-label="Con meta">
     <div class="precios-panel-cabeza">
-      <h3>Con goal</h3>
+      <h3>Con meta</h3>
     </div>
     <div class="precios-panel-cuerpo">
       {% if datos.con_goal %}
       {% set tono_estado = {"confirmado": "chip-dx-ok", "pendiente": "chip-dx-aviso", "enviado": "chip-dx-aviso", "error": "chip-dx-alerta", "no_confirmado": "chip-dx-alerta"} %}
       <p class="precios-resumen-linea">{{ rec.evaluadas | numero }} evaluada{{ "s" if rec.evaluadas != 1 }} con objetivo hoy</p>
-      <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Productos con goal" tabindex="0">
+      <div class="tabla-scroll precios-tabla-scroll" role="region" aria-label="Productos con meta" tabindex="0">
       <table class="precios-tabla precios-tabla-con-goal">
         <thead><tr><th>SKU</th><th class="num">Margen hoy</th><th class="num">Objetivo</th><th class="num">Precio actual</th><th class="num">Precio objetivo</th><th>Canal</th><th>Modo</th><th>Último cambio</th><th>Estado</th></tr></thead>
         <tbody>
@@ -128,7 +128,7 @@
                   <strong class="precios-compacta-entidad">{{ f.sku }}</strong>
                   <span class="precios-compacta-importe">{{ f.p_objetivo | dinero }} <small>{{ f.moneda or "—" }}</small></span>
                 </div>
-                <div class="precios-compacta-contexto">Margen {{ f.m_actual | porcentaje_ui or "—" }} · Goal {{ f.goal | porcentaje_ui or "—" }} · Actual {{ f.p_actual | dinero }} {{ f.moneda or "" }}</div>
+                <div class="precios-compacta-contexto">Margen {{ f.m_actual | porcentaje_ui or "—" }} · Meta {{ f.goal | porcentaje_ui or "—" }} · Actual {{ f.p_actual | dinero }} {{ f.moneda or "" }}</div>
                 <div class="precios-compacta-contexto">{{ f.canal or "—" }} · {{ modo }} · {{ estado }}</div>
                 {% if f.ultimo_cambio %}
                 <div class="precios-compacta-contexto">Último cambio: {{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }} {{ f.moneda or "" }}</div>
@@ -143,7 +143,7 @@
       </table>
       </div>
       {% else %}
-      <p class="mutado">Sin productos con goal vigente.</p>
+      <p class="mutado">Sin productos con meta vigente.</p>
       {% endif %}
     </div>
   </section>
@@ -190,7 +190,7 @@
       </table>
       </div>
       {% else %}
-      <p class="mutado">Todas las evaluables con goal se evaluaron.</p>
+      <p class="mutado">Todas las evaluables con meta se evaluaron.</p>
       {% endif %}
     </div>
   </section>

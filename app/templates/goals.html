@@ -100,7 +100,7 @@
             <strong data-dato-libre>{{ goal.nombre or "campaña sin nombre" }}</strong>
             <small>Meta #{{ goal.id }} · campaña #{{ goal.ad_entity_id }}</small>
           </div>
-          <div class="goals-metrica goals-target" data-etiqueta="Target ACoS">
+          <div class="goals-metrica goals-target" data-etiqueta="Meta de ACoS">
             {% if goal.target is none %}<strong>—</strong><small>Sin meta</small>
             {% else %}<strong>{{ goal.target | pct }}</strong>{% endif %}
           </div>

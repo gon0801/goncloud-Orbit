@@ -138,7 +138,7 @@
                 <label class="settings-radio"><input type="radio" name="recuperacion_{{ p.plataforma }}"
                   value="live" {% if recuperacion_inicial == 'live' %}checked{% endif %}> En vivo</label>
               </div>
-              <label class="form-campo">Recordar el bid más alto de los últimos
+              <label class="form-campo">Recordar la puja más alta de los últimos
                 <input type="number" name="recuperacion_memoria_dias" min="90" max="730" step="1"
                   value="{{ p.recuperacion_memoria_dias }}"> días (de 90 a 730)
                 <small>La subida rápida usa la misma «confianza para subir» de arriba.</small>

@@ -47,7 +47,7 @@ function armarPedido(form, estado) {
   if (tipo === "valor") {
     var goal = form.elements.goal_pct.value.trim();
     if (!goal) {
-      estado.textContent = "El pedido valor necesita el goal en por ciento (ej. 30.00).";
+      estado.textContent = "El pedido valor necesita la meta en por ciento (ej. 30.00).";
       return null;
     }
     pedido.goal_pct = goal;
@@ -63,7 +63,7 @@ function seleccionDe(form, estado) {
     function (c) { return Number(c.value); }
   );
   if (!ids.length) {
-    estado.textContent = "Selecciona al menos una unidad o marca todos los sin goal.";
+    estado.textContent = "Selecciona al menos una unidad o marca todos los que no tienen meta.";
     return null;
   }
   return { listing_ids: ids };

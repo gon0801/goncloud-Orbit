@@ -12,7 +12,7 @@ Vista propia de Configuración (bloque 9) con las metas por campaña, su priorid
 - `goals-panel`: `section.goals-panel` con «Metas por campaña» y filas `article.goals-fila[data-goal]`. Solo renderiza goals `scope=campaign` de esa plataforma (el goal de plataforma vive en `/settings`). La cabecera de tabla (`goals-tabla-cab`) se oculta en móvil.
 - `goals-fila`: nombre con `data-dato-libre`, «Meta #id · campaña #id», meta (`—` y «Sin meta» cuando falta), pujas mín./máx. (`— / —` y «Sin límites» cuando faltan; moneda aparte), modo (lectura) y prioridad (`pisa_a` en llano: «manda sobre la meta...») con chip `Activa`/`Apagada`. No se colorean importes.
 - `goals-editor`: `details.goals-editor` cerrado por fila con `form[data-settings-goal="<id>"]`, campos `target_acos_pct`, `bid_floor`, `bid_ceiling` y `enabled`, nota «Modo: <modo> · solo lectura» y el botón «Guardar meta de campaña».
-- `goals-movil`: en 40rem la fila se apila en dos columnas (nombre a la izquierda, target a la derecha) y las etiquetas semánticas salen con `data-etiqueta` («Target ACoS», «Pujas mín. / máx.», «Modo», «Prioridad»; la etiqueta visible del editor es «Meta de ACoS (%)»), sin scroll horizontal.
+- `goals-movil`: en 40rem la fila se apila en dos columnas (nombre a la izquierda, target a la derecha) y las etiquetas semánticas salen con `data-etiqueta` («Meta de ACoS», «Pujas mín. / máx.», «Modo», «Prioridad»; la etiqueta visible del editor es «Meta de ACoS (%)»), sin scroll horizontal.
 - `goals-pie`: «Los datos ausentes se muestran como —, nunca como cero. Las metas de campaña no cambian en temporada alta.».
 - `goals-contrato`: el POST es `POST /api/ads-optimizer/goals/<id>` con `x-orbit-token`; no cambia con el bloque 9.
 

@@ -78,11 +78,11 @@ MESES_ANIO = (
 
 MSG_MESES = "Marca cada uno de los 12 meses como baja, normal o alta."
 MSG_TODOS_BAJA = (
-    "Si todos los meses son baja, Orbit nunca regresaría los bids."
+    "Si todos los meses son baja, Orbit nunca regresaría las pujas."
     " Marca al menos un mes como normal o alta."
 )
 MSG_REDUC = (
-    "La reducción puede ser de 5 % a 30 %: es lo más que Orbit mueve un bid de una sola vez."
+    "La reducción puede ser de 5 % a 30 %: es lo más que Orbit mueve una puja de una sola vez."
 )
 MSG_PREPARACION = "Los días de preparación van de 7 a 42."
 MSG_MULT = (

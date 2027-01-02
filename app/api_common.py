@@ -186,7 +186,7 @@ NOMBRE_CAMPO: dict[str, str] = {
     "target_acos_pct": "Meta de ACoS",
     "caps.bid": "Tope diario de cambios de puja",
     "caps.pause": "Tope diario de pausas",
-    "caps.negative": "Tope diario de negatives",
+    "caps.negative": "Tope diario de negativos",
     "caps.harvest": "Tope diario de búsquedas que pasan a exacta",
     "confianza_recorte": "Confianza para bajar pujas",
     "confianza_subida": "Confianza para subir pujas",

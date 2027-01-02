@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from app.formato import pct_corto
 from app.optimizer.temporada_config import (
     MESES_ANIO,
     VERSION_TEMPORADA,
@@ -25,12 +26,12 @@ from app.optimizer.temporada_config import (
     _rachas,
 )
 
-FRASE_ENTRA_BAJA = "Empieza la temporada baja: Orbit baja todos los bids {pct} %."
+FRASE_ENTRA_BAJA = "Empieza la temporada baja: Orbit baja todas las pujas {pct} %."
 FRASE_RESTAURA_PREPARA = (
-    "Empieza la preparación: los bids regresan a como estaban antes de la baja"
+    "Empieza la preparación: las pujas regresan a como estaban antes de la baja"
     " y Orbit reactiva las keywords que pausó durante la baja."
 )
-FRASE_RESTAURA = "Termina la baja: los bids regresan. Sigue un mes normal."
+FRASE_RESTAURA = "Termina la baja: las pujas regresan. Sigue un mes normal."
 FRASE_PREPARA_ALTA = "Empieza la previa de la temporada alta; todavía no cambia nada."
 FRASE_SALE_ALTA_PREPARA = (
     "La meta de ACoS regresa a la normal. Empieza la previa de la temporada alta."
@@ -40,11 +41,6 @@ FRASE_SALE_ALTA = "La meta de ACoS regresa a la normal."
 
 NOMBRES_PLATAFORMA = {"amazon_mx": "MX", "amazon_us": "US"}
 MESES_LARGOS = MESES_ANIO
-
-
-def _pct_texto(valor: Decimal) -> str:
-    """Porcentaje de una frase: hasta dos decimales y sin ceros de relleno."""
-    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
 
 
 def _bloques_de(config: ConfigTemporada, anio: int):
@@ -147,7 +143,7 @@ def eventos(config: ConfigTemporada, desde: dt.date, hasta: dt.date) -> tuple[Ev
                     Evento(
                         bloque.inicio,
                         "entra_baja",
-                        FRASE_ENTRA_BAJA.format(pct=_pct_texto(config.reduccion_baja * 100)),
+                        FRASE_ENTRA_BAJA.format(pct=pct_corto(config.reduccion_baja * 100)),
                     )
                 )
             if bloque.inicio < bloque.restaura and desde <= bloque.restaura < hasta:
@@ -180,7 +176,7 @@ def eventos(config: ConfigTemporada, desde: dt.date, hasta: dt.date) -> tuple[Ev
 
 _NOMBRES_EXCLUIDAS = {
     "dueno_decidio": "los cambiaste tú",
-    "bid_heredado": "con el bid de su grupo",
+    "bid_heredado": "con la puja de su grupo",
     "sin_centavo_factible": "no tienen un centavo que no baje más de la cuenta",
 }
 
@@ -198,8 +194,8 @@ class ConteoTemporada:
     reactivaciones: int
 
 
-def _texto_bids(cantidad: int) -> str:
-    return f"{cantidad} bid" if cantidad == 1 else f"{cantidad} bids"
+def _texto_pujas(cantidad: int) -> str:
+    return f"{cantidad} puja" if cantidad == 1 else f"{cantidad} pujas"
 
 
 def _texto_keywords(cantidad: int) -> str:
@@ -237,7 +233,7 @@ def aviso_del_dia(
         if evento.tipo == "entra_baja":
             partes = [
                 evento.frase,
-                f"Orbit bajó {_texto_bids(conteo.entradas_confirmadas)} y Amazon lo confirmó.",
+                f"Orbit bajó {_texto_pujas(conteo.entradas_confirmadas)} y Amazon lo confirmó.",
             ]
             if conteo.pendientes > 0:
                 partes.append(f"Quedan {conteo.pendientes} para mañana.")
@@ -249,7 +245,7 @@ def aviso_del_dia(
             partes = [
                 evento.frase,
                 "Orbit regresó"
-                f" {_texto_bids(conteo.regresos_confirmados)} a como estaban antes de la baja.",
+                f" {_texto_pujas(conteo.regresos_confirmados)} a como estaban antes de la baja.",
             ]
             if conteo.retenidos_por_presupuesto > 0:
                 partes.append(
@@ -278,7 +274,7 @@ def _texto_metas(metas: Mapping[str, Decimal]) -> str:
     for plataforma, meta in metas.items():
         nombre = NOMBRES_PLATAFORMA.get(plataforma, plataforma)
         por_valor.setdefault(meta, []).append(nombre)
-    partes = [f"{_pct_texto(v)} % en {' y '.join(nombres)}" for v, nombres in por_valor.items()]
+    partes = [f"{pct_corto(v)} % en {' y '.join(nombres)}" for v, nombres in por_valor.items()]
     return " y ".join(partes)
 
 
@@ -290,13 +286,13 @@ def _frase_hoy(
 ) -> str:
     if estacion.fase == "baja":
         return (
-            f"Hoy: temporada baja. Orbit baja los bids {_pct_texto(config.reduccion_baja * 100)} %."
+            f"Hoy: temporada baja. Orbit baja las pujas {pct_corto(config.reduccion_baja * 100)} %."
         )
     if estacion.fase == "alta":
         texto = _texto_metas(meta_alta)
         return "Hoy: temporada alta." + (f" Meta de ACoS {texto}." if texto else "")
     if estacion.previa_alta:
-        return "Hoy: preparación de la temporada alta. Los bids ya regresaron."
+        return "Hoy: preparación de la temporada alta. Las pujas ya regresaron."
     texto = _texto_metas(metas_hoy)
     return "Hoy: mes normal." + (f" Meta de ACoS {texto}." if texto else "")
 
@@ -310,7 +306,7 @@ def _aviso_cambio(
     if nueva.fase == "baja":
         return (
             "Ojo: con este cambio hoy pasa a temporada baja. En el siguiente ciclo"
-            f" Orbit baja los bids {_pct_texto(config.reduccion_baja * 100)} %."
+            f" Orbit baja las pujas {pct_corto(config.reduccion_baja * 100)} %."
         )
     if nueva.fase == "alta":
         texto = _texto_metas(meta_alta)
@@ -319,7 +315,7 @@ def _aviso_cambio(
     if fase_antes == "baja":
         return (
             "Ojo: con este cambio hoy sale de la temporada baja. En el siguiente ciclo"
-            " los bids regresan a como estaban."
+            " las pujas regresan a como estaban."
         )
     return (
         "Ojo: con este cambio hoy deja la temporada alta. En el siguiente ciclo"
