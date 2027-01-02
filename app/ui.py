@@ -28,7 +28,6 @@ DETERMINISMO: las paginas delegan en los endpoints, que leen el reloj del Resume
 from __future__ import annotations
 
 import datetime as dt
-import logging
 from dataclasses import asdict, replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -54,11 +53,9 @@ from app.etiquetas import etiqueta, registro_navegador
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.goals import PELDANOS_CASCADA
 from app.precio import cobertura as cobertura_precio
-from app.precio import fuentes as fuentes_precio
 from app.promos import lectura as promos_lectura
 from app.promos.modelo import TEXTO_TIPO_NO_APLICABLE, TOPE_DESCUENTO
 from app.promos.modo_config import modo_promos_escritura
-from app.redaction import scrub
 from app.ui_campanas import (  # noqa: F401 - reexport para pruebas y tabla
     COLUMNAS_NUMERICAS,
     COLUMNAS_ORDEN,
@@ -76,8 +73,6 @@ from app.ui_contribucion import vista_contribucion
 from app.ui_decisiones import TIPOS_TAB, vista_decisiones
 from app.ui_metricas import kpis_inertes, vista_resumen
 from app.ui_salud import vista_salud
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="", tags=["dashboard-ui"])
 
@@ -435,10 +430,8 @@ def pagina_precios(request: Request, conn: ConexionLectura) -> HTMLResponse:
     """Precios (REPRICING 01 A.6, S7): cinco bloques por plataforma en orden
     (cobertura, con goal, hecho/habria-hecho, no evaluados, divergente).
     Un camino (regla 2): los datos salen de `dash.precios` (el mismo
-    endpoint JSON); el contraste del puente reusa
-    `fuentes.contar_listing_identidad` + `cobertura.aviso_puente` del motor,
-    sin SQL nuevo en esta capa. Sin esquema 0039 el endpoint levanta 503 y
-    la pantalla lo muestra como error visible (nunca 500)."""
+    endpoint JSON). Sin esquema 0039 el endpoint levanta 503 y la pantalla
+    lo muestra como error visible (nunca 500)."""
     try:
         datos = dash.precios(conn=conn)
     except HTTPException as exc:
@@ -450,21 +443,7 @@ def pagina_precios(request: Request, conn: ConexionLectura) -> HTMLResponse:
         )
     plataformas = {}
     for plataforma, bloque in datos["plataformas"].items():
-        try:
-            puente = fuentes_precio.contar_listing_identidad(conn, platform=plataforma)
-        except Exception as exc:
-            logger.warning("precios: puente %s ilegible: %s", plataforma, scrub(str(exc)))
-            puente = None
-        recuadro = bloque["recuadro"]
-        plataformas[plataforma] = {
-            **bloque,
-            "puente": puente,
-            "aviso_puente": (
-                cobertura_precio.aviso_puente(activas=recuadro["activas"], puente=puente)
-                if puente is not None
-                else None
-            ),
-        }
+        plataformas[plataforma] = {**bloque}
     return templates.TemplateResponse(
         request,
         "precios.html",

@@ -2227,6 +2227,8 @@ _ESCRIBE_CORRIDA = (
     "precio_corrida",
     "precio_retencion",
     "precio_compuerta_medicion",
+    # ARREGLOS 05 (punto 11): el motivo de lo saltado vive aqui.
+    "precio_salto",
 )
 
 # REPRICING 02 S.5: `cambios.py` es el unico escritor de `precio_cambio`
@@ -2329,7 +2331,9 @@ def test_corrida_solo_escribe_sus_tablas():
     tabla: `corrida.py` escribe `precio_corrida` y `precio_retencion`,
     `decision_io.py` escribe `precio_decision` y `precio_cotizacion`, y
     `compuerta_io.py` escribe `precio_compuerta_medicion`."""
-    assert _tablas_escritas(PRECIO / "corrida.py") == ["precio_corrida", "precio_retencion"]
+    assert _tablas_escritas(PRECIO / "corrida.py") == sorted(
+        ["precio_corrida", "precio_retencion", "precio_salto"]
+    )
     assert _tablas_escritas(PRECIO / "decision_io.py") == [
         "precio_cotizacion",
         "precio_decision",

@@ -25,6 +25,7 @@ from app.formato import dinero
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.precio import cobertura as cobertura_precio
 from app.precio import fuentes as fuentes_precio
+from app.precio.compuerta import modo_efectivo
 from app.precio_avisos_texto import validar_precio_aviso_dias
 from app.redaction import scrub
 
@@ -79,13 +80,17 @@ SELECT g.listing_id, l.seller_sku, g.margen_goal_pct, g.mode
  ORDER BY l.seller_sku
 """
 
+# ARREGLOS 05 (punto 1): el ultimo cambio de la publicacion es el ultimo
+# REAL (`aplicado`), reversa incluida (una reversa movio el precio de
+# verdad); lo simulado (`aplicado = false`: el virtual de shadow) se lista
+# aparte y la pantalla dice que no se aplico.
 _SQL_ULTIMOS_CAMBIOS = """
 SELECT listing_id, precio_antes, precio_antes_currency, precio_despues,
-       precio_despues_currency, estado,
+       precio_despues_currency, estado, aplicado, es_reversa,
        COALESCE((enviado_at AT TIME ZONE 'UTC')::date,
                 (created_at AT TIME ZONE 'UTC')::date) AS fecha
   FROM precio_cambio
- WHERE platform = %s::platform AND NOT es_reversa AND listing_id = ANY(%s)
+ WHERE platform = %s::platform AND listing_id = ANY(%s)
  ORDER BY id DESC
 """
 
@@ -155,9 +160,20 @@ def _seguridad_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> d
     de su dia, porque una corrida que repite el dia guarda 0 decisiones."""
     estado = fuentes_precio.leer_seguridad(conn, plataforma, hoy=hoy)
     ultima = estado.ultima_corrida
+    efectivos = (
+        {
+            universo: _modo_mostrado(modo, estado.modo_global)
+            for universo, modo in estado.modo_universo.items()
+        }
+        if estado.modo_universo is not None
+        else None
+    )
     return {
         "modo_global": estado.modo_global,
         "modo_universo": (dict(estado.modo_universo) if estado.modo_universo is not None else None),
+        # ARREGLOS 05 (punto 2): lo que la pantalla puede afirmar. Con el
+        # global en shadow, ningun universo se anuncia «En vivo».
+        "modo_universo_efectivo": efectivos,
         "ultima_corrida": (
             None
             if ultima is None
@@ -403,30 +419,48 @@ def _no_a_la_venta_fuera(detalle: list[dict], skus_activas: frozenset[str]) -> i
 
 
 def _con_goal_precio(
-    conn: ConexionLectura, plataforma: str, hoy: dt.date, por_listing: dict
+    conn: ConexionLectura,
+    plataforma: str,
+    hoy: dt.date,
+    por_listing: dict,
+    *,
+    modo_global: str | None = None,
 ) -> list[dict]:
     """Bloque (b): una fila por producto con goal vigente (SKU, margen de
     hoy, goal, precio actual, precio objetivo, canal, modo y ultimo cambio
-    con su estado en palabras; sin decision hoy se dice en palabras)."""
+    con su estado en palabras; sin decision hoy se dice en palabras).
+
+    ARREGLOS 05 (punto 1): `ultimo_cambio` es el ultimo cambio REAL
+    (`aplicado`), reversa incluida (`es_reversa`); lo simulado del modo
+    practica va en `ultimo_simulado` y dice que no se aplico. El modo que
+    se muestra es el efectivo (con el apagador global en shadow ninguna
+    fila dice «En vivo», punto 2)."""
     filas = [
         dict(zip(("listing_id", "sku", "goal", "goal_mode"), fila, strict=True))
         for fila in conn.execute(_SQL_GOAL_VIGENTE, (plataforma, hoy, hoy)).fetchall()
     ]
     ultimos: dict = {}
+    simulados: dict = {}
     if filas:
         for fila in conn.execute(
             _SQL_ULTIMOS_CAMBIOS, (plataforma, [f["listing_id"] for f in filas])
         ).fetchall():
-            (lid, antes, antes_mon, despues, despues_mon, estado, fecha) = fila
-            if lid not in ultimos:
-                ultimos[lid] = {
-                    "fecha": fecha.isoformat() if fecha is not None else None,
-                    "antes": _dec_str(antes),
-                    "despues": _dec_str(despues),
-                    "moneda": despues_mon or antes_mon,
-                    "estado": estado,
-                    "estado_es": etiqueta(estado, "estado_cambio_precio"),
-                }
+            (lid, antes, antes_mon, despues, despues_mon, estado, aplicado, es_reversa, fecha) = (
+                fila
+            )
+            entrada = {
+                "fecha": fecha.isoformat() if fecha is not None else None,
+                "antes": _dec_str(antes),
+                "despues": _dec_str(despues),
+                "moneda": despues_mon or antes_mon,
+                "estado": estado,
+                "estado_es": etiqueta(estado, "estado_cambio_precio"),
+                "es_reversa": bool(es_reversa),
+            }
+            if aplicado:
+                ultimos.setdefault(lid, entrada)
+            else:
+                simulados.setdefault(lid, entrada)
     con_goal = []
     for fila in filas:
         det = por_listing.get(fila["listing_id"])
@@ -440,12 +474,34 @@ def _con_goal_precio(
                 "moneda": (det["p_actual_currency"] if det is not None else None)
                 or PLATAFORMAS_MONEDA[plataforma],
                 "canal": det["canal"] if det is not None else None,
-                "modo": det["mode"] if det is not None else fila["goal_mode"],
+                "modo": _modo_mostrado(
+                    det["mode"] if det is not None else fila["goal_mode"], modo_global
+                ),
                 "decision_hoy": det["resultado"] if det is not None else None,
                 "ultimo_cambio": ultimos.get(fila["listing_id"]),
+                "ultimo_simulado": simulados.get(fila["listing_id"]),
             }
         )
     return con_goal
+
+
+def _modo_mostrado(modo: str | None, modo_global: str | None) -> str | None:
+    """El modo que la pantalla puede afirmar (ARREGLOS 05, punto 2): el
+    menor entre el global, el del universo (aqui siempre encendido: la
+    cobertura ya separa lo apagado) y el de la fila. Con el global en
+    shadow ninguna fila dice «En vivo», aunque la meta pida live."""
+    if modo is None:
+        return None
+    try:
+        return modo_efectivo(modo_global or "live", "live", modo)
+    except ValueError:
+        return modo
+
+
+def _fecha_larga_es(dia: dt.date) -> str:
+    """La fecha en palabras (1 de enero de 2027): el dia de las decisiones
+    se lee en hora de Mexico, donde la corrida pasa cerca de las 7:10."""
+    return f"{dia.day} de {_MESES[dia.month - 1]} de {dia.year}"
 
 
 # G.3: una fila por listing de la plataforma, con lo que el dueno mira
@@ -515,10 +571,17 @@ def _motivo_sin_margen(margen: MargenVigente) -> str | None:
     return etiqueta(codigos[0], "motivo_estimacion") if codigos else None
 
 
-def _unidades_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> list[dict]:
+def _unidades_precio(
+    conn: ConexionLectura,
+    plataforma: str,
+    hoy: dt.date,
+    *,
+    modo_global: str | None = None,
+) -> list[dict]:
     """Bloque G.3: una fila por unidad con margen de hoy (tanto por uno),
     goal vigente, precio objetivo de hoy y origen del envio. `None` donde
-    no hay dato (regla 3). `margen_hoy` solo sale con el margen `vigente`."""
+    no hay dato (regla 3). `margen_hoy` solo sale con el margen `vigente`.
+    `modo` es el efectivo (con el global en shadow nadie dice «En vivo»)."""
     unidades = conn.execute(_SQL_UNIDADES_G3, (hoy, plataforma)).fetchall()
     ahora = conn.execute("SELECT now()").fetchone()[0]
     margenes = leer_margenes_vigentes(conn, [fila[0] for fila in unidades], as_of=ahora)
@@ -539,6 +602,7 @@ def _unidades_precio(conn: ConexionLectura, plataforma: str, hoy: dt.date) -> li
                 "margen_motivo": _motivo_sin_margen(margen) if estado == "invalidado" else None,
                 "goal": _dec_str(goal),
                 "goal_mode": goal_mode,
+                "modo": _modo_mostrado(goal_mode, modo_global),
                 "precio_objetivo": _dec_str(p_obj),
                 "envio_origen": margen.logistica_origen if margen is not None else None,
             }
@@ -586,18 +650,44 @@ def _divergentes_precio(
     return divergentes
 
 
+_SQL_ULTIMO_DIA_DECISIONES = (
+    "SELECT max(decision_date) FROM precio_decision WHERE platform = %s::platform"
+)
+
+
+def _ultimo_dia_con_decisiones(conn: ConexionLectura, plataforma: str) -> dt.date | None:
+    """El ultimo dia con decisiones de la plataforma (None si nunca hubo):
+    lo que la pantalla muestra mientras la corrida de hoy no pasa
+    (ARREGLOS 05, punto 2; el dia del motor no cambia)."""
+    return conn.execute(_SQL_ULTIMO_DIA_DECISIONES, (plataforma,)).fetchone()[0]
+
+
 def _bloque_precios(
-    conn: ConexionLectura, plataforma: str, hoy: dt.date, *, con_recuadro: bool
+    conn: ConexionLectura,
+    plataforma: str,
+    hoy: dt.date,
+    *,
+    con_recuadro: bool,
+    dia_datos: dt.date | None = None,
 ) -> dict:
     """Bloque de precios de UNA plataforma: hoy, cobertura S10 en vivo,
     decisiones del dia, conteos de /salud y (solo /precios) el recuadro con
     su alias historico mas las listas S7 (`con_goal`, `acciones`,
-    `no_evaluados_filas`, `divergentes`)."""
+    `no_evaluados_filas`, `divergentes`).
+
+    ARREGLOS 05 (punto 2): las decisiones se leen de `dia_datos` (el ultimo
+    dia con decisiones; hoy por defecto), para que la pantalla no amanezca
+    vacia entre las 00:00 y la corrida (~13:10 UTC). `dia_datos < hoy`
+    levanta `corrida_hoy_ausente`: la pantalla lo avisa aparte y rotula el
+    dia que muestra. El recuadro (Cobertura) y la seguridad siguen en
+    `hoy`: son el estado vivo del dia, no decisiones."""
     if not _hay_esquema_precio(conn):
         raise _SinEsquemaPrecio(plataforma)
+    dia = dia_datos or hoy
     settings = fuentes_precio.config_vigente_settings(conn)
     umbral = validar_precio_aviso_dias(settings)
-    detalle = _detalle_decisiones_hoy(conn, plataforma, hoy)
+    modo_global = settings.get("precio_modo_global")
+    detalle = _detalle_decisiones_hoy(conn, plataforma, dia)
     cambios = _cambios_por_decision(conn, [fila["id"] for fila in detalle])
     movieron = {
         dec_id
@@ -607,7 +697,9 @@ def _bloque_precios(
     rec, skus_activas = _recuadro_precio(conn, plataforma, hoy)
     bloque: dict = {
         "hoy": hoy.isoformat(),
-        "decisiones": _decisiones_precio_hoy(conn, plataforma, hoy),
+        "dia_datos": dia.isoformat(),
+        "corrida_hoy_ausente": dia < hoy,
+        "decisiones": _decisiones_precio_hoy(conn, plataforma, dia),
         "huerfanas": _huerfanas_precio(conn, plataforma),
         "cobertura": _cobertura_dict(rec),
         "evaluados": sum(
@@ -625,16 +717,21 @@ def _bloque_precios(
     }
     if con_recuadro:
         bloque["recuadro"] = bloque["cobertura"]
+        bloque["dia_datos_texto"] = _fecha_larga_es(dia)
         bloque["seguridad"] = _seguridad_precio(conn, plataforma, hoy)
         bloque["con_goal"] = _con_goal_precio(
-            conn, plataforma, hoy, {fila["listing_id"]: fila for fila in detalle}
+            conn,
+            plataforma,
+            dia,
+            {fila["listing_id"]: fila for fila in detalle},
+            modo_global=modo_global,
         )
-        bloque["unidades"] = _unidades_precio(conn, plataforma, hoy)
+        bloque["unidades"] = _unidades_precio(conn, plataforma, dia, modo_global=modo_global)
         bloque["tacos"] = _tacos_precio(conn, plataforma, hoy)
         bloque["acciones"] = _acciones_precio(detalle, cambios, plataforma)
         bloque["no_evaluados_filas"] = _filas_no_evaluados(rec)
         bloque["no_a_la_venta"] = _no_a_la_venta_fuera(detalle, skus_activas)
-        bloque["divergentes"] = _divergentes_precio(conn, plataforma, hoy, umbral)
+        bloque["divergentes"] = _divergentes_precio(conn, plataforma, dia, umbral)
         bloque["divergentes_umbral"] = umbral
     return bloque
 
@@ -728,12 +825,20 @@ def precios(conn: ConexionLectura) -> dict:
     """Pantalla del motor de precios por plataforma (REPRICING 01 A.6):
     recuadro S10 en vivo + decisiones del dia por resultado + huerfanas
     pendientes + listas S7. Sin esquema de precios o sin la clave de
-    config -> 503 con el motivo claro (fail-closed como sin DSN), nunca 500."""
+    config -> 503 con el motivo claro (fail-closed como sin DSN), nunca 500.
+
+    ARREGLOS 05 (punto 2): cada plataforma se muestra sobre su ultimo dia
+    con decisiones (`dia_datos`), con su fecha en hora de Mexico y el aviso
+    de que la corrida de hoy aun no pasa; el dia que decide el motor sigue
+    siendo el UTC (`hoy_base`)."""
     hoy = fuentes_precio.hoy_base(conn)
     plataformas: dict[str, dict] = {}
     for plataforma in PLATAFORMAS_MONEDA:
         try:
-            plataformas[plataforma] = _bloque_precios(conn, plataforma, hoy, con_recuadro=True)
+            dia_datos = _ultimo_dia_con_decisiones(conn, plataforma) or hoy
+            plataformas[plataforma] = _bloque_precios(
+                conn, plataforma, hoy, con_recuadro=True, dia_datos=dia_datos
+            )
         except _SinEsquemaPrecio as exc:
             raise HTTPException(status_code=503, detail=_ERROR_SIN_0039) from exc
         except psycopg.errors.UndefinedTable as exc:

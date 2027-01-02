@@ -9,6 +9,13 @@
   {%- elif u.margen_estado == "invalidado" %}Sin margen{% if u.margen_motivo %}: {{ u.margen_motivo }}{% endif %}
   {%- else %}—{% endif %}
 {%- endmacro %}
+{# Una reversa real se lee como lo que fue: el precio regreso (ARREGLOS 05, punto 1). #}
+{% macro cambio_texto(c) -%}
+  {%- if c.es_reversa %}{{ c.fecha or "—" }} · regreso a {{ c.despues | dinero }}
+  {%- else %}{{ c.fecha or "—" }} · {{ c.antes | dinero }} → {{ c.despues | dinero }}{%- endif -%}
+{%- endmacro %}
+{# El origen del envio en palabras (ARREGLOS 05, punto 3): quien lo cobra. #}
+{% set origenes_envio = {"familia": "por familia", "marketplace": "lo cobra la plataforma"} %}
 {% for plataforma, datos in plataformas_vista.items() %}
 {% set rec = datos.recuadro %}
 <div class="precios-bloques">
@@ -16,7 +23,7 @@
     <div class="precios-panel-cabeza">
       <h3>Objetivos de precio</h3>
       {% if datos.tacos %}
-      <p class="precios-tacos" data-tacos>TACoS {{ datos.tacos.plataforma }}, {{ datos.tacos.mes_es }}: {{ datos.tacos.pct | pct }}</p>
+      <p class="precios-tacos" data-tacos>Gasto de publicidad sobre ventas {{ datos.tacos.plataforma }}, {{ datos.tacos.mes_es }}: {{ datos.tacos.pct | pct }}</p>
       {% endif %}
     </div>
     <div class="precios-panel-cuerpo">
@@ -32,9 +39,9 @@
             <td class="precios-canal">{{ u.canal or "—" }}</td>
             <td class="num">{{ margen(u) }}{% if u.margen_estado == "vigente" %} <small class="precios-moneda">calculado el {{ u.margen_fecha | fecha_corta }}</small>{% endif %}</td>
             <td class="num">{{ u.goal | porcentaje_ui or "—" }}</td>
-            <td>{% set modo = u.goal_mode | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if u.goal_mode == "live" else "" }}">{{ modo }}</span></td>
+            <td>{% set modo = (u.modo or u.goal_mode) | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if u.modo == "live" else "" }}">{{ modo }}</span></td>
             <td class="num">{{ u.precio_objetivo | dinero }}</td>
-            <td>{% if u.envio_origen in ("familia", "marketplace") %}<span class="chip-dx chip-dx-aviso">{{ u.envio_origen }}</span>{% else %}{{ u.envio_origen or "—" }}{% endif %}</td>
+            <td>{% if u.envio_origen %}<span class="chip-dx{{ " chip-dx-aviso" if u.envio_origen in origenes_envio else "" }}">{{ origenes_envio.get(u.envio_origen, u.envio_origen) }}</span>{% else %}—{% endif %}</td>
             <td class="precios-celda-compacta">
               <div class="precios-compacta">
                 <div class="precios-compacta-linea">
@@ -42,7 +49,7 @@
                   <span class="precios-compacta-importe">{{ u.precio_objetivo | dinero }}</span>
                 </div>
                 <div class="precios-compacta-contexto">{{ u.canal or "—" }} · {% if u.margen_estado not in ("vencido", "invalidado") %}Margen {% endif %}{{ margen(u) }} · Meta {{ u.goal | porcentaje_ui or "—" }} · {{ modo }}</div>
-                <div class="precios-compacta-contexto">Envío: {{ u.envio_origen or "—" }}</div>
+                <div class="precios-compacta-contexto">Envío: {{ origenes_envio.get(u.envio_origen, u.envio_origen) if u.envio_origen else "—" }}</div>
               </div>
             </td>
           </tr>
@@ -70,8 +77,8 @@
                 <option value="live">{{ "live" | etiqueta("modo") }}</option>
               </select>
             </label>
-            <label class="form-campo">Go literal
-              <input type="text" name="go_literal" placeholder="solo en vivo" autocomplete="off">
+            <label class="form-campo">Frase de confirmación
+              <input type="text" name="go_literal" placeholder="solo para encender en vivo" autocomplete="off">
             </label>
             <label class="form-campo">Quién lo hizo
               <input type="text" name="actor" placeholder="quien aplica" autocomplete="off">
@@ -120,7 +127,7 @@
             <td class="num">{{ f.p_objetivo | dinero }}<small class="precios-moneda">{{ f.moneda or "—" }}</small></td>
             <td>{{ f.canal or "—" }}</td>
             <td>{% set modo = f.modo | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if f.modo == "live" else "" }}">{{ modo }}</span></td>
-            <td>{% if f.ultimo_cambio %}{{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }}{% else %}sin cambio registrado{% endif %}</td>
+            <td>{% if f.ultimo_cambio %}{{ cambio_texto(f.ultimo_cambio) }}{% else %}sin cambio registrado{% endif %}{% if f.ultimo_simulado %} <small class="precios-moneda">práctica del {{ f.ultimo_simulado.fecha or "—" }}: no se aplicó</small>{% endif %}</td>
             <td><span class="chip-dx{{ " " ~ tono_estado.get(f.ultimo_cambio.estado, "chip-dx-aviso") if f.ultimo_cambio else "" }}">{{ estado }}</span></td>
             <td class="precios-celda-compacta">
               <div class="precios-compacta">
@@ -131,9 +138,12 @@
                 <div class="precios-compacta-contexto">Margen {{ f.m_actual | porcentaje_ui or "—" }} · Meta {{ f.goal | porcentaje_ui or "—" }} · Actual {{ f.p_actual | dinero }} {{ f.moneda or "" }}</div>
                 <div class="precios-compacta-contexto">{{ f.canal or "—" }} · {{ modo }} · {{ estado }}</div>
                 {% if f.ultimo_cambio %}
-                <div class="precios-compacta-contexto">Último cambio: {{ f.ultimo_cambio.fecha or "—" }} · {{ f.ultimo_cambio.antes | dinero }} → {{ f.ultimo_cambio.despues | dinero }} {{ f.moneda or "" }}</div>
+                <div class="precios-compacta-contexto">Último cambio: {{ cambio_texto(f.ultimo_cambio) }} {{ f.moneda or "" }}</div>
                 {% else %}
                 <div class="precios-compacta-contexto">Sin cambio registrado</div>
+                {% endif %}
+                {% if f.ultimo_simulado %}
+                <div class="precios-compacta-contexto">Práctica del {{ f.ultimo_simulado.fecha or "—" }}: no se aplicó</div>
                 {% endif %}
               </div>
             </td>

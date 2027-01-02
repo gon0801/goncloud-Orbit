@@ -257,7 +257,10 @@ def _planear_tool(conn, entradas, args):
         texto_err = str(exc)
         numero = 0
         for lid, plat, _goal, n_linea in entradas:
-            if f"listing {lid} inexistente en {plat}" in texto_err or str((lid, plat)) in texto_err:
+            if (
+                f"publicación {lid} no existe en {plat}" in texto_err
+                or str((lid, plat)) in texto_err
+            ):
                 numero = n_linea
                 break
         prefijo = f"linea {numero}: " if numero else ""
@@ -307,8 +310,8 @@ def _exigir_sembrable(plan: PlanGoals, args, textos, banda, lineas) -> None:
         if fila.bloqueo == "fuera_de_banda":
             texto, _numero = textos[(fila.listing_id, fila.plataforma)]
             raise Abortar(
-                f"{prefijo}goal {texto} % (= {fila.goal_propuesto})"
-                f" fuera de banda [{minimo}, {maximo}]"
+                f"{prefijo}La meta {texto} % queda fuera del rango permitido"
+                f" (entre {minimo} y {maximo})."
             )
         if fila.bloqueo == "sin_referencia":
             raise Abortar(

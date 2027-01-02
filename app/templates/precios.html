@@ -30,8 +30,11 @@
     <section class="catalogo-resumen superficie precios-resumen" aria-labelledby="h-precios-{{ actual }}">
       <div class="seccion-encabezado precios-resumen-cabeza">
         <h2 id="h-precios-{{ actual }}">{{ actual | etiqueta("plataforma") }}</h2>
-        <span class="chip-dx chip-dx-info">{{ plataformas[actual].hoy }}</span>
+        <span class="chip-dx chip-dx-info" data-dia-datos>Decisiones del {{ plataformas[actual].dia_datos_texto or plataformas[actual].dia_datos }}</span>
       </div>
+      {% if plataformas[actual].corrida_hoy_ausente %}
+      <p class="alerta" data-corrida-pendiente>La corrida de hoy todavía no ocurre (suele ser cerca de las 7:10 de la mañana, hora de México): lo que muestra esta pantalla es de la última corrida con decisiones.</p>
+      {% endif %}
       {% include "_precios_seguridad.html" %}
     </section>
     {% include "_precios_goals.html" %}

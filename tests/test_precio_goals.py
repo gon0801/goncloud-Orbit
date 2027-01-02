@@ -467,14 +467,14 @@ def test_fraccion_rechaza_mas_de_dos_decimales_y_basura():
 def test_banda_sin_claves_aborta_sin_defaults():
     from app.precio.goals_write import banda_desde_settings
 
-    with pytest.raises(ValueError, match="config sin precio_goal_min_pct"):
+    with pytest.raises(ValueError, match="precio_goal_min_pct"):
         banda_desde_settings({})
 
 
 def test_banda_incoherente_aborta():
     from app.precio.goals_write import banda_desde_settings
 
-    with pytest.raises(ValueError, match="0 < min < max < 1"):
+    with pytest.raises(ValueError, match="incoherente"):
         banda_desde_settings({"precio_goal_min_pct": "0.60", "precio_goal_max_pct": "0.10"})
 
 
@@ -513,7 +513,7 @@ def test_sembrar_live_exige_go_en_python():
 
     with _db() as (conn, _dsn):
         datos = _cadena(conn)
-        with pytest.raises(PrecioGoalInvalido, match="live sin go"):
+        with pytest.raises(PrecioGoalInvalido, match="frase de confirmación"):
             sembrar_goal(
                 conn,
                 listing_id=datos["listing"],
@@ -522,7 +522,7 @@ def test_sembrar_live_exige_go_en_python():
                 mode="live",
                 go_literal=None,
             )
-        with pytest.raises(PrecioGoalInvalido, match="live sin go"):
+        with pytest.raises(PrecioGoalInvalido, match="frase de confirmación"):
             sembrar_goal(
                 conn,
                 listing_id=datos["listing"],
@@ -553,7 +553,7 @@ def test_shadow_con_go_rechazado_en_python_y_en_base():
 
     with _db() as (conn, _dsn):
         datos = _cadena(conn)
-        with pytest.raises(PrecioGoalInvalido, match="shadow.*go|go.*shadow"):
+        with pytest.raises(PrecioGoalInvalido, match="solo se usa para encender"):
             sembrar_goal(
                 conn,
                 listing_id=datos["listing"],
@@ -578,7 +578,7 @@ def test_goal_fuera_de_banda_rechazado_en_python_y_en_base():
 
     with _db() as (conn, _dsn):
         datos = _cadena(conn)
-        with pytest.raises(PrecioGoalInvalido, match="fuera de banda"):
+        with pytest.raises(PrecioGoalInvalido, match="fuera del rango permitido"):
             sembrar_goal(
                 conn,
                 listing_id=datos["listing"],
@@ -611,7 +611,7 @@ def test_segundo_vigente_rechazado():
             mode="shadow",
             go_literal=None,
         )
-        with pytest.raises(PrecioGoalInvalido, match="vigente|--cerrar"):
+        with pytest.raises(PrecioGoalInvalido, match="meta activa"):
             sembrar_goal(
                 conn,
                 listing_id=datos["listing"],
@@ -654,7 +654,7 @@ def test_cerrar_sin_vigente_aborta():
     with _db() as (conn, _dsn):
         datos = _cadena(conn)
         _config(conn)
-        with pytest.raises(PrecioGoalAusente, match="sin goal vigente"):
+        with pytest.raises(PrecioGoalAusente, match="nada que quitar"):
             cerrar_goal(conn, listing_id=datos["listing"], platform="amazon_mx")
 
 
@@ -1053,7 +1053,7 @@ def test_cerrar_flujo_completo(tmp_path):
         assert fila[0] is not None
         otra = _tool(*args, dsn=dsn)
         assert otra.returncode == 2
-        assert "sin goal vigente" in otra.stderr
+        assert "nada que quitar" in otra.stderr
 
 
 @_skip_sin_pg
@@ -1101,7 +1101,7 @@ def test_goal_fuera_de_banda_rechazado_por_el_tool():
             dsn=dsn,
         )
         assert res.returncode == 2
-        assert "fuera de banda" in res.stderr
+        assert "fuera del rango permitido" in res.stderr
         assert _cuenta_goals(conn) == 0
 
 
@@ -1122,7 +1122,7 @@ def test_sin_claves_de_config_aborta():
             dsn=dsn,
         )
         assert res.returncode == 2
-        assert "config sin precio_goal_min_pct" in res.stderr
+        assert "precio_goal_min_pct" in res.stderr
         assert _cuenta_goals(conn) == 0
 
 
@@ -1587,7 +1587,7 @@ def test_dry_run_listing_inexistente_aborta_antes_de_la_huella():
             dsn=dsn,
         )
         assert res.returncode == 2
-        assert "inexistente" in res.stderr
+        assert "no existe" in res.stderr
         assert "999999" in res.stderr
         assert "huella: " not in res.stdout
         assert _cuenta_goals(conn) == 0
@@ -1607,7 +1607,7 @@ def test_dry_run_lote_listing_de_otra_platform_aborta_con_linea(tmp_path):
         )
         res = _tool("--csv", str(csv), "--mode", "shadow", dsn=dsn)
         assert res.returncode == 2
-        assert "inexistente" in res.stderr
+        assert "no existe" in res.stderr
         assert "nea 3" in res.stderr
         assert "huella: " not in res.stdout
         assert _cuenta_goals(conn) == 0
@@ -1656,14 +1656,14 @@ def test_r2_mismo_dia_reedita_deja_vigente_y_anulado():
 
 
 def test_k7_no_positivo_separado_de_fraccion():
-    """K7: -5 y 0 dicen «no positivo»; 0.30 dice «parece fraccion»."""
+    """K7: -5 y 0 dicen «mayor a cero»; 0.30 dice «parece estar en fraccion»."""
     from app.precio.goals_write import PrecioGoalInvalido, fraccion_desde_porcentaje
 
-    with pytest.raises(PrecioGoalInvalido, match="no positivo"):
+    with pytest.raises(PrecioGoalInvalido, match="mayor a cero"):
         fraccion_desde_porcentaje("-5")
-    with pytest.raises(PrecioGoalInvalido, match="no positivo"):
+    with pytest.raises(PrecioGoalInvalido, match="mayor a cero"):
         fraccion_desde_porcentaje("0")
-    with pytest.raises(PrecioGoalInvalido, match="parece fracci"):
+    with pytest.raises(PrecioGoalInvalido, match="parece estar en fracci"):
         fraccion_desde_porcentaje("0.30")
 
 
@@ -2503,7 +2503,7 @@ def test_g1_aplicar_live_sin_go_no_escribe():
                 goals=(ValorPorUnidad(lid, "amazon_mx", Decimal("0.3000")),), mode="live"
             ),
         )
-        with pytest.raises(PrecioGoalInvalido, match="live sin go"):
+        with pytest.raises(PrecioGoalInvalido, match="frase de confirmación"):
             aplicar_plan(
                 conn,
                 plan,

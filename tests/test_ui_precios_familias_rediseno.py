@@ -107,8 +107,9 @@ def _bloque(
         "divergentes": list(divergentes or []),
         "divergentes_umbral": 3,
         "huerfanas": huerfanas,
-        "puente": None,
-        "aviso_puente": None,
+        "dia_datos": "2026-11-28",
+        "dia_datos_texto": "28 de noviembre de 2026",
+        "corrida_hoy_ausente": False,
     }
 
 

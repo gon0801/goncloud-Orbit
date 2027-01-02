@@ -87,10 +87,7 @@ class HuellaDistinta(Exception):
     """El plan recalculado no coincide con el que se vio. Trae el plan nuevo."""
 
     def __init__(self, plan: PlanGoals, *, esperada: str) -> None:
-        super().__init__(
-            f"huella distinta (esperaba {esperada}, recalcule {plan.huella}):"
-            " el plan cambio; vuelve a pedirlo"
-        )
+        super().__init__("El plan cambió mientras lo revisabas: revísalo y vuelve a aplicarlo.")
         self.plan = plan
 
 
@@ -99,12 +96,10 @@ class BloqueoSinConfirmar(Exception):
     de escribir. Trae el plan fresco."""
 
     def __init__(self, plan: PlanGoals, *, confirmados: frozenset[int]) -> None:
-        pendientes = sorted(
-            f.listing_id
-            for f in plan.filas
-            if f.bloqueo is not None and not (f.confirmable and f.listing_id in confirmados)
+        super().__init__(
+            "Hay publicaciones con avisos sin confirmar: revísalas y marca"
+            " las casillas de las que quieras aplicar."
         )
-        super().__init__(f"filas bloqueadas sin confirmar: {pendientes}")
         self.plan = plan
 
 
@@ -118,22 +113,24 @@ def fraccion_desde_porcentaje(texto: str) -> Decimal:
         valor = Decimal(str(texto).strip())
     except (InvalidOperation, ValueError, AttributeError) as exc:
         raise PrecioGoalInvalido(
-            f"--goal-pct no numerico: {texto!r} (el argumento va en por ciento, ej. 30.00)"
+            f"La meta {texto!r} no es un número: escríbela en por ciento (ejemplo: 30.00)."
         ) from exc
     if not valor.is_finite():
         raise PrecioGoalInvalido(
-            f"--goal-pct no finito: {texto!r} (el argumento va en por ciento, ej. 30.00)"
+            f"La meta {texto!r} no es un número válido: escríbela en por ciento (ejemplo: 30.00)."
         )
     if valor <= 0:
         raise PrecioGoalInvalido(
-            f"--goal-pct no positivo: {texto!r} (el argumento va en por ciento, ej. 30.00)"
+            f"La meta {texto!r} no sirve: el valor tiene que ser mayor a cero"
+            " y va en por ciento (ejemplo: 30.00)."
         )
     if valor < 1:
         raise PrecioGoalInvalido(
-            f"--goal-pct {texto!r} parece fraccion: el argumento va en por ciento (30.00 para 30 %)"
+            f"La meta {texto!r} parece estar en fracción: escríbela en por ciento"
+            " (30.00 para 30 %)."
         )
     if valor.as_tuple().exponent < -2:
-        raise PrecioGoalInvalido(f"--goal-pct {texto!r}: máximo dos decimales")
+        raise PrecioGoalInvalido(f"La meta {texto!r}: máximo dos decimales.")
     return (valor / 100).quantize(Decimal("0.0001"))
 
 
@@ -163,7 +160,8 @@ def banda_desde_settings(settings: Mapping) -> tuple[Decimal, Decimal]:
     maximo = _fraccion(settings, "precio_goal_max_pct", minima="0", maxima="1")
     if not Decimal(0) < minimo < maximo < Decimal(1):
         raise PrecioGoalInvalido(
-            f"config precio_goal incoherente: exige 0 < min < max < 1 (min={minimo}, max={maximo})"
+            "La configuración del rango de metas es incoherente: el mínimo tiene que ser"
+            f" menor que el máximo, y los dos entre 0 y 1 (min={minimo}, max={maximo})."
         )
     return (minimo, maximo)
 
@@ -172,7 +170,10 @@ def config_vigente_settings(conn: psycopg.Connection) -> dict[str, Any]:
     """Settings de la `config_version` vigente; sin fila o sin claves = aborta."""
     fila = conn.execute("SELECT settings FROM config_version ORDER BY id DESC LIMIT 1").fetchone()
     if fila is None:
-        raise PrecioGoalInvalido("config sin precio_goal_min_pct: no hay config_version vigente")
+        raise PrecioGoalInvalido(
+            "La configuración no trae el rango de metas (falta precio_goal_min_pct):"
+            " no hay config_version vigente."
+        )
     return fila[0]
 
 
@@ -184,23 +185,23 @@ def _validar_fila(
     settings: Mapping,
 ) -> Decimal:
     if mode not in MODOS_PRECIO_GOAL:
-        raise PrecioGoalInvalido(f"mode inválido: {mode!r} (vocabulario: shadow|live)")
+        raise PrecioGoalInvalido(
+            f"El modo {mode!r} no es válido: los valores son práctica (shadow) o en vivo (live)."
+        )
     fraccion = fraccion_desde_porcentaje(goal_pct)
     minimo, maximo = banda_desde_settings(settings)
     if not minimo <= fraccion <= maximo:
         raise PrecioGoalInvalido(
-            f"goal {goal_pct} % (= {fraccion}) fuera de banda [{minimo}, {maximo}]"
+            f"La meta {goal_pct} % queda fuera del rango permitido"
+            f" (entre {minimo * 100:.2f} % y {maximo * 100:.2f} %)."
         )
     if mode == "live":
         if go_literal is None or not go_literal.strip():
             raise PrecioGoalInvalido(
-                "live sin go: subir a live exige go literal no vacio"
-                " (CHECK precio_goal_live_exige_go)"
+                "Para encender en vivo hay que escribir la frase de confirmación."
             )
     elif go_literal is not None:
-        raise PrecioGoalInvalido(
-            "shadow es sin go literal: el go solo aplica a live (CHECK precio_goal_live_exige_go)"
-        )
+        raise PrecioGoalInvalido("La frase de confirmación solo se usa para encender en vivo.")
     return fraccion
 
 
@@ -228,11 +229,13 @@ def sembrar_goal(
     """
     if platform not in PLATAFORMAS_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"platform inválida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
+            f"La plataforma {platform!r} no existe"
+            " (los valores son Amazon MX, Amazon US o Mercado Libre)."
         )
     if origen is not None and origen not in ORIGENES_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"origen inválido: {origen!r} (vocabulario: manual|margen_de_hoy|cambio_de_modo)"
+            f"El origen {origen!r} no es válido"
+            " (los valores son manual, margen_de_hoy o cambio_de_modo)."
         )
     fraccion = _validar_fila(
         goal_pct=goal_pct,
@@ -246,8 +249,7 @@ def sembrar_goal(
     ).fetchone()
     if vigente is not None:
         raise PrecioGoalInvalido(
-            f"ya hay goal vigente para listing {listing_id} en {platform}:"
-            " cierralo con --cerrar antes de sembrar otro"
+            "Esta publicación ya tiene una meta activa: quítala antes de poner otra."
         )
     try:
         fila = conn.execute(
@@ -273,17 +275,17 @@ def sembrar_goal(
         psycopg.errors.ExclusionViolation,
     ) as exc:
         raise PrecioGoalInvalido(
-            f"ya hay goal vigente para listing {listing_id} en {platform}:"
-            " cierralo con --cerrar antes de sembrar otro"
+            "Esta publicación ya tiene una meta activa: quítala antes de poner otra."
         ) from exc
     except psycopg.errors.ForeignKeyViolation as exc:
         raise PrecioGoalAusente(
-            f"listing {listing_id} inexistente en {platform}: sin listing no hay goal"
+            f"La publicación {listing_id} no existe en {platform}: sin publicación no hay meta."
         ) from exc
     except psycopg.errors.CheckViolation as exc:
         nombre = exc.diag.constraint_name if exc.diag else "?"
         raise PrecioGoalInvalido(
-            f"la base rechazo el goal ({nombre}): revisa banda y go literal"
+            f"La meta no pasó las reglas guardadas en la base de datos ({nombre}):"
+            " revisa el rango permitido y la frase de confirmación."
         ) from exc
     assert fila is not None
     return int(fila[0])
@@ -294,16 +296,15 @@ def cerrar_goal(conn: psycopg.Connection, *, listing_id: int, platform: str) -> 
     admite); devuelve su id. Sin vigente = `PrecioGoalAusente`."""
     if platform not in PLATAFORMAS_PRECIO_GOAL:
         raise PrecioGoalInvalido(
-            f"platform inválida: {platform!r} (vocabulario: amazon_mx|amazon_us|meli)"
+            f"La plataforma {platform!r} no existe"
+            " (los valores son Amazon MX, Amazon US o Mercado Libre)."
         )
     fila = conn.execute(
         "SELECT id FROM precio_goal WHERE listing_id = %s AND platform = %s AND valid_to IS NULL",
         (listing_id, platform),
     ).fetchone()
     if fila is None:
-        raise PrecioGoalAusente(
-            f"sin goal vigente para listing {listing_id} en {platform}: nada que cerrar"
-        )
+        raise PrecioGoalAusente("Esta publicación no tiene una meta activa: nada que quitar.")
     conn.execute(
         "UPDATE precio_goal SET valid_to = (now() AT TIME ZONE 'UTC')::date WHERE id = %s",
         (fila[0],),
@@ -404,15 +405,16 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
     por_plataforma: dict[str, list[int]] = {}
     for lid, plat in filtro.pares:
         if isinstance(lid, bool) or not isinstance(lid, int):
-            raise PrecioGoalInvalido(f"listing_id inválido: {lid!r}")
+            raise PrecioGoalInvalido(f"El identificador de la publicación no es válido: {lid!r}.")
         if plat not in PLATAFORMAS_PRECIO_GOAL:
             raise PrecioGoalInvalido(
-                f"platform inválida: {plat!r} (vocabulario: amazon_mx|amazon_us|meli)"
+                f"La plataforma {plat!r} no existe"
+                " (los valores son Amazon MX, Amazon US o Mercado Libre)."
             )
         if (lid, plat) in vistos:
             raise PrecioGoalInvalido(
-                f"par repetido (listing_id, platform) = {(lid, plat)}:"
-                " el lote se aborta antes del plan"
+                f"Hay una publicación repetida en el pedido ({lid}, {plat!r}):"
+                " corrige la selección y vuelve a pedir el plan."
             )
         vistos.add((lid, plat))
         por_plataforma.setdefault(plat, []).append(lid)
@@ -451,7 +453,9 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
     for lid, plat in filtro.pares:
         fila = listings_map.get((lid, plat))
         if fila is None:
-            raise PrecioGoalAusente(f"listing {lid} inexistente en {plat}: sin listing no hay goal")
+            raise PrecioGoalAusente(
+                f"La publicación {lid} no existe en {plat}: sin publicación no hay meta."
+            )
         _id, _plat, _product_id, _externo, sku = fila
         vigente = vigentes_map.get((lid, plat))
         margen = margenes_map.get((lid, plat))
@@ -480,7 +484,9 @@ def leer_candidatos(conn: psycopg.Connection, *, filtro: PorIds, vitrina) -> tup
                 )
         unidad = unidades.get((lid, plat))
         if unidad is None:
-            raise PrecioGoalAusente(f"listing {lid} inexistente en {plat}: sin listing no hay goal")
+            raise PrecioGoalAusente(
+                f"La publicación {lid} no existe en {plat}: sin publicación no hay meta."
+            )
         candidatos.append(
             Candidato(
                 unidad=replace(unidad, canal=canal),
@@ -539,7 +545,9 @@ def aplicar_pedido(
     confirmados = frozenset(confirmados)
     ajenos = sorted(set(confirmados) - {lid for lid, _plat in pares})
     if ajenos:
-        raise PrecioGoalInvalido(f"confirmados fuera del plan: {ajenos}")
+        raise PrecioGoalInvalido(
+            "Hay confirmaciones de publicaciones que no estaban en el plan: vuelve a pedirlo."
+        )
     candidatos = leer_candidatos(conn, filtro=PorIds(pares=pares), vitrina=vitrina)
     minimo, maximo = banda_desde_settings(config_vigente_settings(conn))
     nuevo = planear(candidatos, pedido=pedido, banda=(minimo, maximo))
@@ -565,19 +573,15 @@ def aplicar_pedido(
     if modo == "live" and (go_literal is None or not go_literal.strip()):
         if escribibles:
             raise PrecioGoalInvalido(
-                "live sin go: subir a live exige go literal no vacio"
-                " (CHECK precio_goal_live_exige_go)"
+                "Para encender en vivo hay que escribir la frase de confirmación."
             )
         if any(f.accion != "nada" for f in nuevo.filas):
             raise PrecioGoalInvalido(
-                "live sin go: el plan trae filas accionables pero ninguna escribible"
-                " (todas omitidas por bloqueo); sin go no hay éxito que pintar"
+                "Para encender en vivo hay que escribir la frase de confirmación:"
+                " sin ella no se aplica nada."
             )
     if go_literal is not None and modo != "live":
-        donde = "shadow" if modo == "shadow" else "cerrar"
-        raise PrecioGoalInvalido(
-            f"{donde} es sin go literal: el go solo aplica a live (CHECK precio_goal_live_exige_go)"
-        )
+        raise PrecioGoalInvalido("La frase de confirmación solo se usa para encender en vivo.")
     hechos: list[HechoPlan] = []
     sembrados = 0
     cerrados = 0
