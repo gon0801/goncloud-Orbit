@@ -1,10 +1,16 @@
--- sonda-aplicada: SELECT to_regclass('public.v_target_margen_plataforma') IS NOT NULL AND pg_get_viewdef('public.v_target_margen_plataforma'::regclass) NOT LIKE '%dias_con_venta < 60%'
--- 0121 (VENTAS cierre 12): v_target_margen_plataforma pierde las dos guardas
--- de dias. El minimo de dias con venta es uno solo (goals.MARGEN_DIAS_MIN,
--- 30) y lo decide goals.motivo_dato_invalido, por donde ya pasan sus
--- lectores; la vista SOLO MIDE y publica dias_con_venta siempre.
+-- sonda-aplicada: SELECT to_regclass('public.v_target_margen_plataforma') IS NOT NULL AND pg_get_viewdef('public.v_target_margen_plataforma'::regclass) NOT LIKE '%dias_con_venta < 60%' AND pg_get_viewdef('public.v_economia_producto'::regclass) LIKE '%margen_vigente_pct%'
+-- 0121 (VENTAS cierre, puntos 12 y 1): el minimo de dias con venta en un solo
+-- lugar y una sola cuenta en la evaluacion.
 --
--- Conserva columnas, orden, tipos y permisos: CREATE OR REPLACE VIEW, sin
+-- 1. v_target_margen_plataforma pierde las dos guardas de dias. El minimo de
+--    dias con venta es uno solo (goals.MARGEN_DIAS_MIN, 30) y lo decide
+--    goals.motivo_dato_invalido, por donde ya pasan sus lectores; la vista
+--    SOLO MIDE y publica dias_con_venta siempre.
+-- 2. v_economia_producto publica lo VIGENTE de la misma cuenta (margen,
+--    cobertura, cargos con orden, cogs, integridad y muestra): evaluacion,
+--    catalogo y motor dejan de ensenar dos margenes del mismo producto.
+--
+-- Conservan columnas, orden, tipos y permisos: CREATE OR REPLACE VIEW, sin
 -- tocar los GRANT. La reversa es 0121_reversa_ventas_cierre_datos.sql.
 -- Sin BEGIN/COMMIT: tools/despliegue/desplegar.sh la aplica en una sola
 -- transaccion (psql -1). No re-runnable.
@@ -136,3 +142,41 @@ COMMENT ON VIEW v_target_margen_plataforma IS
   'freeze de ventana_desde/hasta, no esta vista. La vista SOLO MIDE: '
   'fraccion, banda y paso viven en goals.resuelve_target_margen; el ciclo '
   'la lee UNA vez por ciclo en TX2.';
+
+-- v_economia_producto (punto 1): lo vigente de la misma cuenta que leen el
+-- catalogo y el motor; mismas columnas, orden y tipos.
+CREATE OR REPLACE VIEW v_economia_producto AS
+SELECT m.platform, m.product_id, m.ventana_desde, m.ventana_hasta,
+       m.venta_total, c.venta_cubierta_vigente AS venta_cubierta,
+       c.cargos_con_orden_vigente AS cargos_con_orden, m.cargos_sin_orden,
+       c.cogs_vigente AS cogs, c.cobertura_vigente AS cobertura, m.dias_con_venta,
+       m.fees_sin_tipo, m.margen_vigente_pct AS margen_neto_pct, m.ledger_fresco_at,
+       m.moneda,
+       c.margen_vigente_sin_dias IS NOT NULL AS integridad_ok,
+       (c.margen_vigente_sin_dias IS NOT NULL)
+         AND m.dias_con_venta BETWEEN 1 AND 29 AS muestra_limitada,
+       CASE WHEN c.margen_vigente_sin_dias IS NOT NULL
+             AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN m.venta_total END AS muestra_venta,
+       CASE WHEN c.margen_vigente_sin_dias IS NOT NULL
+             AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN c.margen_vigente_sin_dias END AS muestra_margen_neto_pct
+  FROM v_margen_producto m
+  JOIN v_margen_producto_cuenta c
+    ON c.platform = m.platform AND c.product_id = m.product_id;
+
+COMMENT ON VIEW v_economia_producto IS
+  'ORBIT 19 B.2 (politica 0.4 §5/§7, D1/D4) + VENTAS cierre 1: economia '
+  'observada por PRODUCTO sobre la ventana madura [2026-02-20, D-15) UTC. Las '
+  'columnas que gobiernan son las VIGENTES (costo de hoy) de v_margen_producto '
+  'y su cuenta comun: margen_neto_pct = margen_vigente_pct, y cobertura, '
+  'venta_cubierta, cargos_con_orden y cogs vigentes; un numero, una fuente, el '
+  'mismo del catalogo y del motor. integridad_ok exige la cuenta vigente sin '
+  'dias (moneda unica en ventas/cargos/denominadores, fees_sin_tipo = 0, '
+  'cobertura >= 0.95 y venta cubierta > 0); muestra_limitada = integridad_ok '
+  'AND dias_con_venta BETWEEN 1 AND 29, y solo entonces '
+  'muestra_venta/muestra_margen_neto_pct se publican (regla 3: NULL, jamas 0). '
+  'D4: la muestra NO entra al sort D1 ni a ningun target automatico; es solo '
+  'lectura para la UI. Grano (platform, product_id): dos listings del mismo '
+  'producto comparten la fila y el total financiero NO se duplica (ADR B.2-2). '
+  'Dinero NUMERIC por moneda de la fila; MX/US jamas se mezclan.';

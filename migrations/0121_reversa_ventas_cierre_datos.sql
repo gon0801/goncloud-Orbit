@@ -2,7 +2,9 @@
 -- REVERSA DE LA MIGRACION 0121 (VENTAS cierre 12).
 --
 -- Devuelve v_target_margen_plataforma a su texto de 0118, con las dos guardas
--- de dias (< 60) y su comentario de 0016. Conserva datos y permisos.
+-- de dias (< 60) y su comentario de 0016, y v_economia_producto a su texto
+-- de 0118 (lectura del historico) con su comentario de 0021. Conserva
+-- datos, columnas y permisos.
 --
 -- NO se aplica en el despliegue normal: la corre tools/despliegue/rollback.sh
 -- en una sola transaccion (psql -1). No re-runnable.
@@ -141,3 +143,28 @@ COMMENT ON VIEW v_target_margen_plataforma IS
   'freeze de ventana_desde/hasta, no esta vista. La vista SOLO MIDE: '
   'fraccion, banda y paso viven en goals.resuelve_target_margen; el ciclo '
   'la lee UNA vez por ciclo en TX2.';
+
+-- v_economia_producto: texto de 0118 (historico), con su comentario de 0021.
+CREATE OR REPLACE VIEW v_economia_producto AS
+SELECT m.platform, m.product_id, m.ventana_desde, m.ventana_hasta,
+       m.venta_total, m.venta_cubierta, m.cargos_con_orden, m.cargos_sin_orden,
+       m.cogs, m.cobertura, m.dias_con_venta, m.fees_sin_tipo,
+       m.margen_neto_pct, m.ledger_fresco_at, m.moneda,
+       c.integridad_ok,
+       c.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29 AS muestra_limitada,
+       CASE WHEN c.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN m.venta_total END AS muestra_venta,
+       CASE WHEN c.integridad_ok AND m.dias_con_venta BETWEEN 1 AND 29
+            THEN c.margen_neto_sin_dias END AS muestra_margen_neto_pct
+  FROM v_margen_producto m
+  JOIN v_margen_producto_cuenta c
+    ON c.platform = m.platform AND c.product_id = m.product_id;
+
+COMMENT ON VIEW v_economia_producto IS
+  'ORBIT 19 B.2 (politica 0.4 §5/§7, D1/D4): economia observada por '
+  'PRODUCTO sobre la ventana madura [2026-02-20, D-15) UTC. Las columnas '
+  'maduras son SELECT directo de v_margen_producto (0018 INTACTA, un numero '
+  'una fuente). La muestra limitada replica el motor de 0018 sin el guard '
+  'de 30 dias (ADR B.2-1): integridad_ok exige moneda unica en '
+  'ventas/cargos/denominadores, fees_sin_tipo = 0, cobertura >= 0.95 y '
+  'venta cubierta > 0;
