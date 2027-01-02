@@ -256,7 +256,8 @@ def _leer_libro(conn: psycopg.Connection, run_id: int) -> list[EventoLibro]:
     filas = conn.execute(
         "SELECT e.id, e.platform::text, e.kind::text, e.source_event_id, e.order_id,"
         " e.es_reversa, e.kind = 'refund' AND e.amount < 0, v.id IS NULL,"
-        " e.ingest_run_id = %s, e.amount, e.amount_currency::text, e.amount_original"
+        " e.ingest_run_id = %s, e.amount, e.amount_currency::text, e.amount_original,"
+        " e.fee_type"
         " FROM ledger_event e LEFT JOIN v_ledger_vigente v ON v.id = e.id"
         " WHERE e.source_event_id IS NOT NULL",
         (run_id,),
