@@ -547,25 +547,6 @@ CLASE_AJUSTE: dict[str, str] = {
     "ajuste_ubicacion": "el ajuste de ubicación",
 }
 
-TIPO_LOTE_PRESUPUESTO: dict[str, str] = {
-    "redistribucion": "Reparto entre campañas",
-    "cambio_total": "Cambio de total",
-    "pacing": "Ajuste de ritmo",
-    "reversa": "Reversa",
-}
-
-ESTADO_LOTE_PRESUPUESTO: dict[str, str] = {
-    "shadow": "Práctica (sin aplicar)",
-    "sin_intentos": "Pendiente, sin intentos todavía",
-    "invalidado": "Descartado antes de intentar",
-    "incierto": "Incierto (hay que revisarlo en Amazon)",
-    "rechazado": "Rechazado (hay que intentarlo con datos nuevos)",
-    "reconciliado": "Revisado en Amazon: no se aplicó (pendiente de volver a intentar)",
-    "compensacion_pendiente": "Compensación pendiente (se aplicó solo una parte)",
-    "confirmado": "Confirmado",
-    "revertido": "Revertido",
-}
-
 TIPO_TARGET: dict[str, str] = {
     "ASIN_SAME_AS": "mismo ASIN",
     "ASIN_ACCESSORY_RELATED": "accesorio",
@@ -802,8 +783,8 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "ubicacion": UBICACION,
     "estrategia_puja": ESTRATEGIA_PUJA,
     "clase_ajuste": CLASE_AJUSTE,
-    "tipo_lote_presupuesto": TIPO_LOTE_PRESUPUESTO,
-    "estado_lote_presupuesto": ESTADO_LOTE_PRESUPUESTO,
+    "tipo_lote_presupuesto": comercio.TIPO_LOTE_PRESUPUESTO,
+    "estado_lote_presupuesto": comercio.ESTADO_LOTE_PRESUPUESTO,
     "tipo_target": TIPO_TARGET,
     "motivo_precio": comercio.MOTIVO_PRECIO,
     "estado_precio": comercio.ESTADO_PRECIO,

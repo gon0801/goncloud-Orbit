@@ -130,11 +130,13 @@ MOTIVOS_PRODUCTO: dict[str, str] = {
     "ventana_corta": "pocos días con venta en la ventana",
     "ledger_rancio": "las ventas del libro llevan más de 3 días sin actualizarse",
     "margen_no_positivo": "margen medido cero o negativo: no es una meta de cero",
-    "halo_sin_margen": "ventas atribuidas de otro SKU: su margen no es el del producto",
-    "sku_distinto_en_asin": "otro SKU con gasto en el ASIN del producto",
-    "halo_sin_madurar": "el tramo del halo de menos de 30 días todavía puede cambiar",
-    "sin_grupo_apto": "ningún grupo exclusivo y apto: la meta no llega a ninguna puja",
-    "grupo_no_apto": "el grupo no es exclusivo del producto o no esta comprobado",
+    "halo_sin_margen": "ventas de otros productos: su margen no es el del producto",
+    "sku_distinto_en_asin": "otro producto con gasto en el ASIN del producto",
+    "halo_sin_madurar": "las ventas de otros productos de menos de 30 días todavía pueden cambiar",
+    "sin_grupo_apto": (
+        "ningún grupo de anuncios es solo de este producto: la meta no llega a ninguna puja"
+    ),
+    "grupo_no_apto": "el grupo de anuncios no es solo de este producto o no esta comprobado",
     "ads_con_metrica_ausente": "una fecha del reporte trae una métrica ausente: no se puede sumar",
     # Actividad de la ventana de la pausa (S6); la meta no las usa.
     "fecha_desconocida": "una fecha sin fila ni cobertura demostrada de la ingesta",
@@ -142,11 +144,11 @@ MOTIVOS_PRODUCTO: dict[str, str] = {
     "sin_filas_en_ventana": "el producto no tiene ninguna fila en la ventana",
     # Regla de la pausa (H.2).
     "vendio_en_ventana": "el producto vendió en la ventana de la pausa",
-    "venta_otro_sku": "ventas atribuidas de otro SKU en la ventana: no son cero ventas",
+    "venta_otro_sku": "hay ventas de otros productos en la ventana: no son cero ventas",
     "venta_reciente_producto": "una venta reciente del producto aún no madura: la pausa espera",
     "venta_reciente_sin_medir": "un día reciente sin dato completo del reporte: la pausa espera",
     "bajo_limites": "no llega a los clics o al gasto mínimos de la pausa",
-    "impulso_abierto": "un impulso abierto del producto: sus anuncios quedan bajo el vigía",
+    "impulso_abierto": "el producto tiene un impulso en curso: sus anuncios los maneja ese impulso",
     "sin_anuncios_elegibles": "ningún anuncio del producto está al alcance de la pausa",
     # Por que un anuncio ENABLED del producto queda fuera del alcance (S4, S17).
     "goal_no_live": "la meta de su campaña no está encendida en vivo",

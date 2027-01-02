@@ -331,3 +331,23 @@ ESTADO_ACCION_PROMO: dict[str, str] = {
     "terminada_sin_observar": "Terminada sin poder confirmarla",
     "superada": "Superada por otra acción",
 }
+
+
+TIPO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "redistribucion": "Reparto entre campañas",
+    "cambio_total": "Cambio de total",
+    "pacing": "Ajuste de ritmo",
+    "reversa": "Reversa",
+}
+
+ESTADO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "shadow": "Práctica (sin aplicar)",
+    "sin_intentos": "Pendiente, sin intentos todavía",
+    "invalidado": "Descartado antes de intentar",
+    "incierto": "Incierto (hay que revisarlo en Amazon)",
+    "rechazado": "Rechazado (hay que intentarlo con datos nuevos)",
+    "reconciliado": "Revisado en Amazon: no se aplicó (pendiente de volver a intentar)",
+    "compensacion_pendiente": "Compensación pendiente (se aplicó solo una parte)",
+    "confirmado": "Confirmado",
+    "revertido": "Revertido",
+}

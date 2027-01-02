@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from app.db import settings_vigentes
-from app.etiquetas import ESTADO_LOTE_PRESUPUESTO as _TEXTO_ESTADO_LOTE
+from app.etiquetas_comercio import ESTADO_LOTE_PRESUPUESTO as _TEXTO_ESTADO_LOTE
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.centavos import CENTAVO
 from app.optimizer.presupuesto import redondea_centavos
