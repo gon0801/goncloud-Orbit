@@ -1,18 +1,19 @@
-# Ventas, costos y ganancias: arreglos de cierre (puntos 1, 2, 3, 4 y 6)
+# Ventas, costos y ganancias: arreglos de cierre (puntos 12, 1, 2, 3, 4 y 6)
 
 Base: `master` `d6bc48e3`, ya en producción. David autorizó el encargo completo el 2027-01-01.
 Este plan cubre solo los puntos con riesgo. Los textos de pantalla (5, 7, 8, 9, 10) y la limpieza (11) no llevan plan.
 
 ## Meta
 
-La evaluación de Fábrica, el catálogo y el motor enseñan el mismo margen. La ingesta nocturna no se detiene por reemplazos normales y liga las ventas cuyo producto ya se conoce. El retiro manual y las pantallas dicen la verdad sobre la edad de sus datos.
+EE. UU. conserva su margen y su meta en temporada baja. La evaluación de Fábrica, el catálogo y el motor enseñan el mismo margen. La ingesta nocturna no se detiene por reemplazos normales y liga las ventas cuyo producto ya se conoce. El retiro manual y las pantallas dicen la verdad sobre la edad de sus datos.
 
-**No cambia:** margen y meta de plataforma, márgenes por producto y familia, fracciones, topes, modos, temporada ni `precio_modo_global`. Cero escrituras a plataformas o contabilidad.
+**No cambia:** la cuenta ni el valor de hoy del margen y la meta de plataforma, márgenes por producto y familia, fracciones, topes, modos, temporada ni `precio_modo_global`. Cero escrituras a plataformas o contabilidad.
 
 ## Lo que se comprobó (producción, solo lectura, 2027-01-02 UTC)
 
 | Punto | Hecho |
 |---|---|
+| 12 | `amazon_us` tiene 64 días con venta el 2-ene, 59 el 11-ene y, sin contar ventas de enero, 40 el 7-feb y 37 el 13-feb. En todas esas fechas su margen queda entre 63.4 y 65.0 %, con cobertura de 100 %. `amazon_mx` no baja de 61 y `meli` de 52. |
 | 1 | Los 12 productos con margen vigente (7 MX, 3 US, 2 MeLi) muestran otro número en `/evaluacion`. `v_economia_producto` solo la lee `app/economia_observada.py`. |
 | 2 | De 670 ausencias históricas, 657 son cargos provisionales: 536 `fee_estimate` y 121 etiquetas `LabmanLabelPurchase`. 644 tienen su definitiva. Contabilidad borra exactamente esas dos parejas (`sync_amazon_fee_estimates.py`, `_reconcile`; `sync_amazon_shipping_labels.py`, `cleanup_orphan_label_adjustments`). |
 | 3 | Desde junio, el mayor hueco entre altas de Amazon sin publicidad fue de 28.5 horas. El límite actual de 2 días no da falsos avisos. |
@@ -21,6 +22,25 @@ La evaluación de Fábrica, el catálogo y el motor enseñan el mismo margen. La
 | 6 | Los ciclos MX 216, 253 y 254 están `done`, sin `resume_of` y sin bloque `target`. |
 
 ## Diseño
+
+### 12. El mínimo de días con venta, una sola vez (va primero)
+Hoy el mínimo de plataforma vive en tres lugares: dos veces en `v_target_margen_plataforma` (0118) y en `goals.MARGEN_DIAS_MIN = 60`. Producto y familia piden 30.
+
+**Regla elegida: 30 días con venta**, igual que producto y familia. Se midió con todas las ventanas desde mayo, comparando el margen de los últimos N días con venta contra el de la ventana completa de 90 días:
+
+| Mínimo | EE. UU., error p95 / máx. | México, p95 / máx. | Pedidos en el peor caso, EE. UU. |
+|---|---|---|---|
+| 60 | 2.7 / 3.1 puntos | 1.6 / 2.2 | 104 |
+| 45 | 4.3 / 5.0 | 2.6 / 2.8 | 76 |
+| **30** | **5.3 / 9.0** | **3.4 / 4.4** | **43** |
+| 20 | 7.0 / 10.6 | 5.8 / 6.6 | 24 |
+| 10 | 9.1 / 15.5 | 7.9 / 10.8 | 11 |
+
+Con fracción 0.60, un error de 5.3 puntos de margen mueve la meta unos 3 puntos. Abstenerse la llevaría de 38 a 20 y apagaría el recorte por pérdida. Por debajo de 30 el salto diario p95 casi se duplica (2.4 a 4.2 puntos), así que no se baja más. Alcanza: el peor caso al 15-feb, sin una sola venta en enero, son 37 días y 59 pedidos; en enero de 2026 hubo 29 días con venta.
+
+**Un solo lugar:** la vista de plataforma solo mide, como ya dice su contrato. La migración `0121` le quita las dos guardas de días y publica siempre `dias_con_venta`. Decide `goals.motivo_dato_invalido`, por donde ya pasan todos sus lectores en `app/` (`cycle_target` y `dashboard_temporada`). `MARGEN_DIAS_MIN = 30` queda como constante única: se borran `MARGEN_DIAS_MIN_FAMILIA`, el parámetro `dias_min` y `fabrica_plan.MARGEN_DIAS_MIN_PRODUCTO`, que solo lee una prueba. Las vistas de producto y familia conservan su 30 porque Fábrica las lee directo; una prueba de comportamiento exige que publiquen con `MARGEN_DIAS_MIN` días y callen con uno menos.
+
+Las demás guardas (moneda, cargos sin tipo, cobertura de 95 %, libro rancio) no se tocan. Es la única regla del motor que cambia.
 
 ### 1. Una sola cuenta en la evaluación
 Migración `0121`, parte A: `CREATE OR REPLACE VIEW v_economia_producto` con las mismas columnas, tipos y permisos, leyendo lo vigente de `v_margen_producto` y `v_margen_producto_cuenta`:
@@ -68,6 +88,7 @@ La función devuelve también la fecha del ciclo, que usa el punto 7. Resumen, D
 
 | Frontera | 1. Nivel de medida | 2. Fallo o respuesta incompleta | 3. Pieza vecina apagada | 4. Cambio de modo, cierre de día o corte | 5. Prueba |
 |---|---|---|---|---|---|
+| **P12** vista de plataforma → motor | Plataforma y ventana de 90 días: es el grano de la meta | Cobertura menor de 95 %, moneda mezclada o cargo sin tipo: margen nulo y el motor se abstiene, como hoy | Libro rancio: se abstiene, como hoy | Menos de 30 días: `ventana_corta` y converge a Ajustes a 0.5 por ciclo. Vista nueva con código viejo: sigue exigiendo 60. Vista vieja con código nuevo: margen nulo y se abstiene. Ninguna mezcla inventa una meta | `_resuelve_target_ciclo` contra PostgreSQL con 59, 30 y 29 días con venta, y con cobertura de 94 %; las fechas futuras, sobre una copia real |
 | **P1** vista → `/evaluacion` | Producto y plataforma: es el grano del motor y del catálogo | Error de base: 500 como hoy, sin número inventado. Producto sin costo vigente: margen nulo y «Margen sin medir.» | Libro congelado: mismo valor que el catálogo y su `ledger_fresco_at` | Es lectura; `REPLACE VIEW` es atómico y el código viejo funciona con la vista nueva | `GET /evaluacion` con el costo cambiado: margen, cobertura, muestra, motivos y orden iguales a `/catalogo`, en las tres plataformas |
 | **P2** copia → tope | Plataforma y corrida, como hoy; el reemplazo se decide por pedido, tipo y categoría | Copia vacía, plataforma sin filas o recortada: la definitiva tampoco viene, así que consume el tope y se rechaza entera | Contabilidad borra sin definitiva: consume el tope | Todo en una transacción; un corte no deja marcas y la siguiente corrida decide igual | `sync_ledger`: 60 reemplazos con definitiva pasan; los mismos 60 sin definitiva, 60 ventas o 60 cargos reales ausentes se rechazan; también copia vacía y plataforma en cero |
 | **P3** frescura → retiro | Plataforma, por grupo contable: Amazon MX y US comparten fuente | Sin fila o sin fecha: no está al día y no se retira nada | La ingesta corre y contabilidad está parada: la edad crece y el retiro se niega | Día local de la plataforma, como hoy. La confirmación vuelve a planear | Endpoint de la previa del retiro: corrida de hoy con dato de hace 5 días se niega y dice la fecha del dato; dato de ayer pasa |
@@ -75,7 +96,10 @@ La función devuelve también la fecha del ciclo, que usa el punto 7. Resumen, D
 | **P6** ciclo → pantallas | Plataforma y ciclo | `notes` nulo o que no es JSON: se salta, sin 500 | Motor sin medir con meta converge: se muestra la aplicada. Sin ningún bloque: meta de Ajustes o «Sin meta», como hoy | Ciclo en marcha: se muestra el anterior hasta que comprometa. Solo presupuesto, aprobación manual y reanudación no borran la meta | Las tres rutas con un ciclo normal seguido de uno de cada tipo; abstención con meta; bloque con meta nula |
 
 ## Migración y reversa
-Una sola, `0121`, en una transacción. Reversa: devuelve la vista y la función a su texto anterior, y conserva el CHECK ampliado, las ventas ligadas y su auditoría (mismo criterio que la 0120). Se prueba ida, reversa e ida en una copia con datos, y se comprueba con `SET ROLE` que `app_ingest` liga y que no puede escribir la auditoría directamente.
+Una sola, `0121`, en una transacción. Reversa: devuelve las dos vistas y la función a su texto anterior, y conserva el CHECK ampliado, las ventas ligadas y su auditoría (mismo criterio que la 0120). Se prueba ida, reversa e ida en una copia con datos, y se comprueba con `SET ROLE` que `app_ingest` liga y que no puede escribir la auditoría directamente.
+
+## Comprobación con fechas futuras (antes de desplegar, sobre una copia real)
+Fechas 11-ene, 31-ene, 8-feb y 15-feb, con las ventas ya conocidas: margen, equilibrio y meta de las tres plataformas, antes y después. En EE. UU. se recorren además las decisiones simuladas de temporada baja con la regla vieja y la nueva, y se lista cuáles cambian y por qué. Esperado: EE. UU. conserva una meta cercana a 38, y MX y MeLi no cambian.
 
 ## Aceptación en producción
 1. Antes y justo después del despliegue, sobre los mismos datos: `v_target_margen_plataforma`, `v_margen_producto` y `v_margen_familia` idénticas.
@@ -84,4 +108,6 @@ Una sola, `0121`, en una transacción. Reversa: devuelve la vista y la función 
 4. Resumen, Dinero, Ajustes y Temporadas dicen la meta y la fecha del último ajuste.
 
 ## Entrega
-Dos PR: A+B (puntos 1 a 4, migración `0121`) y C+D (puntos 5 a 11). Auditoría del conjunto antes de desplegar.
+Dos PR: A+B (puntos 12 y 1 a 4, migración `0121`) y C+D (puntos 5 a 11). Auditoría del conjunto antes de desplegar.
+
+El PR de A+B también corrige `docs/CONTEXTO.md` (mínimo de días y fracción vigente de EE. UU.) y anota en `docs/DEPLOY.md` que, tras revertir la 0118, la meta de EE. UU. baja 0.5 por ciclo, unos 15 ciclos, y no vuelve de golpe a 31.
