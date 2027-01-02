@@ -399,7 +399,7 @@ def _lee_familias_ciclo(
     anclas_grupo = _anclas_grupo(previos)
     notas: dict[int, dict] = {}
     for fid, med in mediciones.items():
-        res = g.resuelve_target_margen(med, fraccion, hoy, None, destino, g.MARGEN_DIAS_MIN_FAMILIA)
+        res = g.resuelve_target_margen(med, fraccion, hoy, None, destino)
         notas[fid] = {
             "margen_neto_pct": _dec_str(med.margen_neto_pct),
             "margen_historico_pct": _dec_str(med.margen_historico_pct),

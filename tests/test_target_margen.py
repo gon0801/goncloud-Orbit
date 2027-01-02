@@ -404,7 +404,7 @@ def test_resolver_cinco_abstenciones_aisladas():
     casos = [
         ("sin_margen", _medicion(margen=None, venta_cubierta=None, cobertura=None, dias=None)),
         ("cobertura_baja", _medicion(cobertura=Decimal("0.9"))),
-        ("ventana_corta", _medicion(dias=59)),
+        ("ventana_corta", _medicion(dias=29)),
         ("sin_fraccion", _medicion()),
         ("ledger_rancio", _medicion(fresco_hoy_menos=4)),
     ]
@@ -417,12 +417,12 @@ def test_resolver_cinco_abstenciones_aisladas():
 
 
 def test_resolver_dias_antes_que_margen_nulo():
-    """Rojo (h, D-2.3.11): con la vista nulificando el margen ante dias
-    cortos, el resolver debe etiquetar ventana_corta (no sin_margen)."""
+    """Rojo (h, D-2.3.11): el orden del vocabulario pone dias antes que
+    margen: con dias cortos el motivo es ventana_corta (no sin_margen)."""
     from app.optimizer import goals as g
 
     res = g.resuelve_target_margen(
-        _medicion(margen=None, cobertura=Decimal("1"), dias=59, venta_cubierta=Decimal("100")),
+        _medicion(margen=None, cobertura=Decimal("1"), dias=29, venta_cubierta=Decimal("100")),
         Decimal("0.5"),
         dt.date(2026, 9, 4),
         Decimal("20"),
