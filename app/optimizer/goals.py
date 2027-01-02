@@ -392,8 +392,9 @@ MARGEN_PASO_MAX_BAJADA = Decimal("0.5")
 # paso_politica) para leer bien las anclas viejas.
 PASO_POLITICA = "asimetrico_v1"
 MARGEN_COBERTURA_MIN = Decimal("0.95")
-MARGEN_DIAS_MIN = 60
-MARGEN_DIAS_MIN_FAMILIA = 30  # A5: guards de producto, no de plataforma
+# VENTAS cierre 12: el minimo de dias con venta es el MISMO en plataforma,
+# producto y familia, y se decide aqui, no en las vistas.
+MARGEN_DIAS_MIN = 30
 MARGEN_RANCIO_DIAS = 3  # ledger_fresco_at < hoy-3 dias -> rancio
 
 # Vocabulario CERRADO de abstenciones (spec §5, orden = orden de evaluacion
@@ -537,19 +538,18 @@ def resuelve_target_margen(
     hoy: dt.date,
     ultimo: Decimal | None,
     setting: Decimal | None = None,
-    dias_min: int = MARGEN_DIAS_MIN,
 ) -> ResolucionMargen:
     """Resolver PURO del peldano (D-2.3.2: LA fuente; el ciclo lo llama UNA
     vez por plataforma y el dashboard no lo reimplementa). Primer match del
     vocabulario cerrado (D-2.3.3, orden D-2.3.11: dias ANTES de margen-None
-    porque la vista nulifica el margen ante dias cortos); banda [10, 45]
+    porque la vista publica el margen aunque haya dias cortos); banda [10, 45]
     CLAMPEA sobre el derivado (A1, D-2.3.10) y LUEGO aplica el paso
     ASIMETRICO desde `ultimo` (BIDS 02 T.1: derivado >= ancla aplica de una
     vez, derivado < ancla baja 0.5 por ciclo; None = sin ancla: aplicado =
     derivado clampeado).
     Sin redondeos: Decimal exacto de punta a punta (la escala del snapshot
-    es artefacto deterministico). `dias_min` (A5): la familia exige 30 dias
-    (guards de producto), la plataforma 60."""
+    es artefacto deterministico). Los dias minimos son MARGEN_DIAS_MIN para
+    todos los peldanos (VENTAS cierre 12)."""
     fraccion = _valida_fraccion(fraccion)
     # La fraccion AUSENTE es el interruptor de la fase: se apaga en seco, sin
     # convergencia (es una decision humana deliberada y debe surtir efecto ya).
@@ -559,7 +559,7 @@ def resuelve_target_margen(
     # rango no produzca un aplicado fuera de limites.
     if ultimo is not None:
         ultimo = min(max(ultimo, MARGEN_BANDA_MIN), MARGEN_BANDA_MAX)
-    motivo = motivo_dato_invalido(medicion, hoy, dias_min)
+    motivo = motivo_dato_invalido(medicion, hoy)
     if motivo is not None:
         # Ante datos invalidos converge gradualmente al setting (<= 0.5/ciclo)
         # en vez de saltar de golpe y provocar recortes masivos de pujas.
@@ -575,16 +575,16 @@ def resuelve_target_margen(
     return ResolucionMargen(max(recortado, ultimo - MARGEN_PASO_MAX_BAJADA), derivado, None, False)
 
 
-def motivo_dato_invalido(
-    medicion: MedicionMargen, hoy: dt.date, dias_min: int = MARGEN_DIAS_MIN
-) -> str | None:
+def motivo_dato_invalido(medicion: MedicionMargen, hoy: dt.date) -> str | None:
     """Vocabulario cerrado de datos invalidos (orden D-2.3.11: dias ANTES de
-    margen-None porque la vista nulifica el margen ante dias cortos)."""
+    margen-None porque la vista publica el margen aunque haya dias cortos).
+    El minimo de dias es MARGEN_DIAS_MIN, el mismo para plataforma, producto
+    y familia (VENTAS cierre 12)."""
     if medicion.venta_cubierta is None or medicion.venta_cubierta <= 0:
         return "sin_margen"
     if medicion.cobertura is None or medicion.cobertura < MARGEN_COBERTURA_MIN:
         return "cobertura_baja"
-    if medicion.dias_con_venta is None or medicion.dias_con_venta < dias_min:
+    if medicion.dias_con_venta is None or medicion.dias_con_venta < MARGEN_DIAS_MIN:
         return "ventana_corta"
     if medicion.margen_neto_pct is None:
         return "sin_margen"
@@ -664,15 +664,11 @@ def resuelve_target_margen_familia(
         if not tiene_previo:
             return (ResolucionMargen(None, None, "sin_familia", False), None)
         return (converge_al_destino(ultimo, destino, "sin_familia"), None)
-    res_etiqueta = resuelve_target_margen(
-        etiqueta, fraccion, hoy, ultimo, destino, MARGEN_DIAS_MIN_FAMILIA
-    )
+    res_etiqueta = resuelve_target_margen(etiqueta, fraccion, hoy, ultimo, destino)
     if res_etiqueta.motivo is None:
         return (res_etiqueta, "etiqueta")
     if padre is not None:
-        res_padre = resuelve_target_margen(
-            padre, fraccion, hoy, ultimo, destino, MARGEN_DIAS_MIN_FAMILIA
-        )
+        res_padre = resuelve_target_margen(padre, fraccion, hoy, ultimo, destino)
         if res_padre.motivo is None:
             return (res_padre, "padre")
     # Etiqueta invalida (y padre ausente o invalido): el motivo que manda es

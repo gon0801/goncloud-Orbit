@@ -10,7 +10,7 @@ entrada congelada que la evaluacion trae dentro.
 - Meta (S2): min(fraccion x margen, goals.MARGEN_BANDA_MAX), SIN el piso de 10
   del margen de plataforma (8 % x 0.5 = 4 %, no 10 %). El margen es
   goals.MedicionMargen con los guards de producto
-  (goals.motivo_dato_invalido con MARGEN_DIAS_MIN_FAMILIA); margen cero o
+  (goals.motivo_dato_invalido, con MARGEN_DIAS_MIN); margen cero o
   negativo deja motivo, jamas meta cero (regla 3).
 - Halo (S7): ventas atribuidas de otro SKU en la ventana del halo impiden la
   meta (halo_sin_margen). Solo cuentan las fechas con fila; el tramo de menos
@@ -503,7 +503,7 @@ def _motivos_sin_meta(entrada: EntradaProducto) -> tuple[str, ...]:
         motivos.append("sin_margen")
     else:
         hoy = goals.hoy_de_ventana(margen.ventana_hasta)
-        motivo = goals.motivo_dato_invalido(margen, hoy, dias_min=goals.MARGEN_DIAS_MIN_FAMILIA)
+        motivo = goals.motivo_dato_invalido(margen, hoy)
         if motivo is not None:
             motivos.append(motivo)
         elif margen.margen_neto_pct <= 0:

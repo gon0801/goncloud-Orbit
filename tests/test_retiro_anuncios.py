@@ -25,6 +25,7 @@ from app import retiro_anuncios as ra
 from app import retiro_anuncios_base as ra_base
 from app import retiro_anuncios_reconcilia as ra_reconcilia
 from app import retiro_anuncios_regreso as ra_regreso
+from tests.helpers.ventas_a2 import marca_ledger_fresco
 from tests.test_ads_write import _token_response, make_write_client
 
 SQL20 = (
@@ -39,6 +40,13 @@ SQL78 = (
 SQL79 = (
     Path(__file__).resolve().parents[1] / "migrations" / "0079_auto03_vista_impulso.sql"
 ).read_text(encoding="utf-8")
+# VENTAS cierre 3: la frescura del libro sale de v_margen_fresco_plataforma.
+# db_fabrica no aplica 0118 entera, asi que se toma su CREATE VIEW tal cual.
+_SQL_0118 = (
+    Path(__file__).resolve().parents[1] / "migrations" / "0118_ventas_a2_cuenta.sql"
+).read_text(encoding="utf-8")
+_INICIO_FRESCO = _SQL_0118.index("CREATE VIEW v_margen_fresco_plataforma AS")
+SQL_FRESCO = _SQL_0118[_INICIO_FRESCO : _SQL_0118.index(";", _INICIO_FRESCO) + 1]
 
 _skip_db = pytest.mark.skipif(
     _postgres_obligatorio_ausente(),
@@ -60,11 +68,11 @@ def _db_i4(prefijo, *, libro_al_dia=True):
             conn.execute(SQL69)
             conn.execute(SQL78)
             conn.execute(SQL79)
+            conn.execute(SQL_FRESCO)
             if libro_al_dia:
-                conn.execute(
-                    "INSERT INTO ingest_run (source, finished_at, ok)"
-                    " VALUES ('accounting_ledger_events', now(), true)"
-                )
+                # Corrida ok de hoy y su copia con fecha de hoy: la edad real
+                # del dato (VENTAS cierre 3).
+                marca_ledger_fresco(conn)
             return conn
 
         def __exit__(self, *exc):
@@ -2263,11 +2271,7 @@ def test_arreglos04_w_m_retiro_sin_pedidos_excluye_lo_que_vendio(monkeypatch):
 
     hoy = dt.date(2026, 10, 9)
     with _db_i4("orbit_w_m_retiro_vendio", libro_al_dia=False) as conn:
-        conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', %s, true)",
-            (dt.datetime.combine(hoy, dt.time(8, 15), tzinfo=dt.UTC),),
-        )
+        marca_ledger_fresco(conn, copia_max=dt.datetime.combine(hoy, dt.time(8, 15), tzinfo=dt.UTC))
         run = conn.execute("INSERT INTO ingest_run (source) VALUES ('t') RETURNING id").fetchone()[
             0
         ]
@@ -2361,20 +2365,17 @@ def test_arreglos04_w_m_retiro_sin_pedidos_excluye_lo_que_vendio(monkeypatch):
 
 @_skip_db
 def test_arreglos04_w_m_retiro_no_saca_nada_si_las_ventas_no_estan_al_dia():
-    """W-M.1 (dinero): si la ultima corrida ok de accounting_ledger_events
-    tiene mas de 2 dias en la zona de la plataforma (incluido el cruce de
-    medianoche donde UTC ya avanzo al dia siguiente), planea_retiro no saca
-    ningun anuncio y declara ventas_al_dia=False con ventas_al_dia_hasta."""
+    """W-M.1 (dinero): si la edad real del dato (ledger_fresco_at de
+    v_margen_fresco_plataforma, VENTAS cierre 3) tiene mas de 2 dias en la
+    zona de la plataforma (incluido el cruce de medianoche donde UTC ya
+    avanzo al dia siguiente), planea_retiro no saca ningun anuncio y declara
+    ventas_al_dia=False con ventas_al_dia_hasta."""
     import datetime as dt
 
     hoy = dt.date(2026, 11, 19)
     ultima = dt.datetime.combine(hoy - dt.timedelta(days=3), dt.time(8, 15), tzinfo=dt.UTC)
     with _db_i4("orbit_w_m_retiro_viejo", libro_al_dia=False) as conn:
-        conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', %s, true)",
-            (ultima,),
-        )
+        marca_ledger_fresco(conn, copia_max=ultima)
         conn.execute(
             "INSERT INTO ingest_run (source, finished_at, ok)"
             " VALUES ('accounting_ledger_events', %s, false)",
@@ -2398,11 +2399,7 @@ def test_arreglos04_w_m_retiro_no_saca_nada_si_las_ventas_no_estan_al_dia():
         assert plan.como_dict()["ventas_al_dia_hasta"] == ultima.isoformat()
 
         cruce_utc = dt.datetime(2026, 11, 17, 4, 0, tzinfo=dt.UTC)
-        conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', %s, true)",
-            (cruce_utc,),
-        )
+        marca_ledger_fresco(conn, copia_max=cruce_utc)
         plan_cruce = ra.planea_retiro(
             conn,
             "amazon_mx",
@@ -2416,11 +2413,7 @@ def test_arreglos04_w_m_retiro_no_saca_nada_si_las_ventas_no_estan_al_dia():
         assert plan_cruce.ventas_al_dia_hasta == cruce_utc
 
         en_borde_local = dt.datetime(2026, 11, 17, 6, 0, tzinfo=dt.UTC)
-        conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', %s, true)",
-            (en_borde_local,),
-        )
+        marca_ledger_fresco(conn, copia_max=en_borde_local)
         plan_al_dia = ra.planea_retiro(
             conn,
             "amazon_mx",
@@ -2456,11 +2449,7 @@ def test_retiro_sin_pedidos_usa_el_dia_de_su_mercado_a_las_07_utc(monkeypatch):
         UTC = dt.UTC
 
     with _db_i4("orbit_i4_hoy", libro_al_dia=False) as conn:
-        conn.execute(
-            "INSERT INTO ingest_run (source, finished_at, ok)"
-            " VALUES ('accounting_ledger_events', %s, true)",
-            (dt.datetime(2026, 12, 20, 8, 0, tzinfo=dt.UTC),),
-        )
+        marca_ledger_fresco(conn, copia_max=dt.datetime(2026, 12, 20, 8, 0, tzinfo=dt.UTC))
         _pid, lid = _producto(conn)
         _bolsa(conn, lid, "ad-hoy")
         conn.commit()

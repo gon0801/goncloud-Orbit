@@ -671,18 +671,19 @@ def test_vendors_y_envolturas_por_path():
 
 
 def test_dias_minimos_y_arranque_de_ventana_pineados_contra_el_sql():
-    """Regla 2 (un numero, una fuente): la constante del nucleo y el guard
-    `dias_con_venta < N` de v_margen_producto son el MISMO numero, y el
+    """Regla 2 (un numero, una fuente): MARGEN_DIAS_MIN es el MISMO numero que
+    el guard de dias de v_margen_producto y v_margen_familia (0118), y el
     arranque fijo de la ventana es la MISMA fecha (decision del dueno,
     tarea 1)."""
     from pathlib import Path
 
     sql = (
-        Path(__file__).resolve().parents[1] / "migrations" / "0018_fabrica_campanas.sql"
+        Path(__file__).resolve().parents[1] / "migrations" / "0118_ventas_a2_cuenta.sql"
     ).read_text(encoding="utf-8")
-    assert fp.MARGEN_DIAS_MIN_PRODUCTO == 30
+    assert g.MARGEN_DIAS_MIN == 30
     assert fp.MARGEN_VENTANA_DESDE.isoformat() == "2026-02-20"
-    assert f"a.dias_con_venta < {fp.MARGEN_DIAS_MIN_PRODUCTO} THEN NULL" in sql
+    assert f"CASE WHEN c.dias_con_venta >= {g.MARGEN_DIAS_MIN}" in sql
+    assert f"WHEN d.dias_con_venta < {g.MARGEN_DIAS_MIN} THEN NULL" in sql
     assert (
         f"SELECT DATE '{fp.MARGEN_VENTANA_DESDE.isoformat()}' AS desde,"
         " (now() AT TIME ZONE 'UTC')::date - 15 AS hasta"

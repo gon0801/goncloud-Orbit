@@ -35,8 +35,9 @@
   una fila nueva, jamás pisar (regla 5: el UPSERT in-place invalidó todos los
   backtests del sistema viejo sin dar síntoma). `ledger_event` conserva el
   candado append-only con su trigger propio `ledger_solo_reatribuye`
-  (ARREGLOS 01 Y): prohíbe el DELETE y todo UPDATE, salvo corregir
-  `product_id` de una venta de Amazon, de un producto a otro, y lo audita en
+  (ARREGLOS 01 Y + VENTAS cierre 4): prohíbe el DELETE y todo UPDATE, salvo
+  corregir `product_id` de una venta (de sin producto a producto en cualquier
+  plataforma, o de un producto a otro solo en Amazon), y lo audita en
   `ledger_reatribucion`.
 - **Excepciones mutables deliberadas** (todas documentadas en su tabla):
   `ingest_run` y `optimizer_cycle` nacen abiertas y se cierran con UPDATE
@@ -56,7 +57,8 @@
   nunca solapa, y extenderlo tampoco si la fila no tiene sucesora. Precio
   declarado: cerrar en la fecha equivocada se corrige con una migración, no
   con un UPDATE. `ledger_solo_reatribuye` solo mueve `product_id` de una venta
-  de Amazon, de un producto a otro, y audita en `ledger_reatribucion`.
+  (de sin producto a producto en cualquier plataforma, o de un producto a otro
+  solo en Amazon) y audita en `ledger_reatribucion`.
 - **Toda FK tiene índice de apoyo**: PostgreSQL no crea uno por el
   `REFERENCES`. Sin él, cada verificación de integridad al tocar la tabla
   padre barre la hija entera y los JOIN que el propio esquema declara
@@ -257,11 +259,11 @@ MXN colisionan y un cargo se pierde) y sin NULLS NOT DISTINCT dos cargos con
 *Cómo se audita*: trigger `ledger_solo_reatribuye`; conflictos de dedupe contados
 en `ingest_run.rows_skipped`; `v_target_margen_plataforma` expone los cargos con y sin
 orden; `external_reconciliation` es el chequeo final.
-`product_id` de una venta de Amazon se puede corregir cuando el mapa
-ASIN → `listing` cambió: el trigger `ledger_solo_reatribuye` (ARREGLOS 01 Y)
-solo admite esa mutación (venta de Amazon, de producto a producto) y escribe
-la fila de auditoría en `ledger_reatribucion`; las ventas sin producto no se
-tocan (decisión Q3).
+`product_id` de una venta se puede corregir cuando el mapa
+ASIN → `listing` cambió (Amazon, de producto a producto) o cuando aparece su
+mapeo (de sin producto a producto, en cualquier plataforma): el trigger
+`ledger_solo_reatribuye` (ARREGLOS 01 Y + VENTAS cierre 4) solo admite esa
+mutación y escribe la fila de auditoría en `ledger_reatribucion`.
 
 ### Configuración y decisiones
 
@@ -825,8 +827,11 @@ Regímenes de lectura, explícitos (reemplazan al "todo lee lo maduro"):
   avanza con filas nuevas) y `moneda` (única en la ventana, NULL si mezcla
   — canario). **`margen_neto_pct` = 100 × (cubierta + con_orden +
   sin_orden × cobertura − cogs) / cubierta, NULL ante cualquier condición
-  §5** (mezcla, `fees_sin_tipo` > 0, cobertura < 95 %, días < 60, cubierta
+  §5** (mezcla, `fees_sin_tipo` > 0, cobertura < 95 %, cubierta
   ≤ 0; fail-loud). El ISR retenido va como costo (decisión consciente).
+  Los días con venta no se juzgan aquí (VENTAS cierre 12): la vista publica
+  `dias_con_venta` y decide `goals.motivo_dato_invalido` con
+  `MARGEN_DIAS_MIN` (30).
   La vista SOLO MIDE: fracción, banda [10, 45] (clampea) y paso ±0.5 viven
   en `goals.resuelve_target_margen`; el ciclo la lee UNA vez por ciclo
   en TX2.

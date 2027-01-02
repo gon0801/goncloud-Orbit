@@ -1,7 +1,8 @@
 """Economia observada por producto (ORBIT 19 B.2, politica 0.4 §§5/7).
 
-Lectura de `v_economia_producto` (migrations/0021_economia_observada.sql):
-proyeccion madura de `v_margen_producto` (0018, INTACTA) + muestra limitada
+Lectura de `v_economia_producto` (VENTAS cierre 1, migrations/0121): la
+cuenta VIGENTE de `v_margen_producto` y `v_margen_producto_cuenta`, el mismo
+margen del catalogo y del motor, + muestra limitada
 (D4: visible, jamas input de sort ni de target automatico).
 
 Reglas respetadas:
@@ -71,24 +72,6 @@ def _a_economia(platform: str, product_id: int, fila) -> EconomiaProducto:
         product_id=product_id,
         **{k: v for k, v in fila.items() if k in _PROPIAS},
     )
-
-
-def por_producto(
-    conn: Connection, platform: str | None = None
-) -> dict[tuple[str, int], EconomiaProducto]:
-    """Economia por (platform, product_id); solo productos CON fila en la vista
-    (con ventas en la ventana madura)."""
-    with conn.cursor(row_factory=dict_row) as cur:
-        sql = f"SELECT platform, product_id, {_COLUMNAS} FROM v_economia_producto"
-        params: tuple = ()
-        if platform is not None:
-            sql += " WHERE platform = %s"
-            params = (platform,)
-        filas = cur.execute(sql, params).fetchall()
-    return {
-        (r["platform"], r["product_id"]): _a_economia(r["platform"], r["product_id"], r)
-        for r in filas
-    }
 
 
 def por_listing(conn: Connection, platform: str | None = None) -> dict[int, EconomiaProducto]:

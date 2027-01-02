@@ -190,6 +190,18 @@ def _semilla(conn):
 # ---------------------------------------------------------------------------
 
 
+def _eco_de_vista(conn) -> dict[tuple[str, int], dict]:
+    """La vista por (platform, product_id), leida directo: `economia_observada`
+    ya no tiene lector por producto (VENTAS cierre 1)."""
+    from psycopg.rows import dict_row
+
+    with conn.cursor(row_factory=dict_row) as cur:
+        return {
+            (fila["platform"], fila["product_id"]): fila
+            for fila in cur.execute("SELECT * FROM v_economia_producto").fetchall()
+        }
+
+
 @_skip_db
 def test_v_margen_producto_conserva_valores_previos_tras_0021():
     """Regla dura de B.2: snapshot de v_margen_producto sobre el fixture
@@ -213,34 +225,32 @@ def test_v_margen_producto_conserva_valores_previos_tras_0021():
 def test_muestra_limitada_solo_con_integridad_valida():
     """D4/0.4 §5: la muestra (1-29 dias) se publica SOLO con integridad OK.
     Con integridad rota (fee sin tipo) todo el bloque muestra va NULL."""
-    from app.economia_observada import por_producto
-
     with db_economia() as conn:
         p = _semilla(conn)
-        eco = por_producto(conn, "amazon_mx")
+        eco = _eco_de_vista(conn)
         buena = eco[("amazon_mx", p["muestra"])]
         rota = eco[("amazon_mx", p["rota"])]
         maduro = eco[("amazon_mx", p["maduro"])]
     # 5 dias limpios: muestra visible con sus numeros exactos (50% y 60%)
-    assert buena.dias_con_venta == 5 and buena.integridad_ok is True
-    assert buena.muestra_limitada is True
-    assert buena.muestra_venta == Decimal("500")
-    assert buena.muestra_margen_neto_pct == Decimal("60")
-    assert buena.margen_neto_pct is None  # < 30 dias: el maduro sigue NULL
+    assert buena["dias_con_venta"] == 5 and buena["integridad_ok"] is True
+    assert buena["muestra_limitada"] is True
+    assert buena["muestra_venta"] == Decimal("500")
+    assert buena["muestra_margen_neto_pct"] == Decimal("60")
+    assert buena["margen_neto_pct"] is None  # < 30 dias: el maduro sigue NULL
     # 5 dias con fee sin tipo: integridad rota -> muestra NULL, jamas 0
-    assert rota.integridad_ok is False and rota.muestra_limitada is False
-    assert rota.muestra_venta is None and rota.muestra_margen_neto_pct is None
+    assert rota["integridad_ok"] is False and rota["muestra_limitada"] is False
+    assert rota["muestra_venta"] is None and rota["muestra_margen_neto_pct"] is None
     # 70 dias integro: muestra_limitada False (fuera de 1-29) y maduro presente
-    assert maduro.muestra_limitada is False
-    assert maduro.muestra_venta is None and maduro.muestra_margen_neto_pct is None
-    assert maduro.margen_neto_pct == Decimal("50")
+    assert maduro["muestra_limitada"] is False
+    assert maduro["muestra_venta"] is None and maduro["muestra_margen_neto_pct"] is None
+    assert maduro["margen_neto_pct"] == Decimal("50")
 
 
 @_skip_db
 def test_dos_listings_del_mismo_producto_comparten_grano_sin_duplicar():
     """0.4 §5 / fixture "Mismo producto": dos ASIN del mismo producto ven la
     MISMA economia; el total financiero del producto es 100, no 200."""
-    from app.economia_observada import por_listing, por_producto
+    from app.economia_observada import por_listing
 
     with db_economia() as conn:
         pid, lid1 = _producto(conn, sku="SKU-DUP", asin="B0DUPA0001", seller_sku="SD-A")
@@ -260,15 +270,15 @@ def test_dos_listings_del_mismo_producto_comparten_grano_sin_duplicar():
             inicio=dt.date.today() - dt.timedelta(days=40),
         )
         por_l = por_listing(conn, "amazon_mx")
-        por_p = por_producto(conn, "amazon_mx")
+        por_p = _eco_de_vista(conn)
     a, b = por_l[lid1], por_l[lid2]
     assert a is not None and b is not None
     assert a.muestra_venta == b.muestra_venta == Decimal("100")
     assert a.muestra_margen_neto_pct == b.muestra_margen_neto_pct == Decimal("60")
     # El total del PRODUCTO (grano compartido) es 100, no la suma por listing
-    assert sum(e.muestra_venta for e in por_p.values() if e.muestra_venta is not None) == Decimal(
-        "100"
-    )
+    assert sum(
+        fila["muestra_venta"] for fila in por_p.values() if fila["muestra_venta"] is not None
+    ) == Decimal("100")
     assert ("amazon_mx", pid) in por_p
 
 
@@ -276,12 +286,12 @@ def test_dos_listings_del_mismo_producto_comparten_grano_sin_duplicar():
 def test_producto_sin_ventas_es_none_no_cero():
     """Regla 3: sin ventas en la ventana no hay fila en la vista; el
     consumidor la reporta con todo en None, jamas 0."""
-    from app.economia_observada import por_listing, por_producto
+    from app.economia_observada import por_listing
 
     with db_economia() as conn:
         pid, lid = _producto(conn, sku="SKU-VAC", asin="B0VACIO0001", seller_sku="SV")
         por_l = por_listing(conn, "amazon_mx")
-        por_p = por_producto(conn, "amazon_mx")
+        por_p = _eco_de_vista(conn)
     eco = por_l[lid]
     assert eco.product_id == pid
     assert eco.venta_total is None and eco.margen_neto_pct is None
@@ -295,12 +305,10 @@ def test_producto_sin_ventas_es_none_no_cero():
 def test_margen_negativo_se_conserva():
     """Regla 0.4 §8 (Margen vs objetivo): el negativo se MUESTRA, no se
     recorta a 0 — en la proyeccion madura y en la muestra."""
-    from app.economia_observada import por_producto
-
     with db_economia() as conn:
         p = _semilla(conn)
-        eco = por_producto(conn, "amazon_mx")
-    assert eco[("amazon_mx", p["neg"])].margen_neto_pct == Decimal("-20")
+        eco = _eco_de_vista(conn)
+    assert eco[("amazon_mx", p["neg"])]["margen_neto_pct"] == Decimal("-20")
     # Colateral de la misma regla en muestra: un producto de 5 dias con costo
     # por encima del precio tampoco se recorta
     with db_economia() as conn:
@@ -315,6 +323,6 @@ def test_margen_negativo_se_conserva():
             costo=150,
             inicio=dt.date.today() - dt.timedelta(days=40),
         )
-        eco_m = por_producto(conn, "amazon_mx")
-    assert eco_m[("amazon_mx", pid)].muestra_limitada is True
-    assert eco_m[("amazon_mx", pid)].muestra_margen_neto_pct == Decimal("-50")
+        eco_m = _eco_de_vista(conn)
+    assert eco_m[("amazon_mx", pid)]["muestra_limitada"] is True
+    assert eco_m[("amazon_mx", pid)]["muestra_margen_neto_pct"] == Decimal("-50")
