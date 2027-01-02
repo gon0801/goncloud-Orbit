@@ -3459,13 +3459,13 @@ def test_ciclo_politica_desconocida_falla_cerrado():
     bandas_v1) => ciclo failed, igual que un target corrupto."""
     with _db_temporal("orbit_ciclo_m3bad") as (conn, _c):
         _siembra_maestra(conn, settings={"ads_bid_politica_amazon_us": "bandas_v1"})
-        with pytest.raises(ValueError, match="politica de bids"):
+        with pytest.raises(ValueError, match="El motor de pujas"):
             _corre(conn)
         status, notes = conn.execute(
             "SELECT status, notes FROM optimizer_cycle WHERE motor = 'ads_optimizer'"
         ).fetchone()
         assert status == "failed"
-        assert json.loads(notes)["error"].startswith("setting ads_bid_politica")
+        assert json.loads(notes)["error"].startswith("El motor de pujas")
         assert conn.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
 
 

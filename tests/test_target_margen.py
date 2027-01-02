@@ -542,7 +542,7 @@ def test_resolver_fraccion_invalida_revienta():
     from app.optimizer import goals as g
 
     for mala in ("abc", "", "0,5", "0", "-0.2", "1.5", "NaN", "Infinity", "-Infinity"):
-        with pytest.raises(ValueError, match="fraccion"):
+        with pytest.raises(ValueError, match="fracción del margen"):
             g.fraccion_desde_settings({"ads_target_fraccion_margen_amazon_us": mala}, "amazon_us")
 
 
@@ -552,7 +552,7 @@ def test_resuelve_target_margen_valida_fraccion():
     from app.optimizer import goals as g
 
     for mala in (Decimal("0"), Decimal("-0.5"), Decimal("1.5"), Decimal("NaN")):
-        with pytest.raises(ValueError, match="fraccion"):
+        with pytest.raises(ValueError, match="fracción del margen"):
             g.resuelve_target_margen(_medicion(), mala, dt.date(2026, 9, 4), Decimal("20"))
 
 

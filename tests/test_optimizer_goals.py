@@ -164,13 +164,13 @@ def test_target_invalido_es_config_corrupta_no_ausente():
     0/negativo/NaN/no numerico es config CORRUPTA: ValueError ruidoso,
     jamas se camufla de ausente (decidiria con un target que nadie
     configuro)."""
-    with pytest.raises(ValueError, match="debe ser > 0"):
+    with pytest.raises(ValueError, match="mayor que cero"):
         g.target_desde_settings({"ads_target_acos_pct_amazon_us": 0}, "amazon_us")
-    with pytest.raises(ValueError, match="debe ser > 0"):
+    with pytest.raises(ValueError, match="mayor que cero"):
         g.target_desde_settings({"ads_target_acos_pct_amazon_us": -10}, "amazon_us")
-    with pytest.raises(ValueError, match="debe ser > 0"):
+    with pytest.raises(ValueError, match="mayor que cero"):
         g.target_desde_settings({"ads_target_acos_pct_amazon_us": "nan"}, "amazon_us")
-    with pytest.raises(ValueError, match="no numerico"):
+    with pytest.raises(ValueError, match="debe ser un número"):
         g.target_desde_settings({"ads_target_acos_pct_amazon_us": "abc"}, "amazon_us")
     # la cascada valida IGUAL cada peldano (goal lo cubre el CHECK en DB;
     # setting no). re.escape: los nombres de peldano llevan puntos
@@ -882,8 +882,8 @@ def test_procedencia_peldano_invalido_revienta_no_cae_al_siguiente():
     with pytest.raises(ValueError, match=re.escape("goal_plataforma")):
         _meta(None, plataforma_mala, {}, "amazon_us")
     # setting corrupto: target_desde_settings (REUTILIZADA, no reimplementada)
-    # revienta con la clave sellada en el mensaje
-    with pytest.raises(ValueError, match="ads_target_acos_pct_amazon_us"):
+    # revienta con el mensaje de la meta manual
+    with pytest.raises(ValueError, match="mayor que cero"):
         _meta(None, None, {"ads_target_acos_pct_amazon_us": 0}, "amazon_us")
 
 
@@ -1184,7 +1184,7 @@ def test_politica_bid_solo_niveles_exacta_y_lo_demas_corrupto():
         == "niveles_v3"
     )
     for malo in ("", "bandas_v1", "evidencia_v2", "NIVELES_V3", "niveles", " ", 1, True):
-        with pytest.raises(ValueError, match="politica de bids"):
+        with pytest.raises(ValueError, match="El motor de pujas"):
             g.politica_bid_desde_settings({"ads_bid_politica_amazon_us": malo}, "amazon_us")
 
 
@@ -1319,7 +1319,7 @@ def test_arreglos01_x_una_meta_manual_fuera_de_banda_se_rechaza():
     g.exige_banda_meta_manual(Decimal("10"))
     g.exige_banda_meta_manual(Decimal("45"))
     for fuera in (Decimal("5"), Decimal("60")):
-        with pytest.raises(ValueError, match="fuera de la banda"):
+        with pytest.raises(ValueError, match="entre 10 % y 45 %"):
             g.exige_banda_meta_manual(fuera)
 
 
