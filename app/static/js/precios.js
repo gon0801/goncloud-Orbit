@@ -111,7 +111,7 @@ function pintarVista(form, plan) {
   var resumen = Orbit.el(
     "p",
     { class: "mutado" },
-    "Huella " + plan.huella + " · " +
+    "Plan " + plan.huella + " · " +
       Orbit.numero(plan.filas.length) + " filas · " +
       Orbit.numero(bloqueadas) + " bloqueadas"
   );
@@ -229,7 +229,7 @@ function pintaAplicado(form, plataforma, visto, r) {
         "p",
         null,
         "Aplicado: " + Orbit.numero(r.data.sembrados) + " metas puestas, " +
-          Orbit.numero(r.data.cerrados) + " quitadas (lote " + r.data.lote + "). " +
+          Orbit.numero(r.data.cerrados) + " quitadas (plan " + r.data.lote + "). " +
           "Las bloqueadas quedaron fuera; recarga para ver la tabla al día."
       ),
     ];
@@ -304,7 +304,7 @@ function cablearSoltar(boton) {
       var nota = inNota.value.trim();
       var token = inToken.value;
       if (!actor || !nota) {
-        estado.textContent = "Para soltar la firma, escribe quién lo hace y una nota.";
+        estado.textContent = "Para soltar la retención, escribe quién lo hace y una nota.";
         return;
       }
       Orbit.enviarUnaVez(

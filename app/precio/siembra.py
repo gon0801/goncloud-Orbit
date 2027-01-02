@@ -440,7 +440,7 @@ def _fila(
     if isinstance(pedido, PedidoCierre):
         if vigente is None:
             raise PedidoInvalido(
-                f"sin goal vigente para listing {lid} en {plat}: nada que cerrar",
+                f"Esta publicación ({lid}) no tiene una meta activa en {plat}: nada que quitar.",
                 listing_id=lid,
                 platform=plat,
             )
@@ -463,7 +463,8 @@ def _fila(
     if isinstance(pedido, PedidoModo):
         if vigente is None:
             raise PedidoInvalido(
-                f"sin goal vigente para listing {lid} en {plat}: nada que pasar a {pedido.mode}",
+                f"Esta publicación ({lid}) no tiene una meta activa en {plat}:"
+                f" no se le puede cambiar el modo a {pedido.mode}.",
                 listing_id=lid,
                 platform=plat,
             )

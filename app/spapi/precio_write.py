@@ -20,9 +20,10 @@ SKU) + status.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -41,15 +42,20 @@ from app.precio.cambios import (
     revertir,
 )
 from app.redaction import scrub
+from app.spapi._ingesta import llamar_json_spapi
 from app.spapi.client import (
     MERCADOS,
     VENDEDORES_PROPIOS,
     CuboTasa,
     SpapiClient,
+    SpapiError,
+    construir_ruta_listings,
     construir_ruta_ofertas,
 )
 from app.spapi.pricing import RUTA_COMPETITIVO, PrecioOmitido, parsear_precios
 from app.spapi.write_client import SpapiWriteClient
+
+logger = logging.getLogger(__name__)
 
 
 def construir_escritor(
@@ -71,22 +77,167 @@ def construir_escritor(
     )
 
 
-def construir_cuerpo_parche(*, platform: str, sku: str, precio: Decimal, moneda: str) -> dict:
-    """Cuerpo `purchasable_offer` aceptado por la sonda real A.4."""
+# Los dos sub-atributos de `purchasable_offer` que el `replace` del
+# atributo podria perder (documentacion oficial "Manage purchasable offer"
+# vs amzn/selling-partner-api-models#542; ver PENDIENTE en el PR).
+_CAMPOS_LIMITE = ("minimum_seller_allowed_price", "maximum_seller_allowed_price")
+
+
+def _monto_limite(valor: Any) -> Decimal | None:
+    """Decimal del valor de un limite (el JSON llega con parse_float=Decimal);
+    fuera de rango o ilegible = None: un limite roto no entra al cuerpo."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, Decimal):
+        monto = valor
+    elif isinstance(valor, (int, float, str)):
+        try:
+            monto = Decimal(str(valor))
+        except (InvalidOperation, ValueError):
+            return None
+    else:
+        return None
+    if not monto.is_finite() or monto <= 0:
+        return None
+    return monto
+
+
+def _limites_de_entrada(entrada: dict) -> dict:
+    """Los limites que la entrada trae, normalizados a la forma del cuerpo
+    del parche (importes como `str`, regla 4: ni Decimal ni float llegan a
+    la serializacion del PATCH)."""
+    limites: dict = {}
+    for campo in _CAMPOS_LIMITE:
+        crudo = entrada.get(campo)
+        tramos: list[dict] = []
+        if isinstance(crudo, list):
+            for bloque in crudo:
+                if not isinstance(bloque, dict):
+                    continue
+                horarios = bloque.get("schedule")
+                if not isinstance(horarios, list):
+                    continue
+                for tramo in horarios:
+                    if not isinstance(tramo, dict):
+                        continue
+                    monto = _monto_limite(tramo.get("value_with_tax"))
+                    if monto is None:
+                        continue
+                    nuevo = {"value_with_tax": format(monto, ".2f")}
+                    for clave in ("start_at", "end_at"):
+                        if isinstance(tramo.get(clave), str) and tramo[clave]:
+                            nuevo[clave] = tramo[clave]
+                    tramos.append(nuevo)
+        if tramos:
+            limites[campo] = [{"schedule": tramos}]
+    return limites
+
+
+def _entrada_del_mercado(oferta: list, marketplace_id: str) -> dict | None:
+    """La entrada `ALL` del mercado pedido dentro de `purchasable_offer`.
+
+    Primero la que trae el selector `marketplace_id` con audience `ALL`
+    (o sin audience, que su default es ALL); sin esa, la `ALL` sin
+    selector. Nunca una entrada de otro mercado ni de otra audiencia (la
+    B2B del mismo mercado incluida): el PATCH escribe la oferta `ALL` de
+    este mercado, asi que sus limites se leen de esa misma entrada."""
+    misma = [
+        e
+        for e in oferta
+        if isinstance(e, dict)
+        and e.get("marketplace_id") == marketplace_id
+        and e.get("audience", "ALL") == "ALL"
+    ]
+    if misma:
+        return misma[0]
+    return next(
+        (
+            e
+            for e in oferta
+            if isinstance(e, dict)
+            and e.get("marketplace_id") is None
+            and e.get("audience", "ALL") == "ALL"
+        ),
+        None,
+    )
+
+
+def parsear_limites_oferta(attributes: Any, *, marketplace_id: str) -> dict:
+    """Los `minimum/maximum_seller_allowed_price` vivos de la entrada `ALL`
+    del marketplace, en la forma del cuerpo del parche.
+
+    Sin atributos legibles o sin limites = vacio (no hay nada que
+    conservar), nunca un limite inventado ni tomado de otra audiencia."""
+    if not isinstance(attributes, dict):
+        return {}
+    oferta = attributes.get("purchasable_offer")
+    if not isinstance(oferta, list):
+        return {}
+    entrada = _entrada_del_mercado(oferta, marketplace_id)
+    if entrada is None:
+        return {}
+    return _limites_de_entrada(entrada)
+
+
+def leer_limites_oferta(lector, *, platform: str, sku: str, limitador=None) -> dict:
+    """Lee el item de Listings y devuelve los limites vivos de su oferta.
+
+    Solo lectura (GET siempre permitido por el guard). Cualquier fallo
+    (ruta, status, JSON, atributo ausente) devuelve vacio y queda en el log:
+    el PATCH sigue sin limites y jamas tumba la escritura del precio. El
+    importe conservado viaja como `str`; los limites de la lectura van al
+    PATCH via `construir_cuerpo_parche(limites=...)`."""
+    seller = VENDEDORES_PROPIOS[MERCADOS[platform]]
+    try:
+        ruta = construir_ruta_listings(seller, sku)
+        cuerpo = llamar_json_spapi(
+            lector,
+            limitador,
+            path=ruta,
+            params={"marketplaceIds": MERCADOS[platform], "includedData": "attributes"},
+            fuente="listings",
+            clave=sku,
+            error_cls=SpapiError,
+            parse_float=Decimal,
+        )
+    except Exception as exc:
+        logger.info("escribir limites ilegibles (%s): %s", type(exc).__name__, platform)
+        return {}
+    attributes = cuerpo.get("attributes") if isinstance(cuerpo, dict) else None
+    return parsear_limites_oferta(attributes, marketplace_id=MERCADOS[platform])
+
+
+def construir_cuerpo_parche(
+    *,
+    platform: str,
+    sku: str,
+    precio: Decimal,
+    moneda: str,
+    limites: dict | None = None,
+) -> dict:
+    """Cuerpo `purchasable_offer` aceptado por la sonda real A.4.
+
+    `limites` son los `minimum/maximum_seller_allowed_price` que la
+    publicacion ya trae (forma de `leer_limites_oferta`): viajan dentro del
+    valor del `replace` para que actualizar el precio no los pierda (el
+    tutorial oficial dice que `replace` no borra lo omitido, pero el issue
+    #542 del modelo oficial reporta que si; sin demostracion por lectura,
+    conservarlos es la defensa)."""
+    oferta = {
+        "currency": moneda,
+        "audience": "ALL",
+        "our_price": [{"schedule": [{"value_with_tax": format(precio, ".2f")}]}],
+        "marketplace_id": MERCADOS[platform],
+    }
+    if limites:
+        oferta.update(limites)
     return {
         "productType": "PRODUCT",
         "patches": [
             {
                 "op": "replace",
                 "path": "/attributes/purchasable_offer",
-                "value": [
-                    {
-                        "currency": moneda,
-                        "audience": "ALL",
-                        "our_price": [{"schedule": [{"value_with_tax": format(precio, ".2f")}]}],
-                        "marketplace_id": MERCADOS[platform],
-                    }
-                ],
+                "value": [oferta],
             }
         ],
     }
@@ -168,6 +319,8 @@ __all__ = [
     "cerrar_por_observacion",
     "construir_escritor",
     "construir_cuerpo_parche",
+    "leer_limites_oferta",
+    "parsear_limites_oferta",
     "leer_precio_vivo",
     "_estado_aceptado",
     "_ruta_sin_sku",

@@ -572,7 +572,7 @@ def _db_sin_0039():
         yield conn, dsn
 
 
-def _config_pantalla(conn):
+def _config_pantalla(conn, *, modo_global: str = "live"):
     return conn.execute(
         "INSERT INTO config_version (label, settings) VALUES (%s, %s) RETURNING id",
         (
@@ -583,7 +583,7 @@ def _config_pantalla(conn):
                     "precio_catalogo_max_dias_sin_reportar": 7,
                     "precio_cap_amazon_mx": 7,
                     "precio_cap_amazon_us": 7,
-                    "precio_modo_global": "live",
+                    "precio_modo_global": modo_global,
                     "precio_modo_universo": {"amazon_mx/fba": "live", "amazon_mx/fbm": "off"},
                 }
             ),
@@ -926,7 +926,9 @@ def test_precio_ui_ruta_get_cinco_bloques_en_orden(monkeypatch):
 
 
 @_skip_sin_pg
-def test_precio_ui_cobertura_cuadra_puente_y_aviso_5(monkeypatch):
+def test_precio_ui_cobertura_cuadra_ecuacion_sin_puente(monkeypatch):
+    """ARREGLOS 05 (punto 3): el «Puente del bridge» (que compara cosas
+    distintas) ya no se muestra; la ecuacion de cobertura cuadra igual."""
     with _db_pantalla("ui-puente") as (conn, dsn):
         _config_pantalla(conn)
         _semilla_cobertura_ui(conn)
@@ -935,8 +937,9 @@ def test_precio_ui_cobertura_cuadra_puente_y_aviso_5(monkeypatch):
             _listing(conn, prod, sku=f"SKU-UI-P{i}", ext=f"B0UI00010{i}")
         html = _html_precios(conn, dsn, monkeypatch)
         assert "2 activas" in html
-        assert "puente" in html.lower()
-        assert "5%" in html
+        assert "puente" not in html.lower()
+        assert "bridge" not in html.lower()
+        assert "canónicas" not in html.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -1782,6 +1785,11 @@ def test_r1b_a4_con_goal_y_acciones_frases_exactas():
         _goal_live_pantalla(conn, lid_b)
         dec_b = _r1b_bajar_live(conn, lid_b)
         _r1b_cambio_real(conn, dec_b, lid_b, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE decision_id = %s",
+            (dec_b,),
+        )
         bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
         frases = {a["sku"]: a["frase"] for a in bloque["acciones"]}
         assert frases["SKU-A4-S"] == "SKU-A4-S habría subido de 116.00 a 127.60 MXN"
@@ -1789,7 +1797,7 @@ def test_r1b_a4_con_goal_y_acciones_frases_exactas():
         assert "habría" not in frases["SKU-A4-B"]
         filas = {f["sku"]: f for f in bloque["con_goal"]}
         assert set(filas) == {"SKU-A4-S", "SKU-A4-B"}
-        assert filas["SKU-A4-B"]["ultimo_cambio"]["estado"] == "enviado"
+        assert filas["SKU-A4-B"]["ultimo_cambio"]["estado"] == "confirmado"
         assert filas["SKU-A4-B"]["ultimo_cambio"]["antes"] == "127.6000"
         assert filas["SKU-A4-B"]["ultimo_cambio"]["despues"] == "116.0000"
         assert filas["SKU-A4-S"]["modo"] == "shadow"
@@ -2768,7 +2776,8 @@ def test_s3_precios_trae_bloque_seguridad_con_soltar(monkeypatch):
         html = _html_precios(conn, dsn, monkeypatch)
         texto = " ".join(html.split())
         assert "decisiones nuevas en esta corrida · 1 en el día" in texto
-        assert "Compuerta del día: fba 158 medidas, 80 nuevas" in texto
+        assert "Freno del día: fba 158 medidas, 80 nuevas" in texto
+        assert "freno de seguridad" in texto.lower()
         assert "bloque-seguridad-amazon_mx" in html
         assert "Soltar" in html
         assert f'data-liberar-corrida="{corrida}"' in html
@@ -3324,3 +3333,306 @@ def test_g3_precios_html_tabla_goals_marca_origen_y_seguridad(monkeypatch):
         assert "127.60" in html
         assert "familia" in html
         assert "10.00 %" in html
+
+
+# ---------------------------------------------------------------------------
+# ARREGLOS 05 (puntos 1-3): pantalla honesta sobre el dia con decisiones
+# ---------------------------------------------------------------------------
+
+
+@_skip_sin_pg
+def test_a5_antes_de_la_corrida_ultimo_dia_aviso_y_modo(monkeypatch):
+    """ARREGLOS 05 (punto 2): sin decisiones hoy, la pantalla muestra el
+    ultimo dia con decisiones rotulado, con el aviso aparte de que la
+    corrida de hoy no ocurre; con el modo global en shadow ninguna fila dice
+    «En vivo». El dia que decide el motor (UTC) no cambia."""
+    with _db_pantalla("a5-ayer") as (conn, dsn):
+        _config_pantalla(conn, modo_global="shadow")
+        prod = _producto(conn)
+        lid = _listing(conn, prod, sku="SKU-A5-1", ext="B0A50000A1")
+        _estado_pantalla(conn, sku="SKU-A5-1")
+        _oferta_pantalla(conn, lid, sku="SKU-A5-1", ext="B0A50000A1")
+        _goal_live_pantalla(conn, lid)
+        ayer = _dias_atras(conn, 1)
+        conn.execute("ALTER TABLE precio_corrida DISABLE TRIGGER precio_corrida_fecha_utc")
+        conn.execute(
+            "INSERT INTO precio_corrida (platform, fecha, owner, config_version_id, modo_global)"
+            " SELECT 'amazon_mx', %s, 'a5-ayer', id, 'shadow' FROM config_version"
+            " ORDER BY id DESC LIMIT 1",
+            (ayer,),
+        )
+        conn.execute("ALTER TABLE precio_corrida ENABLE TRIGGER precio_corrida_fecha_utc")
+        conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
+        try:
+            _r1b_noeval(conn, lid, motivo="precio_sin_observar", dia=ayer)
+        finally:
+            conn.execute("ALTER TABLE precio_decision ENABLE TRIGGER precio_decision_fecha_utc")
+        data = _cliente_pantalla(dsn, monkeypatch).get("/api/dashboard/precios").json()
+        bloque = data["plataformas"]["amazon_mx"]
+        assert bloque["dia_datos"] == ayer.isoformat()
+        assert bloque["corrida_hoy_ausente"] is True
+        assert bloque["decisiones"] == {"no_evaluado": 1}
+        assert bloque["no_evaluados"] == {"precio_sin_observar": 1}
+        assert bloque["con_goal"][0]["modo"] == "shadow"
+        assert bloque["unidades"][0]["modo"] == "shadow"
+        assert bloque["unidades"][0]["goal_mode"] == "live"
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "Decisiones del" in html
+        assert "La corrida de hoy todavía no ocurre" in html
+        assert "FBA: Práctica" in html
+        # ninguna fila se anuncia «En vivo» con el global en shadow (el
+        # desplegable del formulario ofrece la opcion, eso no es una fila)
+        assert 'chip-dx-aviso">En vivo' not in html
+        assert "Práctica" in html
+
+
+@_skip_sin_pg
+def test_a5_con_decision_hoy_no_hay_aviso(monkeypatch):
+    """ARREGLOS 05 (punto 2): con corrida y decisiones de hoy, `dia_datos`
+    es hoy y el aviso de corrida pendiente no aparece."""
+    with _db_pantalla("a5-hoy") as (conn, dsn):
+        _config_pantalla(conn)
+        conn.execute(
+            "INSERT INTO precio_corrida (platform, owner, config_version_id, modo_global)"
+            " SELECT 'amazon_mx', 'a5-hoy', id, 'live' FROM config_version"
+            " ORDER BY id DESC LIMIT 1"
+        )
+        lid = _listing(conn, _producto(conn), sku="SKU-A5-2", ext="B0A50000A2")
+        _goal(conn, lid)
+        _decision(conn, lid, motivo="precio_sin_observar")
+        data = _cliente_pantalla(dsn, monkeypatch).get("/api/dashboard/precios").json()
+        bloque = data["plataformas"]["amazon_mx"]
+        assert bloque["dia_datos"] == bloque["hoy"]
+        assert bloque["corrida_hoy_ausente"] is False
+        assert bloque["sin_corridas"] is False
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "corrida-pendiente" not in html
+        assert "La corrida de hoy todavía no ocurre" not in html
+
+
+@_skip_sin_pg
+def test_a5_corrida_de_hoy_sin_decisiones_no_avisa(monkeypatch):
+    """ARREGLOS 05 (punto 2, revision): la corrida de hoy cerro con cero
+    decisiones (el motor apagado, por ejemplo): no se avisa que «todavia no
+    ocurre» (Seguridad ya la muestra cerrada), y los datos siguen siendo del
+    ultimo dia con decisiones."""
+    with _db_pantalla("a5-off") as (conn, dsn):
+        cfg = _config_pantalla(conn)
+        prod = _producto(conn)
+        lid = _listing(conn, prod, sku="SKU-A5-3", ext="B0A50000A3")
+        _goal(conn, lid)
+        ayer = _dias_atras(conn, 1)
+        conn.execute("ALTER TABLE precio_decision DISABLE TRIGGER precio_decision_fecha_utc")
+        try:
+            _r1b_noeval(conn, lid, motivo="precio_sin_observar", dia=ayer)
+        finally:
+            conn.execute("ALTER TABLE precio_decision ENABLE TRIGGER precio_decision_fecha_utc")
+        corrida = conn.execute(
+            "INSERT INTO precio_corrida (platform, owner, config_version_id, modo_global)"
+            " VALUES ('amazon_mx', 'a5-off', %s, 'off') RETURNING id",
+            (cfg,),
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE precio_corrida SET estado = 'cerrada', cerrada_at = now(),"
+            " decisiones = 0, movidas = 0, virtuales = 0, retenidas = 0, errores = 0,"
+            " saltadas_por_edicion = 0 WHERE id = %s",
+            (corrida,),
+        )
+        data = _cliente_pantalla(dsn, monkeypatch).get("/api/dashboard/precios").json()
+        bloque = data["plataformas"]["amazon_mx"]
+        assert bloque["dia_datos"] == ayer.isoformat()
+        assert bloque["corrida_hoy_ausente"] is False
+        assert bloque["sin_corridas"] is False
+        assert bloque["decisiones"] == {"no_evaluado": 1}
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "corrida-pendiente" not in html
+
+
+@_skip_sin_pg
+def test_a5_sin_corridas_avisa(monkeypatch):
+    """ARREGLOS 05 (punto 2, revision): sin corridas no hay fallback que
+    esconda la ausencia: el aviso sale, con su frase propia."""
+    with _db_pantalla("a5-sincorrida") as (conn, dsn):
+        _config_pantalla(conn)
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "corrida-pendiente" in html
+        assert "Todavía no hay corridas del motor de precios" in html
+
+
+@_skip_sin_pg
+def test_a5_ultimo_cambio_real_con_reversa_y_simulado_aparte(monkeypatch):
+    """ARREGLOS 05 (punto 1): «Ultimo cambio» es el ultimo cambio real,
+    reversa incluida («regreso a ...»); lo simulado va aparte y dice que no
+    se aplico (nunca «confirmado» como si Amazon lo hubiera aceptado)."""
+    with _db_pantalla("a5-reversa") as (conn, dsn):
+        _config_pantalla(conn)
+        prod = _producto(conn)
+        lid_v = _listing(conn, prod, sku="SKU-A5-S", ext="B0A50000S1")
+        _goal(conn, lid_v)
+        dec_v = _r1b_subir_shadow(conn, lid_v)
+        _r1b_cambio_virtual(conn, dec_v, lid_v, antes="116.00", despues="127.60")
+        lid_r = _listing(conn, prod, sku="SKU-A5-R", ext="B0A50000R1")
+        _goal_live_pantalla(conn, lid_r)
+        dec_r = _r1b_bajar_live(conn, lid_r)
+        cid = _r1b_cambio_real(conn, dec_r, lid_r, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (cid,),
+        )
+        conn.execute(
+            "INSERT INTO precio_cambio (listing_id, platform, precio_antes,"
+            " precio_antes_currency, precio_despues, precio_despues_currency,"
+            " aplicado, estado, enviado_at, es_reversa, reversa_de)"
+            " VALUES (%s, 'amazon_mx', 116.00, 'MXN', 127.60, 'MXN', true,"
+            " 'pendiente', now(), true, %s)",
+            (lid_r, cid),
+        )
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'enviado', ack = %s"
+            " WHERE es_reversa AND reversa_de = %s",
+            (Json({"origen": "seed"}), cid),
+        )
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE es_reversa AND reversa_de = %s",
+            (cid,),
+        )
+        bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
+        filas = {f["sku"]: f for f in bloque["con_goal"]}
+        uc = filas["SKU-A5-R"]["ultimo_cambio"]
+        assert uc["es_reversa"] is True
+        assert uc["estado"] == "confirmado"
+        assert uc["despues"] == "127.6000"
+        assert filas["SKU-A5-S"]["ultimo_cambio"] is None
+        sim = filas["SKU-A5-S"]["ultimo_simulado"]
+        assert sim is not None
+        assert sim["estado"] == "confirmado"
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "regreso a" in html
+        assert "no se aplicó" in html
+
+
+@_skip_sin_pg
+def test_a5_reversa_en_error_no_desplaza_ultimo_cambio(monkeypatch):
+    """ARREGLOS 05 (punto 1, revision): una reversa que la plataforma
+    rechazo (queda `error` con `aplicado`) NO afirma un regreso: el
+    «Ultimo cambio» sigue siendo el cambio probado y el intento va aparte."""
+    with _db_pantalla("a5-reversa-error") as (conn, dsn):
+        _config_pantalla(conn)
+        prod = _producto(conn)
+        lid_r = _listing(conn, prod, sku="SKU-A5-E", ext="B0A50000E1")
+        _goal_live_pantalla(conn, lid_r)
+        dec_r = _r1b_bajar_live(conn, lid_r)
+        cid = _r1b_cambio_real(conn, dec_r, lid_r, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (cid,),
+        )
+        conn.execute(
+            "INSERT INTO precio_cambio (listing_id, platform, precio_antes,"
+            " precio_antes_currency, precio_despues, precio_despues_currency,"
+            " aplicado, estado, es_reversa, reversa_de, lote_reversa)"
+            " VALUES (%s, 'amazon_mx', 116.00, 'MXN', 127.60, 'MXN', true,"
+            " 'pendiente', true, %s, 'rev-error') RETURNING id",
+            (lid_r, cid),
+        ).fetchone()
+        reversa = conn.execute(
+            "SELECT id FROM precio_cambio WHERE es_reversa AND reversa_de = %s", (cid,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'error', error_code = 'PATCH /listings 500'"
+            " WHERE id = %s",
+            (reversa,),
+        )
+        bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
+        filas = {f["sku"]: f for f in bloque["con_goal"]}
+        uc = filas["SKU-A5-E"]["ultimo_cambio"]
+        assert uc["es_reversa"] is False
+        assert uc["estado"] == "confirmado"
+        assert uc["despues"] == "116.0000"
+        intento = filas["SKU-A5-E"]["ultimo_intento"]
+        assert intento is not None
+        assert intento["estado"] == "error"
+        assert intento["es_reversa"] is True
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "regreso a" not in html
+        assert "Intento del" in html
+
+
+@_skip_sin_pg
+def test_a5_reversa_no_confirmada_no_afirma_regreso(monkeypatch):
+    """ARREGLOS 05 (punto 1, ronda 2): un PATCH aceptado no prueba que la
+    reversa haya vuelto. Si al dia siguiente el vivo sigue en el precio
+    previo, la reversa queda `no_confirmado`: no desplaza al ultimo cambio
+    confirmado, no dice «regreso a» y aparece como intento."""
+    with _db_pantalla("a5-reversa-nc") as (conn, dsn):
+        _config_pantalla(conn)
+        prod = _producto(conn)
+        lid_r = _listing(conn, prod, sku="SKU-A5-N", ext="B0A50000N1")
+        _goal_live_pantalla(conn, lid_r)
+        dec_r = _r1b_bajar_live(conn, lid_r)
+        cid = _r1b_cambio_real(conn, dec_r, lid_r, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (cid,),
+        )
+        conn.execute(
+            "INSERT INTO precio_cambio (listing_id, platform, precio_antes,"
+            " precio_antes_currency, precio_despues, precio_despues_currency,"
+            " aplicado, estado, enviado_at, es_reversa, reversa_de, lote_reversa)"
+            " VALUES (%s, 'amazon_mx', 116.00, 'MXN', 127.60, 'MXN', true,"
+            " 'pendiente', now(), true, %s, 'rev-nc') RETURNING id",
+            (lid_r, cid),
+        ).fetchone()
+        reversa = conn.execute(
+            "SELECT id FROM precio_cambio WHERE es_reversa AND reversa_de = %s", (cid,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'enviado', ack = '{\"origen\": \"seed\"}'::jsonb"
+            " WHERE id = %s",
+            (reversa,),
+        )
+        # El vivo siguio en 116 al dia siguiente: la observacion no confirma
+        # el regreso, deja la reversa `no_confirmado`.
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'no_confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (reversa,),
+        )
+        bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
+        filas = {f["sku"]: f for f in bloque["con_goal"]}
+        uc = filas["SKU-A5-N"]["ultimo_cambio"]
+        assert uc["es_reversa"] is False
+        assert uc["estado"] == "confirmado"
+        assert uc["despues"] == "116.0000"
+        intento = filas["SKU-A5-N"]["ultimo_intento"]
+        assert intento is not None
+        assert intento["estado"] == "no_confirmado"
+        assert intento["es_reversa"] is True
+        assert intento["despues"] == "127.6000"
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "regreso a" not in html
+        assert "Intento del" in html
+
+
+def test_a5_motivos_en_llano_y_traducciones():
+    """ARREGLOS 05 (punto 3): los motivos corregidos dicen lo que pasan y
+    las traducciones que faltaban existen (sin caer en el humanizado)."""
+    from app.etiquetas import etiqueta
+    from app.etiquetas_comercio import MOTIVO_PRECIO
+
+    assert MOTIVO_PRECIO["precio_mayor_al_doble"].startswith(
+        "el precio objetivo supera el doble del precio actual"
+    )
+    assert (
+        MOTIVO_PRECIO["no_converge"]
+        == "sigue cambiando en la misma dirección sin acercarse a la meta"
+    )
+    assert "escenario incoherente" not in MOTIVO_PRECIO["escenario_incoherente"]
+    assert MOTIVO_PRECIO["oferta_ausente"] == "sin oferta de publicación"
+    assert MOTIVO_PRECIO["fx_desactualizado"] == "tipo de cambio desactualizado"
+    assert etiqueta("oferta_ausente", "motivo_precio") == "sin oferta de publicación"
+    assert etiqueta("fx_desactualizado", "motivo_precio") == "tipo de cambio desactualizado"

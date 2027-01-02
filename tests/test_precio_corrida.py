@@ -2182,7 +2182,8 @@ def test_buybox_de_la_observacion_va_a_la_decision():
 
 @_skip_sin_pg
 def test_live_saltado_no_cuenta_escrita():
-    """LA-escritas-cuenta: un `live` saltado (vivo distinto) no cuenta como escrita."""
+    """LA-escritas-cuenta: un `live` saltado (vivo distinto) no cuenta como
+    escrita; su motivo queda guardado en `precio_salto` (ARREGLOS 05, 11)."""
     with _db() as (conn, _dsn):
         datos = _cadena(conn, mode="live")
         _price_obs(conn)
@@ -2191,6 +2192,62 @@ def test_live_saltado_no_cuenta_escrita():
         assert (res.decisiones, res.escritas) == (1, 0)
         assert _decision_unica(conn)[0] == "subir"
         assert _cuenta_cambios(conn) == 0
+        corrida_id = conn.execute(
+            "SELECT id FROM precio_corrida WHERE platform = 'amazon_mx' AND estado = 'cerrada'"
+            " ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        salto = conn.execute(
+            "SELECT s.motivo, s.detalle FROM precio_salto s"
+            " JOIN precio_decision d ON d.id = s.decision_id"
+            " WHERE s.corrida_id = %s AND d.listing_id = %s",
+            (corrida_id, datos["listing"]),
+        ).fetchone()
+        assert salto is not None, "el salto no quedo guardado con su motivo"
+        assert salto[0] == "precio_vivo_distinto"
+        assert "precio_vivo_distinto" in (salto[1] or "")
+
+
+@_skip_sin_pg
+def test_registrar_salto_es_idempotente_y_cerrado():
+    """El mismo (decision, corrida) no duplica; un motivo fuera de
+    vocabulario no se inserta y queda como error en el log."""
+    from app.precio.corrida import registrar_salto
+
+    with _db() as (conn, _dsn):
+        datos = _cadena(conn, mode="live")
+        corrida_id = conn.execute(
+            "INSERT INTO precio_corrida (platform, fecha, owner, config_version_id, modo_global)"
+            " SELECT 'amazon_mx', (now() AT TIME ZONE 'UTC')::date, 'tdd', id, 'shadow'"
+            " FROM config_version ORDER BY id DESC LIMIT 1 RETURNING id"
+        ).fetchone()[0]
+        decision_id = conn.execute(
+            "INSERT INTO precio_decision (listing_id, platform, resultado, mode, goal,"
+            " m_actual, p_actual, p_actual_currency, p_objetivo, p_objetivo_currency,"
+            " p_aplicado, p_aplicado_currency, i_valor, i_currency, c_valor, c_currency,"
+            " f_valor, f_currency, l_valor, l_currency, r_valor, r_currency,"
+            " l_origen, verificacion, corrida_id)"
+            " VALUES (%s, 'amazon_mx', 'subir', 'live', 0.30, 0.25,"
+            " 116.00, 'MXN', 125.00, 'MXN', 125.00, 'MXN',"
+            " 10.00, 'MXN', 20.00, 'MXN', 12.00, 'MXN', 5.00, 'MXN', 8.00, 'MXN',"
+            " 'politica', 'cotizada', %s) RETURNING id",
+            (datos["listing"], corrida_id),
+        ).fetchone()[0]
+        registrar_salto(conn, decision_id, corrida_id, "ya_aplicado")
+        registrar_salto(conn, decision_id, corrida_id, "ya_aplicado")
+        filas = conn.execute(
+            "SELECT motivo, detalle FROM precio_salto WHERE decision_id = %s",
+            (decision_id,),
+        ).fetchall()
+        assert len(filas) == 1
+        assert filas[0] == ("ya_aplicado", None)
+        registrar_salto(conn, decision_id, corrida_id, "motivo_inventado: x=1")
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM precio_salto WHERE decision_id = %s",
+                (decision_id,),
+            ).fetchone()[0]
+            == 1
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -156,7 +156,7 @@ def test_g2_aplicar_huella_vieja_409_con_plan_nuevo(tmp_path, monkeypatch):
         )
         assert resp.status_code == 409
         detalle = resp.json()["detail"]
-        assert "huella" in detalle["message"]
+        assert "cambió" in detalle["message"]
         assert detalle["plan_nuevo"]["huella"] == fresca
         assert len(detalle["plan_nuevo"]["filas"]) == 1
         assert _cuenta(conn, "precio_goal") == 0
@@ -189,7 +189,7 @@ def test_g2_live_sin_go_422(tmp_path, monkeypatch):
             headers=_CABECERA,
         )
         assert resp.status_code == 422
-        assert "go" in resp.json()["detail"]
+        assert "frase de confirmación" in resp.json()["detail"]
         assert _cuenta(conn, "precio_goal") == 0
 
 
@@ -414,5 +414,5 @@ def test_g2_aplicar_live_todo_bloqueado_sin_go_422(tmp_path, monkeypatch):
             headers=_CABECERA,
         )
         assert resp.status_code == 422
-        assert "go" in resp.json()["detail"]
+        assert "frase de confirmación" in resp.json()["detail"]
         assert _cuenta(conn, "precio_goal") == 0
