@@ -136,7 +136,7 @@ MOTIVOS_PRODUCTO: dict[str, str] = {
     "sin_grupo_apto": (
         "ningún grupo de anuncios es solo de este producto: la meta no llega a ninguna puja"
     ),
-    "grupo_no_apto": "el grupo de anuncios no es solo de este producto o no esta comprobado",
+    "grupo_no_apto": "el grupo de anuncios no es solo de este producto o no está comprobado",
     "ads_con_metrica_ausente": "una fecha del reporte trae una métrica ausente: no se puede sumar",
     # Actividad de la ventana de la pausa (S6); la meta no las usa.
     "fecha_desconocida": "una fecha sin fila ni cobertura demostrada de la ingesta",
