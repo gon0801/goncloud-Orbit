@@ -459,15 +459,6 @@ def parsear_politica(
     )
 
 
-def _validar_politica(
-    politica: PoliticaCalculo,
-    fecha: date,
-    *,
-    universo_esperado: str | None = None,
-) -> str | None:
-    return parsear_politica(politica, fecha, universo_esperado=universo_esperado)[1]
-
-
 def _normalizar_costo(
     entrada: EntradaCalculo,
     moneda_venta: str,

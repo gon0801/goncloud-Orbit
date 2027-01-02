@@ -60,7 +60,7 @@
 - **Toda FK tiene índice de apoyo**: PostgreSQL no crea uno por el
   `REFERENCES`. Sin él, cada verificación de integridad al tocar la tabla
   padre barre la hija entera y los JOIN que el propio esquema declara
-  (`v_margen_plataforma` cruza `ledger_event.product_id` contra `sku_cost`)
+  (`v_margen_producto` cruza `ledger_event.product_id` contra `sku_cost`)
   salen a secuencial. Los índices **parciales no cuentan** (la verificación de
   integridad consulta la clave sin el filtro del `WHERE`): por eso
   `ads_optimizer_goal` y `harvest_job` llevan índice propio además de sus
@@ -255,8 +255,8 @@ silencio. Los dos últimos usan la clave natural `(platform, kind,
 MXN colisionan y un cargo se pierde) y sin NULLS NOT DISTINCT dos cargos con
 `fee_type` NULL nunca chocarían.
 *Cómo se audita*: trigger `ledger_solo_reatribuye`; conflictos de dedupe contados
-en `ingest_run.rows_skipped`; `v_margen_plataforma` expone el margen con y sin
-cargos no atribuibles; `external_reconciliation` es el chequeo final.
+en `ingest_run.rows_skipped`; `v_target_margen_plataforma` expone los cargos con y sin
+orden; `external_reconciliation` es el chequeo final.
 `product_id` de una venta de Amazon se puede corregir cuando el mapa
 ASIN → `listing` cambió: el trigger `ledger_solo_reatribuye` (ARREGLOS 01 Y)
 solo admite esa mutación (venta de Amazon, de producto a producto) y escribe
@@ -763,26 +763,6 @@ Regímenes de lectura, explícitos (reemplazan al "todo lee lo maduro"):
   el trigger `decision_madurez_corte`).
 - **`metrics_as_of(ts)`** — lo que el sistema PODÍA VER en ese instante:
   backtest honesto (sin esto todo backtest se auto-engaña y sale espectacular).
-- **`v_margen_plataforma`** — **margen de contribución** por **plataforma Y
-  moneda**: `venta`, `cargos_con_orden`, `cargos_sin_orden`, **`cogs_conocido`**
-  (costo vigente a `event_date` × `quantity`, solo ventas con producto y costo
-  vigente, convertido a la moneda de la venta con la tasa de ese día; sin tasa
-  utilizable ese costo NO entra y baja la cobertura), **`cobertura_cogs_pct`**
-  (ventas con costo conocido / ventas totales) y **`margen_contribucion`**,
-  calculado **SOLO con cobertura 100% — NULL en caso contrario, con la
-  cobertura visible al lado**. `venta` es la **VENTA TOTAL**: todas las
-  ventas, con o sin `order_id`, sin supuesto de atribución — la separación
-  atribuible/no atribuible se aplica a los **cargos**
-  (`cargos_con_orden`/`cargos_sin_orden`), no a la venta. La idea: nunca un
-  margen que esconde huecos — el error histórico es el 49% del COGS de MeLi
-  en 0 disfrazado de dato que pasó tres auditorías como "limpio". FULL OUTER
-  JOIN entre los tres agregados: una plataforma/moneda con solo cargos sin
-  orden (o solo ventas) también aparece. **Sin dimensión temporal a
-  propósito**: es historia completa; el análisis por período filtra
-  `event_date` en la query contra `ledger_event`, no contra esta vista.
-  OJO: `cargos_sin_orden = 0` puede significar **"no llegó"** (el ISR no se
-  ingirió), no "no hubo" — sin fuente externa la ausencia es indistinguible
-  del cero; lo atrapa `external_reconciliation`, no esta vista.
 - **`v_tacos`** — **por plataforma** (no por moneda: amazon_us gasta en USD
   pero vende en MXN, y amazon_mx + meli comparten MXN): gasto desde
   `ads_metric_observation` vía `ad_entity.platform` **al grano

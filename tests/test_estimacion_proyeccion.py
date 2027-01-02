@@ -393,9 +393,7 @@ def test_proyeccion_s5_mapea_procedencia_desde_refs_reales():
         fee_fees_estimated_at=datetime(2026, 9, 8, 19, 10, 55, tzinfo=UTC),
         fee_observed_at=datetime(2026, 9, 8, 19, 11, 0, tzinfo=UTC),
         costo_valid_from=date(2026, 8, 18),
-        costo_valid_to=None,
         politica_valid_from=date(2026, 1, 1),
-        politica_valid_to=None,
         politica_label="fixture-fba-mx",
     )
     sobre = proyeccion_s5(

@@ -37,14 +37,6 @@ from app.estimacion_venta import porcentaje_sobre_precio_articulo
 # Acta 0.3 / spec S1: un listing modela una unidad vendible; no hay kits.
 UNIDAD_ESCENARIO_V1 = "1"
 
-_CLAVES_ESCENARIO = (
-    "unidad",
-    "canal",
-    "fecha_valoracion",
-    "version_formula",
-    "version_politica",
-)
-
 
 def _str_o_none(valor: Any) -> str | None:
     return str(valor) if valor is not None else None
