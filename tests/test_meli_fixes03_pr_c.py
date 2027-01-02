@@ -428,7 +428,10 @@ def test_escritura_amazon_no_gasta_el_reintento_al_instante():
 # --- 1.6c: el alias de SKU tambien en el ledger ---------------------------------
 
 
-def test_ledger_aplica_el_alias_solo_hacia_adelante(tmp_path):
+def test_ledger_aplica_el_alias_y_liga_la_venta_sin_producto(tmp_path):
+    """1.6c + VENTAS cierre 4: el alias de SKU manda en el ledger. La venta
+    que se quedo sin producto porque el alias no existia se liga en la corrida
+    siguiente, con rastro en ledger_reatribucion; la nueva entra ligada."""
     with db_desde_template("orbit_fix03c_alias", base=_test_dsn(), autocommit=True) as (conn, _):
         pid = conn.execute(
             "INSERT INTO product (odoo_sku, name) VALUES ('CANON', 'x') RETURNING id"
@@ -475,7 +478,8 @@ def test_ledger_aplica_el_alias_solo_hacia_adelante(tmp_path):
         filas = dict(
             conn.execute("SELECT order_id, product_id FROM ledger_event ORDER BY 1").fetchall()
         )
-        assert filas == {"900": None, "901": pid}
+        assert filas == {"900": pid, "901": pid}
+        assert conn.execute("SELECT count(*) FROM ledger_reatribucion").fetchone()[0] == 1
 
 
 # --- 1.6e: mas de 1,000 preguntas y reclamos -----------------------------------

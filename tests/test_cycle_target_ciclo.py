@@ -430,13 +430,25 @@ def _metrica_r9(conn, run_id, kw) -> None:
 
 
 def _mundo_familia(
-    conn, *, margen_familia=20, dias=40, mezcla=False, sin_costos=False, suelto_dias=0
+    conn,
+    *,
+    margen_familia=20,
+    dias=40,
+    mezcla=False,
+    sin_costos=False,
+    suelto_dias=0,
+    plataforma_abstiene=True,
 ):
     """Campaña con keyword (métricas de bid) + product_ad -> listing ->
     producto etiquetado en familia; settings fracción 0.5 + manual 30, goal
     de plataforma SIN target (el peldaño familiar puede ganar).
     `suelto_dias` siembra un producto SIN etiqueta (solo lo ve plataforma):
-    con 70, la plataforma mide (60 dias) aunque la familia tenga 40."""
+    la plataforma mide con esos dias aunque la familia tenga 40.
+    `plataforma_abstiene` (VENTAS cierre 12): con el minimo de dias igual
+    para todos (30) ya no hay hueco de dias entre familia y plataforma. Si
+    True, una venta sin costo deja la cobertura de la plataforma bajo 95 % y
+    solo mide la familia; con False la plataforma mide (acompaña a
+    `suelto_dias`)."""
     run_id = _run(conn)
     _config_version(
         conn,
@@ -481,6 +493,11 @@ def _mundo_familia(
         for n in range(3):
             pid3, _l3 = _producto_con_listing(conn, f"SKU-SUELTO-{n}")
             _ledger_ventas(conn, pid3, hoy, dias=suelto_dias, precio=100, costo=50)
+    if plataforma_abstiene:
+        # Producto sin costo y sin etiqueta: diluye la cobertura de la
+        # plataforma (bajo 95 %) sin tocar la de la familia.
+        pid4, _l4 = _producto_con_listing(conn, "SKU-SIN-COSTO-PLAT")
+        _ledger_ventas(conn, pid4, hoy, dias=1, precio=100000, costo=None)
     return {"kw": kw, "camp": camp, "familia": fid}
 
 
@@ -526,7 +543,7 @@ def test_mezcla_dos_familias_cae_a_plataforma():
     """Campaña que anuncia dos familias: familia efectiva None → el peldaño
     no aplica y la hoja cae a margen_plataforma."""
     with _db_temporal("orbit_c5_mezcla") as (conn, _c):
-        ids = _mundo_familia(conn, mezcla=True, suelto_dias=70)
+        ids = _mundo_familia(conn, mezcla=True, suelto_dias=70, plataforma_abstiene=False)
         res = _corre(conn)
         assert res.status == "done", res.notes
         por = _targets_de(conn, res.cycle_id)
@@ -778,7 +795,7 @@ def test_familia_invalida_con_previo_plataforma_cae_a_plataforma():
     margen_plataforma), no converge con valor ajeno bajo procedencia familiar.
     Sin el filtro == margen_familia, el ciclo 2 congela 29.0 margen_familia."""
     with _db_temporal("orbit_c5_b1a") as (conn, _c):
-        ids = _mundo_familia(conn, suelto_dias=70)
+        ids = _mundo_familia(conn, suelto_dias=70, plataforma_abstiene=False)
         conn.execute("DELETE FROM producto_familia")
         r1 = _corre(conn)
         assert r1.status == "done", r1.notes

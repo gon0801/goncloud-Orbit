@@ -134,6 +134,9 @@ class EventoLibro(NamedTuple):
     amount: Decimal
     amount_currency: str
     amount_original: Decimal | None
+    fee_type: str | None = None
+    product_id: int | None = None
+    quantity: int | None = None
 
     @property
     def clave(self) -> tuple[str, str, str]:
@@ -630,6 +633,38 @@ def _desglose_del_libro(ev: EventoLedger, libro: EventoLibro) -> DesgloseVenta |
     )
 
 
+# VENTAS cierre 2: la pareja cerrada de un cargo provisional con su
+# definitiva. La llave dice el tipo: segunda parte `fee_estimate` (la
+# definitiva es otra llave que no sea `fee_estimate` ni etiqueta provisional)
+# o ultimo tramo `LabmanLabelPurchase`/`LabmanLabelChargeBack` (la definitiva
+# tiene segunda parte `shipping_label`). Se piden mismo platform, order_id,
+# kind y fee_type.
+_LABEL_PROVISIONAL = frozenset({"LabmanLabelPurchase", "LabmanLabelChargeBack"})
+
+Reemplazos = dict[str, set[tuple[str, str, str | None, str | None]]]
+
+
+def _provisional(source_event_id: str) -> str | None:
+    """'fee_estimate' | 'etiqueta' si la llave es un cargo provisional."""
+    partes = source_event_id.split("|")
+    if len(partes) >= 2 and partes[1] == "fee_estimate":
+        return "fee_estimate"
+    if partes[-1] in _LABEL_PROVISIONAL:
+        return "etiqueta"
+    return None
+
+
+def _no_gasta_tope(ev: EventoLibro, reemplazos: Reemplazos) -> bool:
+    """Un cargo provisional ausente cuya definitiva queda en el libro con esta
+    copia no gasta el tope: mismo platform, order_id, kind y fee_type."""
+    if ev.kind != "fee":
+        return False
+    pareja = _provisional(ev.source_event_id)
+    if pareja is None:
+        return False
+    return (ev.platform, ev.kind, ev.fee_type, ev.order_id) in reemplazos[pareja]
+
+
 def _ausencias(
     origen: tuple[FilaOrigenLedger, ...],
     libro: list[EventoLibro],
@@ -644,7 +679,11 @@ def _ausencias(
     Falla entera (LedgerError) si la copia no trae filas, si una plataforma
     con eventos vivos trae cero filas o si las ausencias nuevas por plataforma
     pasan de max(50, 1 % de sus vivos), salvo ausencias_hasta en esta corrida.
-    Lo insertado en esta corrida no sube ese limite.
+    Lo insertado en esta corrida no sube ese limite. Un cargo provisional con
+    su definitiva en el libro de esta corrida se marca ausente igual, pero no
+    gasta el tope (VENTAS cierre 2). Solo reemplaza un cargo que de verdad
+    queda en el libro con esta copia: una fila que la corrida descarta no
+    reemplaza nada.
     """
     if not origen:
         raise LedgerError("copia vacia: ledger_events sin filas")
@@ -662,14 +701,33 @@ def _ausencias(
     con_reembolso = {
         (ev.platform, ev.order_id) for ev in libro if ev.es_reembolso and ev.clave in llaves
     }
+
+    def _cuenta(ev: EventoLibro) -> bool:
+        return ev.clave in llaves and (
+            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
+        )
+
+    # Definitivas vigentes con esta copia, por (plataforma, kind, fee_type,
+    # order_id); lo que queda fuera del libro (signo invalido, fila sin
+    # cantidad...) no reemplaza a nadie.
+    reemplazos: Reemplazos = {"fee_estimate": set(), "etiqueta": set()}
+    for ev in libro:
+        if ev.kind != "fee" or _provisional(ev.source_event_id) is not None or not _cuenta(ev):
+            continue
+        partes = ev.source_event_id.split("|")
+        if len(partes) < 2:
+            continue
+        clave = (ev.platform, ev.kind, ev.fee_type, ev.order_id)
+        reemplazos["fee_estimate"].add(clave)
+        if partes[1] == "shipping_label":
+            reemplazos["etiqueta"].add(clave)
+
     vivos: Counter = Counter()
     nuevas: Counter = Counter()
     ausentes: list[int] = []
     reaparecidas: list[int] = []
     for ev in libro:
-        cuenta = ev.clave in llaves and (
-            not ev.es_reversa or (ev.platform, ev.order_id) in con_reembolso
-        )
+        cuenta = _cuenta(ev)
         if ev.ausente:
             if cuenta:
                 reaparecidas.append(ev.id)
@@ -677,7 +735,8 @@ def _ausencias(
         vivos[ev.platform] += not ev.de_esta_corrida
         if not cuenta:
             ausentes.append(ev.id)
-            nuevas[ev.platform] += 1
+            if not _no_gasta_tope(ev, reemplazos):
+                nuevas[ev.platform] += 1
     for plataforma, n in vivos.items():
         if not filas[plataforma]:
             raise LedgerError(f"copia sin filas para la plataforma {plataforma}")

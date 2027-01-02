@@ -141,7 +141,7 @@ def planea_retiro(
     vendieron: tuple[int, ...] = ()
     if motivo == "sin_pedidos":
         hoy = hoy or dia_local(plataforma, dt.datetime.now(dt.UTC))
-        libro = pp.ultimo_libro(conn)
+        libro = pp.fresco_de_plataforma(conn, plataforma)
         if libro is None or dia_local(plataforma, libro) < hoy - dt.timedelta(
             days=DIAS_LIBRO_AL_DIA
         ):

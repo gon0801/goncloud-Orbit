@@ -214,6 +214,10 @@ Si una reversa queda bloqueada a propósito porque sus filas deben
 conservarse, el dueño decide; las migraciones de AUTO-03 son aditivas y
 el código anterior corre con ellas aplicadas.
 
+> **Reversa de la 0118 (VENTAS 01 A2).** Devuelve la fracción y la cuenta de
+> margen, pero la meta de EE. UU. no vuelve de golpe a 31: el motor la baja
+> 0.5 por ciclo, unos 15 ciclos. No es un fallo de la reversa.
+
 La prueba de instalar y deshacer es `tests/test_despliegue_motor.py`
 (escenarios de `docs/evidencia/auto-03/plan/modelo-despliegue/modelo.py`
 contra los scripts reales, con `ORBIT_SIMULACION=1`).

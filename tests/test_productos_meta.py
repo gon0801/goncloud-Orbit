@@ -83,7 +83,7 @@ def test_margen_40_con_fraccion_05_da_meta_20():
 def test_margen_8_con_fraccion_05_da_meta_4_sin_piso_de_10():
     ev = p.resolver_producto(_entrada("8", "0.5"))
     assert ev.meta.porcentaje == Decimal("4.0")
-    plataforma = g.resuelve_target_margen(_medicion("8"), Decimal("0.5"), HOY, None, None, 30)
+    plataforma = g.resuelve_target_margen(_medicion("8"), Decimal("0.5"), HOY, None, None)
     assert plataforma.aplicado == Decimal("10")
 
 
