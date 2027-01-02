@@ -189,7 +189,7 @@ def _datos_settings() -> dict:
         "config_version_id": 70,
         "modo_global": "shadow",
         "advertencia_respaldo": (
-            "este valor NO gobierna mientras el target por margen este encendido; queda de respaldo"
+            "este valor no se usa mientras la meta por margen esté encendida; queda de respaldo"
         ),
         "temporada_form": {
             "guardada": True,
@@ -364,8 +364,8 @@ def test_settings_jerarquia_v2_y_contratos_existentes():
     """Bloque 9: /settings queda enfocado en Plataformas; Temporadas y Goals
     viven en sus rutas propias enlazadas por la subnavegacion."""
     html = _html_settings()
-    assert "<h2>Settings</h2>" in html
-    assert "Config vigente:" in html
+    assert "<h2>Configuración</h2>" in html
+    assert "Configuración vigente:" in html
     assert "Meta vigente:" in html
     assert "Meta de la plataforma" in html
     assert "25.00" in html

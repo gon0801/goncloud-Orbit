@@ -1538,7 +1538,7 @@ def test_atender_plataforma_live_simulado_extremo_a_extremo_y_perf(monkeypatch):
         monkeypatch.setenv("ORBIT_DSN_READ", _dsn)
         resp_ui = TestClient(fastapi_app).get("/donde-poner-el-dinero?plataforma=amazon_mx")
         assert resp_ui.status_code == 200
-        assert "Lotes de presupuesto" in resp_ui.text
+        assert "Cambios de presupuesto" in resp_ui.text
         assert f"#{lote_live.lote_id}" in resp_ui.text
         assert "onclick=" not in resp_ui.text
 

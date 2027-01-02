@@ -140,8 +140,8 @@ def test_arreglos05_i_api_null_explicito_en_cuota_rechaza_sin_version(tmp_path, 
             headers={"x-orbit-token": TOKEN},
         )
         assert resp.status_code == 422, resp.text
-        assert "cap bid" in resp.json()["detail"]
-        assert "null" in resp.json()["detail"]
+        assert "tope diario de cambios de puja" in resp.json()["detail"]
+        assert "vacío" in resp.json()["detail"]
         assert _filas(conn) == 1
         assert _vigente(conn)[CLAVE_TARGET] == "20"
 
@@ -161,7 +161,7 @@ def test_arreglos05_i_api_booleano_en_cuota_rechaza_sin_version(tmp_path, monkey
             headers={"x-orbit-token": TOKEN},
         )
         assert resp.status_code == 422, resp.text
-        assert "booleano" in resp.json()["detail"]
+        assert "no puede ser sí o no" in resp.json()["detail"]
         assert _filas(conn) == 1
         assert _vigente(conn)[CLAVE_CAP_BID] == "10"
 

@@ -364,13 +364,14 @@ def test_tabla_anidada_de_grupos_conserva_thead_y_orden_de_columnas():
     assert '<details data-grupo="9">' in html
     grupo = html.split('<details data-grupo="9">', 1)[1].split("</details>", 1)[0]
     assert (
-        "<thead><tr><th>Keyword o target</th><th>Target hoy</th><th>Veredicto hoy</th>"
-        "<th>Target con meta</th><th>Veredicto con meta</th></tr></thead>" in grupo
+        "<thead><tr><th>Keyword o producto objetivo</th><th>Meta hoy</th><th>Veredicto hoy</th>"
+        "<th>Meta con la del producto</th><th>Veredicto con la del producto</th></tr></thead>"
+        in grupo
     )
     assert '<tr data-entidad="101">' in grupo and '<tr data-entidad="102">' in grupo
     assert "collar plata" in grupo and "collar oro" in grupo
     assert 'class="tabla-scroll pi-tabla-anidada"' in grupo
-    assert 'aria-label="Keywords y targets del grupo"' in grupo
+    assert 'aria-label="Keywords y productos objetivo del grupo"' in grupo
     # Solo la tabla exterior es lista movil; la anidada no hereda esa clase.
     assert 'class="pi-lista pi-lista-decisiones"' in html
     assert 'class="pi-lista' not in grupo

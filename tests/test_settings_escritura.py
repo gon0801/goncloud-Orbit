@@ -38,7 +38,7 @@ PLAT = "amazon_us"
 CLAVE_TARGET = f"ads_target_acos_pct_{PLAT}"
 CLAVE_FRACCION = f"ads_target_fraccion_margen_{PLAT}"
 ADVERTENCIA_RESPALDO = (
-    "este valor NO gobierna mientras el target por margen este encendido; queda de respaldo"
+    "este valor no se usa mientras la meta por margen esté encendida; queda de respaldo"
 )
 
 
@@ -215,7 +215,7 @@ def test_arreglos01_d_el_motor_lee_el_cap_con_el_mismo_lector():
     assert _cap_de_config(_ConnConfigFija({clave: "50"}), PLAT, "bid") == 50
     with pytest.raises(ValueError, match="fuera de rango"):
         _cap_de_config(_ConnConfigFija({clave: 2**31}), PLAT, "bid")
-    with pytest.raises(ValueError, match="booleano"):
+    with pytest.raises(ValueError, match="no puede ser sí o no"):
         _cap_de_config(_ConnConfigFija({clave: True}), PLAT, "bid")
 
 

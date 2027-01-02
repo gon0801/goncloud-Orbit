@@ -374,11 +374,11 @@ def exige_banda_meta_manual(acos_pct: Decimal) -> None:
     de borde. Valida finitud primero: NaN lanzaria InvalidOperation al
     comparar (mismo motivo que valida_banda_manual)."""
     if not acos_pct.is_finite():
-        raise ValueError("la meta manual de ACoS debe ser un Decimal finito")
+        raise ValueError("La meta manual de ACoS tiene que ser un número válido.")
     if not (MARGEN_BANDA_MIN <= acos_pct <= MARGEN_BANDA_MAX):
         raise ValueError(
-            f"la meta manual de ACoS {acos_pct} % esta fuera de la banda"
-            f" [{MARGEN_BANDA_MIN}, {MARGEN_BANDA_MAX}] %"
+            f"La meta manual de ACoS debe estar entre {MARGEN_BANDA_MIN} % y"
+            f" {MARGEN_BANDA_MAX} %; llegó {acos_pct} %."
         )
 
 

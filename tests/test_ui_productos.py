@@ -1020,7 +1020,7 @@ const api = global.module.exports;
     [
       "1 de los productos marcados vendió en los últimos 11 meses: " +
       "se conservan los anuncios de 1 publicación.",
-      "Nada que sacar: sin anuncios en bolsas viejas.",
+      "Nada que sacar: sin anuncios en grupos viejos.",
     ]
   );
   assert.equal(formR.hidden, true);

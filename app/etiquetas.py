@@ -51,6 +51,8 @@ Dominio = Literal[
     "ubicacion",
     "estrategia_puja",
     "clase_ajuste",
+    "tipo_lote_presupuesto",
+    "estado_lote_presupuesto",
     "tipo_target",
     "motivo_precio",
     "estado_precio",
@@ -303,12 +305,12 @@ PROCEDENCIA: dict[str, str] = {
 }
 
 PISA: dict[str, str] = {
-    "goal_campana": "pisa a la meta de otra campaña",
-    "goal_plataforma": "pisa a la meta de la plataforma",
-    "margen_producto": "pisa a la meta por producto",
-    "margen_familia": "pisa a la meta por margen de la familia",
-    "margen_plataforma": "pisa a la meta por margen de la plataforma",
-    "setting_plataforma": "pisa a la meta manual de la plataforma",
+    "goal_campana": "manda sobre la meta de otra campaña",
+    "goal_plataforma": "manda sobre la meta de la plataforma",
+    "margen_producto": "manda sobre la meta por producto",
+    "margen_familia": "manda sobre la meta por margen de la familia",
+    "margen_plataforma": "manda sobre la meta por margen de la plataforma",
+    "setting_plataforma": "manda sobre la meta manual de la plataforma",
 }
 
 KIND: dict[str, str] = {
@@ -543,6 +545,25 @@ ESTRATEGIA_PUJA: dict[str, str] = {
 CLASE_AJUSTE: dict[str, str] = {
     "presupuesto": "el presupuesto",
     "ajuste_ubicacion": "el ajuste de ubicación",
+}
+
+TIPO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "redistribucion": "Reparto entre campañas",
+    "cambio_total": "Cambio de total",
+    "pacing": "Ajuste de ritmo",
+    "reversa": "Reversa",
+}
+
+ESTADO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "shadow": "Práctica (sin aplicar)",
+    "sin_intentos": "Pendiente, sin intentos todavía",
+    "invalidado": "Descartado antes de intentar",
+    "incierto": "Incierto (hay que revisarlo en Amazon)",
+    "rechazado": "Rechazado (hay que intentarlo con datos nuevos)",
+    "reconciliado": "Revisado en Amazon: no se aplicó (pendiente de volver a intentar)",
+    "compensacion_pendiente": "Compensación pendiente (se aplicó solo una parte)",
+    "confirmado": "Confirmado",
+    "revertido": "Revertido",
 }
 
 TIPO_TARGET: dict[str, str] = {
@@ -781,6 +802,8 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "ubicacion": UBICACION,
     "estrategia_puja": ESTRATEGIA_PUJA,
     "clase_ajuste": CLASE_AJUSTE,
+    "tipo_lote_presupuesto": TIPO_LOTE_PRESUPUESTO,
+    "estado_lote_presupuesto": ESTADO_LOTE_PRESUPUESTO,
     "tipo_target": TIPO_TARGET,
     "motivo_precio": comercio.MOTIVO_PRECIO,
     "estado_precio": comercio.ESTADO_PRECIO,

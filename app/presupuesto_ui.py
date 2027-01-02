@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from app.db import settings_vigentes
+from app.etiquetas import ESTADO_LOTE_PRESUPUESTO as _TEXTO_ESTADO_LOTE
 from app.optimizer.bid import PLATAFORMAS_MONEDA
 from app.optimizer.centavos import CENTAVO
 from app.optimizer.presupuesto import redondea_centavos
@@ -59,35 +60,23 @@ _MOTIVOS_NO_ABSTENCION = frozenset({"lote_creado", "cambio_total_creado"})
 
 _TEXTO_CATEGORIA: Mapping[str, str] = {
     "sin_datos": "Sin datos suficientes para evaluar presupuesto",
-    "inmaduro": "Evidencia inmadura (menos de 10 días de maduración)",
-    "stale": "Fuente desactualizada (evidencia fuera de frescura)",
-    "sin_donante": "Sin campaña donante con subutilización sostenida",
+    "inmaduro": "Faltan datos maduros (menos de 10 días de maduración)",
+    "stale": "Fuente desactualizada (los datos ya son viejos)",
+    "sin_donante": "Ninguna campaña gasta bastante menos que su presupuesto de forma sostenida",
     "sin_receptora": "Ninguna campaña necesita más presupuesto hoy",
-    "lote_abierto": "Existe un lote abierto pendiente de reconciliación",
+    "lote_abierto": "Hay un cambio abierto pendiente de confirmar",
     "cambio_manual": "Cambio manual o externo vigente sobre la campaña",
-    "evidencia_ya_consumida": "La evidencia ya fue consumida por un lote previo",
-    "limites_incompletos": "Faltan límites de piso o techo configurados",
-    "limites_sin_capacidad": "Sin margen dentro de los límites de piso y techo",
-    "sin_limites_politica": "Grupo sin límites de política aprobados",
+    "evidencia_ya_consumida": "Un cambio anterior ya usó estos mismos datos",
+    "limites_incompletos": "Faltan los límites mínimo o máximo configurados",
+    "limites_sin_capacidad": "No hay espacio entre el límite mínimo y el máximo",
+    "sin_limites_politica": "El grupo no tiene límites aprobados",
     "total_actual_sobre_limite": "El total actual supera el tope del grupo",
     "autorizacion_vencida": "Autorización de total vencida",
     "off_sin_lote": "Política apagada en este grupo",
 }
 
-_TEXTO_ESTADO_LOTE: Mapping[str, str] = {
-    "shadow": "Práctica (sin aplicar)",
-    "sin_intentos": "Pendiente sin intentos",
-    "invalidado": "Invalidado antes de intentar",
-    "incierto": "Incierto (requiere lectura de reconciliación)",
-    "rechazado": "Rechazado (exige evidencia nueva)",
-    "reconciliado": "Reconciliado (pendiente de reanudar)",
-    "compensacion_pendiente": "Compensación pendiente (efecto parcial)",
-    "confirmado": "Confirmado",
-    "revertido": "Revertido",
-}
-
 TEXTO_ALERTA_STALE = (
-    "Fuente desactualizada: la evidencia superó la antigüedad máxima y la propuesta"
+    "Fuente desactualizada: los datos son más viejos de lo permitido y la propuesta"
     " queda bloqueada sin opción de aplicar."
 )
 
@@ -593,12 +582,12 @@ def plan_presupuesto_lote(
     """Contrato de `GET /api/ads-optimizer/presupuesto-lote/plan` (solo lectura)."""
     if grupo_id is not None:
         if type(grupo_id) is not int or grupo_id <= 0:
-            raise AutorizacionTotalInvalida("grupo_id debe ser entero positivo")
+            raise AutorizacionTotalInvalida("El grupo no es válido")
         fila = conn.execute(
             "SELECT platform::text FROM campana_grupo WHERE id = %s", (grupo_id,)
         ).fetchone()
         if fila is None or str(fila[0]) not in PLATAFORMAS_MONEDA:
-            raise AutorizacionTotalInvalida(f"grupo {grupo_id} no existe")
+            raise AutorizacionTotalInvalida(f"El grupo {grupo_id} no existe")
         plat_grupo = str(fila[0])
         if plataforma is not None and plataforma != plat_grupo:
             raise AutorizacionTotalInvalida(
@@ -608,7 +597,7 @@ def plan_presupuesto_lote(
     else:
         mercado = plataforma or "amazon_mx"
         if mercado not in PLATAFORMAS_MONEDA:
-            raise AutorizacionTotalInvalida(f"plataforma invalida: {mercado!r}")
+            raise AutorizacionTotalInvalida(f"La plataforma no es válida: {mercado!r}")
 
     grupos = lee_propuestas_presupuesto(conn, plataforma=mercado, grupo_id=grupo_id)
     grupos_d = [g.como_dict() for g in grupos]
@@ -635,7 +624,7 @@ def plan_presupuesto_lote(
 
 def _parse_monto_centavos(valor: object, campo: str) -> Decimal:
     if isinstance(valor, (bool, float)) or valor is None:
-        raise AutorizacionTotalInvalida(f"{campo}: usa texto decimal exacto en centavos, sin float")
+        raise AutorizacionTotalInvalida(f"El monto de {campo} debe venir como texto decimal exacto")
     if isinstance(valor, Decimal):
         dec = valor
     elif isinstance(valor, int):
@@ -644,14 +633,14 @@ def _parse_monto_centavos(valor: object, campo: str) -> Decimal:
         try:
             dec = Decimal(valor.strip())
         except InvalidOperation as exc:
-            raise AutorizacionTotalInvalida(f"{campo}: importe decimal inválido") from exc
+            raise AutorizacionTotalInvalida(f"El monto de {campo} no es un número válido") from exc
     else:
-        raise AutorizacionTotalInvalida(f"{campo}: importe decimal inválido")
+        raise AutorizacionTotalInvalida(f"El monto de {campo} no es un número válido")
     if not dec.is_finite() or dec <= Decimal("0.00"):
-        raise AutorizacionTotalInvalida(f"{campo}: debe ser mayor que cero")
+        raise AutorizacionTotalInvalida(f"El monto de {campo} debe ser mayor que cero")
     cuant = dec.quantize(CENTAVO)
     if dec != cuant:
-        raise AutorizacionTotalInvalida(f"{campo}: debe expresarse en centavos exactos")
+        raise AutorizacionTotalInvalida(f"El monto de {campo} debe ir en centavos exactos")
     return cuant
 
 
@@ -662,7 +651,9 @@ def _parse_clave_campana(clave: object, campo: str) -> int:
         val = int(clave)
         if val > 0 and clave == str(val):
             return val
-    raise AutorizacionTotalInvalida(f"{campo}: campana_id inválido ({clave!r})")
+    raise AutorizacionTotalInvalida(
+        f"Hay una campaña con identificador no válido en {campo} ({clave!r})"
+    )
 
 
 def _parse_vence_el(valor: object, ahora: dt.datetime) -> dt.datetime:
@@ -672,14 +663,16 @@ def _parse_vence_el(valor: object, ahora: dt.datetime) -> dt.datetime:
         try:
             marca = dt.datetime.fromisoformat(valor.strip())
         except ValueError as exc:
-            raise AutorizacionTotalInvalida("vence_el debe ser ISO-8601 con zona horaria") from exc
+            raise AutorizacionTotalInvalida(
+                "La fecha y hora de vencimiento no se entiende"
+            ) from exc
     else:
-        raise AutorizacionTotalInvalida("vence_el es obligatorio")
+        raise AutorizacionTotalInvalida("Falta la fecha y hora de vencimiento")
     if marca.tzinfo is None or marca.utcoffset() is None:
-        raise AutorizacionTotalInvalida("vence_el debe incluir zona horaria explícita")
+        raise AutorizacionTotalInvalida("Falta la zona horaria de la fecha y hora de vencimiento")
     marca_utc = marca.astimezone(dt.UTC)
     if marca_utc <= ahora.astimezone(dt.UTC):
-        raise AutorizacionTotalInvalida("vence_el debe estar en el futuro")
+        raise AutorizacionTotalInvalida("La fecha y hora de vencimiento debe ser futura")
     return marca_utc
 
 
@@ -701,12 +694,12 @@ def registra_autorizacion_total(
     Solo `app_admin` escribe aqui; jamas crea lote, decision, intento ni llama a Amazon.
     """
     if type(confirmacion) is not str or confirmacion != LITERAL_AUTORIZAR_TOTAL:
-        raise AutorizacionTotalInvalida(f"confirmación inválida: escribe {LITERAL_AUTORIZAR_TOTAL}")
+        raise AutorizacionTotalInvalida(f"Para confirmar, escribe {LITERAL_AUTORIZAR_TOTAL}")
     if type(actor) is not str or not actor.strip() or len(actor.strip()) > 200:
-        raise AutorizacionTotalInvalida("actor obligatorio y no vacio")
+        raise AutorizacionTotalInvalida("Falta tu nombre")
     actor_limpio = actor.strip()
     if type(grupo_id) is not int or grupo_id <= 0:
-        raise AutorizacionTotalInvalida("grupo_id debe ser entero positivo")
+        raise AutorizacionTotalInvalida("El grupo no es válido")
 
     ahora_utc = (ahora or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     vence_utc = _parse_vence_el(vence_el, ahora_utc)
@@ -716,7 +709,7 @@ def registra_autorizacion_total(
         "SELECT platform::text FROM campana_grupo WHERE id = %s", (grupo_id,)
     ).fetchone()
     if fila_g is None or str(fila_g[0]) not in PLATAFORMAS_MONEDA:
-        raise AutorizacionTotalInvalida(f"grupo {grupo_id} no existe")
+        raise AutorizacionTotalInvalida(f"El grupo {grupo_id} no existe")
     plat = str(fila_g[0])
     moneda_plat = PLATAFORMAS_MONEDA[plat]
     if moneda != moneda_plat:
@@ -725,15 +718,15 @@ def registra_autorizacion_total(
         )
 
     if not isinstance(destinos, Mapping) or not destinos:
-        raise AutorizacionTotalInvalida("destinos debe ser un objeto no vacío por campaña")
+        raise AutorizacionTotalInvalida("Falta el presupuesto de cada campaña")
     if not isinstance(revisiones, Mapping) or not revisiones:
-        raise AutorizacionTotalInvalida("revisiones debe ser un objeto no vacío por campaña")
+        raise AutorizacionTotalInvalida("Falta el dato de hoy de cada campaña")
 
     dest_int: dict[int, Decimal] = {}
     for k, v in destinos.items():
         cid = _parse_clave_campana(k, "destinos")
         if cid in dest_int:
-            raise AutorizacionTotalInvalida(f"campaña duplicada en destinos: {cid}")
+            raise AutorizacionTotalInvalida(f"La campaña {cid} viene repetida")
         dest_int[cid] = _parse_monto_centavos(v, f"destinos[{cid}]")
 
     rev_int: dict[int, str] = {}
@@ -758,7 +751,7 @@ def registra_autorizacion_total(
         (grupo_id,),
     ).fetchall()
     if not filas_act:
-        raise AutorizacionTotalInvalida(f"grupo {grupo_id} sin campañas activas")
+        raise AutorizacionTotalInvalida(f"El grupo {grupo_id} no tiene campañas activas")
 
     activas_info: dict[int, tuple[Decimal, str]] = {}
     total_antes = Decimal("0.00")
@@ -784,7 +777,7 @@ def registra_autorizacion_total(
             "revisiones debe cubrir exactamente las campañas activas del grupo"
         )
     if sum(dest_int.values(), Decimal("0.00")) != total_dec:
-        raise AutorizacionTotalInvalida("la suma de destinos no coincide con total_nuevo")
+        raise AutorizacionTotalInvalida("La suma por campaña no coincide con el total exacto")
     for cid, (_antes, rev_act) in activas_info.items():
         if rev_int[cid] != rev_act:
             raise AutorizacionTotalInvalida(

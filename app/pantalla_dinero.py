@@ -366,6 +366,8 @@ class FilaLotePresupuesto:
     total_despues: str
     estado: str
     reversa_autorizada: bool = False
+    tipo_texto: str = ""
+    estado_texto: str = ""
 
     def como_dict(self) -> dict:
         return {
@@ -377,6 +379,8 @@ class FilaLotePresupuesto:
             "total_despues": self.total_despues,
             "estado": self.estado,
             "reversa_autorizada": self.reversa_autorizada,
+            "tipo_texto": self.tipo_texto,
+            "estado_texto": self.estado_texto,
         }
 
 
@@ -763,6 +767,8 @@ def lee_lotes_presupuesto(
             total_despues=f"{lote.total_despues.valor:.2f} {lote.total_despues.moneda}",
             estado=lote.estado,
             reversa_autorizada=lote.lote_id in autorizados,
+            tipo_texto=_etiqueta(lote.tipo, "tipo_lote_presupuesto"),
+            estado_texto=_etiqueta(lote.estado, "estado_lote_presupuesto"),
         )
         for lote in lotes
     )

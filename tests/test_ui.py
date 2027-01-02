@@ -2111,7 +2111,7 @@ def test_ui_settings_sin_target_dice_sin_target():
             "goals": [],
         },
     )
-    assert "sin target" in html
+    assert "sin meta" in html
     assert "None" not in html
 
 
@@ -2157,7 +2157,7 @@ def test_ui_settings_global_ausente_no_regala_off():
     selected): el navegador no puede bautizar off como valor inicial y
     `cambioSelect` no dispara un apagado fantasma al guardar otra cosa."""
     html = _html_settings_global(None)
-    assert '<option value="" selected disabled>ausente</option>' in html
+    assert '<option value="" selected disabled>sin definir</option>' in html
     bloque = html.split('name="precio_modo_global"')[1].split("</select>")[0]
     assert bloque.count("selected") == 1
 
@@ -2984,9 +2984,9 @@ def test_ui_productos_sin_clics_200_con_secciones_y_menu(monkeypatch):
     assert "Candidatos a impulsar" in resp.text
     assert "Ver lanzamiento" in resp.text
     assert "Impulsar aparte" in resp.text
-    assert "Sacar de las bolsas compartidas" in resp.text
+    assert "Sacar de los grupos compartidos" in resp.text
     assert "Regresarlo a sus grupos de antes" in resp.text
-    assert "Hay 4 anuncios sin producto ligado que no puedo juzgar." in resp.text
+    assert "Hay 4 anuncios sin producto ligado que no se pueden evaluar." in resp.text
     assert "3 de sus 14 clics vinieron de fuera de Amazon." in resp.text
     assert 'src="/static/js/productos.js?v=' in resp.text
     assert "default-src 'self'" in resp.headers["content-security-policy"]

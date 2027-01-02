@@ -224,22 +224,23 @@ def _valida_pre_editar(fila: dict, cambios: dict[str, object], *, permite_bid_so
 
     target = efectivo("target_acos_pct")
     if target is not None and target <= 0:
-        raise GoalInvalido(f"target_acos_pct debe ser > 0, llego {target}")
+        raise GoalInvalido(f"La meta de ACoS debe ser mayor que cero; llegó {target}")
 
     floor = efectivo("bid_floor")
     ceiling = efectivo("bid_ceiling")
     if floor is not None and floor <= 0:
-        raise GoalInvalido(f"bid_floor debe ser > 0, llego {floor}")
+        raise GoalInvalido(f"La puja mínima debe ser mayor que cero; llegó {floor}")
     if ceiling is not None and ceiling <= 0:
-        raise GoalInvalido(f"bid_ceiling debe ser > 0, llego {ceiling}")
+        raise GoalInvalido(f"La puja máxima debe ser mayor que cero; llegó {ceiling}")
     if floor is not None and ceiling is not None and floor > ceiling:
-        raise GoalInvalido(
-            f"bid_floor {floor} > bid_ceiling {ceiling}: el piso no puede superar el techo"
-        )
+        raise GoalInvalido(f"La puja mínima ({floor}) no puede superar la máxima ({ceiling})")
 
     bid_harvest = efectivo("harvest_default_bid")
     if bid_harvest is not None and bid_harvest <= 0:
-        raise GoalInvalido(f"harvest_default_bid debe ser > 0, llego {bid_harvest}")
+        raise GoalInvalido(
+            "La puja de las búsquedas que pasan a exacta debe ser mayor que cero;"
+            f" llegó {bid_harvest}"
+        )
 
     terna = (
         efectivo("harvest_campaign_id"),
@@ -287,7 +288,7 @@ def _cambios_edicion(
     cambios: dict[str, object] = {}
     if mode is not None:
         if mode not in MODOS:
-            raise GoalInvalido(f"mode debe ser uno de {MODOS}, llego {mode!r}")
+            raise GoalInvalido(f"El modo debe ser apagado, práctica o en vivo; llegó {mode!r}")
         cambios["mode"] = mode
     if target_acos_pct is not None:
         cambios["target_acos_pct"] = target_acos_pct
@@ -412,7 +413,7 @@ def edita_goal(
     # (Infinity pasa gt=0 y las comparaciones; NaN las esquiva; PG16 acepta
     # ambos en NUMERIC). Vive SOLO aqui: cubre CLI y endpoint.
     if not cambios:
-        raise GoalInvalido("edicion vacia: nada que cambiar")
+        raise GoalInvalido("Nada que cambiar: la edición no cambia ningún valor")
     for nombre in ("target_acos_pct", "bid_floor", "bid_ceiling", "harvest_default_bid"):
         valor = cambios.get(nombre)
         if valor is not None and not valor.is_finite():

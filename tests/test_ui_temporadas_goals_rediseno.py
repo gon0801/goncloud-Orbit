@@ -164,7 +164,7 @@ def _datos() -> dict:
                 ceiling="2.00",
                 mode="live",
                 enabled=True,
-                pisa_a="pisa a la meta de la plataforma",
+                pisa_a="manda sobre la meta de la plataforma",
                 moneda="USD",
                 ad_entity_id=1001,
             ),
@@ -177,7 +177,7 @@ def _datos() -> dict:
                 ceiling="1.80",
                 mode="shadow",
                 enabled=False,
-                pisa_a="pisa a la meta por margen de la plataforma",
+                pisa_a="manda sobre la meta por margen de la plataforma",
                 moneda="USD",
                 ad_entity_id=1002,
             ),
@@ -201,7 +201,7 @@ def _datos() -> dict:
 RUTAS = [
     ("/settings", "settings", "Configuración", "Plataformas"),
     ("/settings/temporadas", "temporadas", "Configuración", "Temporadas de venta"),
-    ("/settings/goals", "goals", "Configuración", "Goals de campaña"),
+    ("/settings/goals", "goals", "Configuración", "Metas de campaña"),
 ]
 
 
@@ -240,7 +240,7 @@ def test_subnavegacion_de_configuracion_en_escritorio_y_select_movil(
     assert [(href, nombre) for href, _atributos, nombre in enlaces] == [
         ("/settings", "Plataformas"),
         ("/settings/temporadas", "Temporadas de venta"),
-        ("/settings/goals", "Goals de campaña"),
+        ("/settings/goals", "Metas de campaña"),
     ]
     activos = [
         (href, nombre) for href, atributos, nombre in enlaces if 'aria-current="page"' in atributos
@@ -254,7 +254,7 @@ def test_subnavegacion_de_configuracion_en_escritorio_y_select_movil(
     assert [(valor, nombre) for valor, _atributos, nombre in opciones] == [
         ("/settings", "Plataformas"),
         ("/settings/temporadas", "Temporadas de venta"),
-        ("/settings/goals", "Goals de campaña"),
+        ("/settings/goals", "Metas de campaña"),
     ]
     seleccionada = [valor for valor, atributos, _nombre in opciones if "selected" in atributos]
     assert seleccionada == [ruta]
@@ -269,7 +269,7 @@ def test_las_tres_vistas_separan_sus_contenidos(cliente):
     assert "data-temporada" not in settings
     assert "data-goal=" not in settings
     assert "Metas por campaña" not in settings
-    assert "<h2>Settings</h2>" in settings
+    assert "<h2>Configuración</h2>" in settings
 
     assert "data-temporada" in temporadas
     assert "data-settings-config" not in temporadas
@@ -284,7 +284,7 @@ def test_las_tres_vistas_separan_sus_contenidos(cliente):
     assert "data-mes=" not in goals
     assert "Metas por campaña" in goals
     assert 'data-settings-goal="7"' not in goals
-    assert "<h2>Goals de campaña</h2>" in goals
+    assert "<h2>Metas de campaña</h2>" in goals
 
 
 def test_temporadas_una_plataforma_por_vista_con_rail_y_hoja(cliente):
@@ -534,12 +534,12 @@ def test_goals_una_plataforma_por_vista_y_filas_compactas(cliente):
     assert html.count("data-settings-goal=") == 3
     assert "Metas por campaña" in html
     assert "Prioridad:" in html
-    assert "pisa a la meta de la plataforma" in html
+    assert "manda sobre la meta de la plataforma" in html
     assert 'class="goals-fila"' in html
     assert "data-dato-libre" in html
     assert 'data-etiqueta="Target ACoS"' in html
-    assert 'data-etiqueta="Precedencia"' in html
-    assert "Sin target" in html
+    assert 'data-etiqueta="Prioridad"' in html
+    assert "Sin meta" in html
     assert "— / —" in html
     assert "campaña sin nombre" in html
     for formulario in re.finditer(r"<form[^>]*data-settings-goal[^>]*>", html):

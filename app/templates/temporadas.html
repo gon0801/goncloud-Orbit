@@ -21,7 +21,7 @@
     <div>
       <h2>Temporadas de venta</h2>
       <p>
-        Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
+        Configuración vigente: <code>{{ datos.config_version_id or "—" }}</code>
         · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
         · hora UTC
       </p>
@@ -65,7 +65,7 @@
         </span>
       </div>
       <div class="temporadas-hero-estados">
-        <span>Config #{{ datos.config_version_id or "—" }}</span>
+        <span>Configuración #{{ datos.config_version_id or "—" }}</span>
         <span>Modo global: {{ datos.modo_global | etiqueta("modo") }}</span>
       </div>
     </section>
@@ -75,7 +75,7 @@
       <p><strong>Temporada baja desde el <span data-temporada-desde>{{ datos.temporada_estado.desde }}</span>.</strong></p>
       <details class="detalle-progresivo settings-baja-accion">
         <summary>Terminar la baja hoy</summary>
-        <p class="mutado">Orbit regresa los bids en el siguiente ciclo. Tu calendario no cambia para el año que viene.</p>
+        <p class="mutado">Orbit regresa las pujas en el siguiente ciclo. Tu calendario no cambia para el año que viene.</p>
         <button type="button" data-terminar-baja>Terminar la baja hoy</button>
         <span data-estado-baja class="mutado" aria-live="polite"></span>
       </details>
@@ -110,7 +110,7 @@
         <span>Se aplican con el calendario</span>
       </div>
       <div class="temporadas-campos">
-        <label class="form-campo">Bajar bids al empezar la baja (%)
+        <label class="form-campo">Bajar las pujas al empezar la baja (%)
           <input type="number" data-temporada-campo="reduccion_baja_pct" min="5" max="30" step="1"
             value="{{ datos.temporada_form.reduccion_baja_pct }}">
           <small>Entre 5 y 30 %. Orbit los restaura al terminar.</small>
@@ -147,7 +147,7 @@
       <div class="aviso" data-temporada-estado="{{ p.plataforma }}">
         <p><strong>Temporada baja desde el <span data-estado-desde>{{ p.temporada_estado.desde }}</span>.</strong></p>
         <p data-estado-conteo>
-          Bids bajados y confirmados en Amazon: {{ p.temporada_estado.confirmados }}
+          Pujas bajadas y confirmadas en Amazon: {{ p.temporada_estado.confirmados }}
           · Pendientes: {{ p.temporada_estado.pendientes }}
           · {{ p.temporada_estado.frase_sin_tocar }}
         </p>

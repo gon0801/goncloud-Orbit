@@ -38,8 +38,8 @@ from app.promos import modo_config as modo_promos
 ACTOR = "settings-ui"
 
 ADVERTENCIA_RESPALDO = (
-    "este valor NO gobierna mientras el target por margen este encendido;"
-    " queda de respaldo para cuando lo apagues"
+    "este valor no se usa mientras la meta por margen esté encendida;"
+    " queda de respaldo para cuando la apagues"
 )
 
 
@@ -61,6 +61,16 @@ def clave_fraccion(platform: str) -> str:
     """Clave del interruptor del peldano margen (la misma que lee
     fraccion_desde_settings en app/optimizer/goals.py)."""
     return f"ads_target_fraccion_margen_{platform}"
+
+
+def _nombre_tope(kind: str) -> str:
+    """Nombre de un tope diario tal como lo lee la persona."""
+    return {
+        "bid": "cambios de puja",
+        "pause": "pausas",
+        "negative": "negativos",
+        "harvest": "capturas",
+    }.get(kind, kind)
 
 
 def clave_cap(platform: str, kind: str) -> str:
@@ -91,7 +101,7 @@ def _aplica_motor_bid(nuevo: dict, cambios: list[str], platform: str, motor_bid:
     manda su Literal: bandas_v1 -> 422)."""
     if motor_bid not in ("apagado", g.POLITICA_BID_VIGENTE):
         raise SettingsInvalido(
-            f"motor bid debe ser {g.POLITICA_BID_VIGENTE!r} o 'apagado', llego {motor_bid!r}"
+            f"El motor de pujas debe ser Por niveles o Apagado; llegó {motor_bid!r}"
         )
     valor = None if motor_bid == "apagado" else motor_bid
     _fija(nuevo, cambios, "motor bid", g.clave_bid_politica(platform), valor)
@@ -169,13 +179,19 @@ def _cap_entrante(platform: str, kind: str, cap) -> int:
     llave); un entero valido vuelve como int canonico para escribirlo igual en
     toda la base (`"7"`, no `"007"`)."""
     if cap is None:
-        raise SettingsInvalido(f"cap {kind} llegó null: omite la cuota para conservar su valor")
+        raise SettingsInvalido(
+            f"el tope diario de {_nombre_tope(kind)} llegó vacío:"
+            " no lo mandes si quieres conservar su valor"
+        )
     try:
         valor = cap_desde_settings({clave_cap(platform, kind): cap}, platform, kind)
     except ValueError as exc:
         raise SettingsInvalido(str(exc)) from None
     if valor is None:
-        raise SettingsInvalido(f"cap {kind} llegó null: omite la cuota para conservar su valor")
+        raise SettingsInvalido(
+            f"el tope diario de {_nombre_tope(kind)} llegó vacío:"
+            " no lo mandes si quieres conservar su valor"
+        )
     return valor
 
 
@@ -195,14 +211,10 @@ def _aplica_producto_modo(
         if tipo not in ("meta", "pausa"):
             raise SettingsInvalido(f"interruptor de producto desconocido: {tipo!r}")
         if modo != "off" and modo not in productos.MODOS_POR_TIPO[tipo]:
-            permitidos = " o ".join(productos.MODOS_POR_TIPO[tipo])
-            raise SettingsInvalido(
-                f"modo de {tipo} por producto debe ser off o {permitidos}, llegó {modo!r}"
-            )
+            raise SettingsInvalido(f"El modo de {tipo} por producto no es válido; llegó {modo!r}")
         if tipo == "pausa" and modo == "live" and not enciende_pausa:
             raise SettingsInvalido(
-                "la pausa por producto solo se enciende con el botón de la pantalla de"
-                " productos o con productos-modo --pausa live"
+                "La pausa por producto solo se enciende desde el botón de la pantalla de Productos."
             )
         clave = productos.clave_modo(tipo, platform)
         valor = None if modo == "off" else modo
@@ -243,16 +255,16 @@ def valida_limites_pausa(platform: str, limites: productos.LimitesPausa) -> None
     moneda = PLATAFORMAS_MONEDA[platform]
     if isinstance(limites.clics_min, bool) or limites.clics_min < LEGACY_NEGATIVE:
         raise SettingsInvalido(
-            f"clics minimos de la pausa: al menos {LEGACY_NEGATIVE}, llegó {limites.clics_min}"
+            f"La pausa necesita al menos {LEGACY_NEGATIVE} clics mínimos; llegó {limites.clics_min}"
         )
     if limites.gasto_min.moneda != moneda:
         raise SettingsInvalido(
-            f"gasto mínimo de la pausa en {moneda}, llegó {limites.gasto_min.moneda}"
+            f"El gasto mínimo de la pausa va en {moneda}; llegó en {limites.gasto_min.moneda}"
         )
     piso = NEGATIVE_COST_MIN[platform]
     if not limites.gasto_min.valor.is_finite() or limites.gasto_min.valor < piso:
         raise SettingsInvalido(
-            f"gasto mínimo de la pausa: al menos {_texto(piso)} {moneda},"
+            f"El gasto mínimo de la pausa es de al menos {_texto(piso)} {moneda};"
             f" llegó {limites.gasto_min.valor}"
         )
 
@@ -275,7 +287,7 @@ def exige_limites_guardados(settings: Mapping, platform: str) -> None:
         limites_pausa_guardados(settings, platform)
     ):
         raise SettingsInvalido(
-            f"la pausa en vivo exige guardar antes los límites de clics y gasto de {platform}"
+            "Para encender la pausa en vivo, guarda antes los límites de clics y gasto."
         )
 
 
@@ -340,10 +352,10 @@ def _aplica_temporada_modo(
         )
     for plataforma, modo in modos.items():
         if plataforma not in temporada_mod.PLATAFORMAS_TEMPORADA:
-            raise SettingsInvalido(f"plataforma de temporada desconocida: {plataforma!r}")
+            raise SettingsInvalido(f"Esa plataforma no tiene temporada: {plataforma!r}")
         if modo != "off" and modo not in temporada_mod.MODOS_MOTOR:
             raise SettingsInvalido(
-                f"modo de temporada de {plataforma} debe ser off, shadow o live, llegó {modo!r}"
+                f"El modo de temporada de {plataforma} no es válido; llegó {modo!r}"
             )
         valor = None if modo == "off" else modo
         _fija(nuevo, cambios, f"temporada {plataforma}", f"ads_temporada_{plataforma}", valor)
@@ -361,7 +373,7 @@ def _aplica_meta_alta(
         )
     for plataforma, crudo in metas.items():
         if plataforma not in temporada_mod.PLATAFORMAS_TEMPORADA:
-            raise SettingsInvalido(f"plataforma de temporada desconocida: {plataforma!r}")
+            raise SettingsInvalido(f"Esa plataforma no tiene temporada: {plataforma!r}")
         try:
             valor = temporada_mod.valida_meta_alta(crudo)
         except ValueError as exc:
@@ -383,7 +395,9 @@ def _aplica_recuperacion(
     escriben; la memoria del bid mas alto va de 90 a 730 dias."""
     if modo is not None:
         if modo != "off" and modo not in temporada_mod.MODOS_MOTOR:
-            raise SettingsInvalido(f"la subida rápida debe ser off, shadow o live, llegó {modo!r}")
+            raise SettingsInvalido(
+                f"La subida rápida solo puede estar apagada, en práctica o en vivo; llegó {modo!r}"
+            )
         valor = None if modo == "off" else modo
         _fija(nuevo, cambios, "subida rápida", f"ads_bid_recuperacion_{platform}", valor)
     if memoria is None:
@@ -576,10 +590,14 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
     k_fraccion = clave_fraccion(platform)
     if e.margen_habilitado is None:
         if e.fraccion is not None:
-            raise SettingsInvalido("fraccion sin interruptor: manda margen.habilitado")
+            raise SettingsInvalido(
+                "Para cambiar la fracción del margen hay que encender o apagar el margen."
+            )
     elif e.margen_habilitado:
         if e.fraccion is None:
-            raise SettingsInvalido("margen encendido exige una fraccion en (0, 1]")
+            raise SettingsInvalido(
+                "Con el margen encendido hace falta una fracción del margen entre 0 y 1."
+            )
         valor = _texto(e.fraccion)
         if nuevo.get(k_fraccion) != valor:
             previo = antes(nuevo.get(k_fraccion))
@@ -587,7 +605,7 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
             nuevo[k_fraccion] = valor
     else:
         if e.fraccion is not None:
-            raise SettingsInvalido("margen apagado no lleva fraccion")
+            raise SettingsInvalido("Con el margen apagado no se manda fracción.")
         if k_fraccion in nuevo:
             cambios.append(f"margen apagado (fraccion {nuevo.pop(k_fraccion)} -> ausente)")
 
@@ -598,8 +616,8 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
             _exige_banda_manual(e.target_manual_pct)
             if nuevo.get(k_fraccion) is not None and not e.ack_respaldo:
                 raise SettingsInvalido(
-                    f"target manual con el margen encendido: {ADVERTENCIA_RESPALDO}."
-                    " Confirma con ack_respaldo para guardarlo como respaldo"
+                    f"la meta manual no se usa con el margen encendido: {ADVERTENCIA_RESPALDO}."
+                    " Marca la casilla que lo confirma para guardarla como respaldo"
                 )
             _fija(nuevo, cambios, "target manual", k_target, valor)
 
@@ -629,7 +647,7 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
 
     for kind, cap in (e.caps or {}).items():
         if kind not in KINDS_QUOTA:
-            raise SettingsInvalido(f"cap desconocido {kind!r}: los kinds son {KINDS_QUOTA}")
+            raise SettingsInvalido(f"ese tope diario no existe: {kind!r}")
         valor = _cap_entrante(platform, kind, cap)
         _fija(nuevo, cambios, f"cap {kind}", clave_cap(platform, kind), str(valor))
 
@@ -644,7 +662,7 @@ def proxima_config(actual: Mapping, platform: str, **edicion) -> tuple[dict, lis
     _aplica_presupuesto_modo(nuevo, cambios, platform, e)
 
     if not cambios:
-        raise EdicionVacia("edicion vacia: nada que cambiar")
+        raise EdicionVacia("Nada que cambiar: la edición no cambia ningún valor")
     _valida_resultante_config(nuevo, platform)
     # S.2: la resultante se valida con el vocabulario del motor de precios
     # (una corrupcion previa tambien rechaza, como motor_bid con bandas_v1).

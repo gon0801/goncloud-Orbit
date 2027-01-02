@@ -248,7 +248,7 @@ def test_edita_goal_rechaza_edicion_vacia_antes_de_leer_la_fila():
     que solo mueve updated_at (rastro que miente en espiritu). GoalInvalido
     ANTES de leer la fila, por el camino unico (el CLI ya lo rechazaba; el
     endpoint re-sellaba la fila con 200)."""
-    with pytest.raises(goals_write.GoalInvalido, match="edicion vacia"):
+    with pytest.raises(goals_write.GoalInvalido, match="Nada que cambiar"):
         goals_write.edita_goal(_CONN_INTOCABLE, 7, updated_at=T_EDITADO)
 
 
@@ -272,7 +272,7 @@ def test_edita_goal_mode_fuera_de_vocabulario_antes_de_leer():
     """`mode` solo admite el vocabulario del CHECK de 0001 (off, shadow,
     live): otro valor es GoalInvalido PURO, antes de leer la fila (la
     conexion intocable revienta si la toca)."""
-    with pytest.raises(goals_write.GoalInvalido, match="mode debe ser uno de"):
+    with pytest.raises(goals_write.GoalInvalido, match="El modo debe ser"):
         goals_write.edita_goal(_CONN_INTOCABLE, 7, mode="vigente", updated_at=T_EDITADO)
 
 
@@ -399,7 +399,7 @@ def test_arreglos04_w_i_goal_fuera_de_rango_se_rechaza():
     el tope humano de la moneda; un goal viejo fuera de rango sigue editable."""
     for meta_invalida in (Decimal("0.2"), Decimal("2000")):
         conn = _ConnFila(_fila_mxn(bid_floor=Decimal("1"), bid_ceiling=Decimal("45")))
-        with pytest.raises(goals_write.GoalInvalido, match=r"\[10, 45\]"):
+        with pytest.raises(goals_write.GoalInvalido, match="entre 10 % y 45 %"):
             goals_write.edita_goal(conn, 7, target_acos_pct=meta_invalida, updated_at=T_EDITADO)
         assert conn.sql == ""
 
@@ -503,11 +503,11 @@ def test_floor_mayor_que_ceiling_combinado_con_valor_existente():
         goal_id = _siembra_goal_plataforma(conn)
         conn_admin = psycopg.connect(dsn_admin)
         try:
-            with pytest.raises(goals_write.GoalInvalido, match="bid_floor"):
+            with pytest.raises(goals_write.GoalInvalido, match="puja mínima"):
                 goals_write.edita_goal(
                     conn_admin, goal_id, bid_floor=Decimal("3.00"), updated_at=T_EDITADO
                 )
-            with pytest.raises(goals_write.GoalInvalido, match="bid_ceiling"):
+            with pytest.raises(goals_write.GoalInvalido, match="no puede superar la máxima"):
                 goals_write.edita_goal(
                     conn_admin, goal_id, bid_ceiling=Decimal("0.20"), updated_at=T_EDITADO
                 )
@@ -755,7 +755,7 @@ def test_endpoint_pg_body_vacio_422_sin_re_sellar_la_fila(tmp_path, monkeypatch)
             f"/api/ads-optimizer/goals/{goal_id}", json={}, headers={"x-orbit-token": TOKEN}
         )
         assert resp.status_code == 422, resp.text
-        assert "edicion vacia" in resp.json()["detail"]
+        assert "Nada que cambiar" in resp.json()["detail"]
         en_db = conn.execute(
             "SELECT target_acos_pct, updated_at FROM ads_optimizer_goal WHERE id = %s",
             (goal_id,),
