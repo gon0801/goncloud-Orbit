@@ -656,14 +656,35 @@ class MercadoAmazon:
         return precio_lista, en_promocion
 
     def escribir(self, unidad: puerto.UnidadPrecio, precio: Importe) -> puerto.Acuse:
-        """PATCH del precio via Listings Items; devuelve el acuse saneado."""
+        """PATCH del precio via Listings Items; devuelve el acuse saneado.
+
+        ARREGLOS 05 punto 11: antes del PATCH lee (GET, siempre permitido)
+        los `minimum/maximum_seller_allowed_price` vivos de la publicacion y
+        los manda dentro del `replace` para que el cambio de precio no los
+        borre. La lectura es best-effort: sin limites legibles el PATCH
+        sale igual (el fallo queda en el log), nunca tumba la escritura.
+        Con `construir_cuerpo` inyectado (los tests), la lectura no ocurre:
+        la forma sellada del cuerpo es del test."""
         self._exigir_clientes()
         sku = unidad.miembros[0].seller_sku if unidad.miembros else ""
         if not sku:
             raise PublicacionSinSku("listing_sin_sku: sin seller_sku no hay ruta que escribir")
         arma = self._construir_cuerpo or _precio_write.construir_cuerpo_parche
+        limites = (
+            {}
+            if self._construir_cuerpo is not None
+            else _precio_write.leer_limites_oferta(
+                self._lector, platform=self.clave, sku=sku, limitador=self._limitador_listings
+            )
+        )
         try:
-            cuerpo = arma(platform=self.clave, sku=sku, precio=precio.valor, moneda=precio.moneda)
+            cuerpo = arma(
+                platform=self.clave,
+                sku=sku,
+                precio=precio.valor,
+                moneda=precio.moneda,
+                **({"limites": limites} if limites else {}),
+            )
         except Exception as exc:
             raise puerto.EscrituraNoDisponible(str(exc)) from exc
         seller = self._escritor.seller_id

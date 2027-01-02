@@ -7,12 +7,13 @@ observacion; decidir (persiste una decision por goal vigente sin decision hoy,
 con su modo efectivo); compuerta (`app/precio/compuerta_io.py`); aplicar
 (retiene lo del universo `Retenida` no liberado; relee config y goal antes de
 cada escritura; corte por errores; `live` con `cambios.aplicar`; `shadow` con
-cambio virtual); cierra la fila; avisa; libera el claim al salir.
+cambio virtual; un salto deja su motivo en `precio_salto`); cierra la fila;
+avisa; libera el claim al salir.
 
 La cotizacion y persistencia de decisiones viven en `app/precio/decision_io.py`,
 la medicion SQL de la compuerta en `app/precio/compuerta_io.py` y el reporte de
 solo lectura en `app/precio/fuentes.py`. Este modulo escribe UNICAMENTE en
-`precio_corrida` y `precio_retencion`.
+`precio_corrida`, `precio_retencion` y `precio_salto`.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ __all__ = [
     "LockOcupado",
     "ConfigInvalida",
     "Resumen",
+    "MOTIVOS_SALTO_PRECIO",
     "ERRORES_DE_FILA",
     "motor_lock",
     "freno_por_error",
@@ -453,6 +455,50 @@ _SQL_RETENER = "INSERT INTO precio_retencion (decision_id, corrida_id, causa) VA
 _SQL_PENDIENTE_LIBERADA = (
     "SELECT decision_id FROM v_precio_decision_liberada WHERE decision_id = ANY(%s)"
 )
+_SALTO = (
+    "INSERT INTO precio_salto (decision_id, corrida_id, motivo, detalle)"
+    " VALUES (%s, %s, %s, %s) ON CONFLICT (decision_id, corrida_id) DO NOTHING"
+)
+
+# Espejo del CHECK `precio_salto_motivo_valido` (migracion 0122): el test
+# espejo (`test_migracion_0122.py`) los mantiene sincronizados. Los saltados
+# de `aplicar` salen todos de `_ejecutar_cas`; `precio_vivo_distinto` trae
+# valores (`vivo=X/USD vs p_actual=Y/USD`) y viaja en `detalle`.
+MOTIVOS_SALTO_PRECIO = frozenset(
+    {
+        "en_promocion",
+        "ya_aplicado",
+        "precio_vivo_distinto",
+        "sin_precio_vivo",
+        "listing_con_cambio_abierto",
+        "variante_sin_mapear",
+    }
+)
+
+
+def registrar_salto(
+    conn: psycopg.Connection, decision_id: int, corrida_id: int, motivo: str
+) -> None:
+    """El salto queda guardado con su motivo (ARREGLOS 05 punto 11): un
+    cambio en vivo que no se envia no desaparece con el log de la corrida.
+
+    El codigo va cerrado (espejo del CHECK de 0122) y el detalle crudo, con
+    los valores cuando los trae, va aparte. Idempotente: una corrida que
+    repite el dia no duplica. Un motivo fuera de vocabulario no se inserta
+    (el CHECK lo rechazaria y contaminaria el freno por error): queda en el
+    log como error."""
+    base = motivo.partition(":")[0]
+    if base not in MOTIVOS_SALTO_PRECIO:
+        logger.error(
+            "corrida decision=%s salto=%r fuera de vocabulario: no se registra",
+            decision_id,
+            scrub(motivo),
+        )
+        return
+    conn.execute(
+        _SALTO,
+        (decision_id, corrida_id, base, motivo if motivo != base else None),
+    )
 
 
 def _modo_releido(conn, platform: str, canal, mode: str) -> str:
@@ -613,9 +659,19 @@ def _aplicar_pendientes(
             cortacircuito = cortacircuito.tras("error")
             continue
         cortacircuito = cortacircuito.tras(res.estado)
-        if res.id_cambio is not None:
-            escritas += 1
+        escritas += _salto_o_escrita(conn, res, decision_id=did, corrida_id=corrida_id)
     return escritas, virtuales, retenidas, errores
+
+
+def _salto_o_escrita(conn: psycopg.Connection, res, *, decision_id: int, corrida_id: int) -> int:
+    """ARREGLOS 05 punto 11: un salto queda guardado con su motivo (sin fila
+    en `precio_cambio`: el nacimiento exige `aplicado = true`); solo una
+    escrita cuenta."""
+    if res.id_cambio is not None:
+        return 1
+    if res.estado == "saltado" and res.motivo:
+        registrar_salto(conn, decision_id, corrida_id, res.motivo)
+    return 0
 
 
 def _abrir_corrida(

@@ -237,13 +237,21 @@ class _RedFalsa:
     """LWA + GETs de pricing + PATCH scripteados; cuenta llamadas."""
 
     def __init__(
-        self, *, gets_ofertas=(), gets_competitivos=(), patchs=(), exige_fila=None, lwa=()
+        self,
+        *,
+        gets_ofertas=(),
+        gets_competitivos=(),
+        patchs=(),
+        exige_fila=None,
+        lwa=(),
+        atributos=None,
     ):
         self.gets_ofertas = list(gets_ofertas)
         self.gets_competitivos = list(gets_competitivos)
         self.patchs = list(patchs)
         self.exige_fila = exige_fila
         self.lwa = list(lwa)
+        self.atributos = atributos or {}
         self.n_patch = 0
         self.n_get = 0
         self.tokens = 0
@@ -267,8 +275,9 @@ class _RedFalsa:
             return httpx.Response(status, json=body)
         if request.method == "GET" and "/listings/" in path:
             # PROMOCIONES 01 P2: `estado_vivo` lee Listings ademas de Pricing.
-            # Sin `attributes` utiles: sin precio de lista y sin promocion.
-            return httpx.Response(200, json={"attributes": {}})
+            # ARREGLOS 05: `escribir` tambien lee los limites vivos del item.
+            # Sin `attributes` utiles: sin precio de lista ni promocion ni limites.
+            return httpx.Response(200, json={"attributes": self.atributos})
         if request.method == "GET" and "offers" in path:
             self.n_get += 1
             status, body = self.gets_ofertas.pop(0)
@@ -926,6 +935,163 @@ def test_cambiar_usa_forma_sellada_aceptada_en_sonda():
                 }
             ],
         }
+
+
+# ----------------------------------------------- limites de la oferta (11)
+
+
+def _atributos_con_limites(moneda="MXN"):
+    """Atributos de Listings con piso y techo ya puestos en la oferta del
+    marketplace (forma real de SP-API)."""
+    return {
+        "purchasable_offer": [
+            {
+                "currency": moneda,
+                "audience": "ALL",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "our_price": [{"schedule": [{"value_with_tax": "100.00"}]}],
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "95.50"}]}],
+                "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "150.00"}]}],
+            }
+        ]
+    }
+
+
+def test_construir_cuerpo_con_limites_los_conserva_y_sin_los_omite():
+    """El valor del `replace` lleva el piso y el techo vivos; sin limites la
+    forma sellada A.4 queda exacta (los importes como str, regla 4)."""
+    cuerpo = construir_cuerpo_parche(
+        platform="amazon_mx",
+        sku=SKU,
+        precio=Decimal("110.00"),
+        moneda="MXN",
+        limites={
+            "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "95.50"}]}],
+            "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "150.00"}]}],
+        },
+    )
+    valor = cuerpo["patches"][0]["value"][0]
+    assert valor["our_price"] == [{"schedule": [{"value_with_tax": "110.00"}]}]
+    assert valor["minimum_seller_allowed_price"] == [{"schedule": [{"value_with_tax": "95.50"}]}]
+    assert valor["maximum_seller_allowed_price"] == [{"schedule": [{"value_with_tax": "150.00"}]}]
+    sin_limites = construir_cuerpo_parche(
+        platform="amazon_mx", sku=SKU, precio=Decimal("110.00"), moneda="MXN"
+    )
+    assert "minimum_seller_allowed_price" not in sin_limites["patches"][0]["value"][0]
+    assert "maximum_seller_allowed_price" not in sin_limites["patches"][0]["value"][0]
+
+
+def test_parsear_limites_prefiere_el_marketplace_y_cae_en_all():
+    """La entrada del selector `marketplace_id` gana; sin ella la de audience
+    ALL; atributo ilegible o sin limites = vacio (nada que conservar)."""
+    from app.spapi.precio_write import parsear_limites_oferta
+
+    with_all = {
+        "purchasable_offer": [
+            {
+                "audience": "ALL",
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "90"}]}],
+            }
+        ]
+    }
+    assert parsear_limites_oferta(with_all, marketplace_id=MERCADOS["amazon_mx"]) == {
+        "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "90.00"}]}]
+    }
+    con_market = {
+        "purchasable_offer": [
+            {
+                "audience": "ALL",
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "1"}]}],
+            },
+            {
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "200"}]}],
+            },
+        ]
+    }
+    assert parsear_limites_oferta(con_market, marketplace_id=MERCADOS["amazon_mx"]) == {
+        "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "200.00"}]}]
+    }
+    assert parsear_limites_oferta({}, marketplace_id=MERCADOS["amazon_mx"]) == {}
+    assert parsear_limites_oferta(None, marketplace_id=MERCADOS["amazon_mx"]) == {}
+    rota = {"purchasable_offer": [{"audience": "ALL", "minimum_seller_allowed_price": "x"}]}
+    assert parsear_limites_oferta(rota, marketplace_id=MERCADOS["amazon_mx"]) == {}
+    assert parsear_limites_oferta(
+        {
+            "purchasable_offer": [
+                {
+                    "audience": "ALL",
+                    "minimum_seller_allowed_price": [
+                        {"schedule": [{"value_with_tax": 90.5, "start_at": "2027-01-01T00:00:00Z"}]}
+                    ],
+                }
+            ]
+        },
+        marketplace_id=MERCADOS["amazon_mx"],
+    ) == {
+        "minimum_seller_allowed_price": [
+            {"schedule": [{"value_with_tax": "90.50", "start_at": "2027-01-01T00:00:00Z"}]}
+        ]
+    }
+
+
+def test_cambiar_conserva_los_limites_vivos_en_el_patch():
+    """ARREGLOS 05 (11): la escritura del precio no puede borrar el piso ni
+    el techo que la publicacion ya trae: viajan dentro del `replace`."""
+    red = _RedFalsa(
+        gets_ofertas=[(200, _ofertas_body(100.0))],
+        gets_competitivos=[(200, _competitivo_body())],
+        patchs=[(200, {"submissionId": "c-limites", "status": "ACCEPTED"})],
+        atributos=_atributos_con_limites(),
+    )
+    with _db59() as conn:
+        _, dec = _semilla_cambio(conn)
+        with rol(conn):
+            mercado = _mercado(red, construir_cuerpo=None)
+            res = aplicar(conn, mercado, dec, ahora=AHORA)
+        assert res.estado == "enviado"
+        assert red.n_patch == 1
+        cuerpo = json.loads(red.pedidos_patch[0].content)
+        valor = cuerpo["patches"][0]["value"][0]
+        assert valor["our_price"] == [{"schedule": [{"value_with_tax": "110.00"}]}]
+        assert valor["minimum_seller_allowed_price"] == [
+            {"schedule": [{"value_with_tax": "95.50"}]}
+        ]
+        assert valor["maximum_seller_allowed_price"] == [
+            {"schedule": [{"value_with_tax": "150.00"}]}
+        ]
+
+
+def test_cambiar_con_limites_ilegibles_sigue_enviando_sin_limites():
+    """La lectura de limites es best-effort: limites ilegibles no tumban la
+    escritura del precio; el PATCH sale sin ellos (nada inventado)."""
+    roto = {
+        "purchasable_offer": [
+            {
+                "currency": "MXN",
+                "audience": "ALL",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "our_price": [{"schedule": [{"value_with_tax": "100.00"}]}],
+                "minimum_seller_allowed_price": "ilegible",
+            }
+        ]
+    }
+    red = _RedFalsa(
+        gets_ofertas=[(200, _ofertas_body(100.0))],
+        gets_competitivos=[(200, _competitivo_body())],
+        patchs=[(200, {"submissionId": "c-sin-limites", "status": "ACCEPTED"})],
+        atributos=roto,
+    )
+    with _db59() as conn:
+        _, dec = _semilla_cambio(conn)
+        with rol(conn):
+            mercado = _mercado(red, construir_cuerpo=None)
+            res = aplicar(conn, mercado, dec, ahora=AHORA)
+        assert res.estado == "enviado"
+        cuerpo = json.loads(red.pedidos_patch[0].content)
+        valor = cuerpo["patches"][0]["value"][0]
+        assert "minimum_seller_allowed_price" not in valor
+        assert "maximum_seller_allowed_price" not in valor
 
 
 # ----------------------------------------------- cerrar_por_observacion
