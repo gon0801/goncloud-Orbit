@@ -89,11 +89,11 @@ def _lee(
 ):
     inicio_ciclo = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
     # C.6: la lectura tipada del ciclo ya trae separados target_aplicado, el
-    # setting del ciclo, la procedencia, started_at, si la config es posterior,
-    # la meta propia de la plataforma (hoy, si es posterior y si nacio despues)
-    # y el valor que el ciclo congelo con esa meta propia.
+    # setting del ciclo, la procedencia, started_at, si la config_version es
+    # posterior, si la meta propia de la plataforma se edito despues y el valor
+    # que el ciclo congelo con goal_plataforma.
     notas = (
-        [(target, None, "margen_plataforma", inicio_ciclo, False, None, False, False, None)]
+        [(target, None, "margen_plataforma", inicio_ciclo, False, False, None)]
         if target is not None
         else []
     )

@@ -268,11 +268,11 @@ def mensaje_validacion(errores: Sequence[Mapping[str, object]]) -> str:
 # la misma regla del ancla del motor) cuyo `notes` es un objeto JSON con un
 # bloque `target` objeto. PostgreSQL entrega ya separados el numero que aplico,
 # la meta manual de Ajustes de ESE ciclo, su procedencia y la fecha; si la
-# config_version vigente es posterior; la meta propia de la plataforma de hoy
-# con sus fechas; y el valor que la cascada dio con la meta propia EN ese
-# ciclo (el target congelado por hoja en `target_acos_ciclo`). Un ciclo de solo
-# presupuesto, de aprobacion manual, una reanudacion o unas notas nulas o
-# rotas se saltan sin error.
+# config_version vigente es posterior; si la fila de la meta propia de la
+# plataforma se edito despues del ciclo (tenga o no valor); y el valor que el
+# ciclo congelo por hoja con procedencia `goal_plataforma` (la meta propia que
+# si aplico ese ciclo). Un ciclo de solo presupuesto, de aprobacion manual, una
+# reanudacion o unas notas nulas o rotas se saltan sin error.
 _SQL_TARGET_MARGEN_ULTIMO = """
 SELECT b.bloque ->> 'target_aplicado',
        b.bloque ->> 'setting',
@@ -283,9 +283,11 @@ SELECT b.bloque ->> 'target_aplicado',
             FROM config_version v ORDER BY v.id DESC LIMIT 1),
          false
        ),
-       go.target_acos_pct,
-       COALESCE(go.updated_at > c.started_at, false),
-       COALESCE(go.created_at > c.started_at, false),
+       EXISTS (
+         SELECT 1 FROM ads_optimizer_goal go
+          WHERE go.scope = 'platform' AND go.platform = c.platform
+            AND go.updated_at > c.started_at
+       ),
        (SELECT CASE WHEN count(DISTINCT t.target_acos_pct) = 1
                     THEN min(t.target_acos_pct) END
           FROM target_acos_ciclo t
@@ -294,13 +296,6 @@ SELECT b.bloque ->> 'target_aplicado',
  CROSS JOIN LATERAL (
    SELECT CASE WHEN c.notes IS JSON OBJECT THEN c.notes::jsonb -> 'target' END AS bloque
  ) b
-  LEFT JOIN LATERAL (
-    SELECT g.target_acos_pct, g.created_at, g.updated_at
-      FROM ads_optimizer_goal g
-     WHERE g.scope = 'platform' AND g.platform = c.platform
-     ORDER BY g.id DESC
-     LIMIT 1
-  ) go ON true
  WHERE c.platform = %s::platform
    AND c.motor = 'ads_optimizer'
    AND c.resume_of IS NULL
@@ -324,11 +319,10 @@ class TargetDelAjuste:
     pudo medir.
 
     `config_despues` dice si la config_version vigente se guardo despues de ese
-    ajuste. `goal` es la meta propia de la plataforma de HOY; `goal_despues`
-    dice si se guardo despues del ciclo y `goal_creada_despues` si nacio
-    despues (no habia meta propia entonces). `goal_aplicada` es el valor que la
-    cascada dio con la meta propia EN ese ciclo (`target_acos_ciclo`): None si
-    el ciclo no lo congelo o si las hojas no coinciden.
+    ajuste. `goal_despues` dice si la fila de la meta propia de la plataforma
+    se edito despues del ciclo (tenga o no valor). `goal_aplicada` es el valor
+    que ese ciclo congelo por hoja con procedencia `goal_plataforma`: None si
+    la meta propia no goberno ese ciclo o si las hojas no coinciden.
     """
 
     valor: Decimal | None
@@ -336,9 +330,7 @@ class TargetDelAjuste:
     fecha: dt.datetime
     medido: bool
     config_despues: bool
-    goal: Decimal | None
     goal_despues: bool
-    goal_creada_despues: bool
     goal_aplicada: Decimal | None
 
 
@@ -370,9 +362,7 @@ def target_margen_del_ciclo(conn, plataforma: str) -> TargetDelAjuste | None:
         procedencia,
         started_at,
         config_despues,
-        goal,
         goal_despues,
-        goal_creada_despues,
         goal_aplicada,
     ) = fila
     return TargetDelAjuste(
@@ -381,8 +371,6 @@ def target_margen_del_ciclo(conn, plataforma: str) -> TargetDelAjuste | None:
         fecha=started_at,
         medido=procedencia == "margen_plataforma",
         config_despues=bool(config_despues),
-        goal=_decimal_o_none(goal),
         goal_despues=bool(goal_despues),
-        goal_creada_despues=bool(goal_creada_despues),
         goal_aplicada=_decimal_o_none(goal_aplicada),
     )

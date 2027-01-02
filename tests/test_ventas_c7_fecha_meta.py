@@ -29,8 +29,8 @@ INICIO = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
 CONFIG_ANTES = dt.datetime(2026, 12, 1, 0, 0, tzinfo=dt.UTC)
 CONFIG_DESPUES = dt.datetime(2026, 12, 31, 10, 0, tzinfo=dt.UTC)
 AVISO_CONFIG = (
-    "La configuración vigente se guardó después del ajuste del 30 dic:"
-    " entra en el siguiente ajuste."
+    "La configuración o los objetivos se guardaron después del ajuste del 30 dic:"
+    " entran en el siguiente ajuste."
 )
 
 

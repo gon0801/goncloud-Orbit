@@ -29,7 +29,7 @@
       <div class="analisis-resumen-fila">
         <div class="analisis-resumen-dato">
           <strong class="analisis-resumen-valor">{{ total.gasto | dinero }} {{ moneda }}</strong>
-          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_desconocida %} · meta sin dato{% if target_ajuste_fecha %} (último ciclo: {{ target_ajuste_fecha | fecha_corta }}){% endif %}{% elif target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% if target_ajuste_fecha %} ({% if target_sin_medir %}el motor no pudo medir el margen; va acercando la meta a la de Ajustes; {% endif %}ajuste del {{ target_ajuste_fecha | fecha_corta }}){% endif %}{% endif %}</span>
+          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% if target_ajuste_fecha %} ({% if target_sin_medir %}el motor no pudo medir el margen; va acercando la meta a la de Ajustes; {% endif %}ajuste del {{ target_ajuste_fecha | fecha_corta }}){% endif %}{% endif %}</span>
         </div>
         <div class="analisis-resumen-meta"><strong>{{ total.pedidos | numero }} pedidos</strong>Venta {{ total.venta | dinero }} {{ moneda }}</div>
       </div>

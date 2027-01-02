@@ -3,11 +3,11 @@
 Resumen, Dinero, Ajustes y Temporadas leen de aqui: el bloque `target` del
 ultimo ciclo propio que lo guardo (`api_common.target_margen_del_ciclo`), con
 la misma cascada del motor (meta de la plataforma > `target_aplicado` > la
-meta manual de Ajustes DEL CICLO), la fecha del ultimo ciclo y el aviso de lo
-que todavia no entra. Si la meta propia de la plataforma se guardo despues de
-ese ciclo, no se le atribuye el ajuste anterior: se muestra la meta que ese
-ajuste aplico (con la evidencia que el ciclo congelo) o se dice que se
-desconoce, y la nueva viaja como pendiente. Sin ningun ciclo, manda la meta de
+meta manual de Ajustes DEL CICLO), la fecha del ultimo ajuste y el aviso de lo
+que se guardo despues. Si la fila de la meta propia se edito despues del
+ciclo, la meta mostrada es la que ese ciclo aplico: lo que el ciclo congelo
+por hoja con procedencia `goal_plataforma` o, si no la congelo, la del bloque
+(la meta propia no goberno ese ciclo). Sin ningun ciclo, manda la meta de
 Ajustes de hoy, sin fecha. MeLi no tiene ciclos y queda sin meta.
 """
 
@@ -18,9 +18,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.api_common import TargetDelAjuste, target_margen_del_ciclo
+from app.api_common import target_margen_del_ciclo
 from app.db import config_vigente
-from app.formato import fecha_corta, pct_corto
+from app.formato import fecha_corta
 from app.optimizer import goals as g
 
 _SQL_GOAL_PLATAFORMA = """
@@ -37,6 +37,13 @@ SELECT scope, ad_entity_id, platform, target_acos_pct, bid_floor, bid_ceiling,
 # `goal=None` y no se vuelve a consultar.
 _SIN_LEER = object()
 
+# El unico aviso de lo que se guardo despues del ultimo ajuste (sin mostrar el
+# valor nuevo): vale igual si cambio la configuracion o los objetivos.
+_AVISO_DESPUES = (
+    "La configuración o los objetivos se guardaron después del ajuste del {fecha}:"
+    " entran en el siguiente ajuste."
+)
+
 
 @dataclass(frozen=True)
 class MetaPlataforma:
@@ -47,8 +54,6 @@ class MetaPlataforma:
     fecha_ajuste: dt.datetime | None
     config_despues: bool
     sin_medir: bool
-    desconocida: bool = False
-    pendiente: Decimal | None = None
     aviso: str | None = None
 
 
@@ -56,52 +61,6 @@ def _goal_plataforma(conn, plataforma: str) -> g.Goal | None:
     """Goal propio de `plataforma`, o None si no existe."""
     fila = conn.execute(_SQL_GOAL_PLATAFORMA, (plataforma,)).fetchone()
     return None if fila is None else g.goal_desde_fila(fila)
-
-
-def _aviso_meta(
-    fecha: dt.datetime, *, config_despues: bool, pendiente: Decimal | None
-) -> str | None:
-    """El aviso de lo que todavia no entra en el ultimo ajuste."""
-    if pendiente is not None:
-        return (
-            f"La meta de la plataforma cambió después del ajuste del {fecha_corta(fecha)}:"
-            f" la de {pct_corto(pendiente)} % entra en el siguiente ajuste."
-        )
-    if config_despues:
-        return (
-            f"La configuración vigente se guardó después del ajuste del {fecha_corta(fecha)}:"
-            " entra en el siguiente ajuste."
-        )
-    return None
-
-
-def _meta_con_meta_propia_posterior(ajuste: TargetDelAjuste) -> MetaPlataforma:
-    """La meta propia de la plataforma se guardo DESPUES del ultimo ciclo.
-
-    Esa es la pendiente y no se le atribuye el ajuste anterior. La aplicada es
-    la que el ciclo uso: si la meta propia nacio despues, la del bloque (margen
-    o manual); si ya existia, la que el ciclo congelo por hoja; sin esa
-    evidencia, se desconoce."""
-    if ajuste.goal_creada_despues:
-        valor, peldano = g.meta_acos(None, ajuste.setting, margen=ajuste.valor)
-        sin_medir = bool(peldano == "margen_plataforma" and not ajuste.medido)
-        desconocida = False
-    else:
-        valor = ajuste.goal_aplicada
-        peldano = "goal_plataforma" if valor is not None else None
-        sin_medir = False
-        desconocida = valor is None
-    pendiente = ajuste.goal if valor != ajuste.goal else None
-    return MetaPlataforma(
-        valor=valor,
-        peldano=peldano,
-        fecha_ajuste=ajuste.fecha,
-        config_despues=pendiente is not None or ajuste.config_despues,
-        sin_medir=sin_medir,
-        desconocida=desconocida,
-        pendiente=pendiente,
-        aviso=_aviso_meta(ajuste.fecha, config_despues=ajuste.config_despues, pendiente=pendiente),
-    )
 
 
 def meta_plataforma(
@@ -118,12 +77,12 @@ def meta_plataforma(
     `goal` y `settings` pueden venir ya resueltos del llamador (`goal=None`
     significa que no hay meta propia); si no, se leen aqui.
 
-    Con un ciclo que guardo bloque `target`, la fecha es la del ultimo ajuste
-    para CUALQUIER peldano y la meta manual es la del bloque, no la de hoy: la
-    configuracion nueva entra en el siguiente ajuste. Sin ciclo no hay fecha ni
-    aviso. `sin_medir` solo cuando el margen convergia hacia Ajustes sin poder
-    medirse. Si la meta propia se guardo despues del ciclo, `valor` es la que
-    ese ciclo aplico (o `desconocida`), y la nueva viaja en `pendiente`."""
+    Con un ciclo que guardo bloque `target`, se muestra lo que ese ajuste
+    aplico, con su fecha: si la fila de la meta propia se edito despues del
+    ciclo, lo que el ciclo congelo con `goal_plataforma` (o la del bloque, si
+    la meta propia no goberno ese ciclo); si no se edito, la cascada de hoy con
+    el goal. Sin ciclo no hay fecha ni aviso. `sin_medir` solo cuando el margen
+    convergia hacia Ajustes sin poder medirse."""
     if settings is None:
         vigente = config_vigente(conn)
         settings = vigente[1] if vigente is not None else {}
@@ -133,14 +92,19 @@ def meta_plataforma(
     if ajuste is None:
         valor, peldano = g.meta_acos(goal, g.target_desde_settings(settings, plataforma))
         return MetaPlataforma(valor, peldano, None, False, False)
-    if ajuste.goal_despues and ajuste.goal is not None:
-        return _meta_con_meta_propia_posterior(ajuste)
-    valor, peldano = g.meta_acos(goal, ajuste.setting, margen=ajuste.valor)
+    if ajuste.goal_despues:
+        if ajuste.goal_aplicada is not None:
+            valor, peldano = ajuste.goal_aplicada, "goal_plataforma"
+        else:
+            valor, peldano = g.meta_acos(None, ajuste.setting, margen=ajuste.valor)
+    else:
+        valor, peldano = g.meta_acos(goal, ajuste.setting, margen=ajuste.valor)
+    config_despues = bool(ajuste.config_despues or ajuste.goal_despues)
     return MetaPlataforma(
         valor=valor,
         peldano=peldano,
         fecha_ajuste=ajuste.fecha,
-        config_despues=ajuste.config_despues,
+        config_despues=config_despues,
         sin_medir=bool(peldano == "margen_plataforma" and not ajuste.medido),
-        aviso=_aviso_meta(ajuste.fecha, config_despues=ajuste.config_despues, pendiente=None),
+        aviso=_AVISO_DESPUES.format(fecha=fecha_corta(ajuste.fecha)) if config_despues else None,
     )

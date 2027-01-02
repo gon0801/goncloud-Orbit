@@ -104,8 +104,6 @@ def vista_previa_temporada(
             hoy=hoy,
             fecha_ajuste=meta.fecha_ajuste,
             sin_medir=meta.sin_medir,
-            desconocida=meta.desconocida,
-            pendiente=meta.pendiente,
             aviso=meta.aviso,
         )
     return {

@@ -375,7 +375,6 @@ def _tarjeta_canal(
         "meta_ajuste_fecha": ajuste.get("fecha"),
         "meta_config_despues": bool(ajuste.get("config_despues")),
         "meta_sin_medir": bool(ajuste.get("sin_medir")),
-        "meta_desconocida": bool(ajuste.get("desconocida")),
         "meta_aviso": ajuste.get("aviso"),
         "estado_texto": estado_texto,
         "estado_clase": estado_clase,

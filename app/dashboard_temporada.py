@@ -181,18 +181,6 @@ def _frase_meta_hoy(
     return frase
 
 
-def _frase_meta_desconocida(fecha_ajuste: dt.datetime | None, pendiente: Decimal | None) -> str:
-    """«Hoy no se sabe ...»: la meta de la plataforma cambio despues del ultimo
-    ciclo y el ciclo no congelo que meta usaba. La fecha es solo la del ciclo."""
-    frase = "Hoy no se sabe qué meta fijó el último ajuste"
-    if fecha_ajuste is not None:
-        frase += f" (último ciclo: {fecha_corta(fecha_ajuste)})"
-    frase += ": la meta de la plataforma cambió después"
-    if pendiente is None:
-        return frase + "."
-    return frase + f"; la de {pct_corto(pendiente)} % entra en el siguiente ajuste."
-
-
 def equilibrio_temporada(
     conn,
     plataforma: str,
@@ -203,8 +191,6 @@ def equilibrio_temporada(
     hoy: dt.date,
     fecha_ajuste: dt.datetime | None = None,
     sin_medir: bool = False,
-    desconocida: bool = False,
-    pendiente: Decimal | None = None,
     aviso: str | None = None,
 ) -> dict:
     """Equilibrio con el costo vigente y avisos para la tarjeta de temporada."""
@@ -214,9 +200,7 @@ def equilibrio_temporada(
         if meta_hoy is None
         else (_pct_calculado(meta_hoy) if calculado else pct_corto(meta_hoy))
     )
-    if desconocida:
-        frase_meta_hoy = _frase_meta_desconocida(fecha_ajuste, pendiente)
-    elif texto_meta_hoy is None:
+    if texto_meta_hoy is None:
         frase_meta_hoy = None
     else:
         frase_meta_hoy = _frase_meta_hoy(
