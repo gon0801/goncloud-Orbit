@@ -430,14 +430,16 @@ def _con_goal_precio(
     hoy, goal, precio actual, precio objetivo, canal, modo y ultimo cambio
     con su estado en palabras; sin decision hoy se dice en palabras).
 
-    ARREGLOS 05 (punto 1): `ultimo_cambio` es el ultimo cambio que probo
-    PATCH aceptado (`aplicado` y estado `enviado`/`confirmado`/
-    `no_confirmado`; una reversa cuenta y se lee «regreso a ...»). Una fila
-    `pendiente` o `error` no movio el precio: va aparte en `ultimo_intento`
-    (y lo simulado de la practica en `ultimo_simulado`), para que ninguna
-    afirme un regreso o un cambio que no ocurrio. El modo que se muestra es
-    el efectivo (con el apagador global en shadow ninguna fila dice «En
-    vivo», punto 2)."""
+    ARREGLOS 05 (punto 1): `ultimo_cambio` es el ultimo cambio CONFIRMADO
+    por la observacion del dia siguiente (`aplicado` y estado exactamente
+    `confirmado`; una reversa confirmada cuenta y se lee «regreso a ...»).
+    Un PATCH aceptado (`enviado`) o sin lectura de cierre
+    (`no_confirmado`) no prueba el movimiento, y `pendiente`/`error` menos:
+    todos van aparte en `ultimo_intento`, igual que lo simulado de la
+    practica en `ultimo_simulado`, para que nada afirme un cambio o un
+    regreso que no ocurrio (el conjunto de `movidos` no cambia). El modo
+    que se muestra es el efectivo (con el apagador global en shadow ninguna
+    fila dice «En vivo», punto 2)."""
     filas = [
         dict(zip(("listing_id", "sku", "goal", "goal_mode"), fila, strict=True))
         for fila in conn.execute(_SQL_GOAL_VIGENTE, (plataforma, hoy, hoy)).fetchall()
@@ -463,7 +465,7 @@ def _con_goal_precio(
             }
             if not aplicado:
                 simulados.setdefault(lid, entrada)
-            elif estado in _ESTADOS_PRECIO_MOVIERON:
+            elif estado == "confirmado":
                 ultimos.setdefault(lid, entrada)
             else:
                 intentos.setdefault(lid, entrada)

@@ -1785,6 +1785,11 @@ def test_r1b_a4_con_goal_y_acciones_frases_exactas():
         _goal_live_pantalla(conn, lid_b)
         dec_b = _r1b_bajar_live(conn, lid_b)
         _r1b_cambio_real(conn, dec_b, lid_b, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE decision_id = %s",
+            (dec_b,),
+        )
         bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
         frases = {a["sku"]: a["frase"] for a in bloque["acciones"]}
         assert frases["SKU-A4-S"] == "SKU-A4-S habría subido de 116.00 a 127.60 MXN"
@@ -1792,7 +1797,7 @@ def test_r1b_a4_con_goal_y_acciones_frases_exactas():
         assert "habría" not in frases["SKU-A4-B"]
         filas = {f["sku"]: f for f in bloque["con_goal"]}
         assert set(filas) == {"SKU-A4-S", "SKU-A4-B"}
-        assert filas["SKU-A4-B"]["ultimo_cambio"]["estado"] == "enviado"
+        assert filas["SKU-A4-B"]["ultimo_cambio"]["estado"] == "confirmado"
         assert filas["SKU-A4-B"]["ultimo_cambio"]["antes"] == "127.6000"
         assert filas["SKU-A4-B"]["ultimo_cambio"]["despues"] == "116.0000"
         assert filas["SKU-A4-S"]["modo"] == "shadow"
@@ -3551,6 +3556,63 @@ def test_a5_reversa_en_error_no_desplaza_ultimo_cambio(monkeypatch):
         assert intento is not None
         assert intento["estado"] == "error"
         assert intento["es_reversa"] is True
+        html = _html_precios(conn, dsn, monkeypatch)
+        assert "regreso a" not in html
+        assert "Intento del" in html
+
+
+@_skip_sin_pg
+def test_a5_reversa_no_confirmada_no_afirma_regreso(monkeypatch):
+    """ARREGLOS 05 (punto 1, ronda 2): un PATCH aceptado no prueba que la
+    reversa haya vuelto. Si al dia siguiente el vivo sigue en el precio
+    previo, la reversa queda `no_confirmado`: no desplaza al ultimo cambio
+    confirmado, no dice «regreso a» y aparece como intento."""
+    with _db_pantalla("a5-reversa-nc") as (conn, dsn):
+        _config_pantalla(conn)
+        prod = _producto(conn)
+        lid_r = _listing(conn, prod, sku="SKU-A5-N", ext="B0A50000N1")
+        _goal_live_pantalla(conn, lid_r)
+        dec_r = _r1b_bajar_live(conn, lid_r)
+        cid = _r1b_cambio_real(conn, dec_r, lid_r, antes="127.60", despues="116.00")
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (cid,),
+        )
+        conn.execute(
+            "INSERT INTO precio_cambio (listing_id, platform, precio_antes,"
+            " precio_antes_currency, precio_despues, precio_despues_currency,"
+            " aplicado, estado, enviado_at, es_reversa, reversa_de, lote_reversa)"
+            " VALUES (%s, 'amazon_mx', 116.00, 'MXN', 127.60, 'MXN', true,"
+            " 'pendiente', now(), true, %s, 'rev-nc') RETURNING id",
+            (lid_r, cid),
+        ).fetchone()
+        reversa = conn.execute(
+            "SELECT id FROM precio_cambio WHERE es_reversa AND reversa_de = %s", (cid,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'enviado', ack = '{\"origen\": \"seed\"}'::jsonb"
+            " WHERE id = %s",
+            (reversa,),
+        )
+        # El vivo siguio en 116 al dia siguiente: la observacion no confirma
+        # el regreso, deja la reversa `no_confirmado`.
+        conn.execute(
+            "UPDATE precio_cambio SET estado = 'no_confirmado', confirmado_por = 'observacion'"
+            " WHERE id = %s",
+            (reversa,),
+        )
+        bloque = dash.precios(conn)["plataformas"]["amazon_mx"]
+        filas = {f["sku"]: f for f in bloque["con_goal"]}
+        uc = filas["SKU-A5-N"]["ultimo_cambio"]
+        assert uc["es_reversa"] is False
+        assert uc["estado"] == "confirmado"
+        assert uc["despues"] == "116.0000"
+        intento = filas["SKU-A5-N"]["ultimo_intento"]
+        assert intento is not None
+        assert intento["estado"] == "no_confirmado"
+        assert intento["es_reversa"] is True
+        assert intento["despues"] == "127.6000"
         html = _html_precios(conn, dsn, monkeypatch)
         assert "regreso a" not in html
         assert "Intento del" in html
