@@ -138,16 +138,17 @@ Borrado con sus pruebas dedicadas (no con llamadores): `miembro_que_manda` y sus
 
 1. **Dia sin causa sin soltar, medido en la medicion, no en `precio_retencion`.** El filtro actual por `precio_retencion` (`compuerta_io.py:54-60`) solo cubre dias con decisiones retenidas; en el caso real del salto SIN movimientos el dia del salto deja causa en `precio_compuerta_medicion` pero cero filas en `precio_retencion`, y al dia siguiente ese costo post-salto seria base y la compuerta se abriria. Se AGREGA la exclusion por medicion: la fila base se descarta si su `(platform, fecha, canal)` tiene una fila de `precio_compuerta_medicion` con causa no nula cuya corrida no esta en `precio_compuerta_liberacion` (join por `corrida_id`). El filtro por `precio_retencion` se conserva.
 2. La fila base exige cuenta comparable: `d.m_actual IS NOT NULL` (las filas `no_evaluado` dejan de ser base).
-3. Ventana de busqueda acotada por constante de modulo `_BASE_MAX_DIAS = 30` (precedente `_DIAS_FRENO_SUBIDA = 22`): sin base valida en la ventana, esa unidad no compara ese dia (None honesto; sin inventar).
+3. **Sin corte de ventana.** La busqueda retrocede SIN limite de dias hasta la ultima base valida de dia sin causa sin soltar o liberado; si nunca hubo base valida, esa unidad no compara ese dia (None honesto, sin inventar). Un corte acotado (la propuesta original de 30 dias, muerta por revision) levantaria el freno sin liberacion: con el salto persistente 31 dias sin movimientos, todas las bases recientes tienen causa, sin comparables `armar_deriva` no dispara, la compuerta abre, y ese dia post-salto queda limpio en medicion y pasa a ser base al dia siguiente. Sin corte, los comparables nunca se agotan mientras la causa siga: el dia post-salto solo vuelve a ser base legitima cuando el costo REGRESA a su valor pre-salto (la comparacion contra la base limpia deja de disparar) o el dueno libera la corrida.
 
 Se conservan intactos: el respeto a lo liberado y la exclusion `en_promocion`. El nivel de medicion sigue siendo el universo `(platform, fecha, canal)` por que el fusible decide si el dia se aplica o no.
 
-**Pruebas (rojo->verde).** Entrada real: `correr`. Cuatro casos con historia dia por dia en base local:
+**Pruebas (rojo->verde).** Entrada real: `correr`. Cinco casos con historia dia por dia en base local:
 
 - `test_b5_salto_sin_movimientos`: costo salta en la mayoria comparable un dia SIN decisiones `subir`/`bajar` ni el anterior ni el siguiente; el dia del salto retiene con `insumo_sistemico(costo)` (causa en medicion, sin filas en `precio_retencion`) y el siguiente TAMBIEN retiene contra el dia pre-salto. Rojo en master: el siguiente dia sale `Abierta` porque la base es el dia post-salto.
 - `test_b5_dia_previo_sin_datos`: el dia intermedio sale todo `no_evaluado` (sin cuenta); el salto se detecta igual contra la ultima base valida. Rojo en master: ciego.
 - `test_b5_no_a_la_venta_durante_retencion`: salto retenido, la publicacion pasa un dia `no_a_la_venta` y vuelve; la base salta el dia sin cuenta y la retencion persiste. Rojo en master: la compuerta se abre sola.
 - `test_b5_dia_con_causa_liberada_vuelve_a_ser_base`: el dia con causa que el dueno solto VUELVE a ser base legitima (la exclusion es solo de causa sin soltar). Verde en ambos; fija el contrato de liberacion.
+- `test_b5_dia_31_sin_movimientos_no_levanta_el_freno`: salto persistente durante 31 dias sin movimientos ni liberacion: la base sigue siendo el dia limpio pre-salto y la compuerta retiene TODOS los dias; ningun dia post-salto se vuelve base (rojo en el corte acotado de 30 dias: el dia 31 abre sin liberacion y el dia 32 toma el costo alterado como base).
 
 ### B.6 — piso de bajada (punto 6)
 
@@ -164,13 +165,13 @@ DOS condiciones activas en cada decision de bajar; cualquiera que dispare frena:
 
 ### B.7 — costo que cambio desde que se fijo la meta (punto 7)
 
-- **Evidencia temporal correcta.** El ancla NO es la primera decision posterior a `valid_from` (esa ya puede traer un costo movido despues de la siembra). El ancla es la ULTIMA medicion valida al fijarse la meta: la decision mas reciente con cuenta (`m_actual` y costo no nulos, misma moneda) con `decision_date <= valid_from`. Reader propio en `fuentes.py`: `costo_al_fijar(conn, listing_id, platform, valid_from)`.
+- **Evidencia temporal correcta.** El ancla NO es la primera decision posterior a `valid_from` (esa ya puede traer un costo movido despues de la siembra). El ancla es la ULTIMA medicion valida ANTERIOR AL INSTANTE DE ALTA de la meta: decision con cuenta (`m_actual` y costo no nulos, misma moneda) con `precio_decision.created_at <= precio_goal.created_at` (ambos TIMESTAMPTZ inmutables, `0039_precio.sql:70,243`) y `decision_date <= valid_from`. Reader propio en `fuentes.py`: `costo_al_fijar(conn, listing_id, platform, goal)`; `_SQL_GOAL_POR_ID` (`corrida.py:451`) pasa a traer tambien `created_at`. El filtro por fecha sola NO basta (hallazgo de revision): una decision del propio dia de alta creada DESPUES de sembrar la meta, con el costo ya movido intradia, cumplia `decision_date <= valid_from` y sustituia el ancla; el freno moria al dia siguiente.
 - **Fail-closed al bajar sin base comparable.** Sin ancla (meta nacida el primer dia de vida de la publicacion, o sin decision con cuenta antes de `valid_from`) la bajada NO pasa: `frenado(costo_sin_base)`; no se puede probar que el costo no cambio y no se baja sin esa prueba. La subida no se bloquea.
 - Con ancla: `abs(costo_hoy - ancla) / ancla > precio_costo_salto_meta_pct` -> `frenado(costo_cambiado)` con el porcentaje en el diagnostico; solo frena la bajada (la subida la cubre el objetivo).
 - Clave nueva `precio_costo_salto_meta_pct` (fraccion, cota `[0.01, 0.50]`, semilla `0.10`), campo de `ConfigPrecio`.
 - Motivos `costo_cambiado` y `costo_sin_base` a `MOTIVOS_FRENADO`; sin migracion (el CHECK de `precio_decision` no lista motivos).
 
-**Pruebas (rojo->verde).** Puras con `decidir`: (a) ancla de la vispera de `valid_from` y costo de hoy por encima del limite -> `frenado(costo_cambiado)` en bajar (rojo en master: hoy baja); (b) sin ancla comparable -> `frenado(costo_sin_base)` (rojo en master: hoy baja; aqui ya no hay "limite documentado": fail-closed); (c) costo estable -> baja normal; (d) subir con costo cambiado -> sube normal. E2E `correr`: decision `frenado(costo_cambiado)` visible y sin escritura.
+**Pruebas (rojo->verde).** Puras con `decidir` y lectura del ancla: (a) ancla anterior al alta y costo de hoy por encima del limite -> `frenado(costo_cambiado)` en bajar (rojo en master: hoy baja); (b) sin ancla comparable -> `frenado(costo_sin_base)` (rojo en master: hoy baja; aqui ya no hay "limite documentado": fail-closed); (c) costo estable -> baja normal; (d) subir con costo cambiado -> sube normal. (e) **Dos corridas consecutivas con cambio intradia** (entrada real `correr`, dos corridas sobre el mismo fixture): meta sembrada antes de la corrida 1, el costo cae intradia antes de decidir: la corrida 1 frena contra el ancla pre-cambio y la corrida 2 del dia siguiente frena contra el MISMO ancla (la decision del dia de alta, creada despues de la meta, queda excluida por `created_at`; rojo en el filtro por fecha sola: el ancla se sustituye y el freno muere). E2E `correr`: decision `frenado(costo_cambiado)` visible y sin escritura.
 
 ### B.8 — la senal por trafico caduca (punto 8)
 
@@ -358,9 +359,9 @@ Pieza vecina: los jobs de estimacion/costos/catalogo. Nivel de medicion: la deci
 |---|---|---|---|---|
 | 4 | rechazo no cuenta escrita; errores, salida 1, aviso 1/dia | `correr`, `main_precio` | master (hoy `(5,0,2,[])`) | PR-B2 |
 | 4 | corte al primer 401/403 sin freno por publicacion | `correr`, `freno_por_error` | master (no existe) | PR-B2 |
-| 5 | salto sin movimientos / dia sin datos / no_a_la_venta / dia liberado vuelve a base | `correr` | master (compuerta ciega) | PR-B1 |
+| 5 | salto sin movimientos / dia sin datos / no_a_la_venta / dia liberado vuelve a base / dia 31 sin movimientos | `correr` | master (compuerta ciega) | PR-B1 |
 | 6 | piso contra precio actual Y contra referencia fija; escalones no rodeadan; primer dia con freno | `decidir`, `correr` | master (hoy baja) | PR-B1 |
-| 7 | costo cambiado desde la meta frena la bajada; sin ancla fail-closed | `decidir`, `correr` | master (hoy baja) | PR-B1 |
+| 7 | costo cambiado desde la meta frena la bajada; sin ancla fail-closed; dos corridas con cambio intradia | `decidir`, `correr` | master (hoy baja) | PR-B1 |
 | 8 | trafico caduca: bajada posterior, ventana, datos recientes, precio | `evaluar_senal`, `correr` | master (senala hoy) | PR-B1 |
 | 9 | reversa `pendiente` se resuelve con el vivo, salud y aviso | `correr` | master (atorada) | PR-B2 |
 | 10 | espera por `precio_sin_observar`; aviso de cobertura 1/dia; fx en dias habiles | `insumo_atrasado`, `resolver_fx`, `correr` | master (no espera, no avisa, fx caduca en finde) | PR-B2 |
