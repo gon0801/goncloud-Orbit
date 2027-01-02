@@ -76,7 +76,9 @@ def test_temporadas_frase_y_avisos_con_dos_decimales(monkeypatch):
         texto = html.text
         assert "Hoy tu meta es 26.67 % (sale de tu margen)." in texto
         assert "Hoy tu meta es 19.44 % (sale de tu margen)." in texto
-        assert "En temporada alta: 25.00 %." in texto
+        # Lo que escribe una persona (meta de temporada alta a 25) no lleva ceros de relleno.
+        assert "En temporada alta: 25 %." in texto
+        assert "25.00 %" not in texto
         assert "26.666" not in texto
         assert "19.444" not in texto
 
@@ -106,8 +108,11 @@ def test_temporadas_proximos_comparten_los_dos_decimales(monkeypatch):
 
         previa = _previa(cliente, MESES_DEFECTO)
         frases = [evento["frase"] for evento in previa["resumen"]["proximos"]]
-        assert any("Orbit baja todos los bids 30.00 %" in frase for frase in frases), frases
-        assert any("Meta de ACoS 25.00 % en MX y US." in frase for frase in frases), frases
+        # 30 y 25 los escribe una persona: salen como estaban, sin «30.00 %» ni «25.00 %».
+        assert any("Orbit baja todos los bids 30 %" in frase for frase in frases), frases
+        assert any("Meta de ACoS 25 % en MX y US." in frase for frase in frases), frases
         for frase in frases:
-            assert "30 %" not in frase
-            assert "25 %" not in frase
+            assert "30.00 %" not in frase
+            assert "25.00 %" not in frase
+            assert "30.000" not in frase
+            assert "25.000" not in frase

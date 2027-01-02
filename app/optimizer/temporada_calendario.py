@@ -43,8 +43,8 @@ MESES_LARGOS = MESES_ANIO
 
 
 def _pct_texto(valor: Decimal) -> str:
-    """Porcentaje de una frase, con dos decimales como el resto de las pantallas."""
-    return str(valor.quantize(Decimal("0.01")))
+    """Porcentaje de una frase: hasta dos decimales y sin ceros de relleno."""
+    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
 
 
 def _bloques_de(config: ConfigTemporada, anio: int):

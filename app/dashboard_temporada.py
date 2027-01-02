@@ -166,7 +166,12 @@ def _goal_desde_fila(fila) -> g.Goal:
 
 
 def _numero_corto(valor: Decimal) -> str:
-    """Porcentaje con dos decimales, como el resto de las pantallas."""
+    """Porcentaje que escribe una persona: hasta dos decimales y sin ceros de relleno."""
+    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
+
+
+def _pct_calculado(valor: Decimal) -> str:
+    """Porcentaje que calcula Orbit (equilibrio, meta que sale del margen): dos decimales."""
     return str(valor.quantize(Decimal("0.01")))
 
 
@@ -192,13 +197,15 @@ def equilibrio_temporada(
     hoy: dt.date,
 ) -> dict:
     """Equilibrio con el costo vigente y avisos para la tarjeta de temporada."""
-    sale_de_margen = (
-        " (sale de tu margen)"
-        if peldano in ("margen_plataforma", "margen_familia", "margen_producto")
-        else ""
+    calculado = peldano in ("margen_plataforma", "margen_familia", "margen_producto")
+    sale_de_margen = " (sale de tu margen)" if calculado else ""
+    texto_meta_hoy = (
+        None
+        if meta_hoy is None
+        else (_pct_calculado(meta_hoy) if calculado else _numero_corto(meta_hoy))
     )
     frase_meta_hoy = (
-        None if meta_hoy is None else f"Hoy tu meta es {_numero_corto(meta_hoy)} %{sale_de_margen}."
+        None if texto_meta_hoy is None else f"Hoy tu meta es {texto_meta_hoy} %{sale_de_margen}."
     )
     fila = conn.execute(_SQL_EQUILIBRIO_TEMPORADA, (plataforma,)).fetchone()
     resuelto = (
@@ -213,13 +220,13 @@ def equilibrio_temporada(
         if equilibrio is None
         else (
             "Punto de equilibrio con el costo de hoy:"
-            f" {_numero_corto(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
+            f" {_pct_calculado(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
         )
     )
     nombre = etiqueta(plataforma, "plataforma")
     avisos: list[str] = []
     if equilibrio is not None:
-        eq = _numero_corto(equilibrio)
+        eq = _pct_calculado(equilibrio)
         if meta_alta is not None and meta_alta >= equilibrio:
             meta_txt = _numero_corto(meta_alta)
             avisos.append(
@@ -228,14 +235,14 @@ def equilibrio_temporada(
                 f" equilibrio, {eq} %, y {meta_txt} %."
             )
         if meta_hoy is not None and meta_hoy >= equilibrio:
-            meta_txt = _numero_corto(meta_hoy)
+            meta_txt = texto_meta_hoy
             avisos.append(
                 f"Con tu meta de hoy de {meta_txt} %, Orbit ya acepta ventas que pierden"
                 f" dinero en {nombre}: las que salen con un ACoS entre tu punto de"
                 f" equilibrio, {eq} %, y {meta_txt} %."
             )
     return {
-        "equilibrio": None if equilibrio is None else _numero_corto(equilibrio),
+        "equilibrio": None if equilibrio is None else _pct_calculado(equilibrio),
         "linea": linea,
         "razon": razon,
         "aviso": " ".join(avisos) or None,
