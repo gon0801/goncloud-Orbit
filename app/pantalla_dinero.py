@@ -400,7 +400,6 @@ class PantallaDinero:
     target_config_despues: bool = False
     target_sin_medir: bool = False
     target_desconocida: bool = False
-    target_pendiente: Decimal | None = None
     target_aviso: str | None = None
     por_ubicacion: tuple[FilaUbicacion, ...] = ()
     por_campana: tuple[FilaCampana, ...] = ()
@@ -430,9 +429,6 @@ class PantallaDinero:
             "target_config_despues": self.target_config_despues,
             "target_sin_medir": self.target_sin_medir,
             "target_desconocida": self.target_desconocida,
-            "target_pendiente": (
-                None if self.target_pendiente is None else str(self.target_pendiente)
-            ),
             "target_aviso": self.target_aviso,
             "por_ubicacion": [fila.como_dict() for fila in self.por_ubicacion],
             "por_campana": [fila.como_dict() for fila in self.por_campana],
@@ -759,7 +755,6 @@ def lee_dinero(
         target_config_despues=meta.config_despues,
         target_sin_medir=meta.sin_medir,
         target_desconocida=meta.desconocida,
-        target_pendiente=meta.pendiente,
         target_aviso=meta.aviso,
         por_ubicacion=por_ubicacion,
         por_campana=por_campana,
