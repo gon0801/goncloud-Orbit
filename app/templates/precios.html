@@ -33,7 +33,11 @@
         <span class="chip-dx chip-dx-info" data-dia-datos>Decisiones del {{ plataformas[actual].dia_datos_texto or plataformas[actual].dia_datos }}</span>
       </div>
       {% if plataformas[actual].corrida_hoy_ausente %}
+      {% if plataformas[actual].sin_corridas %}
+      <p class="alerta" data-corrida-pendiente>Todavía no hay corridas del motor de precios: lo que muestra esta pantalla es de la última vez con decisiones.</p>
+      {% else %}
       <p class="alerta" data-corrida-pendiente>La corrida de hoy todavía no ocurre (suele ser cerca de las 7:10 de la mañana, hora de México): lo que muestra esta pantalla es de la última corrida con decisiones.</p>
+      {% endif %}
       {% endif %}
       {% include "_precios_seguridad.html" %}
     </section>

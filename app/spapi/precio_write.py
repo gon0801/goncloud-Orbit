@@ -133,27 +133,47 @@ def _limites_de_entrada(entrada: dict) -> dict:
     return limites
 
 
-def parsear_limites_oferta(attributes: Any, *, marketplace_id: str) -> dict:
-    """Los `minimum/maximum_seller_allowed_price` vivos de la entrada de
-    `purchasable_offer` del marketplace, en la forma del cuerpo del parche.
+def _entrada_del_mercado(oferta: list, marketplace_id: str) -> dict | None:
+    """La entrada `ALL` del mercado pedido dentro de `purchasable_offer`.
 
-    Preferencia por la entrada con el selector `marketplace_id`; sin el, la
-    de audience `ALL`. Sin atributos legibles o sin limites = vacio (no hay
-    nada que conservar), nunca un limite inventado."""
+    Primero la que trae el selector `marketplace_id` con audience `ALL`
+    (o sin audience, que su default es ALL); sin esa, la `ALL` sin
+    selector. Nunca una entrada de otro mercado ni de otra audiencia (la
+    B2B del mismo mercado incluida): el PATCH escribe la oferta `ALL` de
+    este mercado, asi que sus limites se leen de esa misma entrada."""
+    misma = [
+        e
+        for e in oferta
+        if isinstance(e, dict)
+        and e.get("marketplace_id") == marketplace_id
+        and e.get("audience", "ALL") == "ALL"
+    ]
+    if misma:
+        return misma[0]
+    return next(
+        (
+            e
+            for e in oferta
+            if isinstance(e, dict)
+            and e.get("marketplace_id") is None
+            and e.get("audience", "ALL") == "ALL"
+        ),
+        None,
+    )
+
+
+def parsear_limites_oferta(attributes: Any, *, marketplace_id: str) -> dict:
+    """Los `minimum/maximum_seller_allowed_price` vivos de la entrada `ALL`
+    del marketplace, en la forma del cuerpo del parche.
+
+    Sin atributos legibles o sin limites = vacio (no hay nada que
+    conservar), nunca un limite inventado ni tomado de otra audiencia."""
     if not isinstance(attributes, dict):
         return {}
     oferta = attributes.get("purchasable_offer")
     if not isinstance(oferta, list):
         return {}
-    entrada = next(
-        (e for e in oferta if isinstance(e, dict) and e.get("marketplace_id") == marketplace_id),
-        None,
-    )
-    if entrada is None:
-        entrada = next(
-            (e for e in oferta if isinstance(e, dict) and e.get("audience") == "ALL"),
-            None,
-        )
+    entrada = _entrada_del_mercado(oferta, marketplace_id)
     if entrada is None:
         return {}
     return _limites_de_entrada(entrada)

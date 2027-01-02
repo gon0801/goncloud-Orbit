@@ -941,10 +941,16 @@ def test_cambiar_usa_forma_sellada_aceptada_en_sonda():
 
 
 def _atributos_con_limites(moneda="MXN"):
-    """Atributos de Listings con piso y techo ya puestos en la oferta del
-    marketplace (forma real de SP-API)."""
+    """Atributos de Listings con la oferta B2B del mercado antes que la `ALL`
+    (el orden real que trae Amazon) y piso y techo ya puestos en la `ALL`."""
     return {
         "purchasable_offer": [
+            {
+                "audience": "B2B",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "currency": moneda,
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "1.00"}]}],
+            },
             {
                 "currency": moneda,
                 "audience": "ALL",
@@ -952,7 +958,7 @@ def _atributos_con_limites(moneda="MXN"):
                 "our_price": [{"schedule": [{"value_with_tax": "100.00"}]}],
                 "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "95.50"}]}],
                 "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "150.00"}]}],
-            }
+            },
         ]
     }
 
@@ -982,8 +988,9 @@ def test_construir_cuerpo_con_limites_los_conserva_y_sin_los_omite():
 
 
 def test_parsear_limites_prefiere_el_marketplace_y_cae_en_all():
-    """La entrada del selector `marketplace_id` gana; sin ella la de audience
-    ALL; atributo ilegible o sin limites = vacio (nada que conservar)."""
+    """La entrada `ALL` del selector `marketplace_id` gana; sin ella la
+    `ALL` sin selector; atributo ilegible o sin limites = vacio (nada que
+    conservar). La B2B del mismo mercado jamas pasa por ALL (revision)."""
     from app.spapi.precio_write import parsear_limites_oferta
 
     with_all = {
@@ -1012,6 +1019,49 @@ def test_parsear_limites_prefiere_el_marketplace_y_cae_en_all():
     assert parsear_limites_oferta(con_market, marketplace_id=MERCADOS["amazon_mx"]) == {
         "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "200.00"}]}]
     }
+    con_b2b = {
+        "purchasable_offer": [
+            {
+                "audience": "B2B",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "1"}]}],
+            },
+            {
+                "audience": "ALL",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "90"}]}],
+            },
+        ]
+    }
+    assert parsear_limites_oferta(con_b2b, marketplace_id=MERCADOS["amazon_mx"]) == {
+        "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "90.00"}]}]
+    }
+    otro_mercado = {
+        "purchasable_offer": [
+            {
+                "audience": "ALL",
+                "marketplace_id": "MID-OTRO",
+                "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "999"}]}],
+            },
+            {
+                "audience": "ALL",
+                "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "150"}]}],
+            },
+        ]
+    }
+    assert parsear_limites_oferta(otro_mercado, marketplace_id=MERCADOS["amazon_mx"]) == {
+        "maximum_seller_allowed_price": [{"schedule": [{"value_with_tax": "150.00"}]}]
+    }
+    b2b_sin_all = {
+        "purchasable_offer": [
+            {
+                "audience": "B2B",
+                "marketplace_id": MERCADOS["amazon_mx"],
+                "minimum_seller_allowed_price": [{"schedule": [{"value_with_tax": "1"}]}],
+            },
+        ]
+    }
+    assert parsear_limites_oferta(b2b_sin_all, marketplace_id=MERCADOS["amazon_mx"]) == {}
     assert parsear_limites_oferta({}, marketplace_id=MERCADOS["amazon_mx"]) == {}
     assert parsear_limites_oferta(None, marketplace_id=MERCADOS["amazon_mx"]) == {}
     rota = {"purchasable_offer": [{"audience": "ALL", "minimum_seller_allowed_price": "x"}]}

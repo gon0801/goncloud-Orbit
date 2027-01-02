@@ -430,17 +430,21 @@ def _con_goal_precio(
     hoy, goal, precio actual, precio objetivo, canal, modo y ultimo cambio
     con su estado en palabras; sin decision hoy se dice en palabras).
 
-    ARREGLOS 05 (punto 1): `ultimo_cambio` es el ultimo cambio REAL
-    (`aplicado`), reversa incluida (`es_reversa`); lo simulado del modo
-    practica va en `ultimo_simulado` y dice que no se aplico. El modo que
-    se muestra es el efectivo (con el apagador global en shadow ninguna
-    fila dice «En vivo», punto 2)."""
+    ARREGLOS 05 (punto 1): `ultimo_cambio` es el ultimo cambio que probo
+    PATCH aceptado (`aplicado` y estado `enviado`/`confirmado`/
+    `no_confirmado`; una reversa cuenta y se lee «regreso a ...»). Una fila
+    `pendiente` o `error` no movio el precio: va aparte en `ultimo_intento`
+    (y lo simulado de la practica en `ultimo_simulado`), para que ninguna
+    afirme un regreso o un cambio que no ocurrio. El modo que se muestra es
+    el efectivo (con el apagador global en shadow ninguna fila dice «En
+    vivo», punto 2)."""
     filas = [
         dict(zip(("listing_id", "sku", "goal", "goal_mode"), fila, strict=True))
         for fila in conn.execute(_SQL_GOAL_VIGENTE, (plataforma, hoy, hoy)).fetchall()
     ]
     ultimos: dict = {}
     simulados: dict = {}
+    intentos: dict = {}
     if filas:
         for fila in conn.execute(
             _SQL_ULTIMOS_CAMBIOS, (plataforma, [f["listing_id"] for f in filas])
@@ -457,10 +461,12 @@ def _con_goal_precio(
                 "estado_es": etiqueta(estado, "estado_cambio_precio"),
                 "es_reversa": bool(es_reversa),
             }
-            if aplicado:
+            if not aplicado:
+                simulados.setdefault(lid, entrada)
+            elif estado in _ESTADOS_PRECIO_MOVIERON:
                 ultimos.setdefault(lid, entrada)
             else:
-                simulados.setdefault(lid, entrada)
+                intentos.setdefault(lid, entrada)
     con_goal = []
     for fila in filas:
         det = por_listing.get(fila["listing_id"])
@@ -479,6 +485,7 @@ def _con_goal_precio(
                 ),
                 "decision_hoy": det["resultado"] if det is not None else None,
                 "ultimo_cambio": ultimos.get(fila["listing_id"]),
+                "ultimo_intento": intentos.get(fila["listing_id"]),
                 "ultimo_simulado": simulados.get(fila["listing_id"]),
             }
         )
@@ -662,6 +669,21 @@ def _ultimo_dia_con_decisiones(conn: ConexionLectura, plataforma: str) -> dt.dat
     return conn.execute(_SQL_ULTIMO_DIA_DECISIONES, (plataforma,)).fetchone()[0]
 
 
+_SQL_ULTIMA_CORRIDA_FECHA = "SELECT max(fecha) FROM precio_corrida WHERE platform = %s::platform"
+
+
+def _ultima_corrida_fecha(conn: ConexionLectura, plataforma: str) -> dt.date | None:
+    """La fecha de la ultima corrida de la plataforma (`None` sin historial
+    o sin tabla). De aqui sale el aviso de corrida pendiente: una corrida
+    que cierra con cero decisiones (el motor apagado, por ejemplo) cuenta
+    como hecha, y una plataforma sin corridas no puede esconderse en el
+    fallback del dia de datos."""
+    try:
+        return conn.execute(_SQL_ULTIMA_CORRIDA_FECHA, (plataforma,)).fetchone()[0]
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
 def _bloque_precios(
     conn: ConexionLectura,
     plataforma: str,
@@ -677,16 +699,18 @@ def _bloque_precios(
 
     ARREGLOS 05 (punto 2): las decisiones se leen de `dia_datos` (el ultimo
     dia con decisiones; hoy por defecto), para que la pantalla no amanezca
-    vacia entre las 00:00 y la corrida (~13:10 UTC). `dia_datos < hoy`
-    levanta `corrida_hoy_ausente`: la pantalla lo avisa aparte y rotula el
-    dia que muestra. El recuadro (Cobertura) y la seguridad siguen en
-    `hoy`: son el estado vivo del dia, no decisiones."""
+    vacia entre las 00:00 y la corrida (~13:10 UTC). `corrida_hoy_ausente`
+    sale de la FECHA de la ultima corrida (no del dia de datos): una
+    corrida de hoy con cero decisiones (motor apagado) no avisa, y una
+    plataforma sin corridas si. El recuadro (Cobertura) y la seguridad
+    siguen en `hoy`: son el estado vivo del dia, no decisiones."""
     if not _hay_esquema_precio(conn):
         raise _SinEsquemaPrecio(plataforma)
     dia = dia_datos or hoy
     settings = fuentes_precio.config_vigente_settings(conn)
     umbral = validar_precio_aviso_dias(settings)
     modo_global = settings.get("precio_modo_global")
+    ultima_corrida = _ultima_corrida_fecha(conn, plataforma)
     detalle = _detalle_decisiones_hoy(conn, plataforma, dia)
     cambios = _cambios_por_decision(conn, [fila["id"] for fila in detalle])
     movieron = {
@@ -698,7 +722,8 @@ def _bloque_precios(
     bloque: dict = {
         "hoy": hoy.isoformat(),
         "dia_datos": dia.isoformat(),
-        "corrida_hoy_ausente": dia < hoy,
+        "corrida_hoy_ausente": ultima_corrida is None or ultima_corrida != hoy,
+        "sin_corridas": ultima_corrida is None,
         "decisiones": _decisiones_precio_hoy(conn, plataforma, dia),
         "huerfanas": _huerfanas_precio(conn, plataforma),
         "cobertura": _cobertura_dict(rec),

@@ -127,7 +127,7 @@
             <td class="num">{{ f.p_objetivo | dinero }}<small class="precios-moneda">{{ f.moneda or "—" }}</small></td>
             <td>{{ f.canal or "—" }}</td>
             <td>{% set modo = f.modo | etiqueta("modo") %}<span class="chip-dx{{ " chip-dx-aviso" if f.modo == "live" else "" }}">{{ modo }}</span></td>
-            <td>{% if f.ultimo_cambio %}{{ cambio_texto(f.ultimo_cambio) }}{% else %}sin cambio registrado{% endif %}{% if f.ultimo_simulado %} <small class="precios-moneda">práctica del {{ f.ultimo_simulado.fecha or "—" }}: no se aplicó</small>{% endif %}</td>
+            <td>{% if f.ultimo_cambio %}{{ cambio_texto(f.ultimo_cambio) }}{% else %}sin cambio registrado{% endif %}{% if f.ultimo_intento %} <small class="precios-moneda">intento del {{ f.ultimo_intento.fecha or "—" }}: {{ f.ultimo_intento.estado_es }}</small>{% endif %}{% if f.ultimo_simulado %} <small class="precios-moneda">práctica del {{ f.ultimo_simulado.fecha or "—" }}: no se aplicó</small>{% endif %}</td>
             <td><span class="chip-dx{{ " " ~ tono_estado.get(f.ultimo_cambio.estado, "chip-dx-aviso") if f.ultimo_cambio else "" }}">{{ estado }}</span></td>
             <td class="precios-celda-compacta">
               <div class="precios-compacta">
@@ -141,6 +141,9 @@
                 <div class="precios-compacta-contexto">Último cambio: {{ cambio_texto(f.ultimo_cambio) }} {{ f.moneda or "" }}</div>
                 {% else %}
                 <div class="precios-compacta-contexto">Sin cambio registrado</div>
+                {% endif %}
+                {% if f.ultimo_intento %}
+                <div class="precios-compacta-contexto">Intento del {{ f.ultimo_intento.fecha or "—" }}: {{ f.ultimo_intento.estado_es }}</div>
                 {% endif %}
                 {% if f.ultimo_simulado %}
                 <div class="precios-compacta-contexto">Práctica del {{ f.ultimo_simulado.fecha or "—" }}: no se aplicó</div>
