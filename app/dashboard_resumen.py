@@ -62,6 +62,7 @@ CANALES: dict[str, Canal] = {
             "Mercado Libre no dice cuándo maduran sus ventas atribuidas: cierra sus "
             "cifras uno o dos días después, así que lo de ayer aún puede cambiar"
         ),
+        publica_ordenes=False,
     ),
 }
 
@@ -323,5 +324,5 @@ def resumen(
         "recortado": ventana.recortado,
         "granularidad": "campaign",
         "canales": bloques,
-        "totales_por_moneda": totales_por_moneda(bloques),
+        "totales_por_moneda": totales_por_moneda(bloques, CANALES),
     }

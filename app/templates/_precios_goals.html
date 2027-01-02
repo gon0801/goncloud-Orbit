@@ -2,6 +2,7 @@
 <p class="alerta" role="alert">Precios ilegibles: {{ error }}</p>
 {% else %}
 <p class="precios-bajada mutado">Precios — cobertura, decisiones y divergencias del día · siembra goals con javascript · las frases con margen y precio viven solo aquí</p>
+<p class="precios-bajada mutado" data-base-margen>«Margen hoy» es la contribución por venta sobre lo que paga el comprador: el precio del artículo y el envío, cuando la plataforma lo cobra (en Amazon EE. UU.). En «Crear campañas» el mismo margen se muestra sobre el precio del artículo; las dos cifras son correctas.</p>
 {% macro margen(u) -%}
   {%- if u.margen_estado == "vigente" %}{{ u.margen_hoy | porcentaje_ui or "—" }}
   {%- elif u.margen_estado == "vencido" %}Vencido (calculado el {{ u.margen_fecha | fecha_corta }})

@@ -29,7 +29,7 @@ from app.api_write import _ERRORES_SETTINGS, ConexionEscritura, exige_token
 from app.dashboard_temporada import (
     _config_vigente_con_id,
     equilibrio_temporada,
-    metas_vigentes_temporada,
+    metas_vigentes_temporada_detalle,
     pausadas_de_baja,
 )
 from app.optimizer import temporada
@@ -89,17 +89,22 @@ def vista_previa_temporada(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
     hoy = dt.datetime.now(dt.UTC).date()
-    metas_hoy, peldanos = metas_vigentes_temporada(conn)
+    metas = metas_vigentes_temporada_detalle(conn)
+    metas_hoy = {p: m.valor for p, m in metas.items() if m.valor is not None}
     res = temporada.resumen(config_t, hoy, antes=guardada, metas_hoy=metas_hoy, meta_alta=meta_alta)
     detalle = {}
     for plataforma in temporada.PLATAFORMAS_TEMPORADA:
+        meta = metas[plataforma]
         detalle[plataforma] = equilibrio_temporada(
             conn,
             plataforma,
-            meta_hoy=metas_hoy.get(plataforma),
-            peldano=peldanos.get(plataforma),
+            meta_hoy=meta.valor,
+            peldano=meta.peldano,
             meta_alta=meta_alta.get(plataforma),
             hoy=hoy,
+            fecha_ajuste=meta.fecha_ajuste,
+            sin_medir=meta.sin_medir,
+            config_despues=meta.config_despues,
         )
     return {
         "resumen": res.como_dict(),

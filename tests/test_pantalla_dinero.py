@@ -86,8 +86,16 @@ def _lee(
     regresables=(),
     ultimo_precio=(),
 ):
+    inicio_ciclo = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
     notas = (
-        [(json.dumps({"target": {"procedencia": "margen_plataforma", "target_aplicado": target}}),)]
+        [
+            (
+                json.dumps(
+                    {"target": {"procedencia": "margen_plataforma", "target_aplicado": target}}
+                ),
+                inicio_ciclo,
+            )
+        ]
         if target is not None
         else []
     )
@@ -100,31 +108,35 @@ def _lee(
         if dias_gasto is None
         else list(dias_gasto)
     )
-    conn = _ConnFalsa(
-        [
-            list(grupos),
-            # C.3a: serie diaria de hojas activas para la cobertura del Resumen.
-            list(dias_datos),
-            # Ola 3A: lee_dinero lee config_version UNA sola vez y la comparte
-            # entre lee_ubicaciones, lee_campanas y _con_avisos.
-            settings_norm,
-            list(ubicaciones),
-            list(campanas),
-            dias_ingesta,
-            list(gasto_diario),
-            list(fuera),
-            list(configs_hist),
-            list(regresables),
-            list(ultimo_precio),
-            # AUTO-04: sin migracion 0104 no hay sugerencias de ubicacion.
-            [(False,)],
-            # AUTO-05: sin migracion 0112 no hay propuestas de presupuesto por grupo.
-            [(False,)],
-            notas,
-            # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
-            [(False,)],
-        ]
-    )
+    respuestas = [
+        list(grupos),
+        # C.3a: serie diaria de hojas activas para la cobertura del Resumen.
+        list(dias_datos),
+        # Ola 3A: lee_dinero lee config_version UNA sola vez y la comparte
+        # entre lee_ubicaciones, lee_campanas y _con_avisos.
+        settings_norm,
+        list(ubicaciones),
+        list(campanas),
+        dias_ingesta,
+        list(gasto_diario),
+        list(fuera),
+        list(configs_hist),
+        list(regresables),
+        list(ultimo_precio),
+        # AUTO-04: sin migracion 0104 no hay sugerencias de ubicacion.
+        [(False,)],
+        # AUTO-05: sin migracion 0112 no hay propuestas de presupuesto por grupo.
+        [(False,)],
+        # C.6: goal de plataforma (sin goal) y luego el bloque target del ciclo.
+        [],
+        notas,
+    ]
+    if notas:
+        # C.7: config_version.created_at para saber si la config es posterior.
+        respuestas.append([(None,)])
+    # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
+    respuestas.append([(False,)])
+    conn = _ConnFalsa(respuestas)
     pantalla = lee_dinero(conn, plataforma=plataforma, dias=dias, hasta=hasta)
     return pantalla, conn
 
@@ -307,6 +319,10 @@ def _db_dinero(prefijo: str):
         conn.execute(SQL67)
         # C.2 (VENTAS 01): la meta del ciclo lee resume_of (0094) para ignorar reanudaciones.
         conn.execute("ALTER TABLE optimizer_cycle ADD COLUMN resume_of BIGINT NULL")
+        # C.6 (VENTAS 01): el lector tambien cuenta el sello decision_committed_at (0094).
+        conn.execute(
+            "ALTER TABLE optimizer_cycle ADD COLUMN decision_committed_at TIMESTAMPTZ NULL"
+        )
         yield conn
     finally:
         if conn is not None:

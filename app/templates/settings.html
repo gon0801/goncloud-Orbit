@@ -10,12 +10,12 @@
   {% set _ = opciones.append({"id": p.plataforma, "nombre": p.plataforma | etiqueta("plataforma"), "detalle": detalle, "href": "#plataforma-" ~ p.plataforma}) %}
 {% endfor %}
 {% set inicial = plataformas[0].plataforma if plataformas else none %}
-<section class="sistema-resumen superficie settings-sesion" aria-label="Settings">
+<section class="sistema-resumen superficie settings-sesion" aria-label="Configuración">
   <div class="settings-sesion-cab">
     <div>
-      <h2>Settings</h2>
+      <h2>Configuración</h2>
       <p>
-        Config vigente: <code>{{ datos.config_version_id or "—" }}</code>
+        Configuración vigente: <code>{{ datos.config_version_id or "—" }}</code>
         · Modo global (solo lectura): <strong>{{ datos.modo_global | etiqueta("modo") }}</strong>
       </p>
     </div>
@@ -31,7 +31,7 @@
     La meta de ACoS que usa cada plataforma y de dónde sale. Guardar la configuración
     crea una versión nueva y la anterior queda en el historial; guardar una meta de
     campaña la cambia en su lugar. El modo global y la captura de búsquedas solo se
-    consultan aquí. El calendario de temporadas y los goals de campaña viven en sus
+    consultan aquí. El calendario de temporadas y las metas de campaña viven en sus
     propias vistas de Configuración.
   </p>
 </section>
@@ -44,7 +44,7 @@
     <section class="settings-seccion" id="seccion-plataformas" aria-labelledby="h-plataformas">
       <div class="settings-seccion-cab">
         <h2 id="h-plataformas">Plataformas</h2>
-        <p class="mutado">Una plataforma por vista. Elige el canal en el rail o en la hoja inferior.</p>
+        <p class="mutado">Una plataforma por vista. Elige la plataforma en la lista o en el botón de abajo.</p>
       </div>
 
       {% for p in plataformas %}
@@ -57,23 +57,29 @@
           </div>
           <div class="settings-hero-estados">
             <span class="chip-dx {% if p.margen_habilitado %}chip-dx-ok{% else %}chip-dx{% endif %}">Margen {{ "encendido" if p.margen_habilitado else "apagado" }}</span>
-            <span class="chip-dx {% if p.motor_bid_vive %}chip-dx-info{% else %}chip-dx{% endif %}">Bids {{ "activos" if p.motor_bid_vive else "apagados" }}</span>
+            <span class="chip-dx {% if p.motor_bid_vive %}chip-dx-info{% else %}chip-dx{% endif %}">Pujas {{ "activas" if p.motor_bid_vive else "apagadas" }}</span>
             <span class="chip-dx {% if p.recuperacion_modo == "live" %}chip-dx-alerta{% elif p.recuperacion_modo == "shadow" %}chip-dx-info{% else %}chip-dx{% endif %}">Subida rápida {% if p.recuperacion_modo %}{{ p.recuperacion_modo | etiqueta("modo") }}{% else %}—{% endif %}</span>
             <span class="chip-dx {% if datos.precio_modo_global == "live" %}chip-dx-alerta{% elif datos.precio_modo_global == "shadow" %}chip-dx-info{% else %}chip-dx{% endif %}">Precios {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}—{% endif %}</span>
           </div>
         </div>
+        {% set tj = p.target_ajuste if p.target_ajuste is defined else {} %}
         <p class="settings-meta-vigente">
           Meta vigente:
-          {% if p.target_vigente.valor is none %}<span class="mutado">sin target</span>
+          {% if p.target_vigente.valor is none %}<span class="mutado">sin meta</span>
+          {% elif tj.sin_medir %}<strong>{{ p.target_vigente.valor | pct }}</strong>
+          · viene de: Ajustes (el motor no pudo medir el margen y va acercando la meta a la de Ajustes){% if tj.fecha %} · ajuste del {{ tj.fecha | fecha_corta }}{% endif %}
           {% else %}<strong>{{ p.target_vigente.valor | pct }}</strong>
-          · sale de: {{ p.target_vigente.peldano | etiqueta("procedencia") }}{% endif %}
+          · viene de: {{ p.target_vigente.peldano | etiqueta("procedencia") }}{% if tj.fecha %} · ajuste del {{ tj.fecha | fecha_corta }}{% endif %}{% endif %}
         </p>
+        {% if tj.config_despues and tj.fecha %}
+        <p class="mutado" data-meta-config-nueva="{{ p.plataforma }}">La configuración vigente se guardó después del ajuste del {{ tj.fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
+        {% endif %}
 
         <details class="detalle-progresivo settings-editor">
           <summary>
             <span>
               <strong>Editar configuración de {{ p.plataforma | etiqueta("plataforma") }}</strong>
-              <small>Target, margen, confianzas, motores y topes diarios.</small>
+              <small>Meta, margen, confianza, motores y topes diarios.</small>
             </span>
           </summary>
           <form data-settings-config="{{ p.plataforma }}" data-config-id="{{ datos.config_version_id }}">
@@ -83,18 +89,18 @@
             </p>
             <label class="settings-check">
               <input type="checkbox" name="ack_respaldo" value="true">
-              Entiendo: este valor NO gobierna mientras el margen este encendido (queda de respaldo)
+              Entiendo: este valor no se usa mientras el margen esté encendido (queda de respaldo)
             </label>
             {% endif %}
 
             <div class="settings-campos">
-              <label class="form-campo">Target manual (respaldo)
+              <label class="form-campo">Meta manual (respaldo)
                 <input type="text" name="target_manual_pct" value="{{ p.target_manual_pct or '' }}" inputmode="decimal">
                 <small>Se usa si el margen está apagado.</small>
               </label>
               <label class="form-campo">Fracción del margen (0, 1]
                 <input type="text" name="fraccion" value="{{ p.fraccion_margen or '' }}" inputmode="decimal">
-                <small>Apagado → gobierna el target manual.</small>
+                <small>Apagado: manda la meta manual.</small>
               </label>
               <div class="settings-campo-check">
                 <span class="settings-campo-etiqueta">Margen</span>
@@ -112,17 +118,17 @@
                 <input type="text" name="confianza_subida" value="{{ p.confianza_subida or '' }}" inputmode="decimal">
                 <small>Más bajo, el motor sube pujas más fácil.</small>
               </label>
-              <label class="form-campo">Motor de bids
+              <label class="form-campo">Motor de pujas
                 <select name="motor_bid">
-                  <option value="niveles_v3" {% if p.motor_bid == "niveles_v3" %}selected{% endif %}>niveles v3</option>
-                  <option value="apagado" {% if p.motor_bid != "niveles_v3" %}selected{% endif %}>apagado</option>
+                  <option value="niveles_v3" {% if p.motor_bid == "niveles_v3" %}selected{% endif %}>Por niveles</option>
+                  <option value="apagado" {% if p.motor_bid != "niveles_v3" %}selected{% endif %}>Apagado</option>
                 </select>
-                <small>Vive: {% if p.motor_bid_vive %}niveles v3{% else %}apagado{% endif %}.</small>
+                <small>En uso: {% if p.motor_bid_vive %}Por niveles{% else %}Apagado{% endif %}.</small>
               </label>
             </div>
 
             <div class="settings-subseccion" data-recuperacion data-recuperacion-inicial="{{ p.recuperacion_modo or 'off' }}">
-              <h3>Subida rápida de bids recortados</h3>
+              <h3>Subida rápida de pujas recortadas</h3>
               {% set recuperacion_inicial = p.recuperacion_modo or 'off' %}
               <div class="settings-radios">
                 <label class="settings-radio"><input type="radio" name="recuperacion_{{ p.plataforma }}"
@@ -144,12 +150,12 @@
               <div class="settings-campos">
                 <label class="form-campo">Modo global
                   <select name="precio_modo_global">
-                    {% if datos.precio_modo_global is none %}<option value="" selected disabled>ausente</option>{% endif %}
+                    {% if datos.precio_modo_global is none %}<option value="" selected disabled>sin definir</option>{% endif %}
                     <option value="off" {% if datos.precio_modo_global == "off" %}selected{% endif %}>{{ "off" | etiqueta("modo") }}</option>
                     <option value="shadow" {% if datos.precio_modo_global == "shadow" %}selected{% endif %}>{{ "shadow" | etiqueta("modo") }}</option>
                     <option value="live" {% if datos.precio_modo_global == "live" %}selected{% endif %}>{{ "live" | etiqueta("modo") }}</option>
                   </select>
-                  <small>Vive: {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}ausente{% endif %}.</small>
+                  <small>En uso: {% if datos.precio_modo_global %}{{ datos.precio_modo_global | etiqueta("modo") }}{% else %}sin definir{% endif %}.</small>
                 </label>
                 {% for u in datos.precio_universos or [] %}
                 {% set modo_u = (datos.precio_modo_universo or {}).get(u) or "off" %}
@@ -163,7 +169,7 @@
                 </label>
                 {% endfor %}
               </div>
-              <p class="mutado">Sin entrada = off. Se guarda igual desde cualquier plataforma.</p>
+              <p class="mutado">Si no tiene valor, queda apagado. Se guarda igual desde cualquier plataforma.</p>
             </div>
 
             <div class="settings-subseccion">
@@ -188,32 +194,32 @@
           <details class="detalle-progresivo settings-goal-editor">
             <summary>
               <span>
-                <strong>Goal de plataforma #{{ p.goal.id }}</strong>
+                <strong>Meta de plataforma #{{ p.goal.id }}</strong>
                 <small>Modo (solo lectura): {{ p.goal.mode | etiqueta("modo") }}</small>
               </span>
             </summary>
             <form data-settings-goal="{{ p.goal.id }}">
               <div class="settings-campos">
-                <label class="form-campo">Target ACoS
+                <label class="form-campo">Meta de ACoS
                   <input type="text" name="target_acos_pct" value="{{ p.goal.target or '' }}">
                   <small>Esta meta no cambia en temporada alta.</small>
                 </label>
-                <label class="form-campo">Floor
+                <label class="form-campo">Puja mínima
                   <input type="text" name="bid_floor" value="{{ p.goal.floor or '' }}">
                 </label>
-                <label class="form-campo">Ceiling
+                <label class="form-campo">Puja máxima
                   <input type="text" name="bid_ceiling" value="{{ p.goal.ceiling or '' }}">
                 </label>
                 <div class="settings-campo-check">
                   <span class="settings-campo-etiqueta">Estado</span>
                   <label class="settings-check">
                     <input type="checkbox" name="enabled" value="true" {% if p.goal.enabled %}checked{% endif %}>
-                    Enabled
+                    Encendida
                   </label>
                 </div>
               </div>
               <div class="form-acciones">
-                <button type="submit" class="accion-primaria">Guardar goal plataforma</button>
+                <button type="submit" class="accion-primaria">Guardar meta de plataforma</button>
                 <span data-estado class="mutado"></span>
               </div>
             </form>

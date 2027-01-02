@@ -130,8 +130,8 @@ function pintaSimulacion(zona, sim) {
     var cobertura = nodo(
       "p",
       cuentaProductos(sim.sin_cobertura_d7) + (sim.sin_cobertura_d7 === 1 ? " no se puede" : " no se pueden") +
-        " juzgar: alguna fecha de la ventana no " +
-        "tiene fila ni cobertura demostrada del reporte. No es cero: falta el dato.",
+        " juzgar: alguna fecha de la ventana no tiene datos del reporte." +
+        " No es cero: falta el dato.",
       "aviso"
     );
     cobertura.dataset.sinCobertura = String(sim.sin_cobertura_d7);
@@ -259,7 +259,7 @@ function guardarLimites(form, campos) {
           return {
             ok: false,
             texto:
-              "No se guardó: la config cambió mientras editabas (" +
+              "No se guardó: la configuración cambió mientras editabas (" +
               mensajeError(r.data, r.status) +
               "). Recarga la página.",
           };
@@ -310,7 +310,7 @@ function resumenEncender(sim) {
   }
   partes.push(
     parrafo(
-      "Encendida, Orbit pausa después de las 48 horas de veto y puedes regresar cualquier anuncio " +
+      "Encendida, Orbit pausa los anuncios propuestos cuando pasan 48 horas sin que los rechaces y puedes regresar cualquier anuncio " +
         "desde esta pantalla. Las propuestas de práctica abiertas se descartan y el ciclo siguiente " +
         "propone las reales."
     )
@@ -398,7 +398,7 @@ function confirmaPasoPausa() {
       paso.enviando = false;
       if (r.status === 409) {
         p.estado.textContent =
-          "No se cambió: la config cambió mientras mirabas (" + mensajeError(r.data, r.status) +
+          "No se cambió: la configuración cambió mientras mirabas (" + mensajeError(r.data, r.status) +
           "). Recarga la página.";
         return;
       }

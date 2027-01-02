@@ -56,9 +56,7 @@ class ProcedenciaRefs:
     fee_fees_estimated_at: datetime | None = None
     fee_observed_at: datetime | None = None
     costo_valid_from: date | None = None
-    costo_valid_to: date | None = None
     politica_valid_from: date | None = None
-    politica_valid_to: date | None = None
     politica_label: str | None = None
     politica_settings: dict[str, Any] | None = None
 
@@ -153,7 +151,6 @@ class CuentaLeida:
     envio_muestra: MuestraEnvio | None = None
     fee_variable: Decimal | None = None
     fee_fijo: Decimal | None = None
-    fee_cotizable: bool | None = None
     referral_fee_iva_multiplicador: Decimal = Decimal("1")
 
 
@@ -172,7 +169,7 @@ def _componentes_por_nombre(componentes: list) -> dict:
 
 _SQL_CUENTA_DETALLE = (
     "SELECT e.oferta_observation_id, e.fee_observation_id, e.envio_muestra_id,"
-    " e.logistica_origen, e.miembro_product_id, e.fee_variable, e.fee_fijo, e.fee_cotizable,"
+    " e.logistica_origen, e.miembro_product_id, e.fee_variable, e.fee_fijo,"
     " o.id, o.price_amount, o.price_currency, o.observed_at,"
     " f.id, f.total_fees, f.quoted_price_currency, f.fee_details,"
     " m.id, m.product_id, m.platform, m.canal, m.origen, m.valor, m.valor_currency,"
@@ -215,7 +212,6 @@ def leer_cuenta(
         miembro,
         fee_var,
         fee_fijo,
-        fee_cot,
         oferta_existe,
         p_valor,
         p_moneda,
@@ -361,7 +357,6 @@ def leer_cuenta(
         envio_muestra=muestra,
         fee_variable=fee_var,
         fee_fijo=fee_fijo,
-        fee_cotizable=fee_cot,
         referral_fee_iva_multiplicador=mult_ref,
     )
 
@@ -427,7 +422,8 @@ SELECT DISTINCT ON (e.listing_id)
        o.fetched_at AS oferta_fetched_at, o.observed_at AS oferta_observed_at,
        f.fees_estimated_at AS fee_fees_estimated_at, f.observed_at AS fee_observed_at,
        c.valid_from AS costo_valid_from,
-       p.valid_from AS politica_valid_from, p.label AS politica_label
+       p.valid_from AS politica_valid_from, p.label AS politica_label,
+       p.settings AS politica_settings
   FROM estimacion_escenario e
   LEFT JOIN estimacion_oferta_observation o ON o.id = e.oferta_observation_id
   LEFT JOIN estimacion_fee_observation f ON f.id = e.fee_observation_id
@@ -641,6 +637,9 @@ def leer_margenes_vigentes(
                 costo_valid_from=f.costo_valid_from,
                 politica_valid_from=f.politica_valid_from,
                 politica_label=f.politica_label,
+                politica_settings=(
+                    dict(f.politica_settings) if f.politica_settings is not None else None
+                ),
             ),
         )
     return margenes

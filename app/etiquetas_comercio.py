@@ -163,6 +163,7 @@ COMPONENTE_ESTIMACION: dict[str, str] = {
     "fx": "Tipo de cambio",
     "precio_bruto": "Precio con impuestos",
     "ingreso_normalizado": "Ingreso sin impuestos",
+    "envio_cobrado": "Envío cobrado al cliente",
     "fee_total": "Comisiones de Amazon",
     "fee_iva_referral": "IVA de comisión (16%)",
     "logistica": "Logística",
@@ -223,21 +224,23 @@ MOTIVO_PRODUCTO: dict[str, str] = {
     "ventana_corta": "pocos días con venta en la ventana",
     "ledger_rancio": "las ventas del libro llevan más de 3 días sin actualizarse",
     "margen_no_positivo": "margen medido cero o negativo: no es una meta de cero",
-    "halo_sin_margen": "ventas atribuidas de otro SKU: su margen no es el del producto",
-    "sku_distinto_en_asin": "otro SKU con gasto en el ASIN del producto",
-    "halo_sin_madurar": "el tramo del halo de menos de 30 días todavía puede cambiar",
-    "sin_grupo_apto": "ningún grupo exclusivo y apto: la meta no llega a ninguna puja",
-    "grupo_no_apto": "el grupo no es exclusivo del producto o no esta comprobado",
+    "halo_sin_margen": "ventas de otros productos: su margen no es el del producto",
+    "sku_distinto_en_asin": "otro producto con gasto en el ASIN del producto",
+    "halo_sin_madurar": "las ventas de otros productos de menos de 30 días todavía pueden cambiar",
+    "sin_grupo_apto": (
+        "ningún grupo de anuncios es solo de este producto: la meta no llega a ninguna puja"
+    ),
+    "grupo_no_apto": "el grupo de anuncios no es solo de este producto o no está comprobado",
     "ads_con_metrica_ausente": "una fecha del reporte trae una métrica ausente: no se puede sumar",
     "fecha_desconocida": "una fecha sin fila ni cobertura demostrada de la ingesta",
     "fecha_inmadura": "una fecha todavía sin su reobservación de 30 días",
     "sin_filas_en_ventana": "el producto no tiene ninguna fila en la ventana",
     "vendio_en_ventana": "el producto vendió en la ventana de la pausa",
-    "venta_otro_sku": "ventas atribuidas de otro SKU en la ventana: no son cero ventas",
+    "venta_otro_sku": "hay ventas de otros productos en la ventana: no son cero ventas",
     "venta_reciente_producto": "una venta reciente del producto aún no madura: la pausa espera",
     "venta_reciente_sin_medir": "un día reciente sin dato completo del reporte: la pausa espera",
     "bajo_limites": "no llega a los clics o al gasto mínimos de la pausa",
-    "impulso_abierto": "un impulso abierto del producto: sus anuncios quedan bajo el vigía",
+    "impulso_abierto": "el producto tiene un impulso en curso: sus anuncios los maneja ese impulso",
     "sin_anuncios_elegibles": "ningún anuncio del producto está al alcance de la pausa",
     "goal_no_live": "la meta de su campaña no está encendida en vivo",
     "alta_en_ventana": "el anuncio no existía antes de la ventana",
@@ -327,4 +330,24 @@ ESTADO_ACCION_PROMO: dict[str, str] = {
     "observada_no_activa": "Ya no corre",
     "terminada_sin_observar": "Terminada sin poder confirmarla",
     "superada": "Superada por otra acción",
+}
+
+
+TIPO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "redistribucion": "Reparto entre campañas",
+    "cambio_total": "Cambio de total",
+    "pacing": "Ajuste de ritmo",
+    "reversa": "Reversa",
+}
+
+ESTADO_LOTE_PRESUPUESTO: dict[str, str] = {
+    "shadow": "Práctica (sin aplicar)",
+    "sin_intentos": "Pendiente, sin intentos todavía",
+    "invalidado": "Descartado antes de intentar",
+    "incierto": "Incierto (hay que revisarlo en Amazon)",
+    "rechazado": "Rechazado (hay que intentarlo con datos nuevos)",
+    "reconciliado": "Revisado en Amazon: no se aplicó (pendiente de volver a intentar)",
+    "compensacion_pendiente": "Compensación pendiente (se aplicó solo una parte)",
+    "confirmado": "Confirmado",
+    "revertido": "Revertido",
 }

@@ -52,6 +52,13 @@ function guarda(envio, url, cuerpo, textoOk) {
   );
 }
 
+var NOMBRE_TOPE = {
+  bid: "cambios de puja",
+  pause: "pausas",
+  negative: "negativos",
+  harvest: "búsquedas que pasan a exacta",
+};
+
 function guardarConfig(form) {
   var estado = form.querySelector("[data-estado]");
   var plataforma = form.getAttribute("data-settings-config");
@@ -64,7 +71,7 @@ function guardarConfig(form) {
 
   if (margenOn && cambio(target) && !ack) {
     estado.textContent =
-      "Marca el ack: el target manual NO gobierna mientras el margen este encendido.";
+      "Marca la casilla: la meta manual no se usa mientras el margen esté encendido.";
     return;
   }
 
@@ -82,9 +89,9 @@ function guardarConfig(form) {
   });
   if (cuotaMala) {
     estado.textContent =
-      "Error: la cuota de " +
-      cuotaMala.kind +
-      " debe ser un número entero sin comas ni decimales (llegó " +
+      "Error: el tope diario de " +
+      (NOMBRE_TOPE[cuotaMala.kind] || cuotaMala.kind) +
+      " debe ser un número entero, sin comas ni decimales (llegó " +
       cuotaMala.texto +
       ").";
     return;
@@ -139,7 +146,7 @@ function guardarConfig(form) {
   }
 
   guarda(
-    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar config." },
+    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar la configuración." },
     "/api/ads-optimizer/settings/" + plataforma,
     cuerpo,
     function (r) {
@@ -163,11 +170,11 @@ function guardarGoal(form) {
   }
 
   guarda(
-    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar goal." },
+    { llave: form, boton: botonDe(form), estado: estado, errorRed: "Error de red al guardar la meta." },
     "/api/ads-optimizer/goals/" + goalId,
     cuerpo,
     function () {
-      return "Goal #" + goalId + " actualizado.";
+      return "Meta #" + goalId + " actualizada.";
     }
   );
 }
@@ -458,7 +465,7 @@ function terminarBaja() {
     "/api/ads-optimizer/temporada/terminar-baja",
     { base_config_version_id: Number(tarjetaTemporada.getAttribute("data-config-id")) },
     function () {
-      return "La baja termina hoy: los bids regresan en el siguiente ciclo.";
+      return "La baja termina hoy: las pujas regresan en el siguiente ciclo.";
     }
   );
 }

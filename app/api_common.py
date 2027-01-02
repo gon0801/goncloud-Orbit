@@ -16,8 +16,10 @@ importandolo de app.api (una sola implementacion, cero copias).
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 
@@ -262,31 +264,105 @@ def mensaje_validacion(errores: Sequence[Mapping[str, object]]) -> str:
     return "Revisa " + ", ".join(partes) + "."
 
 
+# Ultimo ciclo propio (sin resume_of; `done` o con la decision comprometida,
+# la misma regla del ancla del motor) cuyo `notes` es un objeto JSON con un
+# bloque `target` objeto. Un ciclo de solo presupuesto, de aprobacion manual,
+# una reanudacion o unas notas nulas o rotas se saltan sin error.
 _SQL_TARGET_MARGEN_ULTIMO = """
-SELECT notes
+SELECT notes, started_at
   FROM optimizer_cycle
- WHERE platform = %s::platform AND motor = 'ads_optimizer' AND status = 'done'
+ WHERE platform = %s::platform
+   AND motor = 'ads_optimizer'
    AND resume_of IS NULL
+   AND (status = 'done' OR decision_committed_at IS NOT NULL)
+   AND notes IS JSON OBJECT
+   AND jsonb_typeof(
+         CASE WHEN notes IS JSON OBJECT THEN notes::jsonb -> 'target' END
+       ) = 'object'
  ORDER BY id DESC
  LIMIT 1
 """
 
+_SQL_CONFIG_CREATED_AT = "SELECT created_at FROM config_version ORDER BY id DESC LIMIT 1"
 
-def target_margen_del_ciclo(conn, plataforma: str) -> Decimal | None:
-    """Aplicado del peldano `margen_plataforma` segun el ULTIMO ciclo done
-    propio de la plataforma (una reanudacion no la borra). Fuente unica:
-    `notes.target` del ciclo (Regla 2)."""
-    fila = conn.execute(_SQL_TARGET_MARGEN_ULTIMO, (plataforma,)).fetchone()
-    notes = _parse_notes(fila[0]) if fila else None
-    if notes is None:
-        return None
-    bloque = notes.get("target")
-    if not isinstance(bloque, dict) or bloque.get("procedencia") != "margen_plataforma":
-        return None
-    valor = bloque.get("target_aplicado")
+
+@dataclass(frozen=True)
+class TargetDelAjuste:
+    """La meta que uso el motor en su ultimo ajuste de plataforma y de cuando es.
+
+    `valor` es `target_aplicado` del bloque `target` del ultimo ciclo que lo
+    guardo; un bloque con la meta nula deja `valor` en None sin buscar mas
+    atras (el motor uso la meta de Ajustes). `medido` distingue el margen
+    medido (procedencia `margen_plataforma`) de la convergencia hacia Ajustes
+    cuando el motor no pudo medir. `config_despues` dice si la config_version
+    vigente se guardo despues de ese ajuste.
+    """
+
+    valor: Decimal | None
+    fecha: dt.datetime | None
+    medido: bool
+    config_despues: bool
+
+
+def _instante(valor) -> dt.datetime | None:
+    """Instante con zona UTC; None si falta o no es una fecha."""
     if valor is None:
         return None
-    try:
-        return Decimal(str(valor))
-    except (InvalidOperation, ValueError, ArithmeticError):
+    if isinstance(valor, str):
+        try:
+            valor = dt.datetime.fromisoformat(valor)
+        except ValueError:
+            return None
+    if not isinstance(valor, dt.datetime):
         return None
+    return valor if valor.tzinfo is not None else valor.replace(tzinfo=dt.UTC)
+
+
+def _bloque_target(notes) -> dict | None:
+    """`notes.target` como dict, o None si notes no es JSON objeto o no lo trae."""
+    datos = notes
+    if not isinstance(datos, Mapping):
+        try:
+            datos = json.loads(notes)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(datos, Mapping):
+        return None
+    bloque = datos.get("target")
+    return dict(bloque) if isinstance(bloque, Mapping) else None
+
+
+def config_se_guardo_despues(conn, fecha: dt.datetime | None) -> bool:
+    """True si la config_version vigente se guardo despues del ajuste `fecha`."""
+    ref = _instante(fecha)
+    if ref is None:
+        return False
+    fila = conn.execute(_SQL_CONFIG_CREATED_AT).fetchone()
+    creada = _instante(fila[0]) if fila is not None else None
+    return creada is not None and creada > ref
+
+
+def target_margen_del_ciclo(conn, plataforma: str) -> TargetDelAjuste:
+    """Meta del ULTIMO ciclo propio que guardo un bloque `target`, SIN mirar
+    la procedencia, con la fecha del ciclo y si la config vigente es posterior.
+
+    Un bloque con `target_aplicado` nulo deja `valor` en None sin buscar mas
+    atras (el motor uso la meta de Ajustes). Fuente unica de la meta en
+    Resumen, Dinero, Ajustes y Temporadas (Regla 2)."""
+    fila = conn.execute(_SQL_TARGET_MARGEN_ULTIMO, (plataforma,)).fetchone()
+    bloque = _bloque_target(fila[0]) if fila is not None else None
+    if bloque is None:
+        return TargetDelAjuste(None, None, False, False)
+    started_at = _instante(fila[1])
+    valor = None
+    if bloque.get("target_aplicado") is not None:
+        try:
+            valor = Decimal(str(bloque["target_aplicado"]))
+        except (InvalidOperation, ValueError, ArithmeticError):
+            valor = None
+    return TargetDelAjuste(
+        valor=valor,
+        fecha=started_at,
+        medido=bloque.get("procedencia") == "margen_plataforma",
+        config_despues=config_se_guardo_despues(conn, started_at),
+    )

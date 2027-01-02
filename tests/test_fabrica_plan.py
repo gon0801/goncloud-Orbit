@@ -768,7 +768,7 @@ def test_huella_ignora_marcador_derivado():
 def test_objetivo_manual_v2_fuera_de_banda_se_rechaza(valor):
     """El manual vive dentro de la banda del margen [10, 45]: 0 y 70 (y los
     bordes) se rechazan con el mensaje de la banda al construir."""
-    with pytest.raises(fp.PlanInvalido, match="banda"):
+    with pytest.raises(fp.PlanInvalido, match="entre 10 % y 45 %"):
         fp.valida_banda_manual(Decimal(valor))
 
 
@@ -786,7 +786,7 @@ def test_valida_banda_manual_rechaza_no_finito(valor):
     decimal.InvalidOperation, no PlanInvalido; el guard vive DENTRO de
     valida_banda_manual (falla contra el codigo previo con
     InvalidOperation, no con PlanInvalido)."""
-    with pytest.raises(fp.PlanInvalido, match="finito"):
+    with pytest.raises(fp.PlanInvalido, match="número válido"):
         fp.valida_banda_manual(Decimal(valor))
 
 
@@ -824,7 +824,7 @@ def test_plan_v2_desde_json_relee_manual_historico_fuera_de_banda(valor):
     plan = fp.plan_v2_desde_json(serializado)
     assert plan.objetivo.origen == "manual_lanzamiento"
     assert plan.objetivo.acos_pct == Decimal(valor)
-    with pytest.raises(fp.PlanInvalido, match="banda"):
+    with pytest.raises(fp.PlanInvalido, match="entre 10 % y 45 %"):
         fp.valida_banda_manual(Decimal(valor))
 
 

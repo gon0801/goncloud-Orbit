@@ -38,7 +38,7 @@ PLAT = "amazon_us"
 CLAVE_TARGET = f"ads_target_acos_pct_{PLAT}"
 CLAVE_FRACCION = f"ads_target_fraccion_margen_{PLAT}"
 ADVERTENCIA_RESPALDO = (
-    "este valor NO gobierna mientras el target por margen este encendido; queda de respaldo"
+    "este valor no se usa mientras la meta por margen esté encendida; queda de respaldo"
 )
 
 
@@ -215,7 +215,7 @@ def test_arreglos01_d_el_motor_lee_el_cap_con_el_mismo_lector():
     assert _cap_de_config(_ConnConfigFija({clave: "50"}), PLAT, "bid") == 50
     with pytest.raises(ValueError, match="fuera de rango"):
         _cap_de_config(_ConnConfigFija({clave: 2**31}), PLAT, "bid")
-    with pytest.raises(ValueError, match="booleano"):
+    with pytest.raises(ValueError, match="no puede ser sí o no"):
         _cap_de_config(_ConnConfigFija({clave: True}), PLAT, "bid")
 
 
@@ -440,18 +440,27 @@ def test_target_margen_del_ciclo_acepta_notes_como_string_json():
     Antes se descartaba y la UI mentia setting_plataforma (regla 9)."""
     from app import api_dashboard as dash
 
+    inicio = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
+
     class _Conn:
         def execute(self, sql, params=None):
             class _R:
                 def fetchone(self_inner):
+                    if "config_version" in sql:
+                        return (dt.datetime(2026, 12, 30, 11, 0, tzinfo=dt.UTC),)
                     return (
                         '{"target": {"procedencia": "margen_plataforma",'
                         ' "target_aplicado": "19.5"}}',
+                        inicio,
                     )
 
             return _R()
 
-    assert dash._target_margen_del_ciclo(_Conn(), "amazon_us") == Decimal("19.5")
+    ajuste = dash._target_margen_del_ciclo(_Conn(), "amazon_us")
+    assert ajuste.valor == Decimal("19.5")
+    assert ajuste.fecha == inicio
+    assert ajuste.medido is True
+    assert ajuste.config_despues is False
 
 
 @_skip_db

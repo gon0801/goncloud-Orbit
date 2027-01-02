@@ -364,7 +364,7 @@ function pintaVista(zona, vista) {
     zona.appendChild(div);
   });
   (vista.no_lanzables || []).forEach(function (n) {
-    zona.appendChild(parrafo("No lanzable " + n.listing_id + ": " + n.motivo));
+    zona.appendChild(parrafo("No se puede lanzar " + n.listing_id + ": " + n.motivo));
   });
   var casilla = document.getElementById("productos-acepto-presupuesto-alto");
   if (casilla) casilla.checked = false;
@@ -390,7 +390,7 @@ function verLanzamiento(selectorCasillas) {
     return;
   }
   if (marca.faltan.length) {
-    fallaPrevia(flujoImpulso, ctx, "Falta la subfamilia de " + marca.faltan.length + " marcados.");
+    fallaPrevia(flujoImpulso, ctx, "Falta la subfamilia de " + marca.faltan.length + " productos marcados.");
     return;
   }
   pidePrevia(
@@ -534,7 +534,7 @@ function regresar(form, ids, confirmacion, incluyeAdoptados, zona) {
           zona,
           adoptados,
           "REGRESAR",
-          "Regresar también los adoptados",
+          "Regresar también los que ya estaban pausados",
           function (literal, zonaPaso) {
             return regresar(form, adoptados, literal, true, zonaPaso);
           }
@@ -673,7 +673,7 @@ function pintaListaRetiro(flujo, ctx) {
   }
   if (!plan.anuncios.length) {
     invalidaPrevia(flujo, ctx);
-    ctx.zona.appendChild(parrafo("Nada que sacar: sin anuncios en bolsas viejas."));
+    ctx.zona.appendChild(parrafo("Nada que sacar: sin anuncios en grupos viejos."));
     ctx.bloque.hidden = false;
     return;
   }

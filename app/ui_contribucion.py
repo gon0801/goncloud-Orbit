@@ -202,6 +202,32 @@ def _fila(item: dict, eje: dict | None) -> dict:
     return fila
 
 
+def _avisos_generales(filas_vista: list[dict]) -> list[str]:
+    """El aviso que sale en todas las filas (dos o mas) se dice una vez arriba.
+
+    Lo que es de una sola fila, o de algunas y no todas, se queda en su fila.
+    """
+    if len(filas_vista) < 2:
+        return []
+    generales: list[str] = []
+    if all(fila["fx_texto"] for fila in filas_vista):
+        generales.append(filas_vista[0]["fx_texto"])
+        for fila in filas_vista:
+            fila["fx_texto"] = None
+    if all(fila["multilisting"] for fila in filas_vista):
+        generales.append(PRECIO_MIN_MULTILISTING)
+        for fila in filas_vista:
+            fila["multilisting"] = False
+            fila["multilisting_texto"] = ""
+    textos = {fila["parcial_texto"] for fila in filas_vista if fila["mostrar_parcial"]}
+    if len(textos) == 1 and all(fila["mostrar_parcial"] for fila in filas_vista):
+        generales.append(next(iter(textos)))
+        for fila in filas_vista:
+            fila["mostrar_parcial"] = False
+            fila["parcial_texto"] = ""
+    return generales
+
+
 def _plataforma(plataforma: str, datos: dict) -> dict:
     filas = datos.get("filas") or []
     moneda = next((f.get("moneda") for f in filas if f.get("moneda")), None)
@@ -215,6 +241,7 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
     ]
     eje = _eje(rangos)
     filas_vista = [_fila(f, eje) for f in filas]
+    avisos_generales = _avisos_generales(filas_vista)
     conteos = {clase: 0 for clase in _ORDEN_CLASES}
     for fila in filas_vista:
         conteos[fila["clase"]] += 1
@@ -235,6 +262,7 @@ def _plataforma(plataforma: str, datos: dict) -> dict:
         "n": total,
         "campanas": campanas,
         "gasto_cubierto_texto": datos.get("gasto_cubierto_texto") or "Sin dato",
+        "avisos_generales": avisos_generales,
         "leyenda": (
             f"{ETIQUETA_CONTRIBUCION} · {moneda} · el tipo de cambio aproximado se marca en la fila"
         ),

@@ -29,10 +29,13 @@
       <div class="analisis-resumen-fila">
         <div class="analisis-resumen-dato">
           <strong class="analisis-resumen-valor">{{ total.gasto | dinero }} {{ moneda }}</strong>
-          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% endif %}</span>
+          <span class="analisis-resumen-contexto">Gasto en la ventana · ACoS {{ total.acos_pct | pct }}{% if target_acos_pct is not none %} · meta {{ target_acos_pct | pct }}{% if target_ajuste_fecha %} ({% if target_sin_medir %}el motor no pudo medir el margen; va acercando la meta a la de Ajustes; {% endif %}ajuste del {{ target_ajuste_fecha | fecha_corta }}){% endif %}{% endif %}</span>
         </div>
         <div class="analisis-resumen-meta"><strong>{{ total.pedidos | numero }} pedidos</strong>Venta {{ total.venta | dinero }} {{ moneda }}</div>
       </div>
+      {% endif %}
+      {% if target_config_despues and target_ajuste_fecha %}
+      <p class="mutado" data-meta-config-nueva>La configuración vigente se guardó después del ajuste del {{ target_ajuste_fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
       {% endif %}
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Gasto por tipo de campaña">
         <table class="analisis-tabla tabla-tipo">
@@ -251,7 +254,7 @@
             <details data-detalle-tecnico>
               <summary>Detalle técnico</summary>
               <p>
-                Estado {{ p.estado }} · tipo {{ p.tipo }} · origen {{ p.modo_origen }} ·
+                Estado {{ p.estado | etiqueta("estado_lote_presupuesto") }} · tipo {{ p.tipo | etiqueta("tipo_lote_presupuesto") }} · origen {{ p.modo_origen | etiqueta("modo") }} ·
                 evidencia <code>{{ p.evidencia.sha256_corto }}</code>
                 {% if p.evidencia.data_observed_at %} · observado {{ p.evidencia.data_observed_at }}{% endif %}
               </p>
@@ -283,7 +286,7 @@
           {% if g.puede_autorizar_total %}
           <button type="button" data-abrir-autorizar-total="{{ g.grupo_id }}">Autorizar cambio de total ({{ g.moneda }})</button>
           <form hidden id="autorizar-total-{{ g.grupo_id }}" data-autorizar-total-form data-grupo-id="{{ g.grupo_id }}" data-moneda="{{ g.moneda }}" data-plataforma="{{ g.plataforma }}">
-            <p class="mutado">Solo registra la autorización en Orbit para este grupo en {{ g.moneda }}. No crea lote ni envía cambios a Amazon.</p>
+            <p class="mutado">Solo guarda tu autorización en Orbit para este grupo, en {{ g.moneda }}. No aparta presupuesto ni envía cambios a Amazon.</p>
             <p class="mutado">Indica el monto exacto por campaña y el total exacto (sin reparto proporcional automático).</p>
             <label>Moneda <input name="moneda" value="{{ g.moneda }}" readonly></label>
             <label>Total exacto ({{ g.moneda }}) <input name="total_nuevo" inputmode="decimal" required></label>
@@ -300,7 +303,7 @@
             <label>Quién lo hizo <input name="actor" required></label>
             <label>Clave para guardar cambios <input name="token" type="password" required></label>
             <label>Escribe AUTORIZAR TOTAL <input name="confirmacion" required></label>
-            <button type="button" data-refrescar-plan-grupo>Actualizar revisiones</button>
+            <button type="button" data-refrescar-plan-grupo>Actualizar montos de hoy</button>
             <button type="submit">Autorizar total</button>
             <p data-estado-autorizar></p>
           </form>
@@ -312,29 +315,29 @@
     </section>
 
     {% if lotes_presupuesto | default([], true) %}
-    <section class="analisis-seccion analisis-panel superficie" aria-label="Lotes de presupuesto">
+    <section class="analisis-seccion analisis-panel superficie" aria-label="Cambios de presupuesto">
       <div class="analisis-panel-cab">
-        <h3>Lotes de presupuesto</h3>
+        <h3>Cambios de presupuesto</h3>
         <span class="mutado">Redistribución, cambio de total y reversa autorizada</span>
       </div>
-      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Lotes de presupuesto">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Cambios de presupuesto">
         <table class="analisis-tabla tabla-lotes-presupuesto">
           <thead>
-            <tr><th>Lote</th><th>Grupo</th><th>Tipo</th><th>Modo</th><th>Total antes</th><th>Total después</th><th>Estado</th><th>Acción</th></tr>
+            <tr><th>Cambio</th><th>Grupo</th><th>Tipo</th><th>Modo</th><th>Total antes</th><th>Total después</th><th>Estado</th><th>Acción</th></tr>
           </thead>
           <tbody>
             {% for lote in lotes_presupuesto %}
             <tr>
               <td class="num">#{{ lote.lote_id }}</td>
               <td class="num">{{ lote.grupo_id }}</td>
-              <td>{{ lote.tipo }}</td>
-              <td>{{ lote.modo_origen }}</td>
+              <td>{{ lote.tipo_texto }}</td>
+              <td>{{ lote.modo_origen | etiqueta("modo") }}</td>
               <td class="num">{{ lote.total_antes }}</td>
               <td class="num">{{ lote.total_despues }}</td>
-              <td>{{ lote.estado }}</td>
+              <td>{{ lote.estado_texto }}</td>
               <td>
                 {% if lote.modo_origen == "live" and lote.tipo != "reversa" and not lote.reversa_autorizada and lote.estado in ("confirmado", "compensacion_pendiente") %}
-                <button type="button" data-revertir-lote="{{ lote.lote_id }}">Revertir lote</button>
+                <button type="button" data-revertir-lote="{{ lote.lote_id }}">Revertir este cambio</button>
                 <form hidden id="revertir-lote-{{ lote.lote_id }}" data-revertir-lote-form data-lote-id="{{ lote.lote_id }}">
                   <label>Quién lo hizo <input name="actor"></label>
                   <label>Clave para guardar cambios <input name="token" type="password"></label>

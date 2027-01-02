@@ -41,7 +41,7 @@
   <span class="cifra-tile-val{% if valor_txt | length > 12 %} larga{% endif %}">{{ valor_txt }}</span>
   {% if delta_texto %}<span class="v-delta {{ delta_clase }}">{{ delta_texto }}</span>{% endif %}
   {% if clave == 'acos' %}
-  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}</span>
+  <span class="cifra-tile-meta">{% if t.meta_acos %}Meta {{ t.meta_acos | pct }}{% if t.meta_ajuste_fecha %} · ajuste del {{ t.meta_ajuste_fecha | fecha_corta }}{% endif %}{% else %}Sin meta{% endif %}</span>
   {% endif %}
 </button>
 {%- endmacro %}
@@ -238,7 +238,7 @@
           <td class="num">{{ cifra(bloque.totals.cost, 'dinero') }}<span class="v-delta flat">{{ t.gasto_delta_texto }}</span></td>
           <td class="num">{{ cifra(bloque.totals.acos, 'acos') }}<span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span></td>
           <td class="num">
-            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% else %}Sin meta{% endif %}
+            {% if t.meta_acos %}{{ t.meta_acos | pct }}{% if t.meta_ajuste_fecha %} · ajuste del {{ t.meta_ajuste_fecha | fecha_corta }}{% endif %}{% else %}Sin meta{% endif %}
           </td>
           <td class="num">{{ cifra(bloque.totals.roas, 'roas') }}</td>
         </tr>
@@ -274,7 +274,7 @@
             <span class="canal-cifra-lab">ACoS</span>
             <span class="canal-cifra-val">{{ cifra(bloque.totals.acos, 'acos') }}</span>
             <span class="v-delta {{ clase_acos(t) }}">{{ t.acos_delta_texto }}</span>
-            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}</span>{% else %}<span class="canal-meta">Sin meta</span>{% endif %}
+            {% if t.meta_acos %}<span class="canal-meta">Meta {{ t.meta_acos | pct }}{% if t.meta_ajuste_fecha %} · ajuste del {{ t.meta_ajuste_fecha | fecha_corta }}{% endif %}</span>{% else %}<span class="canal-meta">Sin meta</span>{% endif %}
           </div>
         </div>
         {% if t.dias_gasto_sin_venta %}
@@ -285,6 +285,11 @@
       <li class="mutado">No hay canales para mostrar.</li>
       {% endfor %}
     </ul>
+    {% for nombre, t in vista.tarjetas.items() %}
+    {% if t.meta_config_despues and t.meta_ajuste_fecha %}
+    <p class="canal-aviso" data-meta-config-nueva="{{ nombre }}">La configuración vigente se guardó después del ajuste del {{ t.meta_ajuste_fecha | fecha_corta }}: entra en el siguiente ajuste.</p>
+    {% endif %}
+    {% endfor %}
     <details class="canales-notas">
       <summary>Cómo se calculan estas cifras</summary>
       {% if vista.comparison_ventana and vista.comparison_ventana.observado_hasta %}
@@ -323,7 +328,7 @@
           <span class="curr-channels">· {{ canales_texto(grupo.canales) }}</span>
         </div>
         {% if grupo.completo is defined and not grupo.completo %}
-        <span class="curr-badge">cobertura incompleta</span>
+        <span class="curr-badge" data-faltan="{{ grupo.faltan | default([]) | join(' ') }}">{% if grupo.faltan_texto %}faltan días de {{ grupo.faltan_texto }}{% else %}faltan días{% endif %}</span>
         {% else %}
         <span class="curr-badge ok">cobertura completa</span>
         {% endif %}
@@ -340,7 +345,7 @@
             {% if clave == 'orders' and 'meli' in grupo.canales and grupo.orders is none %}
             MeLi no publica órdenes
             {% elif grupo.cobertura is defined and clave in grupo.cobertura and not grupo.cobertura[clave] %}
-            cobertura incompleta
+            faltan días de {{ etiqueta | lower }}
             {% elif tipo == 'dinero' %}
             {{ grupo.moneda }}
             {% endif %}
@@ -495,7 +500,11 @@
             </tbody>
           </table>
         </div>
-      </div>
+          {% set dias_inmaduros = bloque.series | selectattr('inmaduro') | list %}
+          {% if dias_inmaduros %}
+          <p class="mutado" data-nota-inmaduro>* Día que todavía puede cambiar: {{ 'Amazon' if nombre in ('amazon_mx', 'amazon_us') else nombre | etiqueta('plataforma') }} sigue sumando ventas y ajustando el gasto. Son los días del {{ (dias_inmaduros | first).fecha | fecha_corta }} al {{ (dias_inmaduros | last).fecha | fecha_corta }}.</p>
+          {% endif %}
+        </div>
     </details>
     {% endfor %}
   </div>

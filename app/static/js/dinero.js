@@ -192,7 +192,7 @@ function refrescarPlanGrupo(form) {
   var url = "/api/ads-optimizer/presupuesto-lote/plan?plataforma="
     + encodeURIComponent(form.dataset.plataforma)
     + "&grupo_id=" + encodeURIComponent(form.dataset.grupoId);
-  estado.textContent = "Actualizando revisiones…";
+  estado.textContent = "Actualizando los montos de hoy…";
   Orbit.getJson(url)
     .then(function (r) {
       if (!r.ok) {
@@ -228,8 +228,8 @@ function refrescarPlanGrupo(form) {
       var totalEl = articulo ? articulo.querySelector("[data-grupo-total-actual]") : null;
       if (totalEl && Object.prototype.hasOwnProperty.call(data, "total_actual")) {
         totalEl.textContent = data.total_actual !== null
-          ? "Total actual: " + Orbit.dinero(data.total_actual) + " " + moneda
-          : "Total actual: desconocido";
+          ? "Presupuesto diario actual: " + Orbit.dinero(data.total_actual) + " " + moneda
+          : "Presupuesto diario actual: desconocido";
       }
       var cambiadas = 0;
       inputs.forEach(function (inp) {
@@ -257,7 +257,7 @@ function refrescarPlanGrupo(form) {
           + " campaña(s): revisa los montos «hoy» actualizados y vuelve a escribir"
           + " destino, total y AUTORIZAR TOTAL.";
       } else {
-        estado.textContent = "Revisiones vigentes sin cambios.";
+        estado.textContent = "Los montos de hoy siguen igual.";
       }
     })
     .catch(function () {

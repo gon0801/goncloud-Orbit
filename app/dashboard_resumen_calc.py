@@ -20,6 +20,12 @@ DIAS_MA7 = 7
 _CUATRO_DEC = Decimal("0.0001")
 _DOS_DEC = Decimal("0.01")
 _METRICAS_TOTALES = ("cost", "ad_revenue", "clicks", "orders")
+_FALTA_TEXTO = {
+    "cost": "gasto",
+    "ad_revenue": "ventas",
+    "clicks": "clics",
+    "orders": "órdenes",
+}
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,7 @@ class Canal:
     moneda: str
     dias_inmaduros: int | None
     motivo_sin_madurez: str | None
+    publica_ordenes: bool = True
 
 
 @dataclass(frozen=True)
@@ -434,8 +441,21 @@ def _suma_grupo(totales: Sequence[Mapping], metrica: str) -> Decimal | None:
     return _suma_conocidos(valores)
 
 
-def totales_por_moneda(bloques: Mapping[str, Mapping]) -> list[dict]:
-    """Totales multi-canal AGRUPADOS por moneda (jamas una moneda mezclada)."""
+def _publica_ordenes(canales: Mapping[str, Canal] | None, nombre: str) -> bool:
+    """Si el canal publica ordenes. Sin catalogo de canales se asume que si."""
+    if canales is None:
+        return True
+    canal = canales.get(nombre)
+    return True if canal is None else canal.publica_ordenes
+
+
+def totales_por_moneda(
+    bloques: Mapping[str, Mapping], canales: Mapping[str, Canal] | None = None
+) -> list[dict]:
+    """Totales multi-canal AGRUPADOS por moneda (jamas una moneda mezclada).
+
+    La cobertura de ordenes solo mide a los canales que publican ordenes: que
+    MeLi no las publique no es una falta de dias del grupo."""
     grupos: dict[str, list[tuple[str, Mapping]]] = {}
     for nombre, bloque in bloques.items():
         cobertura_canal = bloque.get("coverage")
@@ -459,12 +479,16 @@ def totales_por_moneda(bloques: Mapping[str, Mapping]) -> list[dict]:
         cobertura_grupo = {
             metrica: all(
                 bloque["coverage"]["por_metrica"][metrica] == bloque["dias"]
-                for _nombre, bloque in miembros
+                for nombre, bloque in miembros
+                if metrica != "orders" or _publica_ordenes(canales, nombre)
             )
             for metrica in _METRICAS_TOTALES
         }
         cobertura_grupo["dias"] = dias_completos
         completo = all(cobertura_grupo.values())
+        faltan = [
+            _FALTA_TEXTO[metrica] for metrica in _METRICAS_TOTALES if not cobertura_grupo[metrica]
+        ]
         alineado = (
             cobertura_grupo["cost"]
             and cobertura_grupo["ad_revenue"]
@@ -499,6 +523,8 @@ def totales_por_moneda(bloques: Mapping[str, Mapping]) -> list[dict]:
                 ),
                 "cobertura": cobertura_grupo,
                 "completo": completo,
+                "faltan": faltan,
+                "faltan_texto": ", ".join(faltan),
             }
         )
     return salida

@@ -282,7 +282,7 @@ def test_preview_v2_rechaza_manual_fuera_de_banda(escenario, valor):
     )
     respuesta = cliente.post("/api/fabrica/plan", json=v2)
     assert respuesta.status_code == 422
-    assert "banda" in respuesta.json()["detail"]["mensaje"]
+    assert "entre 10 % y 45 %" in respuesta.json()["detail"]["mensaje"]
     assert conn.execute("SELECT count(*) FROM fabrica_lote").fetchone()[0] == 0
 
 
@@ -306,7 +306,7 @@ def test_bids_sugeridos_rechaza_manual_fuera_de_banda(escenario, valor):
             },
         )
     assert exc.value.status_code == 422
-    assert "banda" in exc.value.detail["mensaje"]
+    assert "entre 10 % y 45 %" in exc.value.detail["mensaje"]
 
 
 def test_bids_sugeridos_rechaza_manual_fuera_de_forma(escenario):

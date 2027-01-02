@@ -278,15 +278,15 @@ def cap_desde_settings(settings: Mapping, platform: str, kind: str) -> int | Non
     if valor is None:
         return None
     if isinstance(valor, bool):
-        raise ValueError(f"{clave}: cap booleano en la config vigente: {valor!r}")
+        raise ValueError(f"el tope diario no puede ser sí o no: {valor!r}")
     if isinstance(valor, int):
         n = valor
     elif isinstance(valor, str) and valor.isascii() and valor.isdigit():
         n = int(valor)
     else:
-        raise ValueError(f"{clave}: valor no entero en la config vigente: {valor!r}")
+        raise ValueError(f"el tope diario debe ser un número entero: {valor!r}")
     if not 0 <= n <= CAP_MAXIMO:
-        raise ValueError(f"cap {kind} fuera de rango 0..{CAP_MAXIMO}, llego {n}")
+        raise ValueError(f"el tope diario está fuera de rango (0..{CAP_MAXIMO}), llegó {n}")
     return n
 
 

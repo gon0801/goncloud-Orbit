@@ -592,7 +592,7 @@ def test_cli_v2_rechaza_manual_fuera_de_banda(monkeypatch, valor):
     _frontera_lectura(monkeypatch, conn)
     _sin_red(monkeypatch)
     monkeypatch.setattr(sys, "argv", ["fabrica_campanas.py", *args])
-    with pytest.raises(fd.Abortar, match="banda"):
+    with pytest.raises(fd.Abortar, match="entre 10 % y 45 %"):
         fc.main()
     assert conn.escrituras == []
 

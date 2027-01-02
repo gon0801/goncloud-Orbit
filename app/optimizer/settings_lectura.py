@@ -147,9 +147,11 @@ def target_desde_settings(settings: Mapping, platform: str) -> Decimal | None:
     try:
         target = Decimal(str(valor))
     except ArithmeticError as exc:  # InvalidOperation: basura no numerica
-        raise ValueError(f"setting {clave}: valor no numerico: {valor!r}") from exc
+        raise ValueError(f"La meta manual de ACoS debe ser un número; llegó {valor!r}") from exc
     if not target.is_finite() or target <= 0:
-        raise ValueError(f"setting {clave}: target debe ser > 0 y finito, llego {target}")
+        raise ValueError(
+            f"La meta manual de ACoS debe ser un número mayor que cero; llegó {target}"
+        )
     return target
 
 
@@ -178,9 +180,9 @@ def fraccion_desde_settings(settings: Mapping, platform: str) -> Decimal | None:
     try:
         fraccion = Decimal(str(valor).strip())
     except InvalidOperation as exc:
-        raise ValueError(f"setting {clave}: fraccion no numerica: {valor!r}") from exc
+        raise ValueError(f"La fracción del margen debe ser un número; llegó {valor!r}") from exc
     if not fraccion.is_finite() or not Decimal(0) < fraccion <= Decimal(1):
-        raise ValueError(f"setting {clave}: fraccion debe estar en (0, 1], llego {valor!r}")
+        raise ValueError(f"La fracción del margen debe estar entre 0 y 1; llegó {valor!r}")
     return fraccion
 
 
@@ -190,7 +192,7 @@ def _valida_fraccion(fraccion: Decimal | None) -> Decimal | None:
     if fraccion is None:
         return None
     if not fraccion.is_finite() or not Decimal(0) < fraccion <= Decimal(1):
-        raise ValueError(f"fraccion de margen invalida: {fraccion!r} (debe estar en (0, 1])")
+        raise ValueError(f"La fracción del margen debe estar entre 0 y 1; llegó {fraccion!r}")
     return fraccion
 
 
@@ -215,11 +217,9 @@ def _confianza_desde_settings(
     try:
         confianza = Decimal(str(valor).strip())
     except InvalidOperation as exc:
-        raise ValueError(f"setting {clave}: confianza no numerica: {valor!r}") from exc
+        raise ValueError(f"La confianza de {nombre} debe ser un número; llegó {valor!r}") from exc
     if not confianza.is_finite() or not CONFIANZA_MIN <= confianza <= CONFIANZA_MAX:
-        raise ValueError(
-            f"setting {clave}: confianza de {nombre} debe estar en [0.50, 0.99], llego {valor!r}"
-        )
+        raise ValueError(f"La confianza de {nombre} debe estar entre 0.50 y 0.99; llegó {valor!r}")
     return confianza
 
 
@@ -280,9 +280,7 @@ def politica_bid_desde_settings(settings: Mapping, plataforma: str) -> Literal["
         return None
     if valor == POLITICA_BID_VIGENTE:
         return POLITICA_BID_VIGENTE
-    raise ValueError(
-        f"setting {clave}: politica de bids debe ser {POLITICA_BID_VIGENTE!r}, llego {valor!r}"
-    )
+    raise ValueError(f"El motor de pujas tiene un valor no válido; llegó {valor!r}")
 
 
 def clave_economia_cambio(plataforma: str) -> str:

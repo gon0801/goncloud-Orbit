@@ -159,7 +159,7 @@ const api = global.module.exports;
   const texto = JSON.stringify(zona.children.flatMap(c => [c.textContent,
     ...c.children.map(p => p.textContent)]));
   assert.match(texto, /Pujas acotadas al tope: R1/);
-  assert.match(texto, /No lanzable 99/);
+  assert.match(texto, /No se puede lanzar 99/);
   assert.match(texto, /Sin sugerencia/);
   assert.match(texto, /Exacta de la categoría/);
   // Literal distinto: no manda.
@@ -1020,7 +1020,7 @@ const api = global.module.exports;
     [
       "1 de los productos marcados vendió en los últimos 11 meses: " +
       "se conservan los anuncios de 1 publicación.",
-      "Nada que sacar: sin anuncios en bolsas viejas.",
+      "Nada que sacar: sin anuncios en grupos viejos.",
     ]
   );
   assert.equal(formR.hidden, true);

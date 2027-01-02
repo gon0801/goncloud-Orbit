@@ -66,15 +66,15 @@
   {% if lista_candidatos %}
   <div class="tabla-scroll pi-tabla">
   <table class="pi-lista pi-lista-candidatos">
-    <thead><tr><th></th><th>Producto</th><th>Pedidos 90d</th><th>Clics ads 60d</th><th>Subfamilia</th></tr></thead>
+    <thead><tr><th></th><th>Producto</th><th>Pedidos en 90 días</th><th>Clics de anuncios en 60 días</th><th>Subfamilia</th></tr></thead>
     <tbody>
       {% for c in lista_candidatos %}
       <tr>
         <td class="pi-marca"><input type="checkbox" data-marcar-candidato data-producto="{{ c.product_id }}" data-listings="{{ c.listing_ids | join(',') }}" aria-label="marcar {{ c.sku }}"></td>
         {# El nombre es texto libre del producto: AUTOESCAPE lo escapa #}
         <td data-dato-libre class="pi-entidad">{{ c.nombre or "—" }} <span class="mutado">{{ c.sku }}</span></td>
-        <td class="pi-dato"><span class="pi-dato-etiqueta">Pedidos 90d</span>{{ c.unidades_90d | numero }}</td>
-        <td class="pi-dato"><span class="pi-dato-etiqueta">Clics ads 60d</span>{{ c.clics_ads_60d | numero }}</td>
+        <td class="pi-dato"><span class="pi-dato-etiqueta">Pedidos en 90 días</span>{{ c.unidades_90d | numero }}</td>
+        <td class="pi-dato"><span class="pi-dato-etiqueta">Clics de anuncios en 60 días</span>{{ c.clics_ads_60d | numero }}</td>
         <td class="pi-campo"><input type="text" name="subfamilia" data-subfamilia="{{ c.product_id }}" data-dato-libre list="subfamilias-conocidas" maxlength="60" placeholder="{{ ejemplo_subfamilia }}" aria-label="subfamilia de {{ c.sku }}" autocomplete="off" spellcheck="false"></td>
       </tr>
       {% endfor %}
@@ -92,7 +92,7 @@
 <div class="tarjeta pi-tarjeta" id="bloque-impulsos">
   <div class="pi-tarjeta-cabecera">
     <h3>Impulsos <span class="chip">{{ lista_impulsos | length }}</span></h3>
-    <p class="mutado">Cada impulso corre con tope y plazo; la frase del vigía dice cómo va.</p>
+    <p class="mutado">Cada impulso corre con tope y plazo; la frase de abajo dice cómo va.</p>
   </div>
   {% for i in lista_impulsos %}
   <div class="tarjeta pi-impulso">
@@ -179,12 +179,12 @@
   </div>
   <div class="pi-acciones">
     <button type="button" id="productos-impulsar-aparte">Impulsar aparte</button>
-    <button type="button" id="productos-sacar">Sacar de las bolsas compartidas</button>
+    <button type="button" id="productos-sacar">Sacar de los grupos compartidos</button>
   </div>
   {% else %}
   <p>Todo vendió en los últimos 11 meses.</p>
   {% endif %}
-  <p class="mutado">Hay {{ anuncios_sin_producto | numero }} anuncios sin producto ligado que no puedo juzgar.</p>
+  <p class="mutado">Hay {{ anuncios_sin_producto | numero }} anuncios sin producto ligado que no se pueden evaluar.</p>
 </div>
 
 <div class="tarjeta pi-tarjeta" id="decisiones-producto">
@@ -194,7 +194,7 @@
     </h3>
     <p class="mutado">
       La meta de ACoS que Orbit calcula para cada producto con su margen, solo en los grupos que anuncian
-      ese producto y nada más. Un goal de campaña con target manda sobre ella.
+      ese producto y nada más. Una meta de campaña con valor manda sobre ella.
     </p>
   </div>
   {% if not dp or not dp.cycle_id %}
@@ -210,8 +210,8 @@
   <p data-decisiones-vacio>Este ciclo no evaluó productos{% if not dp.modo_meta or dp.modo_meta == "off" %}: la meta está apagada{% endif %}.</p>
   {% else %}
   <p class="mutado">
-    {{ dp.resumen.grupos_aptos | numero }} grupos aptos ·
-    {{ dp.resumen.hojas_bajo_grupo_apto | numero }} keywords y targets bajo ellos ·
+    {{ dp.resumen.grupos_aptos | numero }} grupos que anuncian solo ese producto ·
+    {{ dp.resumen.hojas_bajo_grupo_apto | numero }} keywords y productos objetivo bajo ellos ·
     {{ dp.resumen.hojas_efectivas | numero }} recibirían la meta ·
     {{ dp.resumen.hojas_pisadas_por_goal_con_target | numero }} las manda una meta de campaña.
   </p>
@@ -238,11 +238,11 @@
           {% if pr.grupos %}
           {% for gr in pr.grupos %}
           <details data-grupo="{{ gr.grupo_id }}">
-            <summary><span data-dato-libre>{{ gr.grupo }}</span> <span class="mutado"><span data-dato-libre>{{ gr.campana }}</span> · {{ gr.hojas | length }} keywords y targets</span>{% if gr.domina_goal %} <span class="chip">manda la meta de campaña</span>{% endif %}</summary>
+            <summary><span data-dato-libre>{{ gr.grupo }}</span> <span class="mutado"><span data-dato-libre>{{ gr.campana }}</span> · {{ gr.hojas | length }} keywords y productos objetivo</span>{% if gr.domina_goal %} <span class="chip">manda la meta de campaña</span>{% endif %}</summary>
             {% if gr.hojas %}
-            <div class="tabla-scroll pi-tabla-anidada" role="region" aria-label="Keywords y targets del grupo" tabindex="0">
+            <div class="tabla-scroll pi-tabla-anidada" role="region" aria-label="Keywords y productos objetivo del grupo" tabindex="0">
             <table>
-              <thead><tr><th>Keyword o target</th><th>Target hoy</th><th>Veredicto hoy</th><th>Target con meta</th><th>Veredicto con meta</th></tr></thead>
+              <thead><tr><th>Keyword o producto objetivo</th><th>Meta hoy</th><th>Veredicto hoy</th><th>Meta con la del producto</th><th>Veredicto con la del producto</th></tr></thead>
               <tbody>
                 {% for h in gr.hojas %}
                 <tr data-entidad="{{ h.hoja_id }}">
@@ -257,12 +257,12 @@
             </table>
             </div>
             {% else %}
-            <p class="mutado">Sin keywords ni targets activos.</p>
+            <p class="mutado">Sin keywords ni productos objetivo activos.</p>
             {% endif %}
           </details>
           {% endfor %}
           {% else %}
-          <span class="mutado">ningún grupo exclusivo</span>
+          <span class="mutado">ningún grupo de anuncios solo de este producto</span>
           {% endif %}
         </td>
         <td>
@@ -375,7 +375,7 @@
   </details>
   {% if lim.config_version_id %}
   <details class="detalle-progresivo pi-panel-edicion" id="limites-guardar-panel">
-    <summary>Guardar límites con token</summary>
+    <summary>Guardar límites con la clave</summary>
     <form id="limites-guardar" class="filtros" data-plataforma="{{ mercado_actual }}" data-config-id="{{ lim.config_version_id }}" data-guardados="{{ 'true' if lim.guardados else 'false' }}">
       <label for="limites-token">Clave para guardar cambios
         <input type="password" id="limites-token" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required>
@@ -396,7 +396,7 @@
     <h4>Encendido de la pausa</h4>
     <p data-pausa-estado>Estado: <span class="chip{{ ' ok' if lim.modo == 'live' else '' }}" data-modo-vigente="{{ lim.modo }}">{{ lim.modo_texto }}</span></p>
     {% if lim.modo == "live" %}
-    <p class="mutado">Orbit pausa los anuncios propuestos después de las 48 horas de veto. Puedes regresar cualquier anuncio desde esta pantalla.</p>
+    <p class="mutado">Orbit pausa los anuncios propuestos cuando pasan 48 horas sin que los rechaces. Puedes regresar cualquier anuncio desde esta pantalla.</p>
     <button type="button" id="pausa-volver">Volver a práctica</button>
     {% else %}
     <p class="mutado">{% if lim.modo == "shadow" %}En práctica las propuestas quedan registradas y no pausan ningún anuncio.{% else %}La pausa está apagada: no propone ni pausa anuncios.{% endif %}</p>
@@ -425,14 +425,14 @@
 {% endif %}
 
 <div class="tarjeta pi-tarjeta" id="productos-retiro" hidden>
-  <h3>Retiro de las bolsas compartidas</h3>
+  <h3>Retiro de los grupos compartidos</h3>
   <div id="productos-retiro-vista"></div>
   <form id="productos-retiro-ejecutar" data-plataforma="{{ mercado_actual }}" hidden>
     <p>Escribe <code id="productos-retiro-esperada"></code> para confirmar.</p>
     <label>Confirmación <input type="text" name="confirmacion" maxlength="60" autocomplete="off" spellcheck="false" required></label>
     <label>Quién lo hizo <input type="text" name="actor" maxlength="100" placeholder="quien saca" autocomplete="off" required></label>
     <label>Clave para guardar cambios <input type="password" name="token" placeholder="Clave para guardar cambios" autocomplete="off" required></label>
-    <button type="submit">Sacar de las bolsas compartidas</button>
+    <button type="submit">Sacar de los grupos compartidos</button>
     <span data-estado class="mutado"></span>
   </form>
 </div>

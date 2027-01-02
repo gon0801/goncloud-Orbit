@@ -72,7 +72,7 @@ def test_guardar_confianzas_label_nombra_ambos_valores():
 def test_fraccion_sin_cambio_es_noop():
     """Plan A3: guardar la fraccion vigente sin tocar nada es edicion
     vacia (no escribe fila)."""
-    with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+    with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
         config_write.proxima_config(
             _base(),
             PLAT,
@@ -96,7 +96,7 @@ def test_segundo_guardado_identico_es_noop():
             ahora=AHORA,
             confianza_recorte=Decimal("0.90"),
         )
-        with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+        with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
             config_write.guarda_config(
                 conn,
                 platform=PLAT,
@@ -255,13 +255,13 @@ def test_motor_bid_proxima_guarda_niveles_quita_con_apagado_y_no_toca():
     assert g.politica_bid_desde_settings(nuevo2, PLAT) is None
 
     for malo in ("", "bandas_v1", "evidencia_v2", "v2"):
-        with pytest.raises(config_write.SettingsInvalido, match="motor bid"):
+        with pytest.raises(config_write.SettingsInvalido, match="motor de pujas"):
             config_write.proxima_config(_base(), PLAT, motor_bid=malo)
-    with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+    with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
         config_write.proxima_config(base_on, PLAT, motor_bid="niveles_v3")
-    with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+    with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
         config_write.proxima_config(_base(), PLAT)
-    with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+    with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
         config_write.proxima_config(_base(), PLAT, motor_bid="apagado")
 
 
@@ -272,7 +272,7 @@ def test_motor_bid_vigente_con_bandas_v1_rechaza_edicion_que_no_toca_clave():
     k = f"ads_bid_politica_{PLAT}"
     base_vieja = dict(_base())
     base_vieja[k] = "bandas_v1"
-    with pytest.raises(config_write.SettingsInvalido, match="politica de bids"):
+    with pytest.raises(config_write.SettingsInvalido, match="motor de pujas"):
         config_write.proxima_config(
             base_vieja, PLAT, caps={"bid": 10}, target_manual_pct=Decimal("20")
         )
@@ -474,7 +474,7 @@ def test_s2_proxima_precio_modo_universo_fusiona_por_universo():
     )
     assert nuevo["precio_modo_universo"] == {"amazon_mx/fba": "live", "meli/meli": "live"}
     assert cambios == ["precio modo meli/meli shadow -> live"]
-    with pytest.raises(config_write.SettingsInvalido, match="edicion vacia"):
+    with pytest.raises(config_write.SettingsInvalido, match="Nada que cambiar"):
         config_write.proxima_config(
             _base_precio(), PLAT, precio_modo_universo={"meli/meli": "shadow"}
         )
@@ -630,7 +630,7 @@ def test_s2_get_settings_expone_precio_modos(monkeypatch):
 
 def test_arreglos01_x_la_meta_manual_de_settings_vive_en_la_banda():
     for fuera in (Decimal("5"), Decimal("60")):
-        with pytest.raises(config_write.SettingsInvalido, match="banda"):
+        with pytest.raises(config_write.SettingsInvalido, match="entre 10 % y 45 %"):
             config_write.proxima_config(_base(), PLAT, target_manual_pct=fuera, ack_respaldo=True)
     nuevo, cambios = config_write.proxima_config(
         _base(), PLAT, target_manual_pct=Decimal("10"), ack_respaldo=True

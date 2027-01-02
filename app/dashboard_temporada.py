@@ -11,10 +11,11 @@ import datetime as dt
 from collections.abc import Mapping
 from decimal import Decimal
 
-from app.api_common import target_margen_del_ciclo as _target_margen_del_ciclo
 from app.db import _SQL_CONFIG_VIGENTE as _SQL_CONFIG_VIGENTE
 from app.db import config_vigente
 from app.etiquetas import etiqueta
+from app.formato import fecha_corta
+from app.meta_plataforma import MetaPlataforma, meta_plataforma
 from app.optimizer import goals as g
 from app.optimizer import temporada
 from app.optimizer.bid import PLATAFORMAS_MONEDA
@@ -165,12 +166,14 @@ def _goal_desde_fila(fila) -> g.Goal:
     )
 
 
-def _pct_un_decimal(valor: Decimal) -> str:
-    return f"{valor.quantize(Decimal('0.1')):.1f}"
-
-
 def _numero_corto(valor: Decimal) -> str:
-    return format(valor.normalize(), "f")
+    """Porcentaje que escribe una persona: hasta dos decimales y sin ceros de relleno."""
+    return format(valor.quantize(Decimal("0.01")).normalize(), "f")
+
+
+def _pct_calculado(valor: Decimal) -> str:
+    """Porcentaje que calcula Orbit (equilibrio, meta que sale del margen): dos decimales."""
+    return str(valor.quantize(Decimal("0.01")))
 
 
 def _equilibrio_de_fila(fila: Mapping, hoy: dt.date) -> dict:
@@ -185,6 +188,36 @@ def _equilibrio_de_fila(fila: Mapping, hoy: dt.date) -> dict:
     return {"equilibrio": None, "razon": razon}
 
 
+def _frase_meta_hoy(
+    texto_meta: str,
+    *,
+    calculado: bool,
+    sin_medir: bool,
+    fecha_ajuste: dt.datetime | None,
+    config_despues: bool,
+) -> str:
+    """«Hoy tu meta es ...»: dice de que ajuste sale y si la config es posterior.
+
+    Solo la meta que calcula Orbit (el margen) dice «sale de tu margen»; si el
+    motor no pudo medir y va acercando la meta a la de Ajustes, lo dice asi."""
+    if not calculado:
+        return f"Hoy tu meta es {texto_meta} %."
+    if sin_medir:
+        origen = "el motor no pudo medir el margen y va acercando la meta a la de Ajustes"
+    else:
+        origen = "sale de tu margen"
+    fecha_txt = fecha_corta(fecha_ajuste) if fecha_ajuste is not None else None
+    if fecha_txt is not None:
+        origen += f"; ajuste del {fecha_txt}"
+    frase = f"Hoy tu meta es {texto_meta} % ({origen})."
+    if config_despues and fecha_txt is not None:
+        frase += (
+            f" La configuración vigente se guardó después del ajuste del {fecha_txt}:"
+            " entra en el siguiente ajuste."
+        )
+    return frase
+
+
 def equilibrio_temporada(
     conn,
     plataforma: str,
@@ -193,15 +226,27 @@ def equilibrio_temporada(
     peldano: str | None,
     meta_alta: Decimal | None,
     hoy: dt.date,
+    fecha_ajuste: dt.datetime | None = None,
+    sin_medir: bool = False,
+    config_despues: bool = False,
 ) -> dict:
     """Equilibrio con el costo vigente y avisos para la tarjeta de temporada."""
-    sale_de_margen = (
-        " (sale de tu margen)"
-        if peldano in ("margen_plataforma", "margen_familia", "margen_producto")
-        else ""
+    calculado = peldano in ("margen_plataforma", "margen_familia", "margen_producto")
+    texto_meta_hoy = (
+        None
+        if meta_hoy is None
+        else (_pct_calculado(meta_hoy) if calculado else _numero_corto(meta_hoy))
     )
     frase_meta_hoy = (
-        None if meta_hoy is None else f"Hoy tu meta es {_numero_corto(meta_hoy)} %{sale_de_margen}."
+        None
+        if texto_meta_hoy is None
+        else _frase_meta_hoy(
+            texto_meta_hoy,
+            calculado=calculado,
+            sin_medir=sin_medir,
+            fecha_ajuste=fecha_ajuste,
+            config_despues=config_despues,
+        )
     )
     fila = conn.execute(_SQL_EQUILIBRIO_TEMPORADA, (plataforma,)).fetchone()
     resuelto = (
@@ -216,13 +261,13 @@ def equilibrio_temporada(
         if equilibrio is None
         else (
             "Punto de equilibrio con el costo de hoy:"
-            f" {_pct_un_decimal(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
+            f" {_pct_calculado(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
         )
     )
     nombre = etiqueta(plataforma, "plataforma")
     avisos: list[str] = []
     if equilibrio is not None:
-        eq = _pct_un_decimal(equilibrio)
+        eq = _pct_calculado(equilibrio)
         if meta_alta is not None and meta_alta >= equilibrio:
             meta_txt = _numero_corto(meta_alta)
             avisos.append(
@@ -231,14 +276,14 @@ def equilibrio_temporada(
                 f" equilibrio, {eq} %, y {meta_txt} %."
             )
         if meta_hoy is not None and meta_hoy >= equilibrio:
-            meta_txt = _numero_corto(meta_hoy)
+            meta_txt = texto_meta_hoy
             avisos.append(
                 f"Con tu meta de hoy de {meta_txt} %, Orbit ya acepta ventas que pierden"
                 f" dinero en {nombre}: las que salen con un ACoS entre tu punto de"
                 f" equilibrio, {eq} %, y {meta_txt} %."
             )
     return {
-        "equilibrio": None if equilibrio is None else _pct_un_decimal(equilibrio),
+        "equilibrio": None if equilibrio is None else _pct_calculado(equilibrio),
         "linea": linea,
         "razon": razon,
         "aviso": " ".join(avisos) or None,
@@ -260,23 +305,26 @@ def _goals_plataforma(conn) -> dict[str, tuple[int, g.Goal]]:
     return salida
 
 
-def metas_vigentes_temporada(conn) -> tuple[dict[str, Decimal], dict[str, str | None]]:
-    """Meta que gobierna hoy cada plataforma y su peldano (1 sola lectura de goals)."""
-    metas: dict[str, Decimal] = {}
-    peldanos: dict[str, str | None] = {}
+def metas_vigentes_temporada_detalle(conn) -> dict[str, MetaPlataforma]:
+    """Meta de cada plataforma con su peldano, fecha del ajuste y avisos.
+
+    Una sola lectura de goals y config; cada plataforma sale del lector unico
+    `meta_plataforma` (Regla 2)."""
     settings = _config_vigente_con_id(conn)[1]
     por_plat = _goals_plataforma(conn)
+    salida: dict[str, MetaPlataforma] = {}
     for plataforma in PLATAFORMAS_MONEDA:
         par = por_plat.get(plataforma)
         goal = par[1] if par is not None else None
-        valor, peldano = g.meta_acos(
-            goal,
-            g.target_desde_settings(settings, plataforma),
-            margen=_target_margen_del_ciclo(conn, plataforma),
-        )
-        peldanos[plataforma] = peldano
-        if valor is not None:
-            metas[plataforma] = valor
+        salida[plataforma] = meta_plataforma(conn, plataforma, goal=goal, settings=settings)
+    return salida
+
+
+def metas_vigentes_temporada(conn) -> tuple[dict[str, Decimal], dict[str, str | None]]:
+    """Meta que gobierna hoy cada plataforma y su peldano (1 sola lectura de goals)."""
+    detalle = metas_vigentes_temporada_detalle(conn)
+    metas = {p: m.valor for p, m in detalle.items() if m.valor is not None}
+    peldanos = {p: m.peldano for p, m in detalle.items()}
     return metas, peldanos
 
 

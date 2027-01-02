@@ -50,6 +50,7 @@ STUB = {
         "fecha_valoracion": None,
         "version_formula": None,
         "version_politica": None,
+        "precio_incluye_iva": None,
     },
     "moneda": None,
     "contribucion": None,
@@ -372,6 +373,7 @@ def test_proyeccion_s5_no_inventa_procedencia_sin_refs():
         "fecha_valoracion": "2026-09-08",
         "version_formula": "S3",
         "version_politica": 3,
+        "precio_incluye_iva": None,
     }
     assert sobre["exclusiones"] == ["ads"]
 
@@ -391,9 +393,7 @@ def test_proyeccion_s5_mapea_procedencia_desde_refs_reales():
         fee_fees_estimated_at=datetime(2026, 9, 8, 19, 10, 55, tzinfo=UTC),
         fee_observed_at=datetime(2026, 9, 8, 19, 11, 0, tzinfo=UTC),
         costo_valid_from=date(2026, 8, 18),
-        costo_valid_to=None,
         politica_valid_from=date(2026, 1, 1),
-        politica_valid_to=None,
         politica_label="fixture-fba-mx",
     )
     sobre = proyeccion_s5(
@@ -545,3 +545,17 @@ def test_adjuntar_estimaciones_us_con_envio_cobrado_publica_pct_sobre_precio():
     assert sobre["base_porcentaje"] == "precio_bruto"
     assert sobre["contribucion"] == "24.2500"
     assert sobre["contribucion_pct"] == "24.2500"
+    assert sobre["escenario"]["precio_incluye_iva"] is False
+
+
+def test_proyeccion_s5_escenario_dice_si_el_precio_trae_impuestos():
+    from app.estimacion_proyeccion import proyeccion_s5
+    from app.estimacion_reader import ProcedenciaRefs
+
+    def flag(valor: bool):
+        refs = ProcedenciaRefs(politica_settings={"precio_incluye_iva": valor})
+        return proyeccion_s5(_margen(procedencia=refs))["escenario"]["precio_incluye_iva"]
+
+    assert flag(True) is True
+    assert flag(False) is False
+    assert proyeccion_s5(_margen())["escenario"]["precio_incluye_iva"] is None

@@ -10,14 +10,15 @@
 > decision** hasta que el lead levante el candado de D1.bis. Cero escritura
 > a Amazon. La Fase 2 nace despues y en shadow.
 
-## Por que no se reusa `v_margen_plataforma`
+## Por que no se reusa la vista de plataforma
 
-La vista de plataforma agrupa solo por `(platform, amount_currency)`. Sin
-`listing_id`, sin dimension temporal, sin halo. Asi a proposito (COMMENT
-en `0001_initial.sql`). La lectura por keyword/target necesita grano de
-entidad, ventana, vintage y el par con-halo/sin-halo. Sellado 7: vista
-**nueva**, misma resolucion de costo (`sku_cost` vigente) y FX
-(`fx_resolve`). Cero segunda forma de resolver costo o tasa.
+La vista de margen por plataforma de `0001_initial.sql` (borrada en 0118)
+agrupaba solo por `(platform, amount_currency)`. Sin `listing_id`, sin
+dimension temporal, sin halo. Asi a proposito (COMMENT en `0001_initial.sql`).
+La lectura por keyword/target necesita grano de entidad, ventana, vintage y
+el par con-halo/sin-halo. Sellado 7: vista **nueva**, misma resolucion de
+costo (`sku_cost` vigente) y FX (`fx_resolve`). Cero segunda forma de
+resolver costo o tasa.
 
 ## Forma del dominio (data shape)
 
@@ -79,7 +80,7 @@ Organizacion. Tabla/CTE SQL. Grano de gasto = `v_tacos` 0005 / motor:
 vivos_G     = product_ads ENABLED|PAUSED del ad_group padre
 completos_G = vivos_G con listing + sku_cost (as-of) + listing_price NOT NULL
               # COBERTURA 100%: si |completos_G| < |vivos_G| → FILA AUSENTE
-              # (misma ley que v_margen_plataforma y el gate 0.7 a nivel grupo)
+              # (misma ley que el gate 0.7 a nivel grupo)
 
 w_i         = venta_ledger(product_i, platform, ventana, misma moneda)
               / Σ ventas
@@ -162,7 +163,7 @@ Sin ese sello, 1.3/1.4 muestran el rango con etiqueta
 | `ad_revenue`, `revenue_same_sku`, `cost` | `v_metric_mature` | Ingreso y gasto ads. Halo = diferencia de revenues. |
 | `cogs_*` / `contrib_*` | D1 | Contribucion pre-cargos. |
 | `fee` / `refund` / `withholding` por entidad | **No se atribuyen** | Multi-home. |
-| Cargos de plataforma | `v_margen_plataforma` | Verdad de contribucion CON cargos. Superficie distinta. |
+| Cargos de plataforma | Otra superficie | La contribucion CON cargos vive en las vistas de margen de plataforma y producto. |
 | `fee_type='ads'` del ledger | **No** en la vista de entidad | El gasto de entidad es `ads_metric_observation.cost` (una fuente). |
 
 Declaracion fija por fila:
@@ -173,7 +174,7 @@ Declaracion fija por fila:
 - `fee_type=ads` del ledger no entra aqui.
 
 **Doble superficie del gasto ads (enmienda).** Entidad lee metricas.
-`v_margen_plataforma` sigue restando `fee` con `fee_type=ads` dentro de
+Las vistas de margen de plataforma restan `fee` con `fee_type=ads` dentro de
 sus cargos. Son dos medidas del mismo hecho en dos vistas. La
 reconciliacion de D6 las compara y cuenta el desfase; no se suman entre
 si. Regla 2: un consumidor elige una superficie, no las mezcla.
@@ -215,8 +216,8 @@ La 1.2 incluye en el mismo tren (o PR apilado inmediato):
    la misma ventana (desfase contado, no silenciado).
 5. Tabla/vista de cobertura por motivo (entidades ausentes).
 
-`v_margen_plataforma` sigue siendo la verdad de contribucion **con
-cargos** a nivel plataforma. Esta vista no la sustituye.
+La contribucion **con cargos** a nivel plataforma vive en las vistas de
+margen de plataforma. Esta vista no la sustituye.
 
 ## Decision D7 · Cuando no hay fila
 

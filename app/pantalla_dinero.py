@@ -366,6 +366,8 @@ class FilaLotePresupuesto:
     total_despues: str
     estado: str
     reversa_autorizada: bool = False
+    tipo_texto: str = ""
+    estado_texto: str = ""
 
     def como_dict(self) -> dict:
         return {
@@ -377,6 +379,8 @@ class FilaLotePresupuesto:
             "total_despues": self.total_despues,
             "estado": self.estado,
             "reversa_autorizada": self.reversa_autorizada,
+            "tipo_texto": self.tipo_texto,
+            "estado_texto": self.estado_texto,
         }
 
 
@@ -392,6 +396,9 @@ class PantallaDinero:
     total: FilaTipo
     hojas_sin_clasificar: int
     target_acos_pct: Decimal | None
+    target_ajuste_fecha: dt.datetime | None = None
+    target_config_despues: bool = False
+    target_sin_medir: bool = False
     por_ubicacion: tuple[FilaUbicacion, ...] = ()
     por_campana: tuple[FilaCampana, ...] = ()
     lotes_presupuesto: tuple[FilaLotePresupuesto, ...] = ()
@@ -412,6 +419,13 @@ class PantallaDinero:
             "total": self.total.como_dict(),
             "hojas_sin_clasificar": self.hojas_sin_clasificar,
             "target_acos_pct": None if self.target_acos_pct is None else str(self.target_acos_pct),
+            "target_ajuste_fecha": (
+                self.target_ajuste_fecha.isoformat()
+                if self.target_ajuste_fecha is not None
+                else None
+            ),
+            "target_config_despues": self.target_config_despues,
+            "target_sin_medir": self.target_sin_medir,
             "por_ubicacion": [fila.como_dict() for fila in self.por_ubicacion],
             "por_campana": [fila.como_dict() for fila in self.por_campana],
             "lotes_presupuesto": [lote.como_dict() for lote in self.lotes_presupuesto],
@@ -643,10 +657,11 @@ def lee_dinero(
     """Tabla por tipo de campana del mercado. SOLO SELECT. `hasta` omiso =
     ayer UTC; la ventana de tipos es de `dias` dias, de `hasta - (dias - 1)` a
     `hasta` (BETWEEN inclusivo) y las de ubicacion/campana cubren los ultimos
-    30 dias con el mismo corte inclusivo hasta `hasta`. El target es el del
-    ultimo ciclo done (`target_margen_del_ciclo` en `app.api_common`, sin
-    acoplar al router HTTP)."""
-    from app.api_common import target_margen_del_ciclo
+    30 dias con el mismo corte inclusivo hasta `hasta`. La meta sale del
+    lector unico `meta_plataforma` (el ultimo ciclo con bloque `target` mas la
+    cascada del motor), con la fecha del ajuste y si la config vigente es
+    posterior."""
+    from app.meta_plataforma import meta_plataforma
 
     fin = hasta if hasta is not None else dt.datetime.now(dt.UTC).date() - dt.timedelta(days=1)
     inicio = fin - dt.timedelta(days=dias - 1)
@@ -721,7 +736,7 @@ def lee_dinero(
     propuestas_presupuesto = presupuesto_io.lee_propuestas_presupuesto(
         conn, plataforma=plataforma, settings=settings, campanas_vigentes=campanas_vig
     )
-    target_acos = target_margen_del_ciclo(conn, plataforma)
+    meta = meta_plataforma(conn, plataforma, settings=settings)
     lotes_presupuesto = lee_lotes_presupuesto(conn, plataforma=plataforma)
     return PantallaDinero(
         plataforma=plataforma,
@@ -731,7 +746,10 @@ def lee_dinero(
         filas=filas,
         total=total,
         hojas_sin_clasificar=sum(vals[3] for _, vals in resto),
-        target_acos_pct=target_acos,
+        target_acos_pct=meta.valor,
+        target_ajuste_fecha=meta.fecha_ajuste,
+        target_config_despues=meta.config_despues,
+        target_sin_medir=meta.sin_medir,
         por_ubicacion=por_ubicacion,
         por_campana=por_campana,
         lotes_presupuesto=lotes_presupuesto,
@@ -763,6 +781,8 @@ def lee_lotes_presupuesto(
             total_despues=f"{lote.total_despues.valor:.2f} {lote.total_despues.moneda}",
             estado=lote.estado,
             reversa_autorizada=lote.lote_id in autorizados,
+            tipo_texto=_etiqueta(lote.tipo, "tipo_lote_presupuesto"),
+            estado_texto=_etiqueta(lote.estado, "estado_lote_presupuesto"),
         )
         for lote in lotes
     )

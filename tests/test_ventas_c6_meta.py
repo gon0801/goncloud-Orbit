@@ -1,0 +1,275 @@
+"""VENTAS 01 C.6: la meta que uso el motor sale de un solo lector.
+
+`target_margen_del_ciclo` lee el ultimo ciclo propio (sin reanudacion) que
+guardo un bloque `target`, sea `done` o con la decision comprometida, y usa su
+`target_aplicado` sin mirar la procedencia. Un ciclo de solo presupuesto, de
+aprobacion manual o una reanudacion no lo borran; unas notas nulas o rotas se
+saltan sin 500; un bloque con la meta nula deja la meta de Ajustes sin buscar
+mas atras. Resumen, Dinero, Ajustes y Temporadas dicen lo mismo y MeLi sigue
+«Sin meta».
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+from psycopg.types.json import Json
+from test_schema import _postgres_obligatorio_ausente
+
+from app.main import app
+from tests.helpers.pg import db_desde_template
+
+_skip_db = pytest.mark.skipif(
+    _postgres_obligatorio_ausente(),
+    reason="sin Postgres utilizable en ORBIT_TEST_DSN/localhost:5432",
+)
+
+INICIO = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
+CONFIG_ANTES = dt.datetime(2026, 12, 1, 0, 0, tzinfo=dt.UTC)
+
+
+def _config(conn, settings: dict | None = None) -> int:
+    return conn.execute(
+        "INSERT INTO config_version (label, settings, created_at) VALUES (%s, %s, %s) RETURNING id",
+        (
+            "test-c6",
+            Json(settings if settings is not None else {"ads_optimizer_mode": "live"}),
+            CONFIG_ANTES,
+        ),
+    ).fetchone()[0]
+
+
+def _ciclo(
+    conn,
+    plataforma: str,
+    notas,
+    *,
+    inicio: dt.datetime,
+    status: str = "done",
+    comprometido: bool = True,
+    resume_of: int | None = None,
+) -> int:
+    """Ciclo sembrado tal cual lo deja el motor (notas TEXT con JSON)."""
+    texto = None if notas is None else (notas if isinstance(notas, str) else json.dumps(notas))
+    cid = conn.execute(
+        "INSERT INTO optimizer_cycle (motor, mode, platform, status, started_at, finished_at,"
+        " decisions_count, notes, resume_of)"
+        " VALUES ('ads_optimizer', 'live', %s::platform, %s, %s, %s, 0, %s, %s) RETURNING id",
+        (plataforma, status, inicio, inicio, texto, resume_of),
+    ).fetchone()[0]
+    if comprometido:
+        conn.execute(
+            "UPDATE optimizer_cycle SET decision_committed_at = finished_at WHERE id = %s",
+            (cid,),
+        )
+    return cid
+
+
+def _medido(meta: str | None) -> dict:
+    return {
+        "target": {
+            "version": "target_v2",
+            "procedencia": "margen_plataforma" if meta is not None else None,
+            "motivo_abstencion": None,
+            "convergiendo_a_setting": False,
+            "target_aplicado": meta,
+        }
+    }
+
+
+def _cliente(monkeypatch, dsn: str) -> TestClient:
+    monkeypatch.setenv("ORBIT_DSN_READ", dsn)
+    return TestClient(app)
+
+
+def _settings_de(cliente: TestClient, plataforma: str = "amazon_mx") -> dict:
+    resp = cliente.get("/api/dashboard/settings")
+    assert resp.status_code == 200, resp.text
+    plats = {p["plataforma"]: p for p in resp.json()["plataformas"]}
+    return plats[plataforma]
+
+
+@_skip_db
+def test_c6_solo_presupuesto_aprobacion_y_reanudacion_no_borran_la_meta(monkeypatch):
+    with db_desde_template("orbit_c6_meta") as (conn, dsn):
+        _config(conn)
+        normal = _ciclo(conn, "amazon_mx", _medido("31.84"), inicio=INICIO)
+        # Solo presupuesto: no guarda bloque `target`.
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {"presupuesto": {"lotes": 1}},
+            inicio=INICIO + dt.timedelta(hours=1),
+        )
+        # Aprobacion manual de un presupuesto: tampoco guarda `target`.
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {"presupuesto_autorizacion": {"confirmadas": 2}},
+            inicio=INICIO + dt.timedelta(hours=2),
+        )
+        # Reanudacion del ciclo normal: resume_of no cuenta como ciclo propio.
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {"resume_of": normal},
+            inicio=INICIO + dt.timedelta(hours=3),
+            resume_of=normal,
+        )
+        # Ciclo en marcha: hasta que comprometa no pisa la meta.
+        _ciclo(
+            conn,
+            "amazon_mx",
+            _medido("12.00"),
+            inicio=INICIO + dt.timedelta(hours=4),
+            status="running",
+            comprometido=False,
+        )
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        resumen = cliente.get("/api/dashboard/resumen")
+        assert resumen.status_code == 200, resumen.text
+        metas = resumen.json()["metas_acos"]
+        assert metas["amazon_mx"] == "31.84"
+        assert metas["meli"] is None
+        assert resumen.json()["metas_acos_ajuste"]["amazon_mx"]["fecha"].startswith("2026-12-30")
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": "31.84", "peldano": "margen_plataforma"}
+        assert plataforma["target_ajuste"]["fecha"].startswith("2026-12-30")
+
+        dinero = cliente.get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
+        assert dinero.status_code == 200, dinero.text
+        assert "meta 31.84 %" in dinero.text
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert "Hoy tu meta es 31.84 % (sale de tu margen; ajuste del 30 dic)." in temporadas.text
+
+
+@_skip_db
+def test_c6_notes_nulas_o_rotas_se_saltan_sin_500(monkeypatch):
+    with db_desde_template("orbit_c6_notas") as (conn, dsn):
+        _config(conn)
+        _ciclo(conn, "amazon_mx", _medido("31.84"), inicio=INICIO)
+        _ciclo(conn, "amazon_mx", None, inicio=INICIO + dt.timedelta(hours=1))
+        _ciclo(
+            conn,
+            "amazon_mx",
+            "rastro: ciclo muerto (lock expirado, reclamado por x)",
+            inicio=INICIO + dt.timedelta(hours=2),
+        )
+        _ciclo(conn, "amazon_mx", "[1, 2, 3]", inicio=INICIO + dt.timedelta(hours=3))
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {"target": "no es un bloque"},
+            inicio=INICIO + dt.timedelta(hours=4),
+        )
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        resumen = cliente.get("/api/dashboard/resumen")
+        assert resumen.status_code == 200, resumen.text
+        assert resumen.json()["metas_acos"]["amazon_mx"] == "31.84"
+        assert _settings_de(cliente)["target_vigente"]["valor"] == "31.84"
+
+
+@_skip_db
+def test_c6_abstencion_con_meta_usa_el_aplicado_sin_mirar_la_procedencia(monkeypatch):
+    with db_desde_template("orbit_c6_abstencion") as (conn, dsn):
+        _config(conn, {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 20})
+        _ciclo(conn, "amazon_mx", _medido("31.84"), inicio=INICIO)
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {
+                "target": {
+                    "version": "target_v2",
+                    "procedencia": None,
+                    "motivo_abstencion": "ventana_corta",
+                    "convergiendo_a_setting": True,
+                    "target_aplicado": "30.50",
+                }
+            },
+            inicio=INICIO + dt.timedelta(days=1),
+        )
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": "30.50", "peldano": "margen_plataforma"}
+        assert plataforma["target_ajuste"]["fecha"].startswith("2026-12-31")
+
+        resumen = cliente.get("/api/dashboard/resumen")
+        assert resumen.status_code == 200, resumen.text
+        assert resumen.json()["metas_acos"]["amazon_mx"] == "30.50"
+
+        dinero = cliente.get("/donde-poner-el-dinero", params={"plataforma": "amazon_mx"})
+        assert dinero.status_code == 200, dinero.text
+        assert "meta 30.50 %" in dinero.text
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert "Hoy tu meta es 30.50 %" in temporadas.text
+        assert "sale de tu margen" not in temporadas.text
+
+
+@_skip_db
+def test_c6_bloque_con_meta_nula_deja_la_meta_de_ajustes_sin_buscar_atras(monkeypatch):
+    with db_desde_template("orbit_c6_nula") as (conn, dsn):
+        _config(conn, {"ads_optimizer_mode": "live", "ads_target_acos_pct_amazon_mx": 22})
+        _ciclo(conn, "amazon_mx", _medido("31.84"), inicio=INICIO)
+        _ciclo(
+            conn,
+            "amazon_mx",
+            {
+                "target": {
+                    "version": "target_v2",
+                    "procedencia": None,
+                    "motivo_abstencion": "sin_fraccion",
+                    "convergiendo_a_setting": False,
+                    "target_aplicado": None,
+                }
+            },
+            inicio=INICIO + dt.timedelta(days=1),
+        )
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        plataforma = _settings_de(cliente)
+        assert plataforma["target_vigente"] == {"valor": "22", "peldano": "setting_plataforma"}
+
+        resumen = cliente.get("/api/dashboard/resumen")
+        assert resumen.status_code == 200, resumen.text
+        assert resumen.json()["metas_acos"]["amazon_mx"] == "22"
+
+        html = cliente.get("/settings").text
+        assert "31.84" not in html
+
+        temporadas = cliente.get("/settings/temporadas")
+        assert temporadas.status_code == 200, temporadas.text
+        assert "Hoy tu meta es 22 %." in temporadas.text
+        assert "31.84" not in temporadas.text
+
+
+@_skip_db
+def test_c6_meli_sigue_sin_meta_aunque_tenga_un_ciclo(monkeypatch):
+    with db_desde_template("orbit_c6_meli") as (conn, dsn):
+        _config(conn)
+        _ciclo(conn, "meli", _medido("25.00"), inicio=INICIO)
+        conn.commit()
+        cliente = _cliente(monkeypatch, dsn)
+
+        resumen = cliente.get("/api/dashboard/resumen")
+        assert resumen.status_code == 200, resumen.text
+        assert resumen.json()["metas_acos"]["meli"] is None
+
+        pagina = cliente.get("/")
+        assert pagina.status_code == 200, pagina.text
+        inicio_meli = pagina.text.index('data-canal-lista="meli"')
+        assert '<span class="canal-meta">Sin meta</span>' in pagina.text[inicio_meli:]

@@ -74,7 +74,7 @@ def test_arreglos05_j_politica_ilegible_aborta_sin_decisiones():
     """Un valor corrupto de la politica revienta TX2 y no deja decisiones."""
     with _db_temporal("orbit_j_politica_ilegible") as (conn, _c):
         ids = _siembra_maestra(conn, settings={"ads_bid_politica_amazon_us": "bandas_v1"})
-        with pytest.raises(ValueError, match="politica de bids"):
+        with pytest.raises(ValueError, match="El motor de pujas"):
             _corre(conn)
         n = conn.execute(
             "SELECT count(*) FROM decision WHERE ad_entity_id IN (%s, %s)",

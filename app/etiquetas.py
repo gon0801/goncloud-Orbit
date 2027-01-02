@@ -51,6 +51,8 @@ Dominio = Literal[
     "ubicacion",
     "estrategia_puja",
     "clase_ajuste",
+    "tipo_lote_presupuesto",
+    "estado_lote_presupuesto",
     "tipo_target",
     "motivo_precio",
     "estado_precio",
@@ -303,12 +305,12 @@ PROCEDENCIA: dict[str, str] = {
 }
 
 PISA: dict[str, str] = {
-    "goal_campana": "pisa a la meta de otra campaña",
-    "goal_plataforma": "pisa a la meta de la plataforma",
-    "margen_producto": "pisa a la meta por producto",
-    "margen_familia": "pisa a la meta por margen de la familia",
-    "margen_plataforma": "pisa a la meta por margen de la plataforma",
-    "setting_plataforma": "pisa a la meta manual de la plataforma",
+    "goal_campana": "manda sobre la meta de otra campaña",
+    "goal_plataforma": "manda sobre la meta de la plataforma",
+    "margen_producto": "manda sobre la meta por producto",
+    "margen_familia": "manda sobre la meta por margen de la familia",
+    "margen_plataforma": "manda sobre la meta por margen de la plataforma",
+    "setting_plataforma": "manda sobre la meta manual de la plataforma",
 }
 
 KIND: dict[str, str] = {
@@ -781,6 +783,8 @@ ETIQUETAS: dict[Dominio, dict[str, str]] = {
     "ubicacion": UBICACION,
     "estrategia_puja": ESTRATEGIA_PUJA,
     "clase_ajuste": CLASE_AJUSTE,
+    "tipo_lote_presupuesto": comercio.TIPO_LOTE_PRESUPUESTO,
+    "estado_lote_presupuesto": comercio.ESTADO_LOTE_PRESUPUESTO,
     "tipo_target": TIPO_TARGET,
     "motivo_precio": comercio.MOTIVO_PRECIO,
     "estado_precio": comercio.ESTADO_PRECIO,
