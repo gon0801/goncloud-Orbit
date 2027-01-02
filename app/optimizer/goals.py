@@ -170,6 +170,41 @@ class Goal:
     mode: str  # 'off' | 'shadow' | 'live'
 
 
+def goal_desde_fila(fila) -> Goal:
+    """Goal desde una fila de `ads_optimizer_goal` (scope, ad_entity_id,
+    platform, target_acos_pct, bid_floor, bid_ceiling, bid_currency,
+    harvest_campaign_id, harvest_ad_group_id, harvest_default_bid, enabled,
+    mode): el UNICO adaptador de fila a `Goal` que usan las pantallas."""
+    (
+        scope,
+        ad_entity_id,
+        platform,
+        target_acos_pct,
+        bid_floor,
+        bid_ceiling,
+        bid_currency,
+        harvest_campaign_id,
+        harvest_ad_group_id,
+        harvest_default_bid,
+        enabled,
+        mode,
+    ) = fila
+    return Goal(
+        scope=scope,
+        ad_entity_id=ad_entity_id,
+        platform=platform,
+        target_acos_pct=target_acos_pct,
+        bid_floor=bid_floor,
+        bid_ceiling=bid_ceiling,
+        bid_currency=bid_currency,
+        harvest_campaign_id=harvest_campaign_id,
+        harvest_ad_group_id=harvest_ad_group_id,
+        harvest_default_bid=harvest_default_bid,
+        enabled=enabled,
+        mode=mode,
+    )
+
+
 @dataclass(frozen=True)
 class ModoEfectivo:
     """Modo con el que corre el ciclo. `nota` es None salvo en la degradacion

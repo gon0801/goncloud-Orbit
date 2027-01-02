@@ -1,10 +1,11 @@
 """La meta de ACoS de una plataforma tal como la uso el motor (un solo lector).
 
-Resumen, Dinero, Ajustes y Temporadas leen de aqui: el `target_aplicado` del
-ultimo ciclo que guardo un bloque `target` (`api_common.target_margen_del_ciclo`),
-con la misma cascada del motor (meta de la plataforma > margen de la plataforma
-> meta manual de Ajustes), la fecha del ajuste y si la configuracion vigente ya
-es posterior. MeLi no tiene ciclos y queda sin meta.
+Resumen, Dinero, Ajustes y Temporadas leen de aqui: el bloque `target` del
+ultimo ciclo propio que lo guardo (`api_common.target_margen_del_ciclo`), con
+la misma cascada del motor (meta de la plataforma > `target_aplicado` > la
+meta manual de Ajustes DEL CICLO), la fecha del ajuste y si lo que manda hoy
+se guardo despues. Sin ningun ciclo, manda la meta de Ajustes de hoy, sin
+fecha. MeLi no tiene ciclos y queda sin meta.
 """
 
 from __future__ import annotations
@@ -24,8 +25,13 @@ SELECT scope, ad_entity_id, platform, target_acos_pct, bid_floor, bid_ceiling,
        harvest_default_bid, enabled, mode
   FROM ads_optimizer_goal
  WHERE scope = 'platform' AND platform = %s::platform
- ORDER BY id
+ ORDER BY id DESC
+ LIMIT 1
 """
+
+# «Todavia no lo he leido» no es «no hay meta propia»: quien ya la leyo pasa
+# `goal=None` y no se vuelve a consultar.
+_SIN_LEER = object()
 
 
 @dataclass(frozen=True)
@@ -40,57 +46,44 @@ class MetaPlataforma:
 
 
 def _goal_plataforma(conn, plataforma: str) -> g.Goal | None:
-    """Goal de plataforma de `plataforma` (el ultimo si hubiera mas de uno)."""
-    goal = None
-    for fila in conn.execute(_SQL_GOAL_PLATAFORMA, (plataforma,)).fetchall():
-        goal = g.Goal(
-            scope=fila[0],
-            ad_entity_id=fila[1],
-            platform=fila[2],
-            target_acos_pct=fila[3],
-            bid_floor=fila[4],
-            bid_ceiling=fila[5],
-            bid_currency=fila[6],
-            harvest_campaign_id=fila[7],
-            harvest_ad_group_id=fila[8],
-            harvest_default_bid=fila[9],
-            enabled=fila[10],
-            mode=fila[11],
-        )
-    return goal
+    """Goal propio de `plataforma`, o None si no existe."""
+    fila = conn.execute(_SQL_GOAL_PLATAFORMA, (plataforma,)).fetchone()
+    return None if fila is None else g.goal_desde_fila(fila)
 
 
 def meta_plataforma(
     conn,
     plataforma: str,
     *,
-    goal: g.Goal | None = None,
+    goal: g.Goal | None | object = _SIN_LEER,
     settings: Mapping | None = None,
 ) -> MetaPlataforma:
     """La meta vigente de `plataforma`, de que peldano sale y de cuando es.
 
-    La cascada es la del motor (`goals.meta_acos`): la meta de la plataforma,
-    el margen que aplico el ultimo ciclo y la meta manual de Ajustes. `goal` y
-    `settings` pueden venir ya resueltos del llamador; si no, se leen aqui.
-    Cuando la meta sale del margen (`peldano == 'margen_plataforma'`) trae la
-    fecha del ciclo, si la config es posterior y si el motor no pudo medir el
-    margen (`sin_medir`)."""
+    La cascada es la del motor (`goals.meta_acos`): la meta propia de la
+    plataforma, la que aplico el ultimo ciclo y la meta manual de Ajustes.
+    `goal` y `settings` pueden venir ya resueltos del llamador (`goal=None`
+    significa que no hay meta propia); si no, se leen aqui.
+
+    Con un ciclo que guardo bloque `target`, la fecha es la de ese ajuste para
+    CUALQUIER peldano y la meta manual es la del bloque, no la de hoy: la
+    configuracion nueva entra en el siguiente ajuste. Sin ciclo no hay fecha ni
+    aviso. `sin_medir` solo cuando el margen convergia hacia Ajustes sin poder
+    medirse."""
     if settings is None:
         vigente = config_vigente(conn)
         settings = vigente[1] if vigente is not None else {}
-    if goal is None:
+    if goal is _SIN_LEER:
         goal = _goal_plataforma(conn, plataforma)
     ajuste = target_margen_del_ciclo(conn, plataforma)
-    valor, peldano = g.meta_acos(
-        goal,
-        g.target_desde_settings(settings, plataforma),
-        margen=ajuste.valor,
-    )
-    del_ajuste = peldano == "margen_plataforma"
+    if ajuste is None:
+        valor, peldano = g.meta_acos(goal, g.target_desde_settings(settings, plataforma))
+        return MetaPlataforma(valor, peldano, None, False, False)
+    valor, peldano = g.meta_acos(goal, ajuste.setting, margen=ajuste.valor)
     return MetaPlataforma(
         valor=valor,
         peldano=peldano,
-        fecha_ajuste=ajuste.fecha if del_ajuste else None,
-        config_despues=ajuste.config_despues if del_ajuste else False,
-        sin_medir=bool(del_ajuste and not ajuste.medido),
+        fecha_ajuste=ajuste.fecha,
+        config_despues=ajuste.config_despues,
+        sin_medir=bool(peldano == "margen_plataforma" and not ajuste.medido),
     )

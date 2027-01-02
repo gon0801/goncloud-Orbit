@@ -87,18 +87,9 @@ def _lee(
     ultimo_precio=(),
 ):
     inicio_ciclo = dt.datetime(2026, 12, 30, 12, 0, tzinfo=dt.UTC)
-    notas = (
-        [
-            (
-                json.dumps(
-                    {"target": {"procedencia": "margen_plataforma", "target_aplicado": target}}
-                ),
-                inicio_ciclo,
-            )
-        ]
-        if target is not None
-        else []
-    )
+    # C.6: la lectura tipada del ciclo ya trae separados target_aplicado,
+    # setting del ciclo, procedencia, started_at y si lo vigente es posterior.
+    notas = [(target, None, "margen_plataforma", inicio_ciclo, False)] if target is not None else []
     settings_norm = [
         (1, fila[0]) if isinstance(fila, tuple) and len(fila) == 1 else fila
         for fila in settings_fila
@@ -131,9 +122,6 @@ def _lee(
         [],
         notas,
     ]
-    if notas:
-        # C.7: config_version.created_at para saber si la config es posterior.
-        respuestas.append([(None,)])
     # AUTO-05: sin migracion 0112 no hay lotes de presupuesto.
     respuestas.append([(False,)])
     conn = _ConnFalsa(respuestas)

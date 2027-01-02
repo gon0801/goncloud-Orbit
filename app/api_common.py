@@ -266,103 +266,88 @@ def mensaje_validacion(errores: Sequence[Mapping[str, object]]) -> str:
 
 # Ultimo ciclo propio (sin resume_of; `done` o con la decision comprometida,
 # la misma regla del ancla del motor) cuyo `notes` es un objeto JSON con un
-# bloque `target` objeto. Un ciclo de solo presupuesto, de aprobacion manual,
+# bloque `target` objeto. PostgreSQL entrega ya separados el numero que aplico,
+# la meta manual de Ajustes de ESE ciclo, su procedencia y la fecha, y si lo
+# que manda hoy es posterior (la config_version vigente o la meta propia de la
+# plataforma con valor). Un ciclo de solo presupuesto, de aprobacion manual,
 # una reanudacion o unas notas nulas o rotas se saltan sin error.
 _SQL_TARGET_MARGEN_ULTIMO = """
-SELECT notes, started_at
-  FROM optimizer_cycle
- WHERE platform = %s::platform
-   AND motor = 'ads_optimizer'
-   AND resume_of IS NULL
-   AND (status = 'done' OR decision_committed_at IS NOT NULL)
-   AND notes IS JSON OBJECT
-   AND jsonb_typeof(
-         CASE WHEN notes IS JSON OBJECT THEN notes::jsonb -> 'target' END
-       ) = 'object'
- ORDER BY id DESC
+SELECT b.bloque ->> 'target_aplicado',
+       b.bloque ->> 'setting',
+       b.bloque ->> 'procedencia',
+       c.started_at,
+       COALESCE(
+         (SELECT v.created_at > c.started_at
+            FROM config_version v ORDER BY v.id DESC LIMIT 1),
+         false
+       ) OR EXISTS (
+         SELECT 1 FROM ads_optimizer_goal go
+          WHERE go.scope = 'platform' AND go.platform = c.platform
+            AND go.target_acos_pct IS NOT NULL
+            AND go.updated_at > c.started_at
+       )
+  FROM optimizer_cycle c
+ CROSS JOIN LATERAL (
+   SELECT CASE WHEN c.notes IS JSON OBJECT THEN c.notes::jsonb -> 'target' END AS bloque
+ ) b
+ WHERE c.platform = %s::platform
+   AND c.motor = 'ads_optimizer'
+   AND c.resume_of IS NULL
+   AND (c.status = 'done' OR c.decision_committed_at IS NOT NULL)
+   AND jsonb_typeof(b.bloque) = 'object'
+ ORDER BY c.id DESC
  LIMIT 1
 """
-
-_SQL_CONFIG_CREATED_AT = "SELECT created_at FROM config_version ORDER BY id DESC LIMIT 1"
 
 
 @dataclass(frozen=True)
 class TargetDelAjuste:
-    """La meta que uso el motor en su ultimo ajuste de plataforma y de cuando es.
+    """Lo que el motor aplico en su ultimo ajuste de plataforma, tal cual.
 
-    `valor` es `target_aplicado` del bloque `target` del ultimo ciclo que lo
-    guardo; un bloque con la meta nula deja `valor` en None sin buscar mas
-    atras (el motor uso la meta de Ajustes). `medido` distingue el margen
-    medido (procedencia `margen_plataforma`) de la convergencia hacia Ajustes
-    cuando el motor no pudo medir. `config_despues` dice si la config_version
-    vigente se guardo despues de ese ajuste.
+    Sale de una sola lectura: el bloque `target` del ultimo ciclo propio que lo
+    guardo. `valor` es su `target_aplicado` (None si el motor no aplico una
+    meta propia, por ejemplo con el margen apagado: entonces mando la meta
+    manual); `setting` es la meta manual de Ajustes que habia ENTONCES, no la
+    de hoy. `medido` distingue el margen medido (procedencia
+    `margen_plataforma`) de la convergencia hacia Ajustes cuando el motor no
+    pudo medir. `config_despues` dice si lo que manda hoy se guardo despues de
+    ese ajuste.
     """
 
     valor: Decimal | None
-    fecha: dt.datetime | None
+    setting: Decimal | None
+    fecha: dt.datetime
     medido: bool
     config_despues: bool
 
 
-def _instante(valor) -> dt.datetime | None:
-    """Instante con zona UTC; None si falta o no es una fecha."""
-    if valor is None:
+def _decimal_o_none(texto: str | None) -> Decimal | None:
+    """Numero del bloque `target` (viaja como texto); ilegible o no finito = None."""
+    if texto is None:
         return None
-    if isinstance(valor, str):
-        try:
-            valor = dt.datetime.fromisoformat(valor)
-        except ValueError:
-            return None
-    if not isinstance(valor, dt.datetime):
+    try:
+        valor = Decimal(texto)
+    except (InvalidOperation, ValueError, ArithmeticError):
         return None
-    return valor if valor.tzinfo is not None else valor.replace(tzinfo=dt.UTC)
+    return valor if valor.is_finite() else None
 
 
-def _bloque_target(notes) -> dict | None:
-    """`notes.target` como dict, o None si notes no es JSON objeto o no lo trae."""
-    datos = notes
-    if not isinstance(datos, Mapping):
-        try:
-            datos = json.loads(notes)
-        except (TypeError, ValueError):
-            return None
-    if not isinstance(datos, Mapping):
-        return None
-    bloque = datos.get("target")
-    return dict(bloque) if isinstance(bloque, Mapping) else None
+def target_margen_del_ciclo(conn, plataforma: str) -> TargetDelAjuste | None:
+    """Ultimo ciclo propio que guardo un bloque `target`, SIN mirar la
+    procedencia. None si no hay ninguno (plataforma nueva o sin ciclos).
 
-
-def config_se_guardo_despues(conn, fecha: dt.datetime | None) -> bool:
-    """True si la config_version vigente se guardo despues del ajuste `fecha`."""
-    ref = _instante(fecha)
-    if ref is None:
-        return False
-    fila = conn.execute(_SQL_CONFIG_CREATED_AT).fetchone()
-    creada = _instante(fila[0]) if fila is not None else None
-    return creada is not None and creada > ref
-
-
-def target_margen_del_ciclo(conn, plataforma: str) -> TargetDelAjuste:
-    """Meta del ULTIMO ciclo propio que guardo un bloque `target`, SIN mirar
-    la procedencia, con la fecha del ciclo y si la config vigente es posterior.
-
-    Un bloque con `target_aplicado` nulo deja `valor` en None sin buscar mas
-    atras (el motor uso la meta de Ajustes). Fuente unica de la meta en
-    Resumen, Dinero, Ajustes y Temporadas (Regla 2)."""
+    Un bloque con `target_aplicado` nulo trae `valor` en None sin buscar mas
+    atras (el motor uso la meta manual de Ajustes de ese ciclo, que viaja en
+    `setting`). Fuente unica de la meta en Resumen, Dinero, Ajustes y
+    Temporadas (Regla 2)."""
     fila = conn.execute(_SQL_TARGET_MARGEN_ULTIMO, (plataforma,)).fetchone()
-    bloque = _bloque_target(fila[0]) if fila is not None else None
-    if bloque is None:
-        return TargetDelAjuste(None, None, False, False)
-    started_at = _instante(fila[1])
-    valor = None
-    if bloque.get("target_aplicado") is not None:
-        try:
-            valor = Decimal(str(bloque["target_aplicado"]))
-        except (InvalidOperation, ValueError, ArithmeticError):
-            valor = None
+    if fila is None:
+        return None
+    aplicado, setting, procedencia, started_at, config_despues = fila
     return TargetDelAjuste(
-        valor=valor,
+        valor=_decimal_o_none(aplicado),
+        setting=_decimal_o_none(setting),
         fecha=started_at,
-        medido=bloque.get("procedencia") == "margen_plataforma",
-        config_despues=config_se_guardo_despues(conn, started_at),
+        medido=procedencia == "margen_plataforma",
+        config_despues=bool(config_despues),
     )
