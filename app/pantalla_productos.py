@@ -269,9 +269,11 @@ SELECT li.id,
  WHERE li.platform = %s AND li.id = ANY(%s) AND li.product_id IS NOT NULL
 """
 
-_SQL_ULTIMO_LIBRO = (
-    "SELECT max(finished_at) FROM ingest_run WHERE source = 'accounting_ledger_events' AND ok"
-)
+# VENTAS cierre 3: la edad REAL del dato, la misma que usan las vistas de
+# margen (ledger_copia.max_created_at de la ultima corrida ok del grupo).
+_SQL_FRESCO_PLATAFORMA = """
+SELECT ledger_fresco_at FROM v_margen_fresco_plataforma WHERE platform = %s
+"""
 
 
 def vendio_por_listing(
@@ -298,9 +300,11 @@ def vendio_por_listing(
     return {int(f[0]): bool(f[1]) for f in filas}
 
 
-def ultimo_libro(conn) -> dt.datetime | None:
-    """Cuando termino la ultima carga buena de ventas de la contabilidad."""
-    fila = conn.execute(_SQL_ULTIMO_LIBRO).fetchone()
+def fresco_de_plataforma(conn, plataforma: str) -> dt.datetime | None:
+    """Edad real del dato: `ledger_fresco_at` de `v_margen_fresco_plataforma`
+    para su plataforma, no la hora de la corrida. None = sin fecha (no esta
+    al dia). VENTAS cierre 3."""
+    fila = conn.execute(_SQL_FRESCO_PLATAFORMA, (plataforma,)).fetchone()
     valor = None if fila is None else fila[0]
     if valor is not None and valor.tzinfo is not None:
         valor = valor.astimezone(dt.UTC)
