@@ -165,12 +165,9 @@ def _goal_desde_fila(fila) -> g.Goal:
     )
 
 
-def _pct_un_decimal(valor: Decimal) -> str:
-    return f"{valor.quantize(Decimal('0.1')):.1f}"
-
-
 def _numero_corto(valor: Decimal) -> str:
-    return format(valor.normalize(), "f")
+    """Porcentaje con dos decimales, como el resto de las pantallas."""
+    return str(valor.quantize(Decimal("0.01")))
 
 
 def _equilibrio_de_fila(fila: Mapping, hoy: dt.date) -> dict:
@@ -216,13 +213,13 @@ def equilibrio_temporada(
         if equilibrio is None
         else (
             "Punto de equilibrio con el costo de hoy:"
-            f" {_pct_un_decimal(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
+            f" {_numero_corto(equilibrio)} %. Arriba de ese ACoS pierdes dinero en cada venta."
         )
     )
     nombre = etiqueta(plataforma, "plataforma")
     avisos: list[str] = []
     if equilibrio is not None:
-        eq = _pct_un_decimal(equilibrio)
+        eq = _numero_corto(equilibrio)
         if meta_alta is not None and meta_alta >= equilibrio:
             meta_txt = _numero_corto(meta_alta)
             avisos.append(
@@ -238,7 +235,7 @@ def equilibrio_temporada(
                 f" equilibrio, {eq} %, y {meta_txt} %."
             )
     return {
-        "equilibrio": None if equilibrio is None else _pct_un_decimal(equilibrio),
+        "equilibrio": None if equilibrio is None else _numero_corto(equilibrio),
         "linea": linea,
         "razon": razon,
         "aviso": " ".join(avisos) or None,

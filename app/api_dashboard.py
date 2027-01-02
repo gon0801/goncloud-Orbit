@@ -113,7 +113,6 @@ from app.dashboard_temporada import (  # noqa: F401 - reexport contrato pruebas
     _equilibrio_de_fila,
     _goal_desde_fila,
     _numero_corto,
-    _pct_un_decimal,
     equilibrio_temporada,
     estado_de_baja,
     metas_vigentes_temporada,

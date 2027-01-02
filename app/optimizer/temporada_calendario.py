@@ -23,7 +23,6 @@ from app.optimizer.temporada_config import (
     _fecha_mes,
     _instancias,
     _rachas,
-    _texto,
 )
 
 FRASE_ENTRA_BAJA = "Empieza la temporada baja: Orbit baja todos los bids {pct} %."
@@ -41,6 +40,11 @@ FRASE_SALE_ALTA = "La meta de ACoS regresa a la normal."
 
 NOMBRES_PLATAFORMA = {"amazon_mx": "MX", "amazon_us": "US"}
 MESES_LARGOS = MESES_ANIO
+
+
+def _pct_texto(valor: Decimal) -> str:
+    """Porcentaje de una frase, con dos decimales como el resto de las pantallas."""
+    return str(valor.quantize(Decimal("0.01")))
 
 
 def _bloques_de(config: ConfigTemporada, anio: int):
@@ -143,7 +147,7 @@ def eventos(config: ConfigTemporada, desde: dt.date, hasta: dt.date) -> tuple[Ev
                     Evento(
                         bloque.inicio,
                         "entra_baja",
-                        FRASE_ENTRA_BAJA.format(pct=_texto(config.reduccion_baja * 100)),
+                        FRASE_ENTRA_BAJA.format(pct=_pct_texto(config.reduccion_baja * 100)),
                     )
                 )
             if bloque.inicio < bloque.restaura and desde <= bloque.restaura < hasta:
@@ -274,7 +278,7 @@ def _texto_metas(metas: Mapping[str, Decimal]) -> str:
     for plataforma, meta in metas.items():
         nombre = NOMBRES_PLATAFORMA.get(plataforma, plataforma)
         por_valor.setdefault(meta, []).append(nombre)
-    partes = [f"{_texto(v)} % en {' y '.join(nombres)}" for v, nombres in por_valor.items()]
+    partes = [f"{_pct_texto(v)} % en {' y '.join(nombres)}" for v, nombres in por_valor.items()]
     return " y ".join(partes)
 
 
@@ -285,7 +289,9 @@ def _frase_hoy(
     meta_alta: Mapping[str, Decimal],
 ) -> str:
     if estacion.fase == "baja":
-        return f"Hoy: temporada baja. Orbit baja los bids {_texto(config.reduccion_baja * 100)} %."
+        return (
+            f"Hoy: temporada baja. Orbit baja los bids {_pct_texto(config.reduccion_baja * 100)} %."
+        )
     if estacion.fase == "alta":
         texto = _texto_metas(meta_alta)
         return "Hoy: temporada alta." + (f" Meta de ACoS {texto}." if texto else "")
@@ -304,7 +310,7 @@ def _aviso_cambio(
     if nueva.fase == "baja":
         return (
             "Ojo: con este cambio hoy pasa a temporada baja. En el siguiente ciclo"
-            f" Orbit baja los bids {_texto(config.reduccion_baja * 100)} %."
+            f" Orbit baja los bids {_pct_texto(config.reduccion_baja * 100)} %."
         )
     if nueva.fase == "alta":
         texto = _texto_metas(meta_alta)
