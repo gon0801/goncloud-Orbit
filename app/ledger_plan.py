@@ -135,6 +135,8 @@ class EventoLibro(NamedTuple):
     amount_currency: str
     amount_original: Decimal | None
     fee_type: str | None = None
+    product_id: int | None = None
+    quantity: int | None = None
 
     @property
     def clave(self) -> tuple[str, str, str]:

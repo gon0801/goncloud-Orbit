@@ -251,21 +251,15 @@ UPDATE ledger_event
    AND (product_id IS NULL OR platform IN ('amazon_mx', 'amazon_us'))
 """
 
-# Venta guardada sin producto ni cantidad a la que le falto el mapeo: no se
-# puede ligar (el CHECK la frena) y se cuenta como hueco.
-_SQL_LIGABLE_SIN_CANTIDAD = """
-SELECT 1 FROM ledger_event
- WHERE id = %s AND product_id IS NULL AND (quantity IS NULL OR quantity <= 0)
-"""
-
 
 def _leer_libro(conn: psycopg.Connection, run_id: int) -> list[EventoLibro]:
-    """Los eventos con llave y si hoy cuentan en v_ledger_vigente."""
+    """Los eventos con llave y si hoy cuentan en v_ledger_vigente, con el
+    producto y la cantidad guardados (para decidir la liga sin otra consulta)."""
     filas = conn.execute(
         "SELECT e.id, e.platform::text, e.kind::text, e.source_event_id, e.order_id,"
         " e.es_reversa, e.kind = 'refund' AND e.amount < 0, v.id IS NULL,"
         " e.ingest_run_id = %s, e.amount, e.amount_currency::text, e.amount_original,"
-        " e.fee_type"
+        " e.fee_type, e.product_id, e.quantity"
         " FROM ledger_event e LEFT JOIN v_ledger_vigente v ON v.id = e.id"
         " WHERE e.source_event_id IS NOT NULL",
         (run_id,),
@@ -328,6 +322,7 @@ def _reatribuir_ventas(
     *,
     run_id: int,
     mapa: Mapping[tuple[str, str, str], int],
+    guardado: Mapping[int, EventoLibro],
     huecos: Counter | None = None,
 ) -> int:
     """Liga la venta ya ingerida sin producto cuando ahora su mapeo la
@@ -337,8 +332,10 @@ def _reatribuir_ventas(
 
     Producto -> otro producto solo en Amazon; sin producto -> producto en las
     tres plataformas; nunca producto -> sin producto (el mapa no decide, se
-    conserva el viejo). Una venta guardada sin cantidad no se liga: queda sin
-    producto y suma el hueco en `huecos`. Devuelve cuantas filas cambio.
+    conserva el viejo). La venta que ya tiene el producto que el mapeo
+    resuelve no se consulta ni se escribe. Una venta guardada sin cantidad no
+    se liga: queda sin producto y suma el hueco en `huecos` (lo dice el libro).
+    Devuelve cuantas filas cambio.
     """
     cambiadas = 0
     # El trigger lee esta marca local para sellar ingest_run_id en la auditoria.
@@ -349,13 +346,16 @@ def _reatribuir_ventas(
         eid = mapa.get((ev.platform, ev.kind, ev.source_event_id))
         if eid is None:
             continue
+        fila = guardado[eid]
+        if fila.product_id == ev.product_id:
+            continue
         cur = conn.execute(_SQL_REATRIBUIR, (ev.product_id, eid, ev.product_id))
         if cur.rowcount:
             cambiadas += cur.rowcount or 0
             continue
-        if huecos is None:
+        if huecos is None or fila.product_id is not None:
             continue
-        if conn.execute(_SQL_LIGABLE_SIN_CANTIDAD, (eid,)).fetchone() is None:
+        if fila.quantity is not None and fila.quantity > 0:
             continue
         clave = (
             "venta meli sin cantidad" if ev.platform == "meli" else "venta con ASIN sin cantidad"
@@ -410,6 +410,7 @@ def sync_ledger(
             libro = _leer_libro(conn, run_id)
             por_clave = {ev.clave: ev for ev in libro}
             mapa = {clave: ev.id for clave, ev in por_clave.items()}
+            por_id = {ev.id: ev for ev in libro}
             ausentes, reaparecidas = _ausencias(origen, libro, ausencias_hasta)
             for eid in ausentes:
                 conn.execute(_SQL_PRESENCIA, (eid, "ausente", run_id))
@@ -444,7 +445,9 @@ def sync_ledger(
             )
             if tiene_tabla_atrib:
                 skips.update(_atribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa))
-            reatribuidas = _reatribuir_ventas(conn, ventas, run_id=run_id, mapa=mapa, huecos=huecos)
+            reatribuidas = _reatribuir_ventas(
+                conn, ventas, run_id=run_id, mapa=mapa, guardado=por_id, huecos=huecos
+            )
             copias = _grupos_de_copia(origen)
             for grupo, filas_leidas, max_created_at in copias:
                 conn.execute(_SQL_COPIA, (run_id, grupo, filas_leidas, max_created_at))
